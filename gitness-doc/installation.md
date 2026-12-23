@@ -32,6 +32,15 @@ GITNESS_ROOT_PASSWORD=<a password>
 POSTGRES_PASSWORD=<another password>
 ```
 
+With the published images:
+
+```shell
+docker compose pull
+docker compose up -d --no-build
+```
+
+Or with images built from the sources:
+
 ```shell
 docker compose up -d --build
 ```
@@ -54,27 +63,27 @@ GITNESS_RUNNER_TOKEN=glrt-...
 ```
 
 ```shell
-docker compose --profile runner up -d --build
+docker compose --profile runner up -d
 ```
 
 :::warning
 This runner uses the Docker socket of the machine: whoever writes a pipeline can take control of it. Put the runner on another machine if you don't trust everyone. See [the runners](./runners.md).
 :::
 
-### With the published images
+### Choose the images
 
-`docker-compose-live.yml` runs the images of a registry instead of building them, with your own PostgreSQL. Each image has its own version, because only the images which change are published:
-
-```shell
-CI_REGISTRY=registry.example.com/gitness
-GITNESS_API_VERSION=0.0.1
-GITNESS_UI_VERSION=0.0.1
-POSTGRES_HOST=db.example.com
-```
+The published images are in the public registry `rg.fr-par.scw.cloud/gitness-rricsn`: `gitness-api`, `gitness-ui` and `gitness-runner`. Without anything in `.env`, the tag is `latest`. To stay on a version, or to use your own registry:
 
 ```shell
-docker compose -f docker-compose-live.yml up -d
+CI_REGISTRY=rg.fr-par.scw.cloud/gitness-rricsn
+GITNESS_API_VERSION=0.0.2
+GITNESS_UI_VERSION=0.0.2
+GITNESS_RUNNER_VERSION=0.0.2
 ```
+
+Each image has its own version, because only the ones which change are published. The migrations are in the image of the API: they always go with its version.
+
+To upgrade, run the two commands `pull` and `up` again.
 
 ## On Kubernetes
 
@@ -83,7 +92,7 @@ The Helm chart is in the `helm` directory:
 ```yaml
 # values-prod.yaml
 image:
-  repository: registry.example.com/gitness
+  repository: rg.fr-par.scw.cloud/gitness-rricsn
 external_url: https://git.example.com
 api:
   tag: 0.0.1

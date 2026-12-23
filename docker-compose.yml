@@ -1,3 +1,8 @@
+# Builds the images from the sources:
+#   docker compose up -d --build
+# or runs the published ones (CI_REGISTRY is their registry, and each image has its own
+# version, latest by default):
+#   docker compose pull && docker compose up -d --no-build
 name: gitness
 
 services:
@@ -17,11 +22,24 @@ services:
       timeout: 5s
       retries: 20
 
+  # The migrations are the ones of the image of the API, built or pulled: they always go together.
+  migrations:
+    image: &api-image ${CI_REGISTRY:-rg.fr-par.scw.cloud/gitness-rricsn}/gitness-api:${GITNESS_API_VERSION:-latest}
+    build: &api-build
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    command: ["sh", "-c", "rm -f /sql/* && cp /migrations/* /sql/"]
+    volumes:
+      - migrations:/sql
+
   flyway:
     image: flyway/flyway:10-alpine
     depends_on:
       db:
         condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
     # The baseline is 0: the first migration also runs on the database of a GitLab, where it
     # only creates what is missing.
     command: >
@@ -33,13 +51,11 @@ services:
       -baselineVersion=0
       migrate
     volumes:
-      - ./gitness-db/migrations:/flyway/sql:ro
+      - migrations:/flyway/sql:ro
 
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: api
+    image: *api-image
+    build: *api-build
     depends_on:
       flyway:
         condition: service_completed_successfully
@@ -56,6 +72,7 @@ services:
     restart: unless-stopped
 
   ui:
+    image: ${CI_REGISTRY:-rg.fr-par.scw.cloud/gitness-rricsn}/gitness-ui:${GITNESS_UI_VERSION:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -74,6 +91,7 @@ services:
   # runner created in the administration. It runs the jobs in containers, by Docker's socket.
   runner:
     profiles: [runner]
+    image: ${CI_REGISTRY:-rg.fr-par.scw.cloud/gitness-rricsn}/gitness-runner:${GITNESS_RUNNER_VERSION:-latest}
     build:
       context: gitness-runner
       target: runner
@@ -94,6 +112,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  migrations:
   runner-data:
   db-data:
   gitness-data:

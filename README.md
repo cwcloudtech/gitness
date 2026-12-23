@@ -8,6 +8,15 @@ The whole documentation is in [gitness-doc](./gitness-doc/README.md). To take ov
 
 ## Getting started
 
+With the published images:
+
+```shell
+docker compose pull
+docker compose up -d --no-build
+```
+
+Or from the sources:
+
 ```shell
 docker compose up -d --build
 ```

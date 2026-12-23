@@ -16,7 +16,7 @@ Create a runner (project, group or administration > CI/CD > Runners, or `gitness
 docker run -d --name gitness-runner --restart unless-stopped --stop-timeout 3700 \
   -e GITNESS_URL=https://git.example.com -e GITNESS_RUNNER_TOKEN=glrt-... \
   -v /var/run/docker.sock:/var/run/docker.sock -v gitness-runner-data:/data \
-  <registry>/gitness-runner:1.0.0
+  rg.fr-par.scw.cloud/gitness-rricsn/gitness-runner:latest
 ```
 
 The same image runs next to each job, to fetch the sources, the cache and the artifacts.

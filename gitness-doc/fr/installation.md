@@ -32,6 +32,15 @@ GITNESS_ROOT_PASSWORD=<un mot de passe>
 POSTGRES_PASSWORD=<un autre mot de passe>
 ```
 
+Avec les images publiées :
+
+```shell
+docker compose pull
+docker compose up -d --no-build
+```
+
+Ou avec des images construites depuis les sources :
+
 ```shell
 docker compose up -d --build
 ```
@@ -54,27 +63,27 @@ GITNESS_RUNNER_TOKEN=glrt-...
 ```
 
 ```shell
-docker compose --profile runner up -d --build
+docker compose --profile runner up -d
 ```
 
 :::warning
 Ce runner utilise le socket Docker de la machine : la personne qui écrit un pipeline peut en prendre le contrôle. Mettez le runner sur une autre machine si vous ne faites pas confiance à tout le monde. Voir [les runners](./runners.md).
 :::
 
-### Avec les images publiées
+### Choisir les images
 
-`docker-compose-live.yml` lance les images d'un registre au lieu de les construire, avec votre propre PostgreSQL. Chaque image a sa propre version, car seules celles qui changent sont publiées :
-
-```shell
-CI_REGISTRY=registry.example.com/gitness
-GITNESS_API_VERSION=0.0.1
-GITNESS_UI_VERSION=0.0.1
-POSTGRES_HOST=db.example.com
-```
+Les images publiées sont dans le registre public `rg.fr-par.scw.cloud/gitness-rricsn` : `gitness-api`, `gitness-ui` et `gitness-runner`. Sans rien dans `.env`, le tag est `latest`. Pour rester sur une version, ou utiliser votre propre registre :
 
 ```shell
-docker compose -f docker-compose-live.yml up -d
+CI_REGISTRY=rg.fr-par.scw.cloud/gitness-rricsn
+GITNESS_API_VERSION=0.0.2
+GITNESS_UI_VERSION=0.0.2
+GITNESS_RUNNER_VERSION=0.0.2
 ```
+
+Chaque image a sa propre version, car seules celles qui changent sont publiées. Les migrations sont dans l'image de l'API : elles vont toujours avec sa version.
+
+Pour mettre à jour, relancez les deux commandes `pull` et `up`.
 
 ## Sur Kubernetes
 
@@ -83,7 +92,7 @@ Le chart Helm est dans le dossier `helm` :
 ```yaml
 # values-prod.yaml
 image:
-  repository: registry.example.com/gitness
+  repository: rg.fr-par.scw.cloud/gitness-rricsn
 external_url: https://git.example.com
 api:
   tag: 0.0.1

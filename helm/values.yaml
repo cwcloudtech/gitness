@@ -1,7 +1,7 @@
 ---
 image:
   # Registry of the images gitness-api, gitness-ui and gitness-runner
-  repository: changeit
+  repository: rg.fr-par.scw.cloud/gitness-rricsn
   pullPolicy: IfNotPresent
   pullSecrets: []
 

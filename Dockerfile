@@ -50,7 +50,7 @@ FROM alpine:${ALPINE_IMAGE_TAG} AS api
 RUN apk add --no-cache ca-certificates git
 COPY --from=api-build /out/gitness-api /usr/local/bin/gitness-api
 COPY --from=api-build /app/manifest.json /manifest.json
-# The migrations of this version, for the job which runs them (see helm and docker-compose-live.yml).
+# The migrations of this version, for the job which runs them (see helm and docker-compose.yml).
 COPY gitness-db/migrations /migrations
 # It begins as root to read the SSH host keys, then takes the owner of the files of GitLab.
 VOLUME /var/opt/gitlab
