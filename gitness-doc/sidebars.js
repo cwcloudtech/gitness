@@ -1,0 +1,12 @@
+// The labels of the categories are translated in i18n/fr/docusaurus-plugin-content-docs/current.json
+const category = (label, ...items) => ({type: 'category', label, collapsed: false, items});
+
+export default {
+  doc: [
+    'README',
+    category('Install and run', 'installation', 'migrate-from-gitlab', 'configuration', 'sign-in', 'emails', 'scaling', 'observability'),
+    category('Use', 'ci-cd', 'runners', 'cli', 'api', 'ai'),
+    'differences-with-gitlab',
+    'contact',
+  ],
+};

@@ -1,6 +1,6 @@
 # gitness-cli
 
-`gitness`, the command line of gitness, with an MCP server and an AI agent. Installation and commands: [Command line](../gitness-doc/cli.md).
+`gitness`, the command line of gitness, with an MCP server and an AI agent. Installation and commands: [Command line](../gitness-doc/docs/cli.md).
 
 ## Test
 

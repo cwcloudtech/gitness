@@ -1,0 +1,49 @@
+/* The orange of the interface (gitness-ui/src), readable on each background. */
+:root {
+  --ifm-color-primary: #b3420a;
+  --ifm-color-primary-dark: #a13b09;
+  --ifm-color-primary-darker: #983809;
+  --ifm-color-primary-darkest: #7d2e07;
+  --ifm-color-primary-light: #c5490b;
+  --ifm-color-primary-lighter: #ce4c0c;
+  --ifm-color-primary-lightest: #e9560d;
+  --ifm-code-font-size: 95%;
+}
+[data-theme='dark'] {
+  --ifm-color-primary: #fc8d52;
+  --ifm-color-primary-dark: #fb7631;
+  --ifm-color-primary-darker: #fb6b20;
+  --ifm-color-primary-darkest: #eb5404;
+  --ifm-color-primary-light: #fda473;
+  --ifm-color-primary-lighter: #fdaf84;
+  --ifm-color-primary-lightest: #fed1b7;
+  --ifm-background-color: #18171d;
+  --ifm-background-surface-color: #1f1e24;
+  --ifm-footer-background-color: #1f1e24;
+}
+.navbar__logo { height: 100%; }
+.footer { padding: 1.5rem; }
+.footer a { font-weight: 600; }
+
+.contact { display: grid; gap: 1rem; max-width: 720px; }
+.contact__row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.contact label { display: grid; gap: 0.35rem; font-weight: 600; font-size: 0.9rem; }
+.contact label b { color: var(--ifm-color-danger); }
+.contact label > span + * {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: var(--ifm-background-surface-color);
+  border: 1px solid var(--ifm-color-emphasis-400);
+  border-radius: 6px;
+}
+.contact textarea { min-height: 150px; resize: vertical; }
+.contact :is(input, textarea):focus-visible { outline: 2px solid var(--ifm-color-primary); outline-offset: 1px; }
+.contact button { justify-self: end; }
+.contact .alert { overflow-wrap: anywhere; }
+@media (max-width: 576px) {
+  .contact__row { grid-template-columns: 1fr; }
+  .contact button { justify-self: stretch; }
+}

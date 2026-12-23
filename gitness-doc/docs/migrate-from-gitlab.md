@@ -149,6 +149,8 @@ If the database comes from an older GitLab, the migration stops at once with *th
 
 The database of the very first versions lacks a few columns. With GitLab 19.0, the CI/CD variables of the instance can't be hidden (*masked and hidden*): everything else is the same.
 
+A GitLab created before 2024 keeps smaller ids (`integer` instead of `bigint`) in many tables. Gitness works with both, and doesn't convert them.
+
 Check that the storage is the right one:
 
 ```shell

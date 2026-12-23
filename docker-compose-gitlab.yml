@@ -1,4 +1,4 @@
-# To take over a GitLab: see gitness-doc/migrate-from-gitlab.md
+# To take over a GitLab: see gitness-doc/docs/migrate-from-gitlab.md
 #   docker compose -f docker-compose.yml -f docker-compose-gitlab.yml up -d
 services:
   api:

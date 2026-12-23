@@ -149,6 +149,8 @@ Si la base vient d'un GitLab plus ancien, la migration s'arrête tout de suite a
 
 Il manque quelques colonnes à la base des toutes premières versions. Avec GitLab 19.0, les variables CI/CD de l'instance ne peuvent pas être cachées (*masked and hidden*) : tout le reste est identique.
 
+Un GitLab créé avant 2024 garde des identifiants plus petits (`integer` au lieu de `bigint`) dans beaucoup de tables. Gitness marche avec les deux, et ne les convertit pas.
+
 Vérifiez que le stockage est le bon :
 
 ```shell

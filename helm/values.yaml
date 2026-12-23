@@ -24,7 +24,7 @@ api:
     username: admin
     email: admin@example.com
     password: ""
-  # Any other variable of gitness-doc/configuration.md
+  # Any other variable of gitness-doc/docs/configuration.md
   extra_env: {}
   # Variables read from existing secrets
   extra_secrets: []

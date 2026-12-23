@@ -1,6 +1,6 @@
 # gitness-runner
 
-A light CI runner in Go, which speaks the GitLab runner protocol. Installation, executors and variables: [Runners](../gitness-doc/runners.md).
+A light CI runner in Go, which speaks the GitLab runner protocol. Installation, executors and variables: [Runners](../gitness-doc/docs/runners.md).
 
 ## Test it
 

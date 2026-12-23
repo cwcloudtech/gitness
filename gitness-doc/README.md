@@ -1,32 +1,12 @@
----
-tags:
-  - gitness
----
+# gitness-doc
 
-# Gitness
+The documentation of gitness, a [Docusaurus](https://docusaurus.io) site. The pages are in [docs](./docs/README.md), their French translation in `i18n/fr/docusaurus-plugin-content-docs/current`.
 
-Gitness is a lighter, open source remake of GitLab Community Edition, in Go and React. It works on GitLab's own PostgreSQL database and files, with the same API, the same CI/CD and the same runners: it can take the place of an existing GitLab, at the same address.
+```shell
+pnpm install --frozen-lockfile
+pnpm start               # English, http://localhost:3000
+pnpm start --locale fr   # French
+pnpm build               # both, in build/
+```
 
-The API, git over HTTP and SSH and the background jobs are one Go program, without Redis and without any other service than PostgreSQL.
-
-## Install and run
-
-* [Installation](./installation.md): Docker Compose or Kubernetes
-* [Migrate a GitLab Omnibus to Gitness](./migrate-from-gitlab.md)
-* [Configuration](./configuration.md): all the environment variables
-* [Sign-in: MFA, Google, GitHub, Keycloak](./sign-in.md)
-* [E-mails: CWCloud, Brevo, SendGrid, SMTP](./emails.md)
-* [Run several instances of the API](./scaling.md)
-* [Metrics, logs, traces and Discord](./observability.md)
-
-## Use
-
-* [CI/CD](./ci-cd.md): `.gitness-ci.yml` or `.gitlab-ci.yml`, Auto DevOps
-* [Runners](./runners.md): docker, shell, Kubernetes and the others
-* [Command line](./cli.md)
-* [API and webhooks](./api.md)
-* [AI assistant and MCP server](./ai.md)
-
-## Know its limits
-
-* [Differences with GitLab](./differences-with-gitlab.md)
+The contact form calls the `contactreq` API of [CWCloud](https://www.cwcloud.tech). Its settings are in `static/config.js`, where `envsubst` has to replace `${CWCLOUD_API_URL}` and `${CWCLOUD_CONTACT_FORM_ID}` when the site is served: without them, the page says that the form isn't configured.

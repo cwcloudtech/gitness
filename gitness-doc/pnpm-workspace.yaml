@@ -1,0 +1,7 @@
+# Only the settings of pnpm: there is no other member.
+allowBuilds:
+  core-js: true
+  core-js-pure: true
+# Docusaurus 3.10 doesn't build with the newer ones (same version as cwcloud-website).
+overrides:
+  webpack: 5.105.0

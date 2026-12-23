@@ -4,7 +4,7 @@ A lighter, open source remake of GitLab CE in Go and React. It works on GitLab's
 
 ## Documentation
 
-The whole documentation is in [gitness-doc](./gitness-doc/README.md). To take over an existing GitLab, read [Migrate a GitLab Omnibus to Gitness](./gitness-doc/migrate-from-gitlab.md).
+The whole documentation is in [gitness-doc](./gitness-doc/docs/README.md), in English and in French. It's a Docusaurus site: see [how to run it](./gitness-doc/README.md). To take over an existing GitLab, read [Migrate a GitLab Omnibus to Gitness](./gitness-doc/docs/migrate-from-gitlab.md).
 
 ## Getting started
 
@@ -32,7 +32,7 @@ Then open http://localhost:3000. The account of the first administrator is in [.
 | `gitness-runner` | CI/CD runner (Go) |
 | `gitness-cli` | Command line, with an MCP server and an agent (Go) |
 | `gitness-db` | Flyway migrations |
-| `gitness-doc` | Documentation |
+| `gitness-doc` | Documentation (Docusaurus, English and French) |
 
 ## Licence
 

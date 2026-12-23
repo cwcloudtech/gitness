@@ -52,7 +52,7 @@ MIT licence like cwclock (use the same LICENCE file).
 
 ## Implementation (shipped, 0.0.1)
 
-Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and French), with a [tutorial to migrate an Omnibus GitLab](../gitness-doc/migrate-from-gitlab.md).
+Everything is documented in [gitness-doc](../gitness-doc/docs/README.md) (English and French), with a [tutorial to migrate an Omnibus GitLab](../gitness-doc/docs/migrate-from-gitlab.md).
 
 ### What was delivered
 
@@ -74,7 +74,7 @@ Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and
 * `gitness-api/internal/mail`: one adapter for each provider (CWCloud, Brevo, SendGrid, SMTP), like `internal/adapters/emails` of cwcloud. The first one which is set sends, like in cwmerch. Everything is in the database (`V5__mail.sql`), the secrets are encrypted.
 * The queue is `gitness_jobs`, with its own workers. A refusal of the provider isn't tried again, the other failures are.
 * Notifications with the levels, the subscriptions and the API of GitLab (`notification_settings`), forgotten password, confirmation of the addresses, invitation of a user, security notices. In the 8 languages.
-* See [E-mails](../gitness-doc/emails.md).
+* See [E-mails](../gitness-doc/docs/emails.md).
 * Fixed on the way: the runners of a project or a group got an error 500 when they asked for a job.
 
 ### First administrator (0.0.3)
@@ -90,6 +90,19 @@ Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and
 ### Any GitLab 19.x (0.0.5)
 
 0.0.4 refused the databases older than GitLab 19.8. Now any 19.x is taken over, from the 19.0, and GitLab's own tables are never changed. The columns which came after the 19.0 are optional in the code (`db.HasColumn`): `ci_runners.uuid`, `merge_request_reviewers.updated_at`, `ci_instance_variables.hidden`. Checked on the schemas of 19.0.0 and 19.7.0 with PostgreSQL 13, and on an empty database: same answers of the API, pipelines included.
+
+### The ids of an old GitLab (0.0.6)
+
+A GitLab created before 2024 keeps `integer` ids where the newer ones have `bigint`: `namespaces.traversal_ids` is `integer[]`, and `V2` failed on it. GitLab's columns stay as they are, gitness works with both types:
+
+* `V6` replaces the functions of the rights: they go down the groups with `parent_id` instead of comparing arrays. `beforeEachMigrate.sql` lets `V2` and `V3` pass without checking theirs, so that the files already applied elsewhere don't change.
+* In the API, an array of ids is compared with a parameter, which takes the type of the column, and an id used twice in an `INSERT` or an `UPDATE` says its type (`$1::bigint`).
+
+Checked on PostgreSQL 13 with the schema of 19.7 and 535 columns in `integer`, next to a new database: same rights and same answers for the 240 `GET` routes, projects, groups, merge requests, pipelines and runners, without any SQL error.
+
+### Documentation site (begun in 0.0.6)
+
+`gitness-doc` is a Docusaurus site like the wiki of uprodit (English, French in `i18n/fr`, local search), with a contact form which uses the `contactreq` API of cwcloud like cwcloud-website. Still to do: the home page with its screenshots, the nginx image and its delivery, the deployment by the ansible role.
 
 ### Reference projects
 
@@ -111,5 +124,5 @@ The API, the pipelines and two instances at the same time on PostgreSQL 13 and 1
 
 * Answers by e-mail, summary of a push by e-mail.
 * PostgreSQL 10 to 12: the schema of GitLab needs the version 13.
-* Container and package registries, Pages, object storage, SAML, LDAP, WebAuthn, OAuth provider, GraphQL: see [Differences with GitLab](../gitness-doc/differences-with-gitlab.md).
+* Container and package registries, Pages, object storage, SAML, LDAP, WebAuthn, OAuth provider, GraphQL: see [Differences with GitLab](../gitness-doc/docs/differences-with-gitlab.md).
 * The `deploy` job upgrades `roles/gitness` of infra-playbook (`ci/app/upgrades/main.json`): it hasn't run for real yet.
