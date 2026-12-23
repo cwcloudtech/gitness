@@ -1,5 +1,6 @@
 {
   "logo.alt": {"message": "gitness"},
   "item.label.Documentation": {"message": "Documentation"},
-  "item.label.Contact": {"message": "Contact"}
+  "item.label.Contact": {"message": "Contact"},
+  "item.label.CWCloud instance": {"message": "Instance de CWCloud"}
 }

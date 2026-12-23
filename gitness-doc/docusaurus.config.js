@@ -63,12 +63,14 @@ export default {
         {name: 'keywords', content: 'gitness, git, gitlab, ci/cd, runner, self-hosted'},
       ],
       colorMode: {respectPrefersColorScheme: true},
+      // The icons are CSS masks, by className (src/css/custom.css, "Navbar").
       navbar: {
         logo: {alt: 'gitness', src: 'img/logo.svg', width: 86, height: 46},
         items: [
-          {type: 'doc', docId: 'README', label: 'Documentation', position: 'left'},
-          {type: 'doc', docId: 'contact', label: 'Contact', position: 'left'},
+          {to: '/docs', activeBaseRegex: '/docs(?!/contact)', label: 'Documentation', position: 'left', className: 'cwc-nav-ic cwc-nav-ic-docs'},
+          {to: '/docs/contact', label: 'Contact', position: 'left', className: 'cwc-nav-ic cwc-nav-ic-contact'},
           {type: 'localeDropdown', position: 'right'},
+          {label: 'CWCloud instance', href: 'https://gitness.cwcloud.tech/explore', position: 'right', className: 'cwc-nav-ic cwc-nav-ic-console cwc-nav-cta'},
         ],
       },
       footer: {

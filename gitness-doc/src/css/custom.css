@@ -8,6 +8,9 @@
   --ifm-color-primary-lighter: #ce4c0c;
   --ifm-color-primary-lightest: #e9560d;
   --ifm-code-font-size: 95%;
+  --ifm-font-family-base: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ifm-font-family-monospace: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ifm-navbar-height: 4rem;
 }
 [data-theme='dark'] {
   --ifm-color-primary: #fc8d52;
@@ -21,7 +24,90 @@
   --ifm-background-surface-color: #1f1e24;
   --ifm-footer-background-color: #1f1e24;
 }
+
+/* ------------------------------------------------------------------ */
+/* Navbar (cwcloud-website), in the orange of gitness                 */
+/* ------------------------------------------------------------------ */
+.navbar {
+  padding: 0.5rem 1.25rem;
+  background-color: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  box-shadow: 0 1px 0 rgba(24, 23, 29, 0.06), 0 8px 24px -18px rgba(24, 23, 29, 0.35);
+}
+[data-theme='dark'] .navbar {
+  background-color: rgba(24, 23, 29, 0.78);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px -18px #000;
+}
+/* The filter would keep the mobile menu inside the bar. */
+.navbar-sidebar--show { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.navbar__brand { flex-shrink: 0; margin-right: 1.25rem; }
 .navbar__logo { height: 100%; }
+.navbar__item { padding: 0 0.15rem; }
+.navbar .navbar__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--cwc-muted);
+  white-space: nowrap;
+  border-radius: 999px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.navbar .navbar__link:hover {
+  color: var(--cwc-ink);
+  background-color: rgba(252, 109, 38, 0.1);
+  text-decoration: none;
+}
+.navbar .navbar__link--active {
+  color: var(--ifm-color-primary);
+  background-color: rgba(252, 109, 38, 0.14);
+}
+/* The links to another site: the button is enough, without the arrow of Docusaurus */
+.navbar__link > svg[class*='iconExternalLink'], .navbar-sidebar .menu__link > svg[class*='iconExternalLink'] { display: none; }
+
+/* Icons: an SVG mask painted with the colour of the link */
+.cwc-nav-ic::before {
+  content: "";
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  background-color: currentColor;
+  -webkit-mask: var(--cwc-nav-icon) center / contain no-repeat;
+  mask: var(--cwc-nav-icon) center / contain no-repeat;
+}
+.cwc-nav-ic-docs { --cwc-nav-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2019.5v-15A2.5%202.5%200%200%201%206.5%202H20v20H6.5a2.5%202.5%200%200%201%200-5H20%22/%3E%3C/svg%3E"); }
+.cwc-nav-ic-contact { --cwc-nav-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20width%3D%2220%22%20height%3D%2216%22%20x%3D%222%22%20y%3D%224%22%20rx%3D%222%22/%3E%3Cpath%20d%3D%22m22%207-10%206L2%207%22/%3E%3C/svg%3E"); }
+.cwc-nav-ic-console { --cwc-nav-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m4%2017%206-6-6-6%22/%3E%3Cpath%20d%3D%22M12%2019h8%22/%3E%3C/svg%3E"); }
+
+.navbar__item.dropdown > .navbar__link:after { margin-left: 0.15rem; border-width: 0.3em 0.3em 0; opacity: 0.6; }
+.navbar .dropdown__menu {
+  min-width: 10rem;
+  padding: 0.4rem;
+  border: 1px solid var(--cwc-border);
+  border-radius: 0.9rem;
+  box-shadow: 0 18px 40px -16px rgba(24, 23, 29, 0.35);
+}
+.navbar .dropdown__link { padding: 0.5rem 0.7rem; font-size: 0.88rem; color: var(--cwc-ink); border-radius: 0.6rem; }
+.navbar .dropdown__link:hover, .navbar .dropdown__link--active { color: var(--ifm-color-primary); background-color: rgba(252, 109, 38, 0.12); }
+
+/* The instance of CWCloud, as the main button */
+.navbar .navbar__link.cwc-nav-cta {
+  margin: 0 0.5rem 0 0.25rem;
+  font-weight: 600;
+  color: var(--cwl-btn-ink);
+  background: linear-gradient(135deg, #fd8a4e, #fc6d26);
+  box-shadow: 0 6px 16px -8px rgba(252, 109, 38, 0.8);
+}
+.navbar .navbar__link.cwc-nav-cta:hover { color: var(--cwl-btn-ink); filter: brightness(1.06); }
+.navbar .navbar__search input { border-radius: 999px; }
+
+/* Under this width the links are in the menu, with the same icons. */
+@media (max-width: 996px) { .navbar .navbar__item { display: none; } }
+.navbar-sidebar .menu__link { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.75rem; border-radius: 0.6rem; }
+
 .footer { padding: 1.5rem; }
 .footer a { font-weight: 600; }
 
