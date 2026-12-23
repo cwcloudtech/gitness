@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +37,8 @@ func (e timeoutError) Error() string {
 // run is a job being run.
 type run struct {
 	*Runner
+	conf   config.Config // the one of the runner, or changed by the driver of the job
+	slot   int
 	job    *client.Job
 	vars   vars.Set
 	dir    string
@@ -55,8 +59,9 @@ func (r *Runner) runJob(abort context.Context, job *client.Job) {
 	log := slog.With("job", job.ID, "project", job.JobInfo.ProjectFullPath)
 	log.Info("job started", "name", job.JobInfo.Name)
 
-	j := &run{Runner: r, job: job}
-	j.setVariables(slot, project)
+	j := &run{Runner: r, conf: r.conf, slot: slot, job: job}
+	j.addDefaults()
+	j.setVariables(project)
 
 	hard, stopHard := context.WithCancelCause(context.Background())
 	defer stopHard(nil)
@@ -96,8 +101,20 @@ func (r *Runner) runJob(abort context.Context, job *client.Job) {
 	}}, j.spans)
 }
 
+// addDefaults adds the variables and the hook of the configuration of the runner. Those of the job win.
+func (r *run) addDefaults() {
+	var list []vars.Variable
+	for _, k := range slices.Sorted(maps.Keys(r.conf.Environment)) {
+		list = append(list, vars.Variable{Key: k, Value: r.conf.Environment[k], Public: true})
+	}
+	r.job.Variables = append(list, r.job.Variables...)
+	if r.conf.PreSourcesScript != "" {
+		r.job.Hooks = append([]client.Hook{{Name: "pre_get_sources_script", Script: []string{r.conf.PreSourcesScript}}}, r.job.Hooks...)
+	}
+}
+
 // setVariables adds the variables that only the runner knows, and expands them all.
-func (r *run) setVariables(slot, project int) {
+func (r *run) setVariables(project int) {
 	short := shortToken(r.c.Token)
 	set := vars.Set{List: r.job.Variables}
 	projectPath := r.job.JobInfo.ProjectFullPath
@@ -108,7 +125,7 @@ func (r *run) setVariables(slot, project int) {
 		projectPath = fmt.Sprintf("project-%d", r.job.JobInfo.ProjectID)
 	}
 	builds := r.conf.BuildsDir
-	if r.conf.Executor == "shell" {
+	if r.conf.SharedBuilds {
 		builds = path.Join(builds, short, strconv.Itoa(project))
 	}
 	goos, arch := config.Platform()
@@ -117,14 +134,14 @@ func (r *run) setVariables(slot, project int) {
 	}
 	add("CI_BUILDS_DIR", builds)
 	add("CI_SERVER", "yes")
-	add("CI_CONCURRENT_ID", strconv.Itoa(slot))
+	add("CI_CONCURRENT_ID", strconv.Itoa(r.slot))
 	add("CI_CONCURRENT_PROJECT_ID", strconv.Itoa(project))
 	add("CI_RUNNER_SHORT_TOKEN", short)
 	add("CI_RUNNER_VERSION", r.version)
 	add("CI_RUNNER_REVISION", r.revision)
 	add("CI_RUNNER_EXECUTABLE_ARCH", goos+"/"+arch)
 	add("CI_JOB_TIMEOUT", strconv.Itoa(r.job.RunnerInfo.Timeout))
-	if r.conf.Executor == "shell" {
+	if r.conf.SharedBuilds {
 		add("CI_SHARED_ENVIRONMENT", "true")
 	} else {
 		add("CI_DISPOSABLE_ENVIRONMENT", "true")
@@ -171,7 +188,8 @@ func (r *run) run(project int) error {
 	fmt.Fprintf(r.log, "Running with gitness-runner %s (%s)\n  on %s %s, system ID: %s\n", r.version, r.revision, r.conf.Name, short, r.c.SystemID)
 
 	var err error
-	r.exec, err = executor.New(r.conf, &executor.Job{Job: r.job, Vars: r.vars, Slot: project, RunnerID: short, SystemID: r.c.SystemID, Log: r.log})
+	job := &executor.Job{Job: r.job, Vars: r.vars, Slot: project, RunnerID: short, SystemID: r.c.SystemID, Log: r.log}
+	r.exec, err = executor.New(r.conf, job, r.pool)
 	if err != nil {
 		return err
 	}
@@ -181,6 +199,13 @@ func (r *run) run(project int) error {
 		r.exec.Cleanup(ctx)
 	}()
 	err = r.section("prepare_executor", fmt.Sprintf("Preparing the %q executor", r.conf.Executor), func() error {
+		if e, ok := r.exec.(executor.Configurer); ok {
+			if r.conf, err = e.Configure(r.soft); err != nil {
+				return err
+			}
+			r.setVariables(project)
+			job.Vars = r.vars
+		}
 		return r.attempts("EXECUTOR_JOB_SECTION_ATTEMPTS", func() error { return r.exec.Prepare(r.soft) })
 	})
 	if err != nil {
@@ -276,7 +301,8 @@ func (r *run) scripts() error {
 		}
 		title := fmt.Sprintf("Executing %q stage of the job script", "step_"+s.Name)
 		err := r.section("step_"+s.Name, title, func() error {
-			return r.exec.Script(ctx, executor.Script(r.vars, r.dir, nil, s.Script))
+			commands := append(append([]string{r.conf.PreBuildScript}, s.Script...), r.conf.PostBuildScript)
+			return r.exec.Script(ctx, "step_"+s.Name, executor.ScriptFor(r.conf, r.vars, r.dir, nil, commands))
 		})
 		if ctx.Err() != nil {
 			return err
@@ -303,7 +329,7 @@ func (r *run) afterScript(err error) {
 		ctx, cancel := context.WithTimeoutCause(r.hard, limit, timeoutError{limit})
 		defer cancel()
 		e := r.section("after_script", "Running after_script", func() error {
-			return r.exec.Script(ctx, executor.Script(r.vars, r.dir, map[string]string{"CI_JOB_STATUS": status}, s.Script))
+			return r.exec.Script(ctx, "after_script", executor.ScriptFor(r.conf, r.vars, r.dir, map[string]string{"CI_JOB_STATUS": status}, s.Script))
 		})
 		if e != nil {
 			r.log.Printf(trace.Yellow, "WARNING: after_script failed, but job will continue unaffected: %v", e)

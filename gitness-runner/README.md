@@ -1,6 +1,6 @@
 # gitness-runner
 
-A light CI runner in Go, without any dependency. It speaks the GitLab runner protocol: it works with gitness and with a GitLab, and gitness also accepts the official `gitlab-runner`.
+A light CI runner in Go. It speaks the GitLab runner protocol: it works with gitness and with a GitLab, and gitness also accepts the official `gitlab-runner`.
 
 ## Start it
 
@@ -17,9 +17,49 @@ docker run -d --name gitness-runner --restart unless-stopped --stop-timeout 3700
 
 The same image runs next to each job, to fetch the sources, the cache and the artifacts: with the `docker` executor, it has to be on the Docker host under the name `GITNESS_RUNNER_HELPER_IMAGE`.
 
-Without docker: `CGO_ENABLED=0 go build -ldflags "-X main.version=1.0.0" .`, then `GITNESS_RUNNER_EXECUTOR=shell ./gitness-runner`. The jobs then have the rights of the runner on the machine.
+### On a machine, with a package
+
+A release has a `.deb` and a `.rpm` (amd64, arm64, 386, armv6), for the `shell` executor by default:
+
+```shell
+apt install ./gitness-runner_1.0.0_linux_amd64.deb     # or: dnf install ./gitness-runner_1.0.0_linux_amd64.rpm
+vi /etc/gitness-runner/gitness-runner.env              # GITNESS_URL and GITNESS_RUNNER_TOKEN
+systemctl enable --now gitness-runner
+journalctl -u gitness-runner -f
+```
+
+The service runs as the user `gitness-runner`, whose home, `/var/lib/gitness-runner`, has the sources and the caches. It doesn't start without a token. An upgrade keeps the configuration, and restarts the service once the running jobs are done.
+
+### With the binary alone
+
+`gitness-runner-<system>-<architecture>` of a release (Linux, macOS, Windows), or `CGO_ENABLED=0 go build -ldflags "-X main.version=1.0.0" .`, then `GITNESS_RUNNER_EXECUTOR=shell ./gitness-runner`. The jobs of the `shell` executor have the rights of the runner on the machine, which needs git (and git-lfs).
 
 `SIGTERM` stops asking for jobs and waits for the running ones; a second one aborts them.
+
+| Command | |
+| --- | --- |
+| `gitness-runner` | Takes jobs and runs them |
+| `gitness-runner version` | The version |
+| `gitness-runner help` | |
+| `gitness-runner helper` | A stage of a job, for the runner itself |
+
+## Executors
+
+| `GITNESS_RUNNER_EXECUTOR` | Where the jobs run |
+| --- | --- |
+| `docker` (default) | In containers, with `image` and `services` |
+| `docker-windows` | The same in Windows containers, with PowerShell |
+| `docker-autoscaler` | In the containers of machines created on demand |
+| `kubernetes` | In pods, with `image` and `services` |
+| `shell` | On the machine of the runner |
+| `ssh` | On another machine |
+| `instance` | On machines created on demand |
+| `virtualbox`, `parallels` | In a virtual machine cloned from yours |
+| `custom` | Wherever your programs say, as with the custom executor of GitLab |
+
+A process is one runner with one executor: start several of them for several runners, each with its own `GITNESS_RUNNER_DATA`.
+
+What was tested: `docker`, `shell`, `ssh`, `custom`, `kubernetes` (on kind) and `docker-autoscaler` with real jobs, `instance` with containers as machines. **`virtualbox` and `parallels` were only tested with fake `VBoxManage` and `prlctl` programs, and `docker-windows` not at all.**
 
 ## Configure it
 
@@ -39,12 +79,15 @@ Without docker: `CGO_ENABLED=0 go build -ldflags "-X main.version=1.0.0" .`, the
 | `GITNESS_RUNNER_METRICS_ADDR` | `:9252` | `/metrics` (Prometheus) and `/health`, or `off` |
 | `GITNESS_OTEL_ENDPOINT` | | OTLP over HTTP, e.g. `http://collector:4318` |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | or `text` |
-| `GITNESS_RUNNER_EXECUTOR` | `docker` | `docker`, `shell` or `kubernetes` |
-| `GITNESS_RUNNER_SHELL` | `bash` | Of the `shell` executor |
-| `GITNESS_RUNNER_BUILDS_DIR` | `/builds`, `<data>/builds` with `shell` | |
-| `GITNESS_RUNNER_CACHE_DIR` | a volume with `docker`, `<data>/cache` with `shell` | A directory of the host |
+| `GITNESS_RUNNER_EXECUTOR` | `docker` | See above |
+| `GITNESS_RUNNER_SHELL` | `bash`, `powershell` on Windows | Of the `shell` and `custom` executors. `pwsh` and `powershell` give PowerShell scripts to all the executors |
+| `GITNESS_RUNNER_BUILDS_DIR` | `/builds`, `<data>/builds` with `shell`, `C:/builds` with `docker-windows`, else `/var/tmp/gitness-runner/builds` | |
+| `GITNESS_RUNNER_CACHE_DIR` | a volume with containers, `<data>/cache` with `shell`, else `/var/tmp/gitness-runner/cache` | A directory where the jobs run |
+| `GITNESS_RUNNER_ENVIRONMENT` | | Variables given to each job, `{"NAME": "value"}`. Those of the job win |
+| `GITNESS_RUNNER_PRE_GET_SOURCES_SCRIPT` | | Commands before getting the sources |
+| `GITNESS_RUNNER_PRE_BUILD_SCRIPT`, `GITNESS_RUNNER_POST_BUILD_SCRIPT` | | Commands before and after the script |
 
-With `docker` and `kubernetes`:
+With `docker`, `docker-windows`, `docker-autoscaler` and `kubernetes`:
 
 | Variable | Default | |
 | --- | --- | --- |
@@ -54,22 +97,101 @@ With `docker` and `kubernetes`:
 | `GITNESS_RUNNER_ALLOWED_PULL_POLICIES` | the previous one | What a job can ask for |
 | `GITNESS_RUNNER_PRIVILEGED` | `false` | For docker in docker. The jobs are then root on the host |
 | `GITNESS_RUNNER_MEMORY`, `_CPUS` | | Limits of a job, e.g. `2g`, `1.5` |
+| `GITNESS_RUNNER_ALLOWED_IMAGES`, `GITNESS_RUNNER_ALLOWED_SERVICES` | everything | Patterns: `registry.example.com/**,ruby:*` |
 | `GITNESS_RUNNER_EXTRA_HOSTS` | | `name:ip,...` |
 | `GITNESS_RUNNER_SERVICES_TIMEOUT` | `30` | Seconds to wait for the services |
-| `DOCKER_HOST`, `DOCKER_CERT_PATH` | `unix:///var/run/docker.sock` | |
+| `DOCKER_HOST`, `DOCKER_CERT_PATH` | `unix:///var/run/docker.sock`, `npipe:////./pipe/docker_engine` on Windows | |
 | `GITNESS_RUNNER_NETWORK` | one per job | An existing docker network |
-| `GITNESS_RUNNER_VOLUMES` | | docker: `/host:/container[:ro],...` |
+| `GITNESS_RUNNER_VOLUMES` | | `/host:/container[:ro],...`, or `/container` for a volume |
+| `GITNESS_RUNNER_DOCKER_HOST_CONFIG` | | The other options of docker, merged in the `HostConfig` of its API: `{"CapAdd": ["NET_ADMIN"], "ShmSize": 1073741824, "Dns": ["10.0.0.2"]}` |
 
-With `kubernetes`, in a cluster (its service account needs pods, pods/exec, pods/log and secrets) or from outside with a URL and a token:
+`docker-windows` needs a helper image for Windows, with git and `gitness-runner.exe` in the `PATH`: none is published.
 
-| Variable | Default |
-| --- | --- |
-| `GITNESS_RUNNER_KUBERNETES_URL`, `_TOKEN`, `_CA_FILE` | those of the pod |
-| `GITNESS_RUNNER_KUBERNETES_NAMESPACE` | that of the pod |
-| `GITNESS_RUNNER_KUBERNETES_SERVICE_ACCOUNT` | |
-| `GITNESS_RUNNER_KUBERNETES_CACHE_CLAIM` | a volume claim for the cache |
-| `GITNESS_RUNNER_KUBERNETES_NODE_SELECTOR` | `key=value,...` |
-| `GITNESS_RUNNER_KUBERNETES_POD_TIMEOUT` | `300` |
+### kubernetes
+
+The cluster is the one of `GITNESS_RUNNER_KUBERNETES_URL`, else of `GITNESS_RUNNER_KUBERNETES_KUBECONFIG`, else the one the runner is in, else the one of `kubectl` (`KUBECONFIG`, `~/.kube/config`). The runner has to create and delete pods and secrets, and to use pods/exec and pods/log.
+
+| Variable, after `GITNESS_RUNNER_KUBERNETES_` | Default | |
+| --- | --- | --- |
+| `URL`, `TOKEN`, `CA_FILE` | | |
+| `KUBECONFIG`, `CONTEXT` | , the current one | With certificates, a token or a program (`exec`) |
+| `NAMESPACE` | that of the pod or of the context, else `default` | |
+| `SERVICE_ACCOUNT` | | Without it, the jobs have no token of the cluster |
+| `CPU_REQUEST`, `CPU_LIMIT`, `MEMORY_REQUEST`, `MEMORY_LIMIT`, `EPHEMERAL_STORAGE_REQUEST`, `EPHEMERAL_STORAGE_LIMIT` | `GITNESS_RUNNER_CPUS` and `_MEMORY` for the limits | Of the job. With `SERVICE_` or `HELPER_` before: of the services, of the helper |
+| `<one of these>_OVERWRITE_MAX_ALLOWED` | | The most that a job can ask for with its variable `KUBERNETES_<one of these>` |
+| `NODE_SELECTOR` | | `key=value,...` |
+| `TOLERATIONS` | | `key=value:effect,...`, the value and the effect being optional |
+| `PULL_SECRETS` | | Names of secrets |
+| `CACHE_CLAIM` | | A volume claim for the cache |
+| `RUNTIME_CLASS`, `PRIORITY_CLASS` | | |
+| `POD_LABELS`, `POD_ANNOTATIONS` | | `key=value,...` |
+| `POD_SPEC` | | JSON merged in the spec of the pods, for the rest: `{"affinity": {...}, "containers": [{"name": "build", "securityContext": {...}}]}`. The containers are `build`, `helper` and `service-<n>` |
+| `POD_TIMEOUT` | `300` | Seconds |
+| `NAMESPACE_OVERWRITE_ALLOWED`, `SERVICE_ACCOUNT_OVERWRITE_ALLOWED`, `NODE_SELECTOR_OVERWRITE_ALLOWED` | | Regular expressions of what a job can ask for with `KUBERNETES_NAMESPACE_OVERWRITE`, `KUBERNETES_SERVICE_ACCOUNT_OVERWRITE` and `KUBERNETES_NODE_SELECTOR_<name>` |
+
+### ssh
+
+| Variable, after `GITNESS_RUNNER_SSH_` | Default | |
+| --- | --- | --- |
+| `HOST`, `PORT`, `USER` | , `22`, `root` | |
+| `IDENTITY_FILE`, `PASSWORD` | | A private key without a passphrase, or a password |
+| `KNOWN_HOSTS_FILE` | `~/.ssh/known_hosts` | |
+| `DISABLE_STRICT_HOST_KEY_CHECKING` | `false` | Accepts any machine: only for the ones that were just created |
+| `TIMEOUT` | `180` | Seconds to wait for a machine that starts |
+
+The machine is a Unix with git. The runner copies itself there, in `~/.gitness-runner/bin`. For another platform, put the binary of the release in `GITNESS_RUNNER_HELPER_DIR` (`/usr/share/gitness-runner`), e.g. `gitness-runner-linux-arm64`. Without it, the jobs only get their sources: no LFS, caches nor artifacts.
+
+These variables are those of `instance`, `docker-autoscaler`, `virtualbox` and `parallels` too.
+
+### instance and docker-autoscaler
+
+The runner creates and removes the machines with your commands (`sh -c`), whatever they call: the command line of a cloud, Terraform, `docker-machine`... The plugins of GitLab (fleeting) aren't supported. The name of the machine is in `GITNESS_INSTANCE_NAME`, and its address in `GITNESS_INSTANCE_ADDRESS`.
+
+| Variable, after `GITNESS_RUNNER_INSTANCE_` | Default | |
+| --- | --- | --- |
+| `CREATE_COMMAND` | | Creates a machine. The last word that it prints is the address, `host` or `host:port` |
+| `REMOVE_COMMAND` | | Removes it |
+| `LIST_COMMAND` | | Prints a name per line, and the address if it's needed to remove the machine. At its start, the runner removes the machines that it left |
+| `READY_COMMAND` | | Run on the machine until it succeeds, e.g. `docker info` |
+| `MAX`, `CAPACITY` | `1`, `1` | How many machines, and how many jobs at once on each |
+| `MAX_USE` | `1` | How many jobs before a machine is removed, `0` for no limit |
+| `IDLE`, `IDLE_TIME` | `0`, `300` | How many machines wait for the jobs, and the seconds before the others are removed |
+| `ACQUIRE_TIMEOUT` | `900` | Seconds to get a machine |
+| `REMOVE_ON_SHUTDOWN` | `true` | |
+
+`GITNESS_RUNNER_CONCURRENCY` is at most `MAX` x `CAPACITY`. With `docker-autoscaler`, the SSH user has to be allowed to use `/var/run/docker.sock`.
+
+```shell
+GITNESS_RUNNER_EXECUTOR=docker-autoscaler
+GITNESS_RUNNER_INSTANCE_CREATE_COMMAND='my-cloud create "$GITNESS_INSTANCE_NAME" --image docker >&2 && my-cloud ip "$GITNESS_INSTANCE_NAME"'
+GITNESS_RUNNER_INSTANCE_REMOVE_COMMAND='my-cloud delete "$GITNESS_INSTANCE_NAME"'
+GITNESS_RUNNER_INSTANCE_LIST_COMMAND='my-cloud list --names'
+```
+
+### virtualbox and parallels
+
+Your virtual machine has an SSH server, git, and the user of `GITNESS_RUNNER_SSH_USER`. A clone is made for each concurrent job, and goes back to its first snapshot before each job.
+
+| Variable, after `GITNESS_RUNNER_VM_` | Default | |
+| --- | --- | --- |
+| `BASE_NAME` | | Your machine |
+| `DISABLE_SNAPSHOTS` | `false` | A new clone for each job |
+| `BASE_SNAPSHOT`, `BASE_FOLDER`, `START_TYPE` | the current snapshot, , `headless` | virtualbox |
+| `TEMPLATE_NAME`, `TIME_SERVER` | `<base>-template`, `time.apple.com` | parallels |
+
+### custom
+
+The drivers written for the custom executor of `gitlab-runner` have the same arguments, stages, `CUSTOM_ENV_*` variables, files and exit codes.
+
+| Variable, after `GITNESS_RUNNER_CUSTOM_` | Default | |
+| --- | --- | --- |
+| `RUN_EXEC` | | Runs a script: its path, then the name of the stage |
+| `CONFIG_EXEC`, `PREPARE_EXEC`, `CLEANUP_EXEC` | | Optional |
+| `CONFIG_ARGS`, `PREPARE_ARGS`, `RUN_ARGS`, `CLEANUP_ARGS` | | Words, or a JSON list |
+| `CONFIG_EXEC_TIMEOUT`, `PREPARE_EXEC_TIMEOUT`, `CLEANUP_EXEC_TIMEOUT` | `3600` | Seconds |
+| `GRACEFUL_KILL_TIMEOUT` | `600` | Seconds between the signals `TERM` and `KILL` when a job is stopped |
+
+The stages other than the scripts need `gitness-runner` where they run: without it, the jobs only get their sources.
 
 ## Limits
 
@@ -77,9 +199,16 @@ With `kubernetes`, in a cluster (its service account needs pods, pods/exec, pods
 * No `run:` steps, no job inputs, no web terminal, no secrets of a vault.
 * With `kubernetes`, a job clones again each time, and a service is only waited for with `HEALTHCHECK_TCP_PORT`.
 
+* On Windows, the runner isn't a service by itself.
+
 ## Test it
 
 ```shell
 go test ./...
-docker build --target runner -t gitness-runner:latest . && GITNESS_RUNNER_TEST_DOCKER=docker go test ./internal/runner
+docker build --target runner -t gitness-runner:latest .
+GITNESS_RUNNER_TEST_DOCKER=docker go test ./internal/runner       # or another executor, with its variables
 ```
+
+`GITNESS_RUNNER_TEST_HOST` is this machine as the jobs reach it (`host.docker.internal`). `virtualbox` and `parallels` take the programs of `internal/runner/testdata/fake`, with an image that has an SSH server in `FAKE_IMAGE`.
+
+From the root of the repository, `ci/runner/validate.sh` does the lint, the tests and gosec, `ci/runner/test-release.sh` builds the binaries and the packages in `dist`, and `ci/runner/release.sh` publishes them in the release of a tag, on the server `RELEASE_URL`.

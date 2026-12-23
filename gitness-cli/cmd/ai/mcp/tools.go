@@ -64,8 +64,12 @@ func Tools(root *cobra.Command) []Tool {
 
 func tool(cmd *cobra.Command, path []string) Tool {
 	method, writes := cmd.Annotations[WriteKey]
+	prefix := "gitness_"
+	if path[0] == "admin" {
+		prefix = "" // the names of these tools start with admin_
+	}
 	t := Tool{
-		Name:        strings.ReplaceAll("gitness_"+strings.Join(path, "_"), "-", "_"),
+		Name:        strings.ReplaceAll(prefix+strings.Join(path, "_"), "-", "_"),
 		Description: cmd.Short,
 		Annotations: Annotations{ReadOnly: !writes, Destructive: method == "DELETE" || method == "ANY"},
 		path:        path, flags: map[string]string{},
@@ -74,7 +78,7 @@ func tool(cmd *cobra.Command, path []string) Tool {
 		t.Description = cmd.Long
 	}
 	properties := map[string]any{
-		"output": map[string]any{"type": "string", "enum": []string{"table", "json"}, "description": "table (the main fields, by default) or json (everything)"},
+		"output": map[string]any{"type": "string", "enum": []string{"table", "json", "pretty"}, "description": "table (the main fields, by default), json (everything) or pretty (a field per line)"},
 	}
 	required := []string{}
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
@@ -110,6 +114,9 @@ func tool(cmd *cobra.Command, path []string) Tool {
 	t.InputSchema = map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}
 	return t
 }
+
+// Admin tells if a tool needs an administrator.
+func (t Tool) Admin() bool { return t.path[0] == "admin" }
 
 // text is a JSON value as a flag takes it.
 func text(v any) string {

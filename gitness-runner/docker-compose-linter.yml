@@ -1,0 +1,16 @@
+services:
+  linter:
+    build:
+      context: .
+      dockerfile: Dockerfile.linter
+    volumes:
+      - .:/app
+  # Not checked: the errors that are ignored (G104), and what this program is made for: to run the commands and to read or
+  # write the files that its user gives (G204, G304, G703, G301, G302, G306).
+  gosec:
+    build:
+      context: .
+      dockerfile: Dockerfile.linter
+    volumes:
+      - .:/app
+    command: ["gosec", "-exclude=G104,G204,G301,G302,G304,G306,G703", "./..."]

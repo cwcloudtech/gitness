@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"syscall"
 	"time"
 
 	"gitness-runner/internal/config"
@@ -30,12 +29,15 @@ func (s *shell) Helper(ctx context.Context, spec helper.Spec) error {
 	return helper.Run(ctx, spec, s.job.Log)
 }
 
-func (s *shell) Script(ctx context.Context, script string) error {
+func (s *shell) Script(ctx context.Context, _, script string) error {
 	name := s.conf.Shell
-	if _, err := exec.LookPath(name); err != nil {
+	var args []string
+	if s.conf.PowerShell() {
+		args = powerShellArgs
+	} else if _, err := exec.LookPath(name); err != nil {
 		name = "sh"
 	}
-	cmd := exec.CommandContext(ctx, name)
+	cmd := exec.CommandContext(ctx, name, args...)
 	for _, kv := range os.Environ() { // the jobs don't have to know the token of the runner
 		if !strings.HasPrefix(kv, "GITNESS_") {
 			cmd.Env = append(cmd.Env, kv)
@@ -43,12 +45,11 @@ func (s *shell) Script(ctx context.Context, script string) error {
 	}
 	cmd.Env = append(cmd.Env, s.job.Vars.Env()...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(script), s.job.Log, s.job.Log
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	ownGroup(cmd)
 	cmd.WaitDelay = 5 * time.Second
 	err := cmd.Run()
 	if cmd.Process != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // what the script left in the background
+		killGroup(cmd) // what the script left in the background
 	}
 	if ctx.Err() != nil {
 		return context.Cause(ctx)

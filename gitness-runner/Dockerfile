@@ -5,13 +5,14 @@ FROM golang:${GOLANG_VERSION} AS build
 ARG VERSION=dev
 ARG REVISION=HEAD
 WORKDIR /src
-COPY go.mod ./
-COPY main.go ./
+COPY go.mod go.sum ./
+RUN go mod download
+COPY *.go ./
 COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION} -X main.revision=${REVISION}" -o /out/gitness-runner .
 
 FROM build AS unit_tests
-RUN apk add --no-cache bash git
+RUN apk add --no-cache bash git git-daemon
 CMD ["go", "test", "-v", "./..."]
 
 # The runner, and the helper started next to each job.

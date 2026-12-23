@@ -32,9 +32,9 @@ func configureCmd() *cobra.Command {
 	var url, token, format string
 	cmd := &cobra.Command{
 		Use:   "configure",
-		Short: "Set the address of the server and the token",
-		Long: `Set the address of the server and the token, in ~/.gitness/config.
-Without a flag, they're asked. The environment variables GITNESS_URL and GITNESS_TOKEN win over the file.`,
+		Short: "Set the address of the server and a personal access token",
+		Long: `Set the address of the server and a personal access token, in ~/.gitness/config.
+Without a flag, both are asked, and nothing else is needed. The environment variables GITNESS_URL and GITNESS_TOKEN win over the file.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if url == "" && token == "" && format == "" {
@@ -44,7 +44,7 @@ Without a flag, they're asked. The environment variables GITNESS_URL and GITNESS
 					line, _ := in.ReadString('\n')
 					return strings.TrimSpace(line)
 				}
-				url, token, format = ask("url"), ask("token"), ask("format")
+				url, token = ask("url"), ask("token")
 			}
 			for _, kv := range [][2]string{{"url", url}, {"token", token}, {"format", format}} {
 				if kv[1] != "" {
@@ -59,7 +59,7 @@ Without a flag, they're asked. The environment variables GITNESS_URL and GITNESS
 	}
 	cmd.Flags().StringVar(&url, "url", "", "The address of the server, e.g. https://git.example.com")
 	cmd.Flags().StringVar(&token, "token", "", "A personal access token with the api scope")
-	cmd.Flags().StringVar(&format, "format", "", "The default format: table, json or pretty")
+	cmd.Flags().StringVar(&format, "format", "", "The default format: pretty, json or table")
 	cmd.AddCommand(&cobra.Command{
 		Use: "set <key> <value>", Short: "Change a setting", Args: cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -114,8 +114,12 @@ func versionCmd(version string) *cobra.Command {
 	return &cobra.Command{
 		Use: "version", Short: "Show the version of the CLI and of the server", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			server, err := client.Get("/version")
+			if format(cmd) == output.JSON {
+				return show(cmd, client.Object{"version": version, "url": config.URL(), "server": server["version"]}, nil)
+			}
 			fmt.Fprintln(cmd.OutOrStdout(), "gitness", version)
-			if server, err := client.Get("/version"); err == nil {
+			if err == nil {
 				fmt.Fprintf(cmd.OutOrStdout(), "server %v (%v)\n", server["version"], config.URL())
 			}
 			return nil

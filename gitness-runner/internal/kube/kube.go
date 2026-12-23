@@ -3,11 +3,11 @@ package kube
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"gitness-runner/internal/config"
 )
 
 // M is a JSON object.
@@ -28,7 +30,7 @@ const account = "/var/run/secrets/kubernetes.io/serviceaccount/"
 type Client struct {
 	Namespace string
 	base      *url.URL
-	token     string
+	token     func(ctx context.Context) (string, error)
 	tls       *tls.Config
 	http      *http.Client
 }
@@ -41,36 +43,55 @@ type Error struct {
 
 func (e *Error) Error() string { return "kubernetes: " + e.Message }
 
-// New makes a client. Without an address, it's the one of the cluster the program runs in.
-func New(address, token, caFile, namespace string) (*Client, error) {
-	if address == "" {
-		host, port := os.Getenv("KUBERNETES_SERVICE_HOST"), os.Getenv("KUBERNETES_SERVICE_PORT")
-		if host == "" {
-			return nil, errors.New("not in a cluster: GITNESS_RUNNER_KUBERNETES_URL is needed")
+// find reads the access to the cluster: the address of the configuration, a kubeconfig file, the cluster that the program
+// runs in, or the file of kubectl.
+func find(conf config.Kube) (*access, error) {
+	inside := os.Getenv("KUBERNETES_SERVICE_HOST")
+	if conf.URL == "" && (conf.Kubeconfig != "" || inside == "") {
+		a, err := readKubeconfig(kubeconfigPath(conf), conf.Context)
+		if err != nil {
+			return nil, fmt.Errorf("not in a cluster, GITNESS_RUNNER_KUBERNETES_URL or GITNESS_RUNNER_KUBERNETES_KUBECONFIG is needed: %w", err)
 		}
-		address = "https://" + net.JoinHostPort(host, port)
+		return a, nil
+	}
+	a := &access{address: conf.URL, token: fixed(conf.Token)}
+	if conf.Token == "" {
+		a.token = tokenFile(account + "token")
+	}
+	caFile := conf.CAFile
+	if a.address == "" {
+		a.address = "https://" + net.JoinHostPort(inside, os.Getenv("KUBERNETES_SERVICE_PORT"))
 		if caFile == "" {
 			caFile = account + "ca.crt"
 		}
 	}
-	if namespace == "" {
-		b, _ := os.ReadFile(account + "namespace")
-		if namespace = strings.TrimSpace(string(b)); namespace == "" {
-			namespace = "default"
-		}
+	b, _ := os.ReadFile(account + "namespace")
+	a.namespace = strings.TrimSpace(string(b))
+	var err error
+	if caFile != "" {
+		a.ca, err = os.ReadFile(caFile)
 	}
-	base, err := url.Parse(address)
+	return a, err
+}
+
+// New makes a client.
+func New(conf config.Kube) (*Client, error) {
+	a, err := find(conf)
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{Namespace: namespace, base: base, token: token, tls: &tls.Config{ServerName: base.Hostname()}}
-	if caFile != "" {
-		ca, err := os.ReadFile(caFile)
-		if err != nil {
-			return nil, err
-		}
+	base, err := url.Parse(a.address)
+	if err != nil {
+		return nil, err
+	}
+	c := &Client{Namespace: cmp.Or(conf.Namespace, a.namespace, "default"), base: base, token: a.token,
+		tls: &tls.Config{ServerName: cmp.Or(a.serverName, base.Hostname()), InsecureSkipVerify: a.insecure}} // #nosec G402 -- an option of the kubeconfig file
+	if c.tls.Certificates, err = a.certificates(); err != nil {
+		return nil, err
+	}
+	if len(a.ca) > 0 {
 		c.tls.RootCAs = x509.NewCertPool()
-		c.tls.RootCAs.AppendCertsFromPEM(ca)
+		c.tls.RootCAs.AppendCertsFromPEM(a.ca)
 	}
 	c.http = &http.Client{Transport: &http.Transport{TLSClientConfig: c.tls}}
 	return c, nil
@@ -81,12 +102,13 @@ func (c *Client) request(ctx context.Context, method, path string, body io.Reade
 	if err != nil {
 		return nil, err
 	}
-	token := c.token
-	if token == "" { // read each time: Kubernetes renews it
-		b, _ := os.ReadFile(account + "token")
-		token = strings.TrimSpace(string(b))
+	token, err := c.token(ctx)
+	if err != nil {
+		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	return req, nil
 }

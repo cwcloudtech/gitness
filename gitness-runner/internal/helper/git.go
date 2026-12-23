@@ -162,9 +162,9 @@ func (h *helper) cleanGitDir() {
 	for _, name := range []string{"index.lock", "shallow.lock", "HEAD.lock", "config.lock", "config", "hooks", "info/attributes"} {
 		os.RemoveAll(filepath.Join(dir, name))
 	}
-	_ = filepath.WalkDir(filepath.Join(dir, "refs"), func(p string, d os.DirEntry, err error) error {
+	_ = filepath.WalkDir(filepath.Join(dir, "refs"), func(p string, _ os.DirEntry, err error) error {
 		if err == nil && strings.HasSuffix(p, ".lock") {
-			os.Remove(p)
+			_ = os.Remove(p) // #nosec G122 -- at worst another lock of the same job
 		}
 		return nil
 	})

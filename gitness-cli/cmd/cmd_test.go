@@ -65,6 +65,13 @@ func TestRequests(t *testing.T) {
 		{"variable group create -g a/b --key K --value v", `POST /groups/a%2Fb/variables {"key":"K","value":"v"}`},
 		{"runner pause 4", `PUT /runners/4 {"paused":true}`},
 		{"schedule run -p 1 2", "POST /projects/1/pipeline_schedules/2/play {}"},
+		{"admin runner create --run-untagged", `POST /user/runners {"run_untagged":true,"runner_type":"instance_type"}`},
+		{"admin user approve 4", "POST /users/4/approve {}"},
+		{"admin user reset-mfa 4", "DELETE /v1/admin/users/4/mfa | PATCH /users/4/disable_two_factor"},
+		{"admin token revoke 4", "DELETE /personal_access_tokens/4"},
+		{"admin token impersonation revoke 4 5", "DELETE /users/4/impersonation_tokens/5"},
+		{"admin variable delete K", "DELETE /admin/ci/variables/K"},
+		{"admin settings update --require-mfa --domain-allowlist a.example.com", `PUT /application/settings {"domain_allowlist":["a.example.com"],"require_two_factor_authentication":true}`},
 		{"project fork a/b --group c", `POST /projects/a%2Fb/fork {"namespace_path":"c"}`},
 		{"api -f a=true -f b=x /x", `POST /x {"a":true,"b":"x"}`},
 		{"api -X get -f a=1 /x?b=2", "GET /x?b=2&a=1"},
@@ -174,6 +181,19 @@ func rpc(t *testing.T, h http.Handler, body string) map[string]any {
 	return out.Result
 }
 
+// The tools of the administration are only offered to an administrator.
+func TestAdminTools(t *testing.T) {
+	for user, want := range map[string]bool{`{"id":1,"is_admin":true}`: true, `{"id":1,"is_admin":false}`: false, `{"id":1}`: false} {
+		server(t, map[string]string{"GET /user": user, "GET /users": `[]`})
+		h := mcp.NewServer(func() *cobra.Command { return New("test") }, "test")
+		list, _ := json.Marshal(rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		out := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"admin_user_ls"}}`)
+		if strings.Contains(string(list), `"admin_user_ls"`) != want || (out["error"] == nil) != want || !strings.Contains(string(list), `"gitness_user_ls"`) {
+			t.Errorf("%s: %v", user, out)
+		}
+	}
+}
+
 func TestMCP(t *testing.T) {
 	seen := server(t, map[string]string{"POST /projects/a%2Fb/issues": `{"iid":1,"title":"T"}`, "GET /projects/a%2Fb": `{"id":3}`})
 	newRoot := func() *cobra.Command { return New("test") }
@@ -213,11 +233,11 @@ func TestMCP(t *testing.T) {
 
 	// A comma, a dash or an option in a value stay a value.
 	out := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gitness_issue_create","arguments":{"project":"a/b","title":"--x","labels":["a,b","c \"d\""],"weight":3}}}`)
-	if out["isError"] != false || (*seen)[0] != `POST /projects/a%2Fb/issues {"labels":["a,b","c \"d\""],"title":"--x","weight":3}` {
+	if out["isError"] != false || (*seen)[1] != `POST /projects/a%2Fb/issues {"labels":["a,b","c \"d\""],"title":"--x","weight":3}` {
 		t.Errorf("%v %v", out, *seen)
 	}
 	out = rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gitness_project_delete","arguments":{"project":"--help"}}}`)
-	if out["isError"] != true || (*seen)[1] != "DELETE /projects/--help" {
+	if out["isError"] != true || (*seen)[2] != "DELETE /projects/--help" {
 		t.Errorf("%v %v", out, *seen)
 	}
 	if out := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gitness_project_get","arguments":{"project":"a/b","nope":1}}}`); out["isError"] != true {

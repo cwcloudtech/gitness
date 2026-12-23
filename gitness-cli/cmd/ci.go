@@ -271,43 +271,54 @@ func showLog(cmd *cobra.Command, path string, follow bool) error {
 	}
 }
 
-func variableCmd() *cobra.Command {
+// variableOps is the commands of the variables of a route.
+func variableOps(base string) []op {
 	cols := []string{"Key:key", "Type:variable_type", "Environment:environment_scope", "Protected:protected", "Masked:masked", "Raw:raw", "Description:description", "Value:value"}
 	fields := []string{"type=variable_type env_var or file", "environment=environment_scope The environments, * by default", "protected bool Only for the protected branches and tags", "masked bool Hidden in the logs", "raw bool Without replacing the $NAME in it", "description The description"}
 	const only = "environment=filter[environment_scope] The environment, when a name has several values"
-	list := func(base string) []op {
-		return []op{
-			{use: "ls", short: "List the variables, without their values", path: base, list: true, cols: cols[:7]},
-			{use: "get <key>", short: "Show a variable and its value", path: base + "/{key}", cols: cols, fields: []string{only}},
-			{use: "create", short: "Create a variable", method: "POST", path: base, cols: cols[:7], fields: append([]string{"key string* The name", "value string* The value"}, fields...)},
-			{use: "update <key>", short: "Change a variable", method: "PUT", path: base + "/{key}", cols: cols[:7], fields: append([]string{"value string* The value", "only-environment=filter[environment_scope] The environment, when a name has several values"}, fields...)},
-			{use: "delete <key>", short: "Delete a variable", method: "DELETE", path: base + "/{key}", done: "Variable deleted", fields: []string{only}},
-		}
+	return []op{
+		{use: "ls", short: "List the variables, without their values", path: base, list: true, cols: cols[:7]},
+		{use: "get <key>", short: "Show a variable and its value", path: base + "/{key}", cols: cols, fields: []string{only}},
+		{use: "create", short: "Create a variable", method: "POST", path: base, cols: cols[:7], fields: append([]string{"key string* The name", "value string* The value"}, fields...)},
+		{use: "update <key>", short: "Change a variable", method: "PUT", path: base + "/{key}", cols: cols[:7], fields: append([]string{"value string* The value", "only-environment=filter[environment_scope] The environment, when a name has several values"}, fields...)},
+		{use: "delete <key>", short: "Delete a variable", method: "DELETE", path: base + "/{key}", done: "Variable deleted", fields: []string{only}},
 	}
-	cmd := ops("variable", "Manage the CI/CD variables of a project", list("/projects/{project}/variables")...)
-	cmd.AddCommand(ops("group", "Manage the CI/CD variables of a group", list("/groups/{group}/variables")...))
-	cmd.AddCommand(ops("instance", "Manage the CI/CD variables of the instance (administrators)", list("/admin/ci/variables")...))
+}
+
+func variableCmd() *cobra.Command {
+	cmd := ops("variable", "Manage the CI/CD variables of a project", variableOps("/projects/{project}/variables")...)
+	cmd.AddCommand(ops("group", "Manage the CI/CD variables of a group", variableOps("/groups/{group}/variables")...))
 	return cmd
 }
 
+var (
+	runnerCols    = []string{"ID:id", "Description:description", "Type:runner_type", "Status:status", "Paused:paused", "Online:online", "Tags:tag_list", "Untagged:run_untagged", "Token:token"}
+	runnerFilters = []string{"type instance_type, group_type or project_type", "status online, offline, stale or never_contacted", "paused bool The paused ones or not", "tags=tag_list list Only with these tags"}
+	runnerFields  = []string{"description The description", "tags=tag_list list The tags of the jobs it takes", "run-untagged bool Takes the jobs without a tag too", "locked bool Only for its projects", "access-level not_protected or ref_protected", "maximum-timeout int The longest job, in seconds"}
+	runnerNew     = append([]string{"paused bool Takes no job for now"}, runnerFields...)
+)
+
+// runnerOps is the commands of a runner known by its id.
+func runnerOps() []op {
+	return []op{
+		{use: "get <id>", short: "Show a runner", path: "/runners/{id}", cols: runnerCols[:8]},
+		{use: "jobs <id>", short: "List the jobs of a runner", path: "/runners/{id}/jobs", list: true, cols: jobCols[:7], fields: []string{"status running, success, failed or canceled"}},
+		{use: "update <id>", short: "Change a runner", method: "PUT", path: "/runners/{id}", cols: runnerCols[:8], fields: runnerFields},
+		{use: "pause <id>", short: "Stop giving jobs to a runner", method: "PUT", path: "/runners/{id}", cols: runnerCols[:8], fixed: client.Object{"paused": true}},
+		{use: "resume <id>", short: "Give jobs to a runner again", method: "PUT", path: "/runners/{id}", cols: runnerCols[:8], fixed: client.Object{"paused": false}},
+		{use: "delete <id>", short: "Delete a runner", method: "DELETE", path: "/runners/{id}", done: "Runner deleted"},
+	}
+}
+
 func runnerCmd() *cobra.Command {
-	cols := []string{"ID:id", "Description:description", "Type:runner_type", "Status:status", "Paused:paused", "Online:online", "Tags:tag_list", "Untagged:run_untagged", "Token:token"}
-	filters := []string{"type instance_type, group_type or project_type", "status online, offline, stale or never_contacted", "paused bool The paused ones or not", "tags=tag_list list Only with these tags"}
-	fields := []string{"description The description", "tags=tag_list list The tags of the jobs it takes", "run-untagged bool Takes the jobs without a tag too", "locked bool Only for its projects", "access-level not_protected or ref_protected", "maximum-timeout int The longest job, in seconds"}
-	return ops("runner", "Manage the runners",
-		op{use: "ls", short: "List the runners you own", path: "/runners", list: true, cols: cols[:6], fields: filters},
-		op{use: "all", short: "List all the runners (administrators)", path: "/runners/all", list: true, cols: cols[:6], fields: filters},
-		op{use: "project", short: "List the runners of a project", path: "/projects/{project}/runners", list: true, cols: cols[:6], fields: filters},
-		op{use: "group", short: "List the runners of a group", path: "/groups/{group}/runners", list: true, cols: cols[:6], fields: filters},
-		op{use: "get <id>", short: "Show a runner", path: "/runners/{id}", cols: cols[:8]},
-		op{use: "jobs <id>", short: "List the jobs of a runner", path: "/runners/{id}/jobs", list: true, cols: jobCols[:7], fields: []string{"status running, success, failed or canceled"}},
-		op{use: "create", short: "Create a runner: its token (glrt-...) is only shown once", method: "POST", path: "/user/runners", cols: []string{"ID:id", "Token:token"},
-			fields: append([]string{"type=runner_type string* instance_type, group_type or project_type", "group-id int The id of the group", "project-id int The id of the project", "paused bool Takes no job for now"}, fields...)},
-		op{use: "update <id>", short: "Change a runner", method: "PUT", path: "/runners/{id}", cols: cols[:8], fields: fields},
-		op{use: "pause <id>", short: "Stop giving jobs to a runner", method: "PUT", path: "/runners/{id}", cols: cols[:8], fixed: client.Object{"paused": true}},
-		op{use: "resume <id>", short: "Give jobs to a runner again", method: "PUT", path: "/runners/{id}", cols: cols[:8], fixed: client.Object{"paused": false}},
-		op{use: "delete <id>", short: "Delete a runner", method: "DELETE", path: "/runners/{id}", done: "Runner deleted"},
-	)
+	cols := runnerCols[:6]
+	return ops("runner", "Manage the runners of your projects and of your groups", append([]op{
+		{use: "ls", short: "List the runners you own", path: "/runners", list: true, cols: cols, fields: runnerFilters},
+		{use: "project", short: "List the runners of a project", path: "/projects/{project}/runners", list: true, cols: cols, fields: runnerFilters},
+		{use: "group", short: "List the runners of a group", path: "/groups/{group}/runners", list: true, cols: cols, fields: runnerFilters},
+		{use: "create", short: "Create a runner: its token (glrt-...) is only shown once", method: "POST", path: "/user/runners", cols: []string{"ID:id", "Token:token"},
+			fields: append([]string{"type=runner_type string* group_type or project_type", "group-id int The id of the group", "project-id int The id of the project"}, runnerNew...)},
+	}, runnerOps()...)...)
 }
 
 func scheduleCmd() *cobra.Command {

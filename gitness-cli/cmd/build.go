@@ -341,7 +341,7 @@ func format(cmd *cobra.Command) string {
 	if f, _ := cmd.Flags().GetString("output"); f != "" {
 		return f
 	}
-	return config.Get("format", output.Table)
+	return config.Get("format", output.Pretty)
 }
 
 func show(cmd *cobra.Command, value any, cols []string) error {

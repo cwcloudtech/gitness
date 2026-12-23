@@ -1,0 +1,21 @@
+[Unit]
+Description=Runner of the CI jobs of gitness
+Documentation=https://gitlab.cwcloud.tech/oss/gitness
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+User=gitness-runner
+WorkingDirectory=/var/lib/gitness-runner
+EnvironmentFile=/etc/gitness-runner/gitness-runner.env
+# Without a token the service is skipped.
+ExecCondition=/bin/sh -c '[ -n "$GITNESS_RUNNER_TOKEN$GITNESS_RUNNER_REGISTRATION_TOKEN" ]'
+ExecStart=/usr/bin/gitness-runner
+Restart=always
+RestartSec=10
+# The first signal lets the running jobs finish, and only the runner gets it: it stops its jobs itself.
+KillMode=mixed
+TimeoutStopSec=3700
+
+[Install]
+WantedBy=multi-user.target

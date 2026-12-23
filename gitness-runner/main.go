@@ -22,17 +22,37 @@ var (
 	revision = "HEAD"
 )
 
+// art is made by moul.io/banner, as the one of the command line.
+const art = `       _  _
+ __ _ (_)| |_  _ _   ___  ___ ___ ___  _ _  _  _  _ _   _ _   ___  _ _
+/ _` + "`" + ` || ||  _|| ' \ / -_)(_-<(_-<|___|| '_|| || || ' \ | ' \ / -_)| '_|
+\__, ||_| \__||_||_|\___|/__//__/     |_|   \_,_||_||_||_||_|\___||_|
+|___/`
+
+const usage = `Runs the CI jobs of gitness, or of a GitLab. It's configured by environment variables only: see the README.
+
+  gitness-runner            takes jobs and runs them
+  gitness-runner version    shows the version
+  gitness-runner helper     does a stage of a job, for the runner itself
+`
+
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "helper": // in the container next to the job's
-			syscall.Umask(0) // the image of the job may not be root
+		case "helper": // in the container next to the job's, or on the machine of the job
+			openFiles()
 			os.Exit(helper.Main(os.Stdin, os.Stdout))
-		case "version", "--version":
+		case "version": // alone: the runner reads it on the machines of the jobs
 			fmt.Println(version)
 			return
+		case "--version", "-v":
+			fmt.Printf("%s\ngitness-runner %s\n", art, version)
+			return
+		case "help", "--help", "-h":
+			fmt.Printf("%s\n%s", art, usage)
+			return
 		default:
-			fmt.Fprintln(os.Stderr, "gitness-runner has no argument, it's configured by environment variables")
+			fmt.Fprint(os.Stderr, usage)
 			os.Exit(2)
 		}
 	}

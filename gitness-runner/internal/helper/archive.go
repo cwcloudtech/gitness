@@ -236,7 +236,7 @@ func extract(f *zip.File, name string, root *os.Root) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(w, r)
+	_, err = io.Copy(w, r) // #nosec G110 -- the server limits the size of the artifacts
 	if err = errors.Join(err, w.Close()); err != nil {
 		return err
 	}

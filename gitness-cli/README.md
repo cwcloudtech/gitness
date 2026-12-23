@@ -13,11 +13,12 @@ CGO_ENABLED=0 go build -ldflags "-X main.Version=1.0.0" -o gitness .
 ## Configure
 
 ```shell
+gitness configure   # asks the address of the server and a personal access token, nothing else
 gitness configure --url https://git.example.com --token glpat-...
 gitness login   # checks them
 ```
 
-The settings are in `~/.gitness/config` (`gitness configure ls`, `get`, `set`). The variable `GITNESS_<SETTING>` wins over the file: `GITNESS_URL`, `GITNESS_TOKEN`, `GITNESS_FORMAT` (`table`, `json` or `pretty`), `GITNESS_PROJECT`.
+The settings are in `~/.gitness/config` (`gitness configure ls`, `get`, `set`). The variable `GITNESS_<SETTING>` wins over the file: `GITNESS_URL`, `GITNESS_TOKEN`, `GITNESS_FORMAT` (`pretty` by default, `json` or `table`, as `--output`), `GITNESS_PROJECT`.
 
 ## Use
 
@@ -42,6 +43,17 @@ gitness api /projects/{project}/languages # any other route
 
 In a clone, the project is the one of `origin`; elsewhere, `--project group/name`. The commands: `project`, `group`, `issue`, `label`, `milestone`, `mr`, `branch`, `tag`, `release`, `pipeline`, `job`, `variable`, `runner`, `schedule`, `webhook`, `user`, `token` and `api`. `--help` has the rest.
 
+What needs an administrator is apart, under `gitness admin`: `user`, `token`, `runner`, `variable`, `webhook` and `settings`.
+
+```shell
+gitness admin user ls --blocked
+gitness admin user approve 12
+gitness admin user reset-mfa 12
+gitness admin runner ls --all -o table
+gitness admin runner create --description shared --run-untagged
+gitness admin settings update --signup-enabled=false --require-mfa
+```
+
 ## AI
 
 ```shell
@@ -59,7 +71,7 @@ The agent runs the commands with your token, and what they answer goes to the AI
 * the web agent ends its answer with the change to do, and does it when the next message is `yes`;
 * in a comment (`!gitness <question>`), it never changes anything but posts its answer.
 
-The MCP server runs what its client asks for: each tool says if it only reads (`readOnlyHint`) or destroys (`destructiveHint`), and the client asks.
+The MCP server runs what its client asks for: each tool says if it only reads (`readOnlyHint`) or destroys (`destructiveHint`), and the client asks. The names of the administration tools start with `admin_`, the others with `gitness_`: the former are only offered, to the MCP clients and to the agent, with the token of an administrator.
 
 | Setting | Default | |
 | --- | --- | --- |
@@ -79,7 +91,4 @@ The web agent takes `POST /` with `{"message": "..."}` or `{"messages": [{"role"
 
 ## Test
 
-```shell
-docker compose -f docker-compose-linter.yml run --rm --build linter
-docker compose -f docker-compose-test.yml run --rm --build tests
-```
+From the root of the repository: `ci/cli/validate.sh` does the lint, the tests and gosec, `ci/cli/test-release.sh` builds the archives in `dist`, and `ci/cli/release.sh` publishes them in the release of a tag, on the server `RELEASE_URL`.

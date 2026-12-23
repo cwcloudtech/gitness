@@ -1,0 +1,86 @@
+version: 2
+
+project_name: gitness-runner
+
+builds:
+  - binary: gitness-runner
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.revision={{ .ShortCommit }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64, "386", arm]
+    goarm: ["6"]
+    ignore:
+      - {goos: darwin, goarch: "386"}
+      - {goos: darwin, goarch: arm}
+      - {goos: windows, goarch: "386"}
+      - {goos: windows, goarch: arm}
+      - {goos: windows, goarch: arm64}
+
+# The names that the ssh executor looks for in GITNESS_RUNNER_HELPER_DIR.
+archives:
+  - formats: [binary]
+    name_template: "gitness-runner-{{ .Os }}-{{ .Arch }}"
+
+nfpms:
+  - package_name: gitness-runner
+    formats: [deb, rpm]
+    vendor: CWCloud
+    maintainer: CWCloud <contact@cwcloud.tech>
+    homepage: https://gitlab.cwcloud.tech/oss/gitness
+    description: Runs the CI jobs of gitness, or of a GitLab.
+    license: MIT
+    section: devel
+    bindir: /usr/bin
+    umask: 0o022
+    dependencies: [git, ca-certificates]
+    recommends: [git-lfs]
+    contents:
+      - src: packaging/gitness-runner.service
+        dst: /usr/lib/systemd/system/gitness-runner.service
+      - dst: /etc/gitness-runner
+        type: dir
+        file_info: {mode: 0755}
+      - src: packaging/gitness-runner.env
+        dst: /etc/gitness-runner/gitness-runner.env
+        type: config|noreplace
+        file_info: {mode: 0600}
+    scripts:
+      postinstall: packaging/postinstall.sh
+      preremove: packaging/preremove.sh
+      postremove: packaging/postremove.sh
+    overrides:
+      deb:
+        dependencies: [git, ca-certificates, passwd, bash]
+      rpm:
+        dependencies: [git, ca-certificates, shadow-utils, bash]
+
+checksum:
+  name_template: gitness-runner_checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^ci:'
+      - Merge branch
+
+# The other program of the repository is published in the same release.
+release:
+  prerelease: auto
+  mode: keep-existing
+  replace_existing_artifacts: true
+  gitlab:
+    owner: '{{ envOrDefault "RELEASE_OWNER" "oss" }}'
+    name: '{{ envOrDefault "RELEASE_PROJECT" "gitness" }}'
+
+# A GitLab, or a gitness: both have the same API.
+gitlab_urls:
+  api: '{{ envOrDefault "RELEASE_URL" "https://gitlab.cwcloud.tech" }}/api/v4'
+  download: '{{ envOrDefault "RELEASE_URL" "https://gitlab.cwcloud.tech" }}'
+  use_package_registry: false

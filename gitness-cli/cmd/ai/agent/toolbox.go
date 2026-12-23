@@ -38,9 +38,11 @@ func newToolbox(agent *LLMAgent, tools []mcp.Tool) *toolbox {
 	return b
 }
 
-// toolGroup is issue for gitness_issue_create.
+// toolGroup is issue for gitness_issue_create, and admin_user for admin_user_create.
 func toolGroup(name string) string {
-	if parts := strings.Split(name, "_"); len(parts) > 1 {
+	if parts := strings.Split(name, "_"); len(parts) > 2 && parts[0] == "admin" {
+		return "admin_" + parts[1]
+	} else if len(parts) > 1 {
 		return parts[1]
 	}
 	return name

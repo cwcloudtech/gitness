@@ -9,6 +9,7 @@ import (
 	"gitness-cli/cmd/ai"
 
 	"github.com/spf13/cobra"
+	"moul.io/banner"
 )
 
 // New makes the whole tree of commands.
@@ -20,12 +21,21 @@ func New(version string) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.PersistentFlags().StringP("output", "o", "", "The format: table, json or pretty (default: the format setting, else table)")
+	root.PersistentFlags().StringP("output", "o", "", "The format: pretty, json or table (default: the format setting, else pretty)")
+	art := banner.Inline("gitness")
+	root.SetVersionTemplate(art + "\n{{.Name}} {{.Version}}\n")
+	help := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if !cmd.HasParent() {
+			fmt.Fprintln(cmd.OutOrStdout(), art)
+		}
+		help(cmd, args)
+	})
 	root.AddCommand(configureCmd(), loginCmd(), versionCmd(version),
 		projectCmd(), groupCmd(), issueCmd(), labelCmd(), milestoneCmd(), mrCmd(),
 		branchCmd(), tagCmd(), releaseCmd(),
 		pipelineCmd(), jobCmd(), variableCmd(), runnerCmd(), scheduleCmd(),
-		webhookCmd(), userCmd(), tokenCmd(), apiCmd())
+		webhookCmd(), userCmd(), tokenCmd(), apiCmd(), adminCmd())
 	root.AddCommand(ai.New(func() *cobra.Command { return New(version) }, version))
 	return root
 }

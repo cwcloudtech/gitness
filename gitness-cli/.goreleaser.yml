@@ -1,18 +1,24 @@
 version: 2
 
+project_name: gitness
+
 builds:
   - binary: gitness
-    goos: [darwin, linux, windows]
-    goarch: [amd64, arm64]
     env:
       - CGO_ENABLED=0
     flags:
       - -trimpath
     ldflags:
       - -s -w -X main.Version={{ .Version }}
-
-universal_binaries:
-  - replace: true
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64, "386", arm]
+    goarm: ["6"]
+    ignore:
+      - {goos: darwin, goarch: "386"}
+      - {goos: darwin, goarch: arm}
+      - {goos: windows, goarch: "386"}
+      - {goos: windows, goarch: arm}
+      - {goos: windows, goarch: arm64}
 
 archives:
   - formats: [tar.gz]
@@ -25,7 +31,28 @@ archives:
       - README.md
 
 checksum:
-  name_template: checksums.txt
+  name_template: gitness-cli_checksums.txt
 
 changelog:
   sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^ci:'
+      - Merge branch
+
+# The other program of the repository is published in the same release.
+release:
+  prerelease: auto
+  mode: keep-existing
+  replace_existing_artifacts: true
+  gitlab:
+    owner: '{{ envOrDefault "RELEASE_OWNER" "oss" }}'
+    name: '{{ envOrDefault "RELEASE_PROJECT" "gitness" }}'
+
+# A GitLab, or a gitness: both have the same API.
+gitlab_urls:
+  api: '{{ envOrDefault "RELEASE_URL" "https://gitlab.cwcloud.tech" }}/api/v4'
+  download: '{{ envOrDefault "RELEASE_URL" "https://gitlab.cwcloud.tech" }}'
+  use_package_registry: false

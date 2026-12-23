@@ -1,4 +1,4 @@
-// Package output prints the objects of the API: as a table, as JSON or as a list of fields (pretty).
+// Package output prints the objects of the API: as a list of fields (pretty), as JSON or as a table.
 package output
 
 import (
@@ -31,7 +31,7 @@ func Print(w io.Writer, value any, columns []string, format string) error {
 		items = []any{value}
 	}
 	if format != Pretty && format != Table {
-		return fmt.Errorf("unknown format %q: table, json or pretty is expected", format)
+		return fmt.Errorf("unknown format %q: pretty, json or table is expected", format)
 	}
 	if isList && len(items) == 0 {
 		fmt.Fprintln(w, "Nothing found")
@@ -42,6 +42,9 @@ func Print(w io.Writer, value any, columns []string, format string) error {
 		for i, item := range items {
 			if i > 0 {
 				fmt.Fprintln(w)
+			}
+			if object, ok := item.(map[string]any); ok {
+				fmt.Fprintf(w, "%s:\n", heading(object))
 			}
 			pretty(w, item, columns, isList || format == Table)
 		}
@@ -64,6 +67,16 @@ func Print(w io.Writer, value any, columns []string, format string) error {
 	return tw.Flush()
 }
 
+// heading names an object: the first of these fields that it has.
+func heading(object map[string]any) string {
+	for _, name := range []string{"path_with_namespace", "full_path", "title", "username", "name", "tag_name", "key", "description", "url", "id"} {
+		if text := cell(object[name], 80); text != "" {
+			return text
+		}
+	}
+	return "Result"
+}
+
 func pretty(w io.Writer, item any, columns []string, short bool) {
 	object, ok := item.(map[string]any)
 	if !ok {
@@ -73,7 +86,7 @@ func pretty(w io.Writer, item any, columns []string, short bool) {
 	seen := map[string]bool{}
 	line := func(title, value string) {
 		if value != "" {
-			fmt.Fprintf(w, "➤ %s: %s\n", title, value)
+			fmt.Fprintf(w, "  ➤ %s: %s\n", title, value)
 		}
 	}
 	for _, c := range columns {

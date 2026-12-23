@@ -1,0 +1,31 @@
+#!/bin/sh
+# A fake VBoxManage for the tests: a virtual machine is a container of the image $FAKE_IMAGE, which has an SSH server.
+# $FAKE_STATE has a file per machine: its state, its port and its snapshot.
+echo "$*" >> "$FAKE_STATE/log"
+fail() { echo "VBoxManage: error: $1" >&2; exit 1; }
+load() { [ -f "$FAKE_STATE/$1" ] || fail "Could not find a registered machine named '$1'"; . "$FAKE_STATE/$1"; }
+save() { printf 'state=%s\nport=%s\nsnap="%s"\n' "$state" "$port" "$snap" > "$FAKE_STATE/$1"; }
+case "$1" in
+showvminfo)
+	load "$2"
+	if [ "$3" = --machinereadable ]; then
+		printf 'name="%s"\nVMState="%s"\nForwarding(0)="guestssh,tcp,127.0.0.1,%s,,22"\n' "$2" "$state" "$port"
+	fi ;;
+snapshot)
+	load "$2"
+	case "$3" in
+	list) [ -n "$snap" ] || fail "This machine does not have any snapshots"; printf 'SnapshotName="%s"\nCurrentSnapshotName="%s"\n' "$snap" "$snap" ;;
+	take) snap=$4; save "$2" ;;
+	restorecurrent) [ "$state" = poweroff ] || fail "the machine is running"; [ -n "$snap" ] || fail "no snapshot" ;;
+	esac ;;
+clonevm)
+	load "$2"
+	[ "$3 $5 $7 $8 ${10} ${11}" = "--mode --name --register --snapshot --options link" ] || fail "options: $*"
+	[ "$9" = "$snap" ] || fail "no snapshot $9"
+	state=poweroff port= snap=; save "$6" ;;
+modifyvm) load "$2"; port=$(echo "$4" | cut -d, -f4); save "$2" ;;
+startvm) load "$2"; docker run -d --rm --label "$FAKE_LABEL" --name "$2" -p "127.0.0.1:$port:22" "$FAKE_IMAGE" > /dev/null || exit 1; state=running; save "$2" ;;
+controlvm) load "$2"; docker rm -f "$2" > /dev/null; state=poweroff; save "$2" ;;
+unregistervm) load "$2"; [ "$state" = poweroff ] || fail "locked"; rm "$FAKE_STATE/$2" ;;
+*) fail "Unknown command $1" ;;
+esac

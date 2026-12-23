@@ -34,7 +34,21 @@ type dockerExec struct {
 
 func newDocker(conf config.Config, job *Job) (*dockerExec, error) {
 	c, err := docker.New(conf.DockerHost)
-	return &dockerExec{conf: conf, job: job, c: c, prefix: fmt.Sprintf("gitness-runner-%s-job-%d", job.RunnerID, job.ID)}, err
+	return dockerWith(conf, job, c), err
+}
+
+func dockerWith(conf config.Config, job *Job, c *docker.Client) *dockerExec {
+	return &dockerExec{conf: conf, job: job, c: c, prefix: fmt.Sprintf("gitness-runner-%s-job-%d", job.RunnerID, job.ID)}
+}
+
+func (d *dockerExec) windows() bool { return d.conf.Executor == "docker-windows" }
+
+// helperCache is where the helper sees the caches.
+func (d *dockerExec) helperCache() string {
+	if d.windows() {
+		return "C:/cache"
+	}
+	return "/cache"
 }
 
 func (d *dockerExec) printf(format string, args ...any) {
@@ -48,11 +62,18 @@ func (d *dockerExec) Prepare(ctx context.Context) error {
 		image = d.conf.Image
 	}
 	d.printf("Using Docker executor with image %s ...", image)
+	if err := allowed("image", image, d.conf.Image, d.conf.AllowedImages); err != nil {
+		return err
+	}
 	switch d.conf.Network {
 	case "host", "none", "bridge":
 	default:
 		d.network = d.prefix
-		if err := d.c.Call(ctx, "POST", "/networks/create", docker.M{"Name": d.network, "Labels": d.labels()}, nil); err != nil {
+		network := docker.M{"Name": d.network, "Labels": d.labels()}
+		if d.windows() {
+			network["Driver"] = "nat"
+		}
+		if err := d.c.Call(ctx, "POST", "/networks/create", network, nil); err != nil {
 			d.network = ""
 			return fmt.Errorf("network of the job: %w", err)
 		}
@@ -60,8 +81,12 @@ func (d *dockerExec) Prepare(ctx context.Context) error {
 	if err := d.pull(ctx, d.conf.HelperImage, "", []string{"if-not-present"}); err != nil {
 		return fmt.Errorf("helper image: %w", err)
 	}
+	root := "0"
+	if d.windows() {
+		root = "ContainerAdministrator"
+	}
 	var err error
-	d.helper, err = d.create(ctx, "helper", docker.M{"Image": d.conf.HelperImage, "Entrypoint": []string{"gitness-runner", "helper"}, "User": "0"}, nil, d.cacheVolume()+":/cache")
+	d.helper, err = d.create(ctx, "helper", docker.M{"Image": d.conf.HelperImage, "Entrypoint": []string{"gitness-runner", "helper"}, "User": root}, nil, d.cacheVolume()+":"+d.helperCache())
 	if err != nil {
 		return err
 	}
@@ -76,7 +101,7 @@ func (d *dockerExec) Prepare(ctx context.Context) error {
 	if err := d.pull(ctx, image, opts.Platform, policies); err != nil {
 		return err
 	}
-	conf := docker.M{"Image": image, "Cmd": []string{"sh", "-c", detectShell}, "Env": d.job.Vars.Env(), "User": userOf(opts.User), "Hostname": d.hostname()}
+	conf := docker.M{"Image": image, "Cmd": shellCommand(d.conf), "Env": d.job.Vars.Env(), "User": userOf(opts.User), "Hostname": d.hostname()}
 	if len(d.job.Image.Entrypoint) > 0 {
 		conf["Entrypoint"] = d.job.Vars.ExpandList(d.job.Image.Entrypoint)
 	}
@@ -109,7 +134,7 @@ func (d *dockerExec) cacheVolume() string {
 func (d *dockerExec) binds() []string {
 	out := []string{d.volume(d.conf.BuildsDir) + ":" + d.conf.BuildsDir}
 	for _, v := range d.conf.Volumes {
-		if !strings.Contains(v, ":") {
+		if !strings.Contains(strings.TrimPrefix(strings.ToUpper(v), "C:"), ":") {
 			v = d.volume(v) + ":" + v
 		}
 		out = append(out, v)
@@ -145,6 +170,9 @@ func (d *dockerExec) createOn(ctx context.Context, name, platform string, conf d
 				host["ExtraHosts"] = append(slices.Clone(d.conf.ExtraHosts), a+":127.0.0.1")
 			}
 		}
+	}
+	if name != "helper" {
+		host = merge(host, d.conf.HostConfig)
 	}
 	conf["HostConfig"], conf["Labels"] = host, d.labels()
 	id, err := d.c.Create(ctx, d.prefix+"-"+name, platform, conf)
@@ -196,6 +224,9 @@ func (d *dockerExec) services(ctx context.Context) error {
 	for i, s := range d.job.Services {
 		image := d.job.Vars.Expand(s.Name)
 		d.printf("Starting service %s ...", image)
+		if err := allowed("service", image, "", d.conf.AllowedServices); err != nil {
+			return err
+		}
 		policies, err := pullPolicies(s.PullPolicy, d.conf.PullPolicy, d.conf.AllowedPullPolicies)
 		if err != nil {
 			return err
@@ -270,7 +301,7 @@ func (d *dockerExec) run(ctx context.Context, id, stdin string, out io.Writer) e
 }
 
 func (d *dockerExec) Helper(ctx context.Context, spec helper.Spec) error {
-	spec.CacheDir = "/cache"
+	spec.CacheDir = d.helperCache()
 	b, err := json.Marshal(spec)
 	if err != nil {
 		return err
@@ -278,7 +309,7 @@ func (d *dockerExec) Helper(ctx context.Context, spec helper.Spec) error {
 	return d.run(ctx, d.helper, string(b), d.job.Log)
 }
 
-func (d *dockerExec) Script(ctx context.Context, script string) error {
+func (d *dockerExec) Script(ctx context.Context, _, script string) error {
 	return d.run(ctx, d.build, script, d.job.Log)
 }
 

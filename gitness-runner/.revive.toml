@@ -1,0 +1,17 @@
+severity = "error"
+confidence = 0.8
+
+[rule.blank-imports]
+[rule.context-as-argument]
+[rule.error-return]
+[rule.error-strings]
+[rule.errorf]
+[rule.indent-error-flow]
+[rule.range]
+[rule.receiver-naming]
+[rule.superfluous-else]
+[rule.time-naming]
+[rule.unexported-return]
+[rule.unreachable-code]
+[rule.unused-parameter]
+exclude = ["TEST"]

@@ -1,2 +1,6 @@
 gitness-runner
 *.md
+dist
+packaging
+docker-compose*
+.git

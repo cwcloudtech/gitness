@@ -19,7 +19,7 @@ done
 
 exe="$(cd "$(dirname "$0")" && pwd)/gitness"
 [ -x "$exe" ] || die "$exe isn't there"
-version="$("$exe" --version | awk '{print $NF}')"
+version="$("$exe" --version | tail -n 1 | awk '{print $NF}')"
 [ "$update" = yes ] || [ ! -e "$root" ] || die "Already installed in $root: use --update"
 
 mkdir -p "$root/$version" "$bin"

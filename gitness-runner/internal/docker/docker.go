@@ -56,8 +56,12 @@ func New(host string) (*Client, error) {
 	switch dir := os.Getenv("DOCKER_CERT_PATH"); {
 	case u.Scheme == "unix":
 		c.dial = func(ctx context.Context) (net.Conn, error) { return d.DialContext(ctx, "unix", u.Path) }
+	case u.Scheme == "npipe" && dialPipe != nil:
+		c.dial = func(ctx context.Context) (net.Conn, error) {
+			return dialPipe(ctx, strings.ReplaceAll(u.Path, "/", `\`))
+		}
 	case u.Scheme != "tcp":
-		return nil, fmt.Errorf("DOCKER_HOST: unix:// or tcp:// is expected, got %q", host)
+		return nil, fmt.Errorf("DOCKER_HOST: unix://, tcp:// or npipe:// (Windows) is expected, got %q", host)
 	case dir != "":
 		cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem"))
 		if err != nil {
@@ -76,11 +80,21 @@ func New(host string) (*Client, error) {
 	default:
 		c.dial = func(ctx context.Context) (net.Conn, error) { return d.DialContext(ctx, "tcp", u.Host) }
 	}
-	c.http = &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return c.dial(ctx) },
-	}}
-	return c, nil
+	return Over(c.dial), nil
 }
+
+// dialPipe opens a named pipe, on Windows.
+var dialPipe func(ctx context.Context, path string) (net.Conn, error)
+
+// Over makes a client from what opens a connection to the daemon.
+func Over(dial func(ctx context.Context) (net.Conn, error)) *Client {
+	return &Client{dial: dial, http: &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
+	}}}
+}
+
+// Close closes the connections that wait for another request.
+func (c *Client) Close() { c.http.CloseIdleConnections() }
 
 func (c *Client) request(ctx context.Context, method, path string, headers map[string]string, in any) (*http.Response, error) {
 	var body io.Reader
@@ -164,7 +178,7 @@ func (c *Client) Pull(ctx context.Context, name, platform string, auth *Auth) er
 	}
 	headers := map[string]string{}
 	if auth != nil {
-		b, _ := json.Marshal(auth)
+		b, _ := json.Marshal(auth) // #nosec G117 -- the daemon needs it
 		headers["X-Registry-Auth"] = base64.URLEncoding.EncodeToString(b)
 	}
 	res, err := c.request(ctx, "POST", "/images/create?"+q.Encode(), headers, nil)

@@ -1,0 +1,25 @@
+#!/bin/sh
+# A fake prlctl for the tests: see VBoxManage. The machines have the port $GITNESS_RUNNER_SSH_PORT of 127.0.0.1.
+echo "$*" >> "$FAKE_STATE/log"
+fail() { echo "prlctl: $1" >&2; exit 255; }
+load() { [ -f "$FAKE_STATE/$1" ] || fail "Failed to get VM config: The virtual machine could not be found."; . "$FAKE_STATE/$1"; }
+save() { printf 'state=%s\nsnap=%s\n' "$state" "$snap" > "$FAKE_STATE/$1"; }
+case "$1" in
+list)
+	load "$2"
+	case "$*" in
+	*--json) [ "$state" = running ] && ip=127.0.0.1 || ip=-; printf '[{"uuid":"x","status":"%s","ip_configured":"%s","name":"%s"}]\n' "$state" "$ip" "$2" ;;
+	*) echo "$state" ;;
+	esac ;;
+clone) load "$2"; [ "$3 $5 $6" = "--name --template --linked" ] || fail "options: $*"; state=stopped; save "$4" ;;
+create) load "$4"; state=stopped snap=; save "$2" ;;
+start) load "$2"; docker run -d --rm --label "$FAKE_LABEL" --name "$2" -p "127.0.0.1:$GITNESS_RUNNER_SSH_PORT:22" "$FAKE_IMAGE" > /dev/null || exit 1; state=running; save "$2" ;;
+exec) load "$2"; [ "$state" = running ] ;;
+snapshot) load "$2"; snap='{063615fa-f2a0-4c14-92d4-1c0f4d8e4c3f}'; save "$2" ;;
+snapshot-list) load "$2"; [ -z "$snap" ] || printf 'PARENT_SNAPSHOT_ID                      SNAPSHOT_ID\n                                       *%s\n' "$snap" ;;
+snapshot-switch) load "$2"; [ "$4" = "$snap" ] || fail "no snapshot $4" ;;
+stop) load "$2"; [ "$state" = running ] || fail "not running"; docker rm -f "$2" > /dev/null; state=stopped; save "$2" ;;
+delete) load "$2"; rm "$FAKE_STATE/$2" ;;
+unregister) load "$2" ;;
+*) fail "Unrecognized action $1" ;;
+esac

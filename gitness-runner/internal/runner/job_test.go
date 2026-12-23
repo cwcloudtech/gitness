@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"gitness-runner/internal/autoscale"
 	"gitness-runner/internal/client"
 	"gitness-runner/internal/config"
 	"gitness-runner/internal/vars"
@@ -200,6 +201,12 @@ func configs(t *testing.T, s *server) map[string]config.Config {
 	out := map[string]config.Config{}
 	t.Setenv("GITNESS_RUNNER_EXECUTOR", "shell")
 	out["shell"] = config.Load("dev")
+	t.Setenv("GITNESS_RUNNER_EXECUTOR", "custom")
+	t.Setenv("GITNESS_RUNNER_CUSTOM_RUN_EXEC", driver(t))
+	t.Setenv("GITNESS_RUNNER_CUSTOM_RUN_ARGS", "run")
+	t.Setenv("GITNESS_RUNNER_CUSTOM_CONFIG_EXEC", driver(t))
+	t.Setenv("GITNESS_RUNNER_CUSTOM_CONFIG_ARGS", "config")
+	out["custom"] = config.Load("dev")
 	if name := os.Getenv("GITNESS_RUNNER_TEST_DOCKER"); name != "" {
 		_, port, _ := net.SplitHostPort(s.Listener.Addr().String())
 		host := cmp.Or(os.Getenv("GITNESS_RUNNER_TEST_HOST"), "host.docker.internal")
@@ -213,6 +220,30 @@ func configs(t *testing.T, s *server) map[string]config.Config {
 	return out
 }
 
+// driver is a driver of the custom executor that runs the scripts here, with the gitness-runner of this directory.
+func driver(t *testing.T) string {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin", "gitness-runner")
+	if out, err := exec.Command("go", "build", "-o", bin, "../..").CombinedOutput(); err != nil {
+		t.Fatalf("%s", out)
+	}
+	file := filepath.Join(dir, "driver")
+	text := `#!/bin/sh
+if [ "$1" = config ]; then
+	echo '{"builds_dir": "` + dir + `/builds", "cache_dir": "` + dir + `/cache", "builds_dir_is_shared": true, "driver": {"name": "test", "version": "v1"}, "job_env": {"FROM_CONFIG": "yes"}}'
+	exit
+fi
+[ "$FROM_CONFIG" = yes ] && [ "$CUSTOM_ENV_CI_JOB_ID$CUSTOM_ENV_CI_SERVER" = yes ] && [ -s "$JOB_RESPONSE_FILE" ] || exit $SYSTEM_FAILURE_EXIT_CODE
+PATH="` + dir + `/bin:$PATH" "$2"
+code=$?
+[ $code = 0 ] || { echo $code > "$BUILD_EXIT_CODE_FILE"; exit $BUILD_FAILURE_EXIT_CODE; }
+`
+	if err := os.WriteFile(file, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
 func (s *server) run(t *testing.T, conf config.Config, job *client.Job) (string, client.Update) {
 	t.Helper()
 	s.mu.Lock()
@@ -223,6 +254,12 @@ func (s *server) run(t *testing.T, conf config.Config, job *client.Job) (string,
 		t.Fatal(err)
 	}
 	r.c.Token, r.c.SystemID = conf.Token, "s_unit"
+	if conf.Instances() {
+		if r.pool, err = autoscale.New(conf, r.c.SystemID); err != nil {
+			t.Fatal(err)
+		}
+		defer r.pool.Close()
+	}
 	r.runJob(context.Background(), job)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -331,7 +368,7 @@ func TestSubmodulesAndLFS(t *testing.T) {
 				job.Variables = []vars.Variable{{Key: "GIT_SUBMODULE_STRATEGY", Value: strategy}}
 				log, last := s.run(t, conf, job)
 				contains(t, log, map[bool]string{true: "\nno submodule\n", false: "\nhello\n"}[strategy == "none"])
-				if name != "shell" { // the machine of the tests may not have git-lfs
+				if name != "shell" && name != "custom" { // the machine of the tests may not have git-lfs
 					contains(t, log, "\n"+lfsText)
 				}
 				if last.State != "success" || strings.Contains(log, "job-token") {
@@ -412,5 +449,82 @@ func TestContainers(t *testing.T) {
 	contains(t, log, "ERROR: Job failed (system failure)", "localhost:1/none:1")
 	if last.FailureReason != "runner_system_failure" {
 		t.Errorf("last update: %+v", last)
+	}
+}
+
+// TestMachines keeps the virtual machines between the jobs, with fake programs that start containers.
+func TestMachines(t *testing.T) {
+	name := os.Getenv("GITNESS_RUNNER_TEST_DOCKER")
+	image := os.Getenv("FAKE_IMAGE")
+	if name != "virtualbox" && name != "parallels" || image == "" {
+		t.Skip("GITNESS_RUNNER_TEST_DOCKER is virtualbox or parallels, FAKE_IMAGE an image with an SSH server")
+	}
+	fakes, _ := filepath.Abs("testdata/fake")
+	t.Setenv("PATH", fakes+":"+os.Getenv("PATH"))
+	dir := t.TempDir()
+	t.Setenv("FAKE_STATE", dir)
+	t.Setenv("FAKE_LABEL", "gitness-runner-test")
+	t.Setenv("GITNESS_RUNNER_VM_BASE_NAME", "base")
+	if err := os.WriteFile(filepath.Join(dir, "base"), []byte("state=poweroff\nsnap=\nport=\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log := func() string {
+		b, _ := os.ReadFile(filepath.Join(dir, "log"))
+		_ = os.Remove(filepath.Join(dir, "log"))
+		return string(b)
+	}
+	s := newServer(t)
+	conf := configs(t, s)[name]
+	defer exec.Command("docker", "rm", "-f", "base-runner-unit_test-concurrent-0").Run()
+	for i, want := range []string{"Creating the virtual machine", "Restoring the virtual machine"} {
+		text, last := s.run(t, conf, s.job([]string{"cat README.md", "exit 3"}, nil))
+		contains(t, text, want, "\nhello\n", "exit code 3")
+		if last.ExitCode == nil || *last.ExitCode != 3 {
+			t.Errorf("%+v", last)
+		}
+		t.Logf("%d\n%s", i, log())
+	}
+	conf.VM.DisableSnapshots = true
+	text, _ := s.run(t, conf, s.job([]string{"cat README.md"}, nil))
+	contains(t, text, "Creating the virtual machine", "Job succeeded")
+	if _, err := os.Stat(filepath.Join(dir, "base-runner-unit_test-concurrent-0")); err == nil {
+		t.Error("the virtual machine is still there")
+	}
+	t.Log(log())
+}
+
+// TestPowerShell needs an image with pwsh.
+func TestPowerShell(t *testing.T) {
+	image := os.Getenv("GITNESS_RUNNER_TEST_PWSH_IMAGE")
+	if image == "" {
+		t.Skip("GITNESS_RUNNER_TEST_PWSH_IMAGE is an image with pwsh, with GITNESS_RUNNER_TEST_DOCKER=docker")
+	}
+	s := newServer(t)
+	conf := configs(t, s)["docker"]
+	conf.Shell, conf.Image = "pwsh", image
+	set := []vars.Variable{{Key: "TEXT", Value: "it's \"q\" $HOME é ’x", Raw: true}, {Key: "CERT", Value: "line 1\nline 2 é", File: true, Raw: true}}
+	for _, c := range []struct {
+		name   string
+		script []string
+		want   string
+		code   int
+	}{
+		{"variables", []string{"Write-Output \"<$env:TEXT>\"", "Get-Content $env:CERT", "Get-Content README.md"}, "<it's \"q\" $HOME é ’x>", 0},
+		{"state and blocks", []string{"$x = 3", "if ($x -eq 3) {\n  Write-Output 'three'\n}\nelse {\n  exit 9\n}"}, "\nthree\n", 0},
+		{"native failure", []string{"Write-Output one", "sh -c 'exit 42'", "Write-Output never"}, "exit code 42", 42},
+		{"cmdlet failure", []string{"Get-Content /none", "Write-Output never"}, "exit code 1", 1},
+		{"exit", []string{"exit 7"}, "exit code 7", 7},
+	} {
+		job := s.job(c.script, []string{"Write-Output \"after $env:CI_JOB_STATUS\""})
+		job.Variables = set
+		log, last := s.run(t, conf, job)
+		contains(t, log, c.want, map[bool]string{true: "\nafter success", false: "\nafter failed"}[c.code == 0])
+		code := 0
+		if last.ExitCode != nil {
+			code = *last.ExitCode
+		}
+		if code != c.code || last.State != map[bool]string{true: "success", false: "failed"}[c.code == 0] || strings.Contains(log, "\nnever") {
+			t.Errorf("%s: %+v\n%s", c.name, last, log)
+		}
 	}
 }

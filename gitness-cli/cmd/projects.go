@@ -141,32 +141,28 @@ func webhookCmd() *cobra.Command {
 	)
 }
 
+var userCols = []string{"ID:id", "Username:username", "Name:name", "State:state", "Admin:is_admin", "Email:email", "URL:web_url"}
+
 func userCmd() *cobra.Command {
-	cols := []string{"ID:id", "Username:username", "Name:name", "State:state", "Admin:is_admin", "Email:email", "URL:web_url"}
-	fields := []string{"name The name", "email The e-mail address", "admin bool An administrator", "external bool Only sees the projects it's a member of", "password The password"}
-	return ops("user", "Manage the users",
-		op{use: "ls", short: "List the users", path: "/users", list: true, cols: cols[:6],
-			fields: []string{"search The text to find", "username The exact name", "active bool Only the active ones", "blocked bool Only the blocked ones", "admins bool Only the administrators"}},
-		op{use: "me", short: "Show who you are", path: "/user", cols: cols},
-		op{use: "get <id>", short: "Show a user", path: "/users/{id}", cols: cols},
-		op{use: "create", short: "Create a user (administrators)", method: "POST", path: "/users", cols: cols,
-			fields: []string{"username string* The username", "name string* The name", "email string* The e-mail address", "password The password", "reset-password bool Send a link to choose a password",
-				"admin bool An administrator", "external bool Only sees the projects it's a member of", "skip-confirmation bool Don't ask to confirm the address"}},
-		op{use: "update <id>", short: "Change a user (administrators)", method: "PUT", path: "/users/{id}", cols: cols, fields: append([]string{"username The username"}, fields...)},
-		op{use: "block <id>", short: "Block a user (administrators)", method: "POST", path: "/users/{id}/block", done: "User blocked"},
-		op{use: "unblock <id>", short: "Unblock a user (administrators)", method: "POST", path: "/users/{id}/unblock", done: "User unblocked"},
-		op{use: "delete <id>", short: "Delete a user (administrators)", method: "DELETE", path: "/users/{id}", done: "User deleted",
-			fields: []string{"hard-delete bool With its contributions"}},
+	return ops("user", "Find the users",
+		op{use: "ls", short: "List the users", path: "/users", list: true, cols: userCols[:4],
+			fields: []string{"search The text to find", "username The exact name", "active bool Only the active ones"}},
+		op{use: "me", short: "Show who you are", path: "/user", cols: userCols},
+		op{use: "get <id>", short: "Show a user", path: "/users/{id}", cols: userCols},
 	)
 }
 
+var (
+	tokenCols   = []string{"ID:id", "Name:name", "Scopes:scopes", "Active:active", "Revoked:revoked", "Expires:expires_at", "Last used:last_used_at", "Token:token"}
+	tokenFields = []string{"name string* The name", "scopes list* The scopes: api, read_api, read_repository, write_repository...", "expires-at The last day, as 2030-01-31 (gitness: never by default)"}
+)
+
 func tokenCmd() *cobra.Command {
-	cols := []string{"ID:id", "Name:name", "Scopes:scopes", "Active:active", "Revoked:revoked", "Expires:expires_at", "Last used:last_used_at", "Token:token"}
-	create := []string{"name string* The name", "scopes list* The scopes: api, read_api, read_repository, write_repository...", "expires-at The last day, as 2030-01-31 (gitness: never by default)"}
+	cols, create := tokenCols, tokenFields
 	access := append(create[:len(create):len(create)], "access-level int The role: 10 guest, 20 reporter, 30 developer, 40 maintainer, 50 owner")
 	cmd := ops("token", "Manage your personal access tokens",
 		op{use: "ls", short: "List your tokens", path: "/personal_access_tokens", list: true, cols: cols[:7],
-			fields: []string{"search The text to find", "revoked bool The revoked ones or not", "state active or inactive", "user-id int The user (administrators)"}},
+			fields: []string{"search The text to find", "revoked bool The revoked ones or not", "state active or inactive"}},
 		op{use: "get <id>", short: "Show a token (self: the one in use)", path: "/personal_access_tokens/{id}", cols: cols},
 		op{use: "create", short: "Create a token: its value is only shown once (GitLab only allows the k8s_proxy scope)", method: "POST", path: "/user/personal_access_tokens", cols: cols, fields: create},
 		op{use: "rotate <id>", short: "Replace a token by a new one", method: "POST", path: "/personal_access_tokens/{id}/rotate", cols: cols, fields: create[2:]},

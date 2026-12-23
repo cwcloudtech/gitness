@@ -8,10 +8,16 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // APIKeyHeader carries the API key of the web agent and of the MCP server.
-const APIKeyHeader = "X-Api-Key"
+const APIKeyHeader = "X-Api-Key" // #nosec G101 -- the name of a header
+
+// Serve listens on an address. A client can't keep a connection by sending its headers slowly.
+func Serve(addr string, handler http.Handler) error {
+	return (&http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}).ListenAndServe()
+}
 
 // APIKeyMiddleware requires apiKey in the X-Api-Key header, or as "Authorization: Bearer", on every path but
 // openPaths. A blank apiKey means no authentication.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -32,12 +33,93 @@ type kubeExec struct {
 const pause = "while true; do sleep 3600 & wait; done"
 
 func newKube(conf config.Config, job *Job) (Executor, error) {
-	c, err := kube.New(conf.Kube.URL, conf.Kube.Token, conf.Kube.CAFile, conf.Kube.Namespace)
+	c, err := kube.New(conf.Kube)
 	if err != nil {
 		return nil, err
 	}
+	if c.Namespace, err = overwrite(job.Vars, "KUBERNETES_NAMESPACE_OVERWRITE", c.Namespace, conf.Kube.NamespaceAllowed); err != nil {
+		return nil, err
+	}
+	if conf.Kube.ServiceAccount, err = overwrite(job.Vars, "KUBERNETES_SERVICE_ACCOUNT_OVERWRITE", conf.Kube.ServiceAccount, conf.Kube.ServiceAccountAllowed); err != nil {
+		return nil, err
+	}
+	conf.Kube.NodeSelector = maps.Clone(conf.Kube.NodeSelector)
+	for _, v := range job.Vars.List {
+		if strings.HasPrefix(v.Key, "KUBERNETES_NODE_SELECTOR_") {
+			pair, err := overwrite(job.Vars, v.Key, "", conf.Kube.NodeSelectorAllowed)
+			if err != nil {
+				return nil, err
+			}
+			if key, value, ok := strings.Cut(pair, "="); ok {
+				conf.Kube.NodeSelector[key] = value
+			}
+		}
+	}
 	name := strings.ToLower(strings.ReplaceAll(fmt.Sprintf("gitness-runner-%s-job-%d", job.RunnerID, job.ID), "_", "-"))
 	return &kubeExec{conf: conf, job: job, c: c, name: name}, nil
+}
+
+// overwrite is what a variable of the job asks for, when the runner allows it.
+func overwrite(set vars.Set, key, value, pattern string) (string, error) {
+	asked := set.Get(key)
+	if asked == "" || asked == value {
+		return value, nil
+	}
+	if pattern == "" {
+		return "", fmt.Errorf("the runner doesn't allow the variable %s", key)
+	}
+	if re, err := regexp.Compile("^(?:" + pattern + ")$"); err != nil || !re.MatchString(asked) {
+		return "", fmt.Errorf("the runner only allows %s in the variable %s", pattern, key)
+	}
+	return asked, nil
+}
+
+// quantity reads a size or a number of processors, as Kubernetes writes them.
+func quantity(s string) (float64, error) {
+	i := strings.LastIndexAny(s, "0123456789.") + 1
+	unit, ok := map[string]float64{"": 1, "m": 1e-3, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "Ki": 1 << 10, "Mi": 1 << 20, "Gi": 1 << 30, "Ti": 1 << 40}[s[i:]]
+	n, err := strconv.ParseFloat(s[:i], 64)
+	if err != nil || !ok {
+		return 0, fmt.Errorf("%q isn't a quantity", s)
+	}
+	return n * unit, nil
+}
+
+// resources is the requests and the limits of a kind of container: "", "SERVICE_" or "HELPER_".
+func (k *kubeExec) resources(of string) (kube.M, error) {
+	out := map[string]map[string]string{"requests": {}, "limits": {}}
+	for _, what := range []string{"CPU", "MEMORY", "EPHEMERAL_STORAGE"} {
+		for kind, list := range map[string]string{"_REQUEST": "requests", "_LIMIT": "limits"} {
+			name := of + what + kind
+			r := k.conf.Kube.Resources[name]
+			value := r.Value
+			if value == "" && of != "HELPER_" && kind == "_LIMIT" {
+				switch {
+				case what == "MEMORY" && k.conf.Memory > 0:
+					value = strconv.FormatInt(k.conf.Memory, 10)
+				case what == "CPU" && k.conf.CPUs > 0:
+					value = strconv.FormatFloat(k.conf.CPUs, 'f', 3, 64)
+				}
+			}
+			if asked := k.job.Vars.Get("KUBERNETES_" + name); asked != "" && asked != value {
+				if r.Max == "" {
+					return nil, fmt.Errorf("the runner doesn't allow the variable KUBERNETES_%s", name)
+				}
+				most, err := quantity(r.Max)
+				if err != nil {
+					return nil, err
+				}
+				if n, err := quantity(asked); err != nil || n > most {
+					return nil, errors.Join(err, fmt.Errorf("KUBERNETES_%s: the runner allows %s at most, not %s", name, r.Max, asked))
+				}
+				value = asked
+			}
+			if value != "" {
+				out[list][strings.ReplaceAll(strings.ToLower(what), "_", "-")] = value
+			}
+		}
+	}
+	return kube.M{"requests": out["requests"], "limits": out["limits"]}, nil
 }
 
 func (k *kubeExec) printf(format string, args ...any) { fmt.Fprintf(k.job.Log, format+"\n", args...) }
@@ -47,6 +129,9 @@ func (k *kubeExec) Prepare(ctx context.Context) error {
 	image := k.job.Vars.Expand(k.job.Image.Name)
 	if image == "" {
 		image = k.conf.Image
+	}
+	if err := allowed("image", image, k.conf.Image, k.conf.AllowedImages); err != nil {
+		return err
 	}
 	k.printf("Using Kubernetes namespace: %s\nUsing Kubernetes executor with image %s ...", k.c.Namespace, image)
 	if auths := registryAuths(k.job.Job, k.job.Vars); len(auths) > 0 {
@@ -75,8 +160,9 @@ func (k *kubeExec) Prepare(ctx context.Context) error {
 }
 
 func (k *kubeExec) metadata() kube.M {
-	return kube.M{"name": k.name, "labels": map[string]string{
-		label: k.job.SystemID, "gitness.job": strconv.FormatInt(k.job.ID, 10), "gitness.project": strconv.FormatInt(k.job.JobInfo.ProjectID, 10)}}
+	labels := maps.Clone(k.conf.Kube.Labels)
+	labels[label], labels["gitness.job"], labels["gitness.project"] = k.job.SystemID, strconv.FormatInt(k.job.ID, 10), strconv.FormatInt(k.job.JobInfo.ProjectID, 10)
+	return kube.M{"name": k.name, "labels": labels, "annotations": k.conf.Kube.Annotations}
 }
 
 func (k *kubeExec) manifest(image string) (kube.M, error) {
@@ -101,10 +187,16 @@ func (k *kubeExec) manifest(image string) (kube.M, error) {
 	if err != nil {
 		return nil, err
 	}
+	var resources [3]kube.M
+	for i, of := range []string{"", "HELPER_", "SERVICE_"} {
+		if resources[i], err = k.resources(of); err != nil {
+			return nil, err
+		}
+	}
 	containers := []kube.M{
-		k.container("build", image, policy, k.job.Vars, mounts, k.job.Image.ExecutorOpts),
+		k.container("build", image, policy, k.job.Vars, mounts, k.job.Image.ExecutorOpts, resources[0]),
 		{"name": "helper", "image": k.conf.HelperImage, "imagePullPolicy": "IfNotPresent", "command": []string{"sh", "-c", pause},
-			"volumeMounts": append(slices.Clone(mounts), kube.M{"name": "cache", "mountPath": "/cache"}), "securityContext": kube.M{"runAsUser": 0}},
+			"volumeMounts": append(slices.Clone(mounts), kube.M{"name": "cache", "mountPath": "/cache"}), "securityContext": kube.M{"runAsUser": 0}, "resources": resources[1]},
 	}
 	containers[0]["command"] = []string{"sh", "-c", pause}
 
@@ -112,11 +204,14 @@ func (k *kubeExec) manifest(image string) (kube.M, error) {
 	for i, s := range k.job.Services {
 		name := k.job.Vars.Expand(s.Name)
 		k.printf("Adding service %s ...", name)
+		if err := allowed("service", name, "", k.conf.AllowedServices); err != nil {
+			return nil, err
+		}
 		if policy, err = k.pullPolicy(s.PullPolicy); err != nil {
 			return nil, err
 		}
 		set := vars.Set{List: append(slices.Clone(k.job.Vars.List), s.Variables...), TmpDir: k.job.Vars.TmpDir}.ExpandAll()
-		c := k.container(fmt.Sprintf("service-%d", i), name, policy, set, mounts, s.ExecutorOpts)
+		c := k.container(fmt.Sprintf("service-%d", i), name, policy, set, mounts, s.ExecutorOpts, resources[2])
 		if entrypoint := slices.DeleteFunc(slices.Clone(s.Entrypoint), func(e string) bool { return e == "" }); len(entrypoint) > 0 {
 			c["command"] = escapeAll(entrypoint)
 		}
@@ -139,15 +234,23 @@ func (k *kubeExec) manifest(image string) (kube.M, error) {
 	if len(hosts) > 0 {
 		spec["hostAliases"] = []kube.M{{"ip": "127.0.0.1", "hostnames": hosts}}
 	}
-	if k.secret {
-		spec["imagePullSecrets"] = []kube.M{{"name": k.name}}
+	secrets := []kube.M{}
+	for _, name := range k.conf.Kube.PullSecrets {
+		secrets = append(secrets, kube.M{"name": name})
 	}
-	if k.conf.Kube.ServiceAccount != "" {
-		spec["serviceAccountName"] = k.conf.Kube.ServiceAccount
-	} else {
+	if k.secret {
+		secrets = append(secrets, kube.M{"name": k.name})
+	}
+	spec["imagePullSecrets"], spec["tolerations"] = secrets, k.conf.Kube.Tolerations
+	for key, value := range map[string]string{"runtimeClassName": k.conf.Kube.RuntimeClass, "priorityClassName": k.conf.Kube.PriorityClass, "serviceAccountName": k.conf.Kube.ServiceAccount} {
+		if value != "" {
+			spec[key] = value
+		}
+	}
+	if k.conf.Kube.ServiceAccount == "" {
 		spec["automountServiceAccountToken"] = false
 	}
-	return kube.M{"metadata": k.metadata(), "spec": spec}, nil
+	return kube.M{"metadata": k.metadata(), "spec": merge(spec, k.conf.Kube.PodSpec)}, nil
 }
 
 var dnsName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
@@ -163,25 +266,22 @@ func escapeAll(list []string) []string {
 	return out
 }
 
-func (k *kubeExec) container(name, image, policy string, set vars.Set, mounts []kube.M, opts client.ExecutorOpts) kube.M {
+func (k *kubeExec) container(name, image, policy string, set vars.Set, mounts []kube.M, opts client.ExecutorOpts, resources kube.M) kube.M {
 	env := []kube.M{}
 	for _, kv := range set.Env() {
 		key, value, _ := strings.Cut(kv, "=")
 		env = append(env, kube.M{"name": key, "value": escape(value)})
 	}
 	security := kube.M{"privileged": k.conf.Privileged}
-	if u, err := strconv.Atoi(userOf(opts.Kubernetes.User)); err == nil {
-		security["runAsUser"] = u
+	uid, gid, _ := strings.Cut(userOf(opts.Kubernetes.User), ":")
+	if n, err := strconv.Atoi(uid); err == nil {
+		security["runAsUser"] = n
 	}
-	limits := map[string]string{}
-	if k.conf.Memory > 0 {
-		limits["memory"] = strconv.FormatInt(k.conf.Memory, 10)
-	}
-	if k.conf.CPUs > 0 {
-		limits["cpu"] = strconv.FormatFloat(k.conf.CPUs, 'f', 3, 64)
+	if n, err := strconv.Atoi(gid); err == nil {
+		security["runAsGroup"] = n
 	}
 	return kube.M{"name": name, "image": image, "imagePullPolicy": policy, "env": env, "volumeMounts": mounts,
-		"securityContext": security, "resources": kube.M{"limits": limits}}
+		"securityContext": security, "resources": resources}
 }
 
 // pullPolicy is the first allowed policy, as Kubernetes calls it.
@@ -309,8 +409,8 @@ func (k *kubeExec) Helper(ctx context.Context, spec helper.Spec) error {
 	return k.exec(ctx, "helper", []string{"gitness-runner", "helper"}, string(b))
 }
 
-func (k *kubeExec) Script(ctx context.Context, script string) error {
-	return k.exec(ctx, "build", []string{"sh", "-c", detectShell}, script)
+func (k *kubeExec) Script(ctx context.Context, _, script string) error {
+	return k.exec(ctx, "build", shellCommand(k.conf), script)
 }
 
 func (k *kubeExec) Cleanup(ctx context.Context) {

@@ -13,10 +13,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"gitness-runner/internal/autoscale"
 	"gitness-runner/internal/client"
 	"gitness-runner/internal/config"
 	"gitness-runner/internal/executor"
@@ -32,6 +34,7 @@ type Runner struct {
 	ca       []byte
 	metrics  *telemetry.Metrics
 	tracer   telemetry.Tracer
+	pool     *autoscale.Pool
 
 	mu    sync.Mutex
 	slots map[int64]map[int]bool // the used ones, by project; project 0 is all of them
@@ -46,6 +49,12 @@ type state struct {
 
 // New prepares a runner.
 func New(conf config.Config, version, revision string) (*Runner, error) {
+	if err := conf.Err(); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(executor.Names, conf.Executor) {
+		return nil, fmt.Errorf("GITNESS_RUNNER_EXECUTOR: %s is expected, got %q", strings.Join(executor.Names, ", "), conf.Executor)
+	}
 	r := &Runner{conf: conf, version: version, revision: revision, slots: map[int64]map[int]bool{},
 		metrics: telemetry.NewMetrics(version, conf.Concurrency), tracer: telemetry.Tracer{Endpoint: conf.OTELEndpoint, Version: version}}
 	if conf.CAFile != "" {
@@ -54,7 +63,7 @@ func New(conf config.Config, version, revision string) (*Runner, error) {
 			return nil, err
 		}
 	}
-	containers := conf.Executor != "shell"
+	containers := conf.Containers()
 	goos, arch := config.Platform()
 	r.c = client.New(conf.URL, r.ca)
 	r.c.Info = client.Info{Name: "gitness-runner", Version: version, Revision: revision, Platform: goos, Architecture: arch, Executor: conf.Executor,
@@ -63,7 +72,7 @@ func New(conf config.Config, version, revision string) (*Runner, error) {
 			"upload_multiple_artifacts": true, "upload_raw_artifacts": true, "artifacts_exclude": true, "refspecs": true, "masking": true,
 			"raw_variables": true, "multi_build_steps": true, "trace_checksum": true, "trace_size": true, "trace_reset": true, "cancelable": true,
 			"cancel_gracefully": true, "return_exit_code": true, "service_variables": containers, "service_multiple_aliases": containers,
-			"image_executor_opts": containers, "service_executor_opts": containers, "shared": !containers,
+			"image_executor_opts": containers, "service_executor_opts": containers, "shared": conf.SharedBuilds,
 		}}
 	return r, nil
 }
@@ -157,7 +166,24 @@ func (r *Runner) Run(ctx, abort context.Context) error {
 	if err := r.identify(ctx); err != nil {
 		return err
 	}
-	if r.conf.Executor == "docker" {
+	if r.conf.Instances() {
+		var err error
+		if r.pool, err = autoscale.New(r.conf, r.c.SystemID); err != nil {
+			return err
+		}
+		scaling, stop := context.WithCancel(context.WithoutCancel(ctx))
+		ended := make(chan struct{})
+		go func() {
+			defer close(ended)
+			r.pool.Run(scaling)
+		}()
+		defer func() {
+			stop()
+			<-ended
+			r.pool.Close()
+		}()
+	}
+	if r.conf.Executor == "docker" || r.conf.Executor == "docker-windows" {
 		if err := executor.RemoveLeftovers(ctx, r.conf, r.c.SystemID); err != nil {
 			return fmt.Errorf("docker (%s): %w", r.conf.DockerHost, err)
 		}

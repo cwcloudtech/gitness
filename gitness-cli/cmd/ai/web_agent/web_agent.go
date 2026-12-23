@@ -48,7 +48,7 @@ With GITNESS_CLI_AI_API_KEY, the clients need this key in the X-Api-Key header (
 		if config.CliAiAPIKey() != "" {
 			fmt.Fprintf(cmd.OutOrStdout(), "API key required (%s header)\n", utils.APIKeyHeader)
 		}
-		return http.ListenAndServe(addr, handler(chat, comments))
+		return utils.Serve(addr, handler(chat, comments))
 	}
 	return cmd
 }
