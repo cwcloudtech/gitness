@@ -52,9 +52,9 @@ export const PipelineTable = ({ pipelines, at, scope, level, reload }) => (
 
 /** Plays, retries or cancels a job, according to its state. */
 export function JobAction({ job, scope, reload, small = true, labels }) {
-  const act = (action, Icon, label) => <Action small={small} icon={Icon} title={label} aria-label={`${label}: ${job.name}`} run={async () => reload(await api.post(`${scope}/jobs/${job.id}/${action}`))}>{labels ? label : null}</Action>;
+  const act = (action, Icon, label, body) => <Action small={small} icon={Icon} title={label} aria-label={`${label}: ${job.name}`} run={async () => reload(await api.post(`${scope}/jobs/${job.id}/${action}`, body))}>{labels ? label : null}</Action>;
   if (["manual", "scheduled"].includes(job.status)) return act("play", FiPlay, t("Run"));
-  if (isActive(job.status)) return act("cancel", FiSlash, t("Cancel"));
+  if (isActive(job.status)) return act("cancel", FiSlash, t("Cancel"), { force: job.status === "canceling" });
   if (["success", "failed", "canceled"].includes(job.status)) return act("retry", FiRefreshCw, t("Retry"));
   return null;
 }

@@ -343,11 +343,12 @@ func (s *API) setPipeline(ctx context.Context, tx pgx.Tx, p *pipeline, status st
 	return s.Enqueue(ctx, tx, "pipeline_status", core.Task{Project: p.ProjectID, ID: p.ID, Action: status, Text: old}, core.Options{})
 }
 
-// cancelJobs stops the jobs which are not over. pick is nil for all of them.
+// cancelJobs stops the jobs which are not over, without waiting for their runners: a slow or a lost one would keep the
+// pipeline busy. The runner learns it from the answers to its next requests. pick is nil for all of them.
 func (s *API) cancelJobs(ctx context.Context, pipelineID int64, by *int64, pick func(b *build) bool) error {
 	return s.ciTx(ctx, pipelineID, func(tx pgx.Tx, p *pipeline) error {
 		w := &core.Where{}
-		w.Add("b.commit_id = ? AND NOT coalesce(b.retried, false) AND b.status = ANY(?)", pipelineID, cancelableStatuses)
+		w.Add("b.commit_id = ? AND NOT coalesce(b.retried, false) AND b.status = ANY(?)", pipelineID, append([]string{"canceling"}, cancelableStatuses...))
 		list, err := builds(ctx, tx, w, "ORDER BY b.stage_idx DESC, b.id DESC")
 		if err != nil {
 			return err
@@ -361,7 +362,7 @@ func (s *API) cancelJobs(ctx context.Context, pipelineID int64, by *int64, pick 
 					return err
 				}
 			}
-			if err := s.cancelJob(ctx, tx, p, &list[i], false); err != nil {
+			if err := s.cancelJob(ctx, tx, p, &list[i], true); err != nil {
 				return err
 			}
 		}

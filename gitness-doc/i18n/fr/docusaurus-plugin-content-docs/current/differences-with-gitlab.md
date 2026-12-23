@@ -40,6 +40,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 - `run` (steps) et `secrets` (coffres-forts) rendent la configuration invalide, comme un mot-clé inconnu.
 - Un job `pages` s'exécute, mais rien ne publie son site.
 - `include: component` trouve les composants de la même instance. Il n'y a pas de catalogue.
+- Annuler un pipeline l'arrête tout de suite, même si un runner est lent ou perdu : ses jobs n'attendent pas leur `after_script`. Annuler un seul job lance encore son `after_script` ; l'annuler une seconde fois force l'arrêt.
 - Il n'y a ni terminal web dans les jobs, ni merge trains.
 
 ## PostgreSQL

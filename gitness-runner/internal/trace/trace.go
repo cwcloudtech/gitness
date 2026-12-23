@@ -14,7 +14,7 @@ import (
 
 const (
 	maxPart   = 1 << 20
-	keepAlive = 20 * time.Second // without output, to know that the job was cancelled
+	keepAlive = 5 * time.Second // without output, to know that the job was cancelled
 )
 
 // Colors of the messages of the runner in the log.

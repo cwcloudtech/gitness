@@ -118,6 +118,10 @@ Checked on PostgreSQL 13 with the schema of 19.7 and 535 columns in `integer`, n
 
 Like GitLab: `/` opens "Search or go to…" (`src/layout/Palette.jsx`: places, pages, actions, projects, groups, users, issues, files, with the `>`, `:`, `@` and `~` of GitLab) and `?` lists the shortcuts with a search (`src/layout/Shortcuts.jsx`, keys in `src/lib/shortcuts.js`). The search of the top bar opens the first one. `GET /projects/:id/repository/tree` has a `search` parameter of its own to find a file. The shortcuts of the pages that gitness doesn't have, and the ones inside an issue, a merge request or a diff, aren't there.
 
+### Cancel of a pipeline (1.0.1)
+
+`cancelJobs` (`internal/api/ci_process.go`) always forces: the jobs are `canceled` at once, the ones already `canceling` too, whoever cancels (a user, a newer pipeline, a failed job). The runner learns it from the answers to its requests and kills the script; `gitness-runner` asks every 5 seconds when the job writes nothing. The cancel of a single job stays soft, and forces the second time.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.
