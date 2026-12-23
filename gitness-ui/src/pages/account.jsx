@@ -17,6 +17,7 @@ const useTitle = (title) => usePage([title, t("User settings")], { crumbs: [[t("
 export function Profile() {
   useTitle(t("Profile"));
   const user = useUser();
+  const { mail_enabled: mail } = session.use().config;
   return (
     <>
       <PageHead title={t("Profile")} sub={`@${user.username} · ${user.email}`} />
@@ -33,6 +34,15 @@ export function Profile() {
           ]} />
         <p className="muted">{t("Your picture is the one of your email on Gravatar.")}</p>
       </Card>
+      {mail && (
+        <Card title={t("Change my address")}>
+          <Form submit={t("Send the link")} values={{ email: "" }} onSubmit={async (form, reset) => { await api.put("/v1/user/email", form); toast.ok(t("Open the link sent to {address}", { address: form.email })); reset(); }}
+            fields={[
+              { name: "email", label: t("New address"), type: "email", required: true, autoComplete: "email", hint: t("It replaces the current one once you open the link sent to it.") },
+              { name: "current_password", label: t("Current password"), type: "password", autoComplete: "current-password", hint: t("Leave blank if your account has none.") },
+            ]} />
+        </Card>
+      )}
     </>
   );
 }

@@ -287,7 +287,7 @@ func (s *API) oidcCreate(ctx context.Context, id *oidc.Identity) (*core.User, er
 	}
 	name := base
 	for try := 2; ; try++ {
-		u, err := s.NewAccount(ctx, set, core.NewUser{Username: name, Name: id.Name, Email: id.Email})
+		u, err := s.NewAccount(ctx, set, core.NewUser{Username: name, Name: id.Name, Email: id.Email, Confirmed: true})
 		if err == nil {
 			_, err = s.Pool.Exec(ctx, `UPDATE users SET password_automatically_set = true WHERE id = $1`, u.ID)
 			return u, err

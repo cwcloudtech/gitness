@@ -61,8 +61,11 @@ func (s *API) UserRoutes() {
 		u, err := s.CheckLogin(c.R.Context(), login, c.P.Str("password"))
 		if err != nil {
 			s.Notify(fmt.Sprintf(":no_entry: sign-in refused, ip = %s", c.ClientIP()))
-			if err == core.ErrBlocked {
-				return httpx.Fail(403, "This account is blocked, locked or not confirmed")
+			switch err {
+			case core.ErrBlocked:
+				return httpx.Fail(403, "This account is blocked or locked")
+			case core.ErrUnconfirmed:
+				return &httpx.Error{Status: 403, Body: M{"message": err.Error(), "code": "unconfirmed"}}
 			}
 			if strings.Contains(err.Error(), core.ErrCredentials.Error()) {
 				return httpx.Fail(401, "Invalid login or password")
@@ -116,7 +119,21 @@ func (s *API) UserRoutes() {
 		}
 		if !u.Active() {
 			s.Notify(fmt.Sprintf("[USER] :hourglass: account waiting for an approval, user = %s", u.Username))
+			s.accountMail(c.R.Context(), u.ID, mailApproval, "")
+			if u.ConfirmedAt == nil {
+				s.accountMail(c.R.Context(), u.ID, mailConfirm, "")
+			}
 			return c.JSON(202, M{"message": "an administrator has to approve this account", "code": "pending_approval"})
+		}
+		if u.ConfirmedAt == nil {
+			s.accountMail(c.R.Context(), u.ID, mailConfirm, "")
+			waits, err := s.Unconfirmed(c.R.Context(), u)
+			if err != nil {
+				return err
+			}
+			if waits {
+				return c.JSON(202, M{"message": "open the link sent to your address to confirm it", "code": "confirmation_sent"})
+			}
 		}
 		return s.openSession(c, u, false)
 	})
@@ -151,6 +168,7 @@ func (s *API) UserRoutes() {
 		if err := s.setPassword(c.R.Context(), u.ID, c.P.Str("password"), x.Session.ID); err != nil {
 			return err
 		}
+		s.accountMail(c.R.Context(), u.ID, mailPassword, "")
 		return c.NoContent()
 	}))
 	s.Add("GET", "/users", "Users", "List the users", "search string Name, username or e-mail\nusername string Exact username\nactive boolean Only the active ones\nblocked boolean Only the blocked ones", "User[]", func(c *C) error {
@@ -201,11 +219,27 @@ func (s *API) UserRoutes() {
 		me := core.AuthOf(c).User
 		return c.OK(s.fullUser(u, me != nil && me.Admin))
 	})
-	s.Add("POST", "/users", "Users", "Create a user (administrators)", "username* string Username\nemail* string E-mail\nname* string Full name\npassword string Password\nadmin boolean Administrator\nexternal boolean External user\ncan_create_group boolean May create groups\nskip_confirmation boolean Confirmed at once", "User", s.admin(func(c *C, _ *core.User) error {
-		u, err := s.CreateUser(c.R.Context(), core.NewUser{Username: c.P.Str("username"), Name: c.P.Str("name"), Email: c.P.Str("email"), Password: c.P.Str("password"), Admin: c.P.Bool("admin", false),
+	s.Add("POST", "/users", "Users", "Create a user (administrators)", "username* string Username\nemail* string E-mail\nname* string Full name\npassword string Password\nreset_password boolean Send the user a link to choose their password\nadmin boolean Administrator\nexternal boolean External user\ncan_create_group boolean May create groups\nskip_confirmation boolean Confirmed at once", "User", s.admin(func(c *C, _ *core.User) error {
+		password, invite := c.P.Str("password"), c.P.Bool("reset_password", false)
+		if invite {
+			ready, err := s.MailReady(c.R.Context())
+			if err != nil {
+				return err
+			}
+			if !ready {
+				return errNoMail
+			}
+			if password == "" {
+				password = crypt.RandomToken("", 32)
+			}
+		}
+		u, err := s.CreateUser(c.R.Context(), core.NewUser{Username: c.P.Str("username"), Name: c.P.Str("name"), Email: c.P.Str("email"), Password: password, Admin: c.P.Bool("admin", false),
 			External: c.P.Bool("external", false), CanCreateGroup: c.P.Bool("can_create_group", true), ProjectsLimit: c.P.Int("projects_limit", 100000), Confirmed: true})
 		if err != nil {
 			return inputOr(err)
+		}
+		if invite {
+			s.accountMail(c.R.Context(), u.ID, mailWelcome, "")
 		}
 		return c.Created(s.fullUser(u, true))
 	}))
@@ -255,6 +289,9 @@ func (s *API) UserRoutes() {
 					return err
 				}
 				s.Notify(fmt.Sprintf(":lock: account %s, user = %s", state, u.Username))
+			}
+			if u.State == "blocked_pending_approval" && state == "active" {
+				s.accountMail(c.R.Context(), u.ID, mailApproved, "")
 			}
 			return c.Created(true)
 		}))
@@ -389,6 +426,7 @@ func (s *API) keyRoutes() {
 		if err != nil {
 			return err
 		}
+		s.accountMail(c.R.Context(), u.ID, mailKey, core.Deref(k.Title))
 		return c.Created(k.view())
 	}))
 	s.Add("DELETE", "/user/keys/:key_id", "Users", "Delete an SSH key", "", "", s.signedIn(func(c *C, u *core.User) error {
@@ -460,6 +498,9 @@ func (s *API) newToken(c *C, caller *core.User, userID int64, groupID *int64) (M
 	t, value, err := s.CreateToken(c.R.Context(), userID, name, c.P.Str("description"), scopes, expires, groupID)
 	if err != nil {
 		return nil, err
+	}
+	if groupID == nil {
+		s.accountMail(c.R.Context(), userID, mailToken, name)
 	}
 	m := tokenView(*t)
 	m["token"] = value

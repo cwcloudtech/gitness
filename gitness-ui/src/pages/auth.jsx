@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FaGithub, FaGoogle } from "react-icons/fa";
 import { FiKey } from "react-icons/fi";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
@@ -57,6 +57,75 @@ const refusals = () => ({
   oidc_unknown_provider: t("This sign-in provider isn't configured."),
 });
 
+/** A page which only says something. */
+const Notice = ({ title, children }) => <Shell title={title}><Alert kind="success">{children}</Alert><p><Link to="/users/sign_in">{t("Sign in")}</Link></p></Shell>;
+
+const Ask = ({ title, path, submit }) => {
+  usePage(title);
+  const [sent, setSent] = useState(false);
+  if (sent) return <Notice title={title}>{t("If an account has this address, an e-mail is on its way.")}</Notice>;
+  return (
+    <Shell title={title}>
+      <Form submit={submit} onSubmit={async (form) => { await api.post(path, form); setSent(true); }} fields={[{ name: "email", label: t("Email"), type: "email", required: true, autoComplete: "email", autoFocus: true }]} />
+      <p><Link to="/users/sign_in">{t("Sign in")}</Link></p>
+    </Shell>
+  );
+};
+
+export const ForgottenPassword = () => <Ask title={t("Forgot your password?")} path="/v1/password/forgot" submit={t("Send the link")} />;
+export const NewConfirmation = () => <Ask title={t("Confirm your address")} path="/v1/confirmation/resend" submit={t("Send the link")} />;
+
+/** The token of a link, taken out of the address so that it isn't kept in the history. */
+const useToken = (name) => {
+  const [token] = useState(() => new URLSearchParams(window.location.search).get(name) || "");
+  useEffect(() => window.history.replaceState(window.history.state, "", window.location.pathname), []);
+  return token;
+};
+
+export function NewPassword() {
+  const title = t("Choose a new password");
+  usePage(title);
+  const token = useToken("reset_password_token");
+  const [done, setDone] = useState(false);
+  if (done) return <Notice title={title}>{t("Your password is changed")}</Notice>;
+  return (
+    <Shell title={title}>
+      <Form submit={t("Save password")}
+        onSubmit={async ({ password, again }) => {
+          if (again !== password) throw new Error(t("The two passwords are different."));
+          await api.post("/v1/password/reset", { token, password }).catch((e) => { throw e.data?.code === "invalid_link" ? new Error(t("This link is invalid, already used or too old: ask for another one.")) : e; });
+          setDone(true);
+        }}
+        fields={[
+          { name: "password", label: t("New password"), type: "password", required: true, minLength: 8, autoComplete: "new-password", autoFocus: true, hint: t("At least 8 characters.") },
+          { name: "again", label: t("Password confirmation"), type: "password", required: true, autoComplete: "new-password" },
+        ]} />
+      <p><Link to="/users/password/new">{t("Ask for another link")}</Link></p>
+    </Shell>
+  );
+}
+
+/** A click is asked for: the mail servers which open the links would use it up. */
+export function Confirmation() {
+  const title = t("Confirm your address");
+  usePage(title);
+  const token = useToken("confirmation_token");
+  const [done, setDone] = useState("");
+  if (done) return <Notice title={title}>{t("{address} is confirmed.", { address: done })}</Notice>;
+  return (
+    <Shell title={title}>
+      <Form submit={t("Confirm my address")} fields={[]}
+        onSubmit={async () => {
+          const res = await api.post("/v1/confirmation", { token }).catch((e) => { throw e.data?.code === "invalid_link" ? new Error(t("This link is invalid, already used or too old: ask for another one.")) : e; });
+          const { user } = session.get();
+          if (user) setUser(await api.get("/user").catch(() => user));
+          setDone(res.email);
+        }} />
+      <p><Link to="/users/confirmation/new">{t("Ask for another link")}</Link></p>
+    </Shell>
+  );
+}
+
 export function SignIn() {
   usePage(t("Sign in"), { index: true, description: t("Sign in to gitness: Git repositories, issues, merge requests and CI/CD.") });
   const { user, config, pending } = session.use();
@@ -64,10 +133,11 @@ export function SignIn() {
   const [query] = useSearchParams();
   const { state } = useLocation();
   const [mfa, setMfa] = useState(!!pending || query.get("mfa_required") === "true");
+  const [unconfirmed, setUnconfirmed] = useState(false);
   if (user) return <Navigate to={next} replace />;
 
   const signIn = async ({ login, password }) => {
-    const res = await api.post("/v1/session", { login, password });
+    const res = await api.post("/v1/session", { login, password }).catch((e) => { if (e.data?.code === "unconfirmed") setUnconfirmed(true); throw e; });
     if (res.mfa_required) setMfa(true);
     else setUser(res.user);
   };
@@ -92,6 +162,8 @@ export function SignIn() {
           { name: "login", label: t("Username or email"), required: true, autoComplete: "username", autoFocus: true, autoCapitalize: "none" },
           { name: "password", label: t("Password"), type: "password", required: true, autoComplete: "current-password" },
         ]} />
+      {unconfirmed && config.mail_enabled && <p><Link to="/users/confirmation/new">{t("Send the confirmation link again")}</Link></p>}
+      {config.password_reset && <p><Link to="/users/password/new">{t("Forgot your password?")}</Link></p>}
       <Providers list={config.oidc} next={next} />
       {config.signup_enabled && <p>{t("No account yet?")} <Link to="/users/sign_up" state={state}>{t("Register now")}</Link></p>}
     </Shell>
@@ -103,11 +175,13 @@ export function SignUp() {
   const { user, config } = session.use();
   const next = useNext();
   const { state } = useLocation();
+  const [waiting, setWaiting] = useState("");
+  if (waiting) return <Notice title={t("Register")}>{waiting === "confirmation_sent" ? t("Open the link sent to your address, then sign in.") : t("Your account waits for the approval of an administrator.")}</Notice>;
   if (user) return <Navigate to={next} replace />;
   if (!config.signup_enabled) return <Navigate to="/users/sign_in" replace />;
   return (
     <Shell title={t("Register")}>
-      <Form submit={t("Register")} onSubmit={async (form) => setUser((await api.post("/v1/signup", form)).user)}
+      <Form submit={t("Register")} onSubmit={async (form) => { const res = await api.post("/v1/signup", form); if (res.user) setUser(res.user); else setWaiting(res.code); }}
         fields={[
           { name: "name", label: t("Full name"), required: true, autoComplete: "name" },
           { name: "username", label: t("Username"), required: true, autoComplete: "username", pattern: "[a-zA-Z0-9_][a-zA-Z0-9_.\\-]*", autoCapitalize: "none" },

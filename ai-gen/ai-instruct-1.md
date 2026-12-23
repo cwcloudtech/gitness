@@ -69,6 +69,14 @@ Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and
 * New features: unlimited personal access tokens, OTEL/Prometheus, Discord, OpenAPI on `/`, `/v1/ai/mcp`, `/v1/ai/adapter`, AI subscriptions and assistant shared with users and groups, prompt for an external chat, `/v1/health`, `/v1/manifest`.
 * MFA: the second factors of GitLab are in its database and are taken over (with its `otp_key_base`). OIDC: GitLab has it in its configuration file, so it's redone with environment variables.
 
+### E-mails (0.0.2)
+
+* `gitness-api/internal/mail`: one adapter for each provider (CWCloud, Brevo, SendGrid, SMTP), like `internal/adapters/emails` of cwcloud. The first one which is set sends, like in cwmerch. Everything is in the database (`V5__mail.sql`), the secrets are encrypted.
+* The queue is `gitness_jobs`, with its own workers. A refusal of the provider isn't tried again, the other failures are.
+* Notifications with the levels, the subscriptions and the API of GitLab (`notification_settings`), forgotten password, confirmation of the addresses, invitation of a user, security notices. In the 8 languages.
+* See [E-mails](../gitness-doc/emails.md).
+* Fixed on the way: the runners of a project or a group got an error 500 when they asked for a job.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.
@@ -83,10 +91,11 @@ The API, the pipelines and two instances at the same time on PostgreSQL 13 and 1
 * `docker-windows`, `virtualbox` and `parallels` on real machines, the Windows binaries.
 * Several API machines on a shared volume (NFS), the real OIDC providers, the real Discord, the publication of a release.
 * The translations haven't been read by native speakers.
+* The e-mails with the real CWCloud, Brevo, SendGrid and an SMTP server with TLS: only with local servers which imitate them.
 
 ### Not done
 
-* E-mails: none is sent.
+* Answers by e-mail, summary of a push by e-mail.
 * PostgreSQL 10 to 12: the schema of GitLab needs the version 13.
 * Container and package registries, Pages, object storage, SAML, LDAP, WebAuthn, OAuth provider, GraphQL: see [Differences with GitLab](../gitness-doc/differences-with-gitlab.md).
 * No deployment job in the pipeline, and no mirror on GitHub.

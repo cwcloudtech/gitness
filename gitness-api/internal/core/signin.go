@@ -21,6 +21,7 @@ type SignInSettings struct {
 	PasswordAuthenticationEnabledForWeb                                     bool
 	PasswordAuthenticationEnabledForGit                                     bool
 	DisablePasswordAuthenticationForUsersWithSsoIdentities                  bool
+	EmailConfirmationSetting                                                int
 	RequireTwoFactorAuthentication                                          bool
 	RequireAdminTwoFactorAuthentication                                     bool
 	TwoFactorGracePeriod                                                    int
@@ -36,6 +37,7 @@ func (a *App) SignInSettings(ctx context.Context) (*SignInSettings, error) {
 	s, err := Row[SignInSettings](ctx, a.Pool, `SELECT coalesce(signup_enabled, false) AS signup_enabled, require_admin_approval_after_user_signup,
 		coalesce(password_authentication_enabled_for_web, true) AS password_authentication_enabled_for_web, password_authentication_enabled_for_git,
 		coalesce((sign_in_restrictions ->> 'disable_password_authentication_for_users_with_sso_identities')::boolean, false) AS disable_password_authentication_for_users_with_sso_identities,
+		coalesce(email_confirmation_setting, 0)::int AS email_confirmation_setting,
 		coalesce(require_two_factor_authentication, false) AS require_two_factor_authentication, require_admin_two_factor_authentication, coalesce(two_factor_grace_period, 48) AS two_factor_grace_period,
 		coalesce(domain_denylist_enabled, false) AS domain_denylist_enabled, email_restrictions_enabled, coalesce(email_restrictions, '') AS email_restrictions,
 		user_default_external, coalesce(user_default_internal_regex, '') AS user_default_internal_regex,
@@ -111,12 +113,36 @@ func (a *App) NewAccount(ctx context.Context, s *SignInSettings, n NewUser) (*Us
 	if n.External, err = s.External(n.Email); err != nil {
 		return nil, errors.Join(ErrSettings, err)
 	}
-	n.CanCreateGroup, n.ProjectsLimit, n.Confirmed = true, 100000, true
+	n.CanCreateGroup, n.ProjectsLimit = true, 100000
 	return a.CreateUser(ctx, n)
 }
 
-// SignUp creates the account of a visitor. Nothing proves the address: a sign-in provider is
-// never linked to it.
+// How a visitor proves their address: not at all, within three days, or before the first sign-in.
+const (
+	ConfirmOff, ConfirmSoft, ConfirmHard = 0, 1, 2
+
+	confirmGrace = 3 * 24 * time.Hour
+)
+
+// MailReady reports an instance which can send e-mails.
+func (a *App) MailReady(ctx context.Context) (bool, error) {
+	return One[bool](ctx, a.Pool, `SELECT EXISTS (SELECT 1 FROM gitness_mail_providers)`)
+}
+
+// Unconfirmed reports an account which must first prove its address.
+func (a *App) Unconfirmed(ctx context.Context, u *User) (bool, error) {
+	if u.ConfirmedAt != nil {
+		return false, nil
+	}
+	s, err := a.SignInSettings(ctx)
+	if err != nil {
+		return true, err
+	}
+	return s.EmailConfirmationSetting != ConfirmSoft || u.CreatedAt == nil || time.Since(*u.CreatedAt) > confirmGrace, nil
+}
+
+// SignUp creates the account of a visitor. Until they open the link sent to it, nothing proves
+// the address: a sign-in provider is never linked to it.
 func (a *App) SignUp(ctx context.Context, n NewUser) (*User, error) {
 	s, err := a.SignInSettings(ctx)
 	if err != nil {
@@ -128,6 +154,11 @@ func (a *App) SignUp(ctx context.Context, n NewUser) (*User, error) {
 	if s.RequireAdminApprovalAfterUserSignup {
 		n.State = "blocked_pending_approval"
 	}
+	mail, err := a.MailReady(ctx)
+	if err != nil {
+		return nil, errors.Join(ErrSettings, err)
+	}
+	n.Confirmed = !mail || s.EmailConfirmationSetting == ConfirmOff
 	u, err := a.NewAccount(ctx, s, n)
 	if err != nil {
 		return nil, err
@@ -210,6 +241,6 @@ func (a *App) MFASetupOf(ctx context.Context, u *User) (*MFASetup, error) {
 
 // setupMayCall are the paths left to a session which has to add a second factor.
 func setupMayCall(path string) bool {
-	return path == "/" || path == "/v1/session" || path == "/v1/config" || path == "/v1/health" || path == "/v1/manifest" || path == "/openapi.json" ||
+	return path == "/" || path == "/v1/session" || path == "/v1/config" || path == "/v1/confirmation" || path == "/v1/health" || path == "/v1/manifest" || path == "/openapi.json" ||
 		path == "/v1/mfa" || strings.HasPrefix(path, "/v1/mfa/") || strings.HasPrefix(path, "/v1/oidc/") || strings.HasPrefix(path, "/-/")
 }

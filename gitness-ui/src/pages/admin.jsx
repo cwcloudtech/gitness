@@ -38,11 +38,12 @@ export function Overview() {
 
 const stateBadge = (u) => (u.state === "active" ? null : <Badge kind="danger">{{ blocked: t("Blocked"), banned: t("Banned"), deactivated: t("Deactivated"), ldap_blocked: t("Blocked"), blocked_pending_approval: t("Pending approval") }[u.state] || u.state}</Badge>);
 
-const fields = (user) => [
+const fields = (user, invite) => [
   { name: "name", label: t("Name"), required: true, autoFocus: true },
   { name: "username", label: t("Username"), required: true, autoCapitalize: "none" },
   { name: "email", label: t("Email"), type: "email", required: true },
-  { name: "password", label: t("Password"), type: "password", required: !user, minLength: 8, autoComplete: "new-password", hint: user && t("Leave blank to keep it.") },
+  invite !== undefined && { name: "reset_password", label: t("Send a link to choose the password"), type: "checkbox" },
+  !invite && { name: "password", label: t("Password"), type: "password", required: !user, minLength: 8, autoComplete: "new-password", hint: user && t("Leave blank to keep it.") },
   { name: "admin", label: t("Administrator"), type: "checkbox", hint: t("Can do everything, everywhere.") },
   { name: "external", label: t("External"), type: "checkbox", hint: t("Only sees the projects it's a member of.") },
   { name: "can_create_group", label: t("Can create top level group"), type: "checkbox" },
@@ -54,6 +55,7 @@ export function Users() {
   const filter = query.get("filter") || "";
   const list = usePaged("/users", { search: query.get("search"), ...(filter && { [filter]: true }) });
   const [creating, setCreating] = useState(false);
+  const { mail_enabled: mail } = session.use().config;
   return (
     <>
       <PageHead title={t("Users")}><Button kind="confirm" onClick={() => setCreating(true)}>{t("New user")}</Button></PageHead>
@@ -73,7 +75,7 @@ export function Users() {
         )}
       </Loaded>
       <Pager page={list.page} />
-      {creating && <Modal title={t("New user")} onClose={() => setCreating(false)}><Form submit={t("Create user")} values={{ can_create_group: true }} fields={fields()} onCancel={() => setCreating(false)} onSubmit={async (form) => { await api.post("/users", { ...form, skip_confirmation: true }); setCreating(false); list.reload(); }} /></Modal>}
+      {creating && <Modal title={t("New user")} onClose={() => setCreating(false)}><Form submit={t("Create user")} values={{ can_create_group: true, reset_password: !!mail }} fields={(form) => fields(null, mail ? form.reset_password : undefined)} onCancel={() => setCreating(false)} onSubmit={async (form) => { await api.post("/users", { ...form, skip_confirmation: true }); setCreating(false); list.reload(); }} /></Modal>}
     </>
   );
 }

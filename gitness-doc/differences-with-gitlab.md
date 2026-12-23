@@ -28,7 +28,7 @@ Gitness knows the database of GitLab Community Edition **19.8**. What it doesn't
 
 ## Different
 
-- **E-mails**: Gitness sends none, not even to reset a password: an administrator does it. The users find what concerns them in their to-do list, and the webhooks and Discord tell the rest.
+- **E-mails** are set in the administration, not in a file: CWCloud, Brevo, SendGrid or SMTP. The settings of `gitlab.rb` have to be typed again. See [E-mails](./emails.md). Nobody can answer by e-mail, and there is no summary of a push nor S/MIME signature.
 - **Languages**: the interface is in English, French, Spanish, Italian, German, Arabic, Mandarin and Russian. It follows the browser until the user picks one.
 - **Themes**: the modes, the six themes and the seven colorings of the code are those of GitLab, and the users keep the ones they had. The theme also gives its color to the buttons, orange by default. The colors of the diffs and the width of the pages can't be changed.
 - **Access tokens** can live without an expiry date.

@@ -15,6 +15,7 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 * [Migrate a GitLab Omnibus to Gitness](./migrate-from-gitlab.md)
 * [Configuration](./configuration.md): all the environment variables
 * [Sign-in: MFA, Google, GitHub, Keycloak](./sign-in.md)
+* [E-mails: CWCloud, Brevo, SendGrid, SMTP](./emails.md)
 * [Run several instances of the API](./scaling.md)
 * [Metrics, logs, traces and Discord](./observability.md)
 

@@ -28,7 +28,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.8**. Ce qu
 
 ## Différent
 
-- **E-mails** : Gitness n'en envoie aucun, pas même pour réinitialiser un mot de passe : un administrateur s'en charge. Les utilisateurs trouvent ce qui les concerne dans leur liste de tâches, et les webhooks et Discord disent le reste.
+- **Les e-mails** se configurent dans l'administration, pas dans un fichier : CWCloud, Brevo, SendGrid ou SMTP. Les réglages de `gitlab.rb` sont à retaper. Voir [E-mails](./emails.md). On ne peut pas répondre par e-mail, et il n'y a ni résumé d'un push ni signature S/MIME.
 - **Langues** : l'interface est en anglais, français, espagnol, italien, allemand, arabe, mandarin et russe. Elle suit le navigateur tant que l'utilisateur n'en choisit pas une.
 - **Thèmes** : les modes, les six thèmes et les sept colorations du code sont ceux de GitLab, et les utilisateurs gardent ceux qu'ils avaient. Le thème donne aussi sa couleur aux boutons, orange par défaut. Les couleurs des diffs et la largeur des pages ne se règlent pas.
 - **Les jetons d'accès** peuvent vivre sans date d'expiration.

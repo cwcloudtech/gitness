@@ -474,6 +474,9 @@ func (s *API) pushedMerges(ctx context.Context, p *core.Project, u *core.User, c
 			}
 		}
 		s.mergeHook(ctx, u, target, m.ID, "update", nil, M{"oldrev": old})
+		if fresh > 0 {
+			s.tell(ctx, target, u.ID, m.ID, "push_to_merge_request", mailEvent{Kind: mrKind})
+		}
 		if s.OnMergeRequest != nil {
 			s.OnMergeRequest(ctx, target, u, m.ID)
 		}
@@ -1119,6 +1122,7 @@ func (s *API) acceptMerge(c *C, p *Project, m *mergeRequest) error {
 			if err := s.systemNote(ctx, s.Pool, p.User, p.Project, &m.Issuable, "merge", "enabled an automatic merge when all merge checks for "+core.Deref(m.HeadSHA)+" pass"); err != nil {
 				return err
 			}
+			s.tell(ctx, p.Project, p.User.ID, m.ID, "merge_when_pipeline_succeeds", mailEvent{Kind: mrKind})
 			v, err := s.mergeView(c, p, m.IID)
 			if err != nil {
 				return err

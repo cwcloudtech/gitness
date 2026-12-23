@@ -630,6 +630,7 @@ MFARequired
 
 ApplicationSettings
   signup_enabled boolean = false
+  email_confirmation_setting off|soft|hard = off
   require_admin_approval_after_user_signup boolean = true
   password_authentication_enabled_for_web boolean = true
   password_authentication_enabled_for_git boolean = true
@@ -680,6 +681,8 @@ Config
   version string = 1.0.0
   signup_enabled boolean = false
   password_enabled boolean The sign-in with a password = true
+  mail_enabled boolean The instance sends e-mails = true
+  password_reset boolean A forgotten password can be changed by e-mail = true
   oidc OIDCProvider[]
 
 OIDCProvider
@@ -939,3 +942,56 @@ JobRequest
   dependencies object[] Jobs whose files are needed
   features object
   secrets object
+
+MailProvider
+  id cwcloud|brevo|sendgrid|smtp = cwcloud
+  name string = CWCloud
+  configured boolean = true
+  active boolean The one which sends = true
+  secret_set boolean = true
+  url string Address of the API, for the ones which have one
+  default_url string
+  host string For smtp
+  port integer
+  username string
+  security starttls|tls|none
+  insecure boolean
+
+MailFailure
+  error string
+  failed_at datetime
+
+MailSettings
+  active string The provider which sends, blank without any = cwcloud
+  providers MailProvider[]
+  from_email string
+  from_name string
+  reply_to string
+  default_from string The sender without from_email = gitness@gitness.example.com
+  email_confirmation_setting off|soft|hard
+  waiting integer E-mails which wait
+  failed integer E-mails which gave up
+  failures MailFailure[]
+
+MailTest
+  sent boolean = true
+  provider string = cwcloud
+  to string = ann@example.com
+
+Confirmation
+  kind confirm|email = confirm
+  email string = ann@example.com
+
+NotificationSettings
+  level disabled|participating|watch|global|mention|custom = participating
+  notification_email string Only in the general settings
+  emails string[] The addresses which can be chosen, only in the general settings
+  notified_of_own_activity boolean Only in the general settings
+  events object Only for the level custom
+
+NotificationException
+  kind group|project = project
+  id integer = 1
+  name string = Demo / My App
+  path string = demo/my-app
+  level disabled|participating|watch|mention|custom = watch

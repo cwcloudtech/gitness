@@ -58,13 +58,16 @@ var (
 	settingPatterns = []string{"email_restrictions", "user_default_internal_regex"}
 )
 
+// confirmations are GitLab's names of core.ConfirmOff and the next ones.
+var confirmations = []string{"off", "soft", "hard"}
+
 const settingSSO = "disable_password_authentication_for_users_with_sso_identities"
 
 func settingsView(s *core.SignInSettings) M {
 	list := func(l []string) []string { return append([]string{}, l...) }
 	return M{"signup_enabled": s.SignupEnabled, "require_admin_approval_after_user_signup": s.RequireAdminApprovalAfterUserSignup, "password_authentication_enabled_for_web": s.PasswordAuthenticationEnabledForWeb,
 		"password_authentication_enabled_for_git": s.PasswordAuthenticationEnabledForGit, settingSSO: s.DisablePasswordAuthenticationForUsersWithSsoIdentities,
-		"require_two_factor_authentication": s.RequireTwoFactorAuthentication, "require_admin_two_factor_authentication": s.RequireAdminTwoFactorAuthentication, "two_factor_grace_period": s.TwoFactorGracePeriod,
+		"email_confirmation_setting": confirmations[s.EmailConfirmationSetting], "require_two_factor_authentication": s.RequireTwoFactorAuthentication, "require_admin_two_factor_authentication": s.RequireAdminTwoFactorAuthentication, "two_factor_grace_period": s.TwoFactorGracePeriod,
 		"disabled_oauth_sign_in_sources": list(s.DisabledOauthSignInSources), "domain_allowlist": list(s.DomainAllowlist), "domain_denylist": list(s.DomainDenylist), "domain_denylist_enabled": s.DomainDenylistEnabled,
 		"email_restrictions_enabled": s.EmailRestrictionsEnabled, "email_restrictions": s.EmailRestrictions, "user_default_external": s.UserDefaultExternal, "user_default_internal_regex": s.UserDefaultInternalRegex}
 }
@@ -79,7 +82,7 @@ func (s *API) SignInRoutes() {
 		}
 		return c.OK(settingsView(set))
 	}))
-	doc := "two_factor_grace_period integer Hours left to add a second factor once it's required\n" + settingSSO + " boolean No password for the accounts linked to a sign-in provider"
+	doc := "email_confirmation_setting off|soft|hard The address of a new account: never confirmed, within three days, or before the first sign-in\ntwo_factor_grace_period integer Hours left to add a second factor once it's required\n" + settingSSO + " boolean No password for the accounts linked to a sign-in provider"
 	for _, k := range settingBooleans {
 		doc += "\n" + k + " boolean " + strings.ReplaceAll(k, "_", " ")
 	}
@@ -101,6 +104,13 @@ func (s *API) SignInRoutes() {
 			if c.P.Has(k) {
 				add(k, c.P.Bool(k, false))
 			}
+		}
+		if c.P.Has("email_confirmation_setting") {
+			n := slices.Index(confirmations, c.P.Str("email_confirmation_setting"))
+			if n < 0 {
+				return httpx.Invalid("email_confirmation_setting must be off, soft or hard")
+			}
+			add("email_confirmation_setting", n)
 		}
 		if c.P.Has("two_factor_grace_period") {
 			hours := c.P.Int("two_factor_grace_period", -1)

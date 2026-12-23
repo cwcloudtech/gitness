@@ -27,6 +27,7 @@ const (
 	jobLease    = 2 * time.Minute
 	jobPoll     = time.Second
 	jobMaxDelay = 10 * time.Minute
+	slowWorkers = 3
 )
 
 // Task is the content of a job. The user and the project are read again when it runs.
@@ -62,8 +63,15 @@ type Options struct {
 // Worker does a job. It may run twice when an instance dies: an error puts it back for later.
 type Worker func(ctx context.Context, t Task, p *Project, u *User) error
 
+// Final is an error which another try wouldn't change.
+type Final struct{ Err error }
+
+func (e Final) Error() string { return e.Err.Error() }
+func (e Final) Unwrap() error { return e.Err }
+
 type shared struct {
 	workers map[string]Worker
+	slow    map[string]bool
 	every   []periodic
 	kick    chan struct{}
 	name    string
@@ -77,7 +85,7 @@ type periodic struct {
 
 func newShared() shared {
 	host, _ := os.Hostname()
-	return shared{workers: map[string]Worker{}, kick: make(chan struct{}, 1), name: host + "-" + token()[:8]}
+	return shared{workers: map[string]Worker{}, slow: map[string]bool{}, kick: make(chan struct{}, 1), name: host + "-" + token()[:8]}
 }
 
 func token() string {
@@ -88,6 +96,13 @@ func token() string {
 
 // Handle says who does a kind of job. To call before Work.
 func (a *App) Handle(kind string, w Worker) { a.jobs.workers[kind] = w }
+
+// HandleSlow is Handle for the jobs which wait for a server outside: they have their own workers,
+// so that a silent one doesn't hold the pipelines.
+func (a *App) HandleSlow(kind string, w Worker) {
+	a.Handle(kind, w)
+	a.jobs.slow[kind] = true
+}
 
 // Every runs a task at an interval, on one instance at a time. To call before Work.
 func (a *App) Every(name string, interval time.Duration, run func(ctx context.Context) error) {
@@ -142,13 +157,28 @@ func (a *App) Work(ctx context.Context, workers int) {
 		wg.Add(1)
 		go func() { defer wg.Done(); a.repeat(ctx, p) }()
 	}
+	fast, slow := []string{}, []string{}
+	for k := range a.jobs.workers {
+		if a.jobs.slow[k] {
+			slow = append(slow, k)
+		} else {
+			fast = append(fast, k)
+		}
+	}
+	if len(slow) > 0 {
+		wg.Add(1)
+		go func() { defer wg.Done(); a.workOn(ctx, slow, slowWorkers, nil) }()
+	}
+	a.workOn(ctx, fast, workers, a.jobs.kick)
+	wg.Wait()
+}
+
+// workOn does the jobs of some kinds. kick tells that there's a new one.
+func (a *App) workOn(ctx context.Context, kinds []string, workers int, kick <-chan struct{}) {
+	var wg sync.WaitGroup
 	free := make(chan struct{}, workers)
 	for range workers {
 		free <- struct{}{}
-	}
-	kinds := make([]string, 0, len(a.jobs.workers))
-	for k := range a.jobs.workers {
-		kinds = append(kinds, k)
 	}
 	tick := time.NewTicker(jobPoll)
 	defer tick.Stop()
@@ -185,7 +215,7 @@ func (a *App) Work(ctx context.Context, workers int) {
 		if len(list) < n { // nothing left
 			select {
 			case <-ctx.Done():
-			case <-a.jobs.kick:
+			case <-kick:
 			case <-tick.C:
 			}
 		}
@@ -214,7 +244,7 @@ func (a *App) do(ctx context.Context, j job) {
 		return
 	}
 	slog.Error("job failed", "kind", j.Kind, "id", j.ID, "attempt", j.Attempts, "error", err)
-	if j.Attempts >= j.MaxAttempts {
+	if j.Attempts >= j.MaxAttempts || errors.As(err, new(Final)) {
 		_, err = a.Pool.Exec(ctx, `UPDATE gitness_jobs SET failed_at = now(), locked_by = NULL, locked_until = NULL, last_error = left($3, 2000) WHERE id = $1 AND locked_by = $2`, j.ID, a.jobs.name, err.Error())
 	} else {
 		delay := min(time.Duration(j.Attempts*j.Attempts*5)*time.Second, jobMaxDelay)

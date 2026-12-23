@@ -256,7 +256,7 @@ func (a *App) GitLogin(ctx context.Context, user, password string) (*Auth, error
 	}
 	u, err := a.CheckLogin(ctx, user, password)
 	if err != nil {
-		if err == ErrBlocked || strings.Contains(err.Error(), ErrCredentials.Error()) {
+		if err == ErrBlocked || err == ErrUnconfirmed || strings.Contains(err.Error(), ErrCredentials.Error()) {
 			return nil, nil
 		}
 		return nil, err

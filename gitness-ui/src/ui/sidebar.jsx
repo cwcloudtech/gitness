@@ -1,14 +1,27 @@
 import { useState } from "react";
+import { FiBell, FiBellOff } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
+import { api } from "../lib/api";
 import { day, localPath } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import { Label, UserLink } from "./bits";
-import { Button, CopyButton } from "./controls";
+import { Action, Button, CopyButton } from "./controls";
 import { LabelPicker, MilestonePicker, UserPicker } from "./pickers";
 import { attempt } from "./toast";
 
 const Block = ({ title, edit, children }) => <section className="side-block"><header><h2>{title}</h2>{edit}</header><div>{children}</div></section>;
+
+/** The e-mails about this discussion, whatever the notification level. */
+function Follow({ item, path }) {
+  const [on, setOn] = useState(item.subscribed);
+  return (
+    <Block title={t("Notifications")} edit={<Action small icon={on ? FiBellOff : FiBell} run={async () => { await api.post(`${path}/${on ? "unsubscribe" : "subscribe"}`).catch((e) => { if (e.status !== 304) throw e; }); setOn(!on); }}>{on ? t("Unfollow") : t("Follow")}</Action>}>
+      <span className="muted">{on ? t("You follow this discussion.") : t("You don't follow this discussion.")}</span>
+    </Block>
+  );
+}
+
 const None = () => <span className="muted">{t("None")}</span>;
 
 /** Several people picked one by one; the change is sent as soon as it's done. */
@@ -51,6 +64,7 @@ export function ItemSidebar({ item, kind, scope, at, user, can, save, children }
       )}
       {item.time_stats?.human_time_estimate || item.time_stats?.human_total_time_spent ? <Block title={t("Time tracking")}>{t("Spent: {spent}", { spent: item.time_stats.human_total_time_spent || "0" })} · {t("Estimated: {estimate}", { estimate: item.time_stats.human_time_estimate || "—" })}</Block> : null}
       {children}
+      {user && <Follow key={item.subscribed} item={item} path={`${scope}/${kind}/${item.iid}`} />}
       {participants.length > 0 && <Block title={t("Participants")}><ul className="plain">{participants.slice(0, 10).map((u) => <li key={u.id}><UserLink user={u} /></li>)}</ul></Block>}
       <Block title={t("Reference")}><span className="mono">{item.references?.full}</span> <CopyButton text={item.references?.full || ""} /></Block>
     </aside>

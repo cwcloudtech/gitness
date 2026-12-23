@@ -15,6 +15,7 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 * [Migrer un GitLab Omnibus vers Gitness](./migrate-from-gitlab.md)
 * [Configuration](./configuration.md) : toutes les variables d'environnement
 * [Connexion : MFA, Google, GitHub, Keycloak](./sign-in.md)
+* [E-mails : CWCloud, Brevo, SendGrid, SMTP](./emails.md)
 * [Lancer plusieurs instances de l'API](./scaling.md)
 * [Métriques, logs, traces et Discord](./observability.md)
 

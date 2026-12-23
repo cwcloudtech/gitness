@@ -1,5 +1,5 @@
 import {
-  FiActivity, FiBox, FiCheckSquare, FiClock, FiCloud, FiCode, FiCpu, FiFolder, FiGitMerge, FiGrid, FiKey, FiLock, FiMessageSquare,
+  FiActivity, FiBell, FiBox, FiCheckSquare, FiClock, FiCloud, FiCode, FiCpu, FiFolder, FiGitMerge, FiGrid, FiKey, FiLock, FiMail, FiMessageSquare,
   FiMonitor, FiPlay, FiServer, FiSettings, FiShield, FiSliders, FiTag, FiUser, FiUsers, FiZap,
 } from "react-icons/fi";
 import { t } from "../i18n";
@@ -34,6 +34,7 @@ export const userSettings = () => ({
   menus: [
     { label: t("Profile"), icon: FiUser, to: "/-/user_settings/profile" },
     { label: t("Account and two-factor authentication"), icon: FiShield, to: "/-/profile/account" },
+    { label: t("Notifications"), icon: FiBell, to: "/-/profile/notifications" },
     { label: t("Password"), icon: FiLock, to: "/-/user_settings/password/edit" },
     { label: t("Access tokens"), icon: FiKey, to: "/-/user_settings/personal_access_tokens" },
     { label: t("SSH keys"), icon: FiKey, to: "/-/user_settings/ssh_keys" },
@@ -51,6 +52,7 @@ export const admin = () => ({
     { label: t("Users"), icon: FiUsers, to: "/admin/users" },
     { label: t("Groups"), icon: FiFolder, to: "/admin/groups" },
     { label: t("Runners"), icon: FiServer, to: "/admin/runners" },
+    { label: t("E-mails"), icon: FiMail, to: "/admin/mail" },
     { label: t("CI/CD variables"), icon: FiCpu, to: "/admin/application_settings/ci_cd" },
   ],
 });

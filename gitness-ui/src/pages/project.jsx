@@ -10,6 +10,7 @@ import { useApi } from "../lib/useApi";
 import { Alert, Avatar, Badge, Card, Failure, PageHead, Skeleton, Time, Visibility } from "../ui/bits";
 import { Action, Button, CopyField, Dropdown, MenuItem } from "../ui/controls";
 import { Events } from "../ui/events";
+import { NotificationPicker } from "../ui/notifications";
 import { RefPicker } from "../ui/pickers";
 import { FileTable, LastCommit, Readme } from "../ui/repository";
 
@@ -83,6 +84,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
         <Avatar of={project} square size={48} />
         <h1>{project.name} <Visibility level={project.visibility} /></h1>
         <div className="actions">
+          {user && <NotificationPicker path={`/projects/${project.id}`} />}
           {user && <Action small icon={FiStar} run={toggleStar} aria-pressed={isStarred}>{`${isStarred ? t("Unstar") : t("Star")} · ${project.star_count}`}</Action>}
           {user && <Button small icon={FiGitBranch} to={`${at}/forks/new`}>{`${t("Fork")} · ${project.forks_count}`}</Button>}
         </div>

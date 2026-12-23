@@ -650,12 +650,18 @@ func (s *API) todo(ctx context.Context, q db.Q, p *core.Project, i *Issuable, au
 
 var mentionRe = regexp.MustCompile(`(?:^|[^\w@/.])@([A-Za-z0-9_][\w.-]*)`)
 
-// mention tells the people named in a text who can see the project.
-func (s *API) mention(ctx context.Context, q db.Q, p *core.Project, i *Issuable, author int64, note *int64, text string) error {
+// mentions are the usernames of a text.
+func mentions(text string) []string {
 	names := []string{}
 	for _, m := range mentionRe.FindAllStringSubmatch(text, -1) {
 		names = append(names, strings.ToLower(strings.TrimRight(m[1], ".")))
 	}
+	return names
+}
+
+// mention tells the people named in a text who can see the project.
+func (s *API) mention(ctx context.Context, q db.Q, p *core.Project, i *Issuable, author int64, note *int64, text string) error {
+	names := mentions(text)
 	if len(names) == 0 {
 		return nil
 	}

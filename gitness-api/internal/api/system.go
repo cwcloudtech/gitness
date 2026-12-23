@@ -39,7 +39,11 @@ func (s *API) SystemRoutes(metrics http.Handler) {
 		for _, p := range s.oidcProviders(set) {
 			providers = append(providers, M{"id": p.ID, "name": p.Name})
 		}
-		return c.OK(M{"version": s.Cfg.Version, "signup_enabled": set.SignupEnabled && set.PasswordAuthenticationEnabledForWeb, "password_enabled": set.PasswordAuthenticationEnabledForWeb, "oidc": providers})
+		mail, err := s.MailReady(c.R.Context())
+		if err != nil {
+			return err
+		}
+		return c.OK(M{"version": s.Cfg.Version, "mail_enabled": mail, "password_reset": mail && set.PasswordAuthenticationEnabledForWeb, "signup_enabled": set.SignupEnabled && set.PasswordAuthenticationEnabledForWeb, "password_enabled": set.PasswordAuthenticationEnabledForWeb, "oidc": providers})
 	})
 	s.Add("GET", "/v1/health", tag, "Healthcheck", "", "Health", func(c *C) error { return c.OK(M{"status": "ok"}) })
 	s.Add("GET", "/v1/manifest", tag, "Version of the deployed image", "", "Manifest", func(c *C) error {

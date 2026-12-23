@@ -1115,7 +1115,7 @@ func (s *API) pipelineChanged(ctx context.Context, p *core.Project, id int64, st
 		return err
 	}
 	s.pipelineHook(ctx, x.ID)
-	return nil
+	return s.tellPipeline(ctx, p, x, status)
 }
 
 // mergeWaiting merges what waits for this pipeline: the merge requests of the branch may be

@@ -488,6 +488,11 @@ func (s *API) memberRoutes() {
 					if err := core.AddMember(ctx, s.Pool, src.kind, src.id, src.nsID, id, level, httpx.ParseTime(c.P.Str("expires_at")), &src.caller.ID); err != nil {
 						return err
 					}
+					if create && id != src.caller.ID {
+						if err := s.memberMail(ctx, src, id, level); err != nil {
+							return err
+						}
+					}
 					if create && src.project != nil {
 						_ = s.Event(ctx, s.Pool, core.Event{Project: &src.id, Author: id, Action: core.ActionJoined})
 					}

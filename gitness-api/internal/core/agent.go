@@ -38,9 +38,9 @@ func tokenMayCall(t *Token, escapedPath string) bool {
 
 var (
 	// What a language model never reaches: itself, the sessions and the second factors...
-	agentHidden = []string{"ai", "mfa", "session", "sessions", "signup", "oidc"}
+	agentHidden = []string{"ai", "mfa", "session", "sessions", "signup", "oidc", "mail", "confirmation"}
 	// ... and the credentials: reading or making one would hand it to the provider. The address of a webhook is often one.
-	agentSecrets = []string{"mfa", "password", "keys", "gpg_keys", "personal_access_tokens", "impersonation_tokens", "access_tokens",
+	agentSecrets = []string{"mfa", "password", "email", "keys", "gpg_keys", "personal_access_tokens", "impersonation_tokens", "access_tokens",
 		"deploy_tokens", "deploy_keys", "application", "triggers", "variables", "secure_files", "applications", "feed_token", "hooks"}
 	agentReset = regexp.MustCompile(`^reset_.*token$`)
 )
@@ -162,6 +162,7 @@ func (a *App) PurgeTemporary(ctx context.Context) error {
 		`DELETE FROM gitness_oidc_flows WHERE expires_at < now()`,
 		`DELETE FROM gitness_mfa_failures WHERE since < now() - interval '15 minutes'`,
 		`DELETE FROM gitness_ai_confirmations WHERE expires_at < now()`,
+		`DELETE FROM gitness_mail_tokens WHERE expires_at < now()`,
 		`DELETE FROM personal_access_tokens p USING gitness_token_expirations e WHERE e.token_id = p.id AND e.expires_at < now()`,
 	} {
 		if _, err := a.Pool.Exec(ctx, sql); err != nil {

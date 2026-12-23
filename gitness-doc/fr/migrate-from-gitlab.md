@@ -20,10 +20,10 @@ Gitness utilise le schéma de base de données et les dossiers de GitLab lui-mê
 | Docker avec le plugin Compose | Sur la machine de GitLab, ou sur une autre qui monte le même dossier. |
 | Un instantané de la machine | Gitness écrit dans les mêmes dépôts : l'instantané est votre retour en arrière. |
 
-Certaines parties de GitLab ne sont pas encore dans Gitness. Leurs données restent en place, intactes, mais personne ne les sert : registre de conteneurs, paquets, GitLab Pages, agents Kubernetes, connexion LDAP et SAML, e-mails. Lisez [les différences avec GitLab](./differences-with-gitlab.md), et ne migrez pas encore si vous avez besoin de l'une d'elles.
+Certaines parties de GitLab ne sont pas encore dans Gitness. Leurs données restent en place, intactes, mais personne ne les sert : registre de conteneurs, paquets, GitLab Pages, agents Kubernetes, connexion LDAP et SAML. Lisez [les différences avec GitLab](./differences-with-gitlab.md), et ne migrez pas encore si vous avez besoin de l'une d'elles.
 
 :::tip
-Faites-le une fois sur une copie de la machine, avec une autre adresse. Vous saurez combien de temps cela prend, et ce que vos utilisateurs verront.
+Faites-le une fois sur une copie de la machine, avec une autre adresse. Vous saurez combien de temps cela prend, et ce que vos utilisateurs verront. N'y configurez pas de [fournisseur d'e-mails](./emails.md) : vos utilisateurs recevraient ses notifications.
 :::
 
 ## 1. Récupérer les clés de chiffrement

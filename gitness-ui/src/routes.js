@@ -26,6 +26,8 @@ const integrations = from(() => import("./pages/integrations"));
 const wiki = from(() => import("./pages/wiki"));
 const group = from(() => import("./pages/group"));
 const account = from(() => import("./pages/account"));
+const mail = from(() => import("./pages/mail"));
+const notifications = from(() => import("./pages/notifications"));
 const admin = from(() => import("./pages/admin"));
 const subscriptions = from(() => import("./pages/ai-subscriptions"));
 const assistant = from(() => import("./pages/assistant"));
@@ -37,6 +39,10 @@ export const rootRoutes = [
   ["/users/sign_in", auth("SignIn"), { open: true, bare: true }],
   ["/login", auth("SignIn"), { open: true, bare: true }],
   ["/users/sign_up", auth("SignUp"), { open: true, bare: true }],
+  ["/users/password/new", auth("ForgottenPassword"), { open: true, bare: true }],
+  ["/users/password/edit", auth("NewPassword"), { open: true, bare: true }],
+  ["/users/confirmation", auth("Confirmation"), { open: true, bare: true }],
+  ["/users/confirmation/new", auth("NewConfirmation"), { open: true, bare: true }],
   ["/explore", home("ExploreProjects"), { open: true, menu: "explore" }],
   ["/explore/projects/*", home("ExploreProjects"), { open: true, menu: "explore" }],
   ["/explore/groups", home("ExploreGroups"), { open: true, menu: "explore" }],
@@ -59,6 +65,7 @@ export const rootRoutes = [
   ["/-/profile/account", account("Account"), { menu: "settings" }],
   ["/-/profile/two_factor_auth", account("Account"), { menu: "settings" }],
   ["/-/profile/preferences", account("Preferences"), { menu: "settings" }],
+  ["/-/profile/notifications", notifications("Notifications"), { menu: "settings" }],
   ["/-/user_settings/password/edit", account("Password"), { menu: "settings" }],
   ["/-/profile/password/edit", account("Password"), { menu: "settings" }],
   ["/-/user_settings/personal_access_tokens", account("AccessTokens"), { menu: "settings" }],
@@ -74,6 +81,7 @@ export const rootRoutes = [
   ["/admin/projects", admin("Projects"), { menu: "admin" }],
   ["/admin/groups", admin("Groups"), { menu: "admin" }],
   ["/admin/runners/*", admin("Runners"), { menu: "admin" }],
+  ["/admin/mail", mail("Mail"), { menu: "admin" }],
   ["/admin/application_settings/*", admin("InstanceCi"), { menu: "admin" }],
 ];
 

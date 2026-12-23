@@ -237,7 +237,9 @@ const (
 // ErrCredentials is a wrong login or password; ErrBlocked an account which can't be used.
 var (
 	ErrCredentials = errors.New("invalid login or password")
-	ErrBlocked     = errors.New("this account is blocked, locked or not confirmed")
+	ErrBlocked     = errors.New("this account is blocked or locked")
+	// ErrUnconfirmed is only given with the right password.
+	ErrUnconfirmed = errors.New("this account isn't confirmed: open the link sent to its address")
 )
 
 // dummyHash makes an unknown login as slow as a wrong password.
@@ -264,8 +266,14 @@ func (a *App) CheckLogin(ctx context.Context, login, password string) (*User, er
 			locked_at = CASE WHEN coalesce(failed_attempts, 0) + 1 >= $2 THEN now() AT TIME ZONE 'UTC' END WHERE id = $1`, u.ID, maxAttempts)
 		return nil, errors.Join(ErrCredentials, err)
 	}
-	if !u.Active() || u.ConfirmedAt == nil {
+	if !u.Active() {
 		return nil, ErrBlocked
+	}
+	if waits, err := a.Unconfirmed(ctx, u); err != nil || waits {
+		if err == nil {
+			err = ErrUnconfirmed
+		}
+		return nil, err
 	}
 	_, err = a.Pool.Exec(ctx, `UPDATE users SET failed_attempts = 0 WHERE id = $1 AND failed_attempts <> 0`, u.ID)
 	return u, err
