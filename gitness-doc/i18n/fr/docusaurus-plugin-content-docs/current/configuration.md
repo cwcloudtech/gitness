@@ -20,6 +20,8 @@ Gitness n'a aucun fichier de configuration : tout est dans des variables d'envir
 | `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Permet aux webhooks d'atteindre le réseau local |
 | `GITNESS_REGISTRY` | aucun | Adresse de votre registre de conteneurs, donnée aux jobs dans `CI_REGISTRY` |
 | `GITNESS_CORS_ALLOWED_ORIGINS` | aucun | Autres sites dont les pages peuvent appeler l'API, séparés par des virgules |
+| `GITNESS_TRUSTED_PROXY` | aucun | Reverse proxys qui joignent directement l'API et dont l'en-tête `X-Real-Ip` est cru, séparés par des virgules. Les réseaux privés le sont toujours |
+| `GITNESS_AUDIT_ENABLED`, `GITNESS_IP_GUARD_ENABLED`... | | Voir [Audit trail et adresses IP](audit.md) |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error` |
 | `PORT` | `8080` | Port HTTP de l'API |
 

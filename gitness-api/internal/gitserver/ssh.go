@@ -22,6 +22,7 @@ import (
 
 	"gitness-api/internal/core"
 	"gitness-api/internal/gitx"
+	"gitness-api/internal/httpx"
 )
 
 // hostKeys are the keys which were found in the directory, or a new one written there.
@@ -120,6 +121,10 @@ func (s *Server) serveSSH(ctx context.Context, conn net.Conn, cfg *ssh.ServerCon
 			slog.Error("SSH connection failed", "panic", v)
 		}
 	}()
+	if ip := httpx.PeerIP(conn.RemoteAddr().String()); s.App.Banned(ctx, ip) {
+		s.App.Refused(ip, "SSH", "")
+		return
+	}
 	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
 	sc, chans, reqs, err := ssh.NewServerConn(conn, cfg)
 	if err != nil {
@@ -171,7 +176,16 @@ func (s *Server) session(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel
 	}
 }
 
-func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, command string, env []string) int {
+func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, command string, env []string) (code int) {
+	start := time.Now()
+	tr := &core.Trail{IP: httpx.PeerIP(sc.RemoteAddr().String()), CID: httpx.NewID(), Path: command}
+	defer func() {
+		if tr.Status = 200; code != 0 {
+			tr.Status = 403
+		}
+		tr.Took = time.Since(start)
+		s.App.Track(tr)
+	}()
 	say := func(text string) int {
 		fmt.Fprintf(ch.Stderr(), "remote: %s\n", text)
 		return 1
@@ -186,6 +200,7 @@ func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, c
 			return say("ERROR: Your account has been blocked.")
 		}
 	}
+	tr.User, tr.Via, tr.Known = x.User, "ssh", x.User != nil && core.Deref(k.Type) != "DeployKey"
 	m := gitCommand.FindStringSubmatch(command)
 	if m == nil {
 		if x.User != nil {
@@ -195,6 +210,9 @@ func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, c
 		return say("ERROR: only git is served here")
 	}
 	service, write := m[1], m[1] == "receive-pack"
+	if write {
+		tr.Action, tr.Target = core.ActionPush, strings.TrimSuffix(strings.Trim(m[2], "/"), ".git")
+	}
 	var t *target
 	if core.Deref(k.Type) == "DeployKey" {
 		t, err = s.openDeployKey(ctx, k.ID, m[2], write)

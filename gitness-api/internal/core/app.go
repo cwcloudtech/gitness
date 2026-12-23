@@ -43,14 +43,15 @@ type App struct {
 	// Notify writes to Discord.
 	Notify func(text string)
 
-	jobs shared
+	jobs  shared
+	watch *watch
 }
 
 // New builds the application.
 func New(cfg config.Config, pool *pgxpool.Pool) *App {
 	a := &App{Cfg: cfg, Pool: pool, Box: crypt.New(cfg.DBKeyBase),
 		Hook:   func(context.Context, *Project, string, map[string]any) {},
-		Notify: func(string) {}, jobs: newShared()}
+		Notify: func(string) {}, jobs: newShared(), watch: newWatch(cfg.IPInfoToken)}
 	a.pushJobs()
 	a.Every("purge", time.Hour, a.PurgeShared)
 	a.Every("partitions", 6*time.Hour, func(ctx context.Context) error { return db.EnsurePartitions(ctx, a.Pool) })

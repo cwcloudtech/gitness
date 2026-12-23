@@ -995,3 +995,61 @@ NotificationException
   name string = Demo / My App
   path string = demo/my-app
   level disabled|participating|watch|mention|custom = watch
+
+IP
+  ip string = 198.51.100.7
+  banned boolean = false
+  ban IPBan?
+  geo IPGeo?
+  created_at datetime First visit
+  last_seen_at datetime
+  users IPUser[] The accounts seen behind it
+
+IPBan
+  reason string = Password guessing
+  by string = root
+  at datetime
+
+IPGeo
+  country string = France
+  country_code string = FR
+  region string = Île-de-France
+  city string = Paris
+  timezone string = Europe/Paris
+  org string
+  isp string
+  asn string
+  source string = ip-api.com
+
+IPUser
+  id integer = 1
+  username string = ann
+  name string = Ann
+  is_admin boolean = false
+  days integer Number of days it was seen = 3
+  last_seen_at datetime
+
+IPStats
+  total integer = 120
+  banned integer = 2
+  seen_today integer = 14
+  new_today integer = 3
+
+AuditEvent
+  id integer = 1
+  action string Method and route, or git push = POST /api/v4/projects/{id}/issues
+  summary string What the route does = Create an issue
+  user User? Nobody when the request was anonymous, or when the account was deleted
+  username string Name of the account at that time = ann
+  as string The account an administrator acted for (sudo)
+  via string session, token, job, password, ssh or a sign-in provider = session
+  target string Project, group, account or address = demo/my-app
+  ip string = 198.51.100.7
+  geo IPGeo?
+  path string = /api/v4/projects/1/issues
+  status integer = 201
+  fields string[] Names of the parameters, without their values
+  details object
+  cid string Correlation id = 4bf92f3577b34da6
+  ms integer = 12
+  created_at datetime

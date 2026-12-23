@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -42,6 +43,9 @@ type API struct {
 
 	r    chi.Router
 	docs []Doc
+
+	summariesOnce sync.Once
+	summaryOf     map[string]string
 }
 
 // Docs are the documented routes.
@@ -68,14 +72,10 @@ type Doc struct {
 // documentation: /projects/:id/issues. Everything is under /api/v4 except /v1 paths.
 func (s *API) Add(method, path, tag, summary, params, returns string, h httpx.Handler) {
 	s.docs = append(s.docs, Doc{Method: method, Path: path, Tag: tag, Summary: summary, Params: params, Returns: returns})
-	full := path
-	if !rooted(path) {
-		full = "/api/v4" + path
-	}
-	pattern := pathParam.ReplaceAllString(full, "{$1}")
-	s.r.Method(method, pattern, httpx.Adapt(h, s.serverError, s.Authenticate))
+	pattern := patternOf(path)
+	s.r.Method(method, pattern, httpx.Adapt(h, s.serverError, s.authenticate))
 	if method == "GET" {
-		s.r.Method("HEAD", pattern, httpx.Adapt(h, s.serverError, s.Authenticate))
+		s.r.Method("HEAD", pattern, httpx.Adapt(h, s.serverError, s.authenticate))
 	}
 }
 
@@ -154,19 +154,24 @@ func (s *API) middleware(next http.Handler) http.Handler {
 		}
 		sw := &statusWriter{ResponseWriter: w}
 		rctx := chi.NewRouteContext()
-		r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
-		next.ServeHTTP(sw, r)
+		tr, r := newTrail(r, rctx, cid)
+		if !probe(r.URL.Path) && s.Banned(r.Context(), tr.IP) {
+			s.refuse(sw, r, tr.IP, cid)
+		} else {
+			next.ServeHTTP(sw, r)
+		}
 		route := rctx.RoutePattern()
 		if route == "" || route == "/*" {
 			route = "other"
 		}
 		took := time.Since(start)
 		s.Observe(r.Context(), route, r.Method, sw.status, took)
+		s.track(tr, r, route, sw.status, took)
 		level := slog.LevelInfo
 		if r.URL.Path == "/v1/health" || strings.HasPrefix(r.URL.Path, "/-/") || r.URL.Path == "/metrics" || strings.HasSuffix(r.URL.Path, "/jobs/request") && sw.status == 204 {
 			level = slog.LevelDebug
 		}
-		slog.Log(r.Context(), level, "request", "cid", cid, "method", r.Method, "path", r.URL.Path, "status", sw.status, "size", sw.size, "ms", took.Milliseconds(), "ip", httpx.ClientIP(r))
+		slog.Log(r.Context(), level, "request", "cid", cid, "method", r.Method, "path", r.URL.Path, "status", sw.status, "size", sw.size, "ms", took.Milliseconds(), "ip", tr.IP)
 	})
 }
 
@@ -197,7 +202,7 @@ func (s *API) fallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	httpx.Adapt(s.web, s.serverError, s.Authenticate)(w, r)
+	httpx.Adapt(s.web, s.serverError, s.authenticate)(w, r)
 }
 
 // User is the caller, or a 401.
@@ -307,6 +312,9 @@ func (s *API) load(c *C, ref string) (*Project, error) {
 	if p == nil || p.PendingDelete {
 		return nil, httpx.NotFound("Project")
 	}
+	if tr := core.TrailOf(ctx); tr.Target == "" {
+		tr.Target = p.FullPath
+	}
 	pr := &Project{Project: p, User: x.User}
 	if pr.Level, err = s.ProjectAccess(ctx, x.User, p); err != nil {
 		return nil, err
@@ -365,6 +373,9 @@ func (s *API) loadGroup(c *C, ref string) (*Group, error) {
 	}
 	if n == nil || n.Type != "Group" {
 		return nil, httpx.NotFound("Group")
+	}
+	if tr := core.TrailOf(ctx); tr.Target == "" {
+		tr.Target = n.FullPath
 	}
 	g := &Group{Namespace: n, User: u}
 	if g.Level, err = s.GroupAccess(ctx, u, n.ID); err != nil {

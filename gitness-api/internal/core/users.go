@@ -297,6 +297,12 @@ type Session struct {
 // StartSession opens a web session and returns its token.
 func (a *App) StartSession(ctx context.Context, u *User, ip, agent string, mfaPending bool) (string, error) {
 	token := crypt.RandomToken("gnses-", 48)
+	// A password without its second factor doesn't prove who is there.
+	t := TrailOf(ctx)
+	t.User, t.Known = u, !mfaPending
+	if t.Action == "" && t.Via == "" {
+		t.Via = "password"
+	}
 	ttl := a.Cfg.SessionTTL
 	if mfaPending {
 		ttl = 10 * time.Minute

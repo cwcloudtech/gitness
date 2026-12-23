@@ -280,6 +280,8 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 		http.Error(w, "500 Internal Server Error, CID: "+cid, 500)
 		return
 	}
+	tr := core.TrailOf(ctx)
+	tr.Caller(x)
 	challenge := func() {
 		w.Header().Set("WWW-Authenticate", `Basic realm="gitness"`)
 		http.Error(w, "HTTP Basic: Access denied. If a password was provided for Git authentication, the password was incorrect or you're required to use a token instead of a password.", 401)
@@ -297,6 +299,9 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 		return
 	}
 	write := service == "receive-pack"
+	if write && action != "info/refs" {
+		tr.Action, tr.Target = core.ActionPush, strings.TrimSuffix(strings.Trim(path, "/"), ".git")
+	}
 	t, err := s.open(ctx, x, path, write)
 	switch {
 	case errors.Is(err, errForbidden):

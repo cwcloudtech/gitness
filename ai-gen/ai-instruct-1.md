@@ -128,6 +128,23 @@ Like GitLab: `/` opens "Search or go to…" (`src/layout/Palette.jsx`: places, p
 * `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD` are given to every job, even without `GITNESS_REGISTRY`, like GitLab does whatever its documentation says. `ci/app/compute-env.sh` prefers `CI_REGISTRY_USERNAME`, the variable of the repository.
 * A CI/CD variable is renamed with `new_key` (API, interface, CLI) at the three levels. A hidden one keeps its value when none is written.
 
+### Audit trail and IP addresses (1.1.0)
+
+Ported from cwcloud (`internal/ipguard`, `internal/geo`, `V112`) and cwclock.
+
+* `V7__audit_and_ips.sql`: `gitness_ips` (geo and ban in jsonb), `gitness_ip_users`, `gitness_audit`, seeded with the addresses of the open sessions.
+* `internal/core/audit.go`: each request has a `Trail`, filled by the layers which answer it, and written in the background. The bans are kept 20 seconds in memory; the last list stays when the database doesn't answer. `internal/geo`: ip-api.com, then ipinfo.io.
+* `internal/api/audit.go`: `/v1/admin/ips` (list, stats, ban, unban, locate) and `/v1/admin/audit`. 409 `ip_ban_admin` for an address seen with an administrator, 409 `ip_ban_self` for one's own, 403 `ip_banned` for a banned visitor. The SSH connections are refused too.
+* Audited: every write of a declared route, the sign-ins and the pushes. Not the runners, nor the values of the parameters. An administrator who uses `sudo` is recorded under their own name.
+* `X-Real-Ip` is only believed from a private network or `GITNESS_TRUSTED_PROXY`: before, a direct request to the API could choose its address.
+* Interface: `src/pages/audit.jsx` (`/admin/ips`, `/admin/audit`, card on the page of a user). CLI: `gitness admin ip` and `gitness admin audit`.
+
+### Chat button (1.1.0)
+
+The round button of cwmerch (`VisitorChat.jsx`), for the users who have an AI subscription, their own or a shared one: `src/ui/ChatButton.jsx` and `ChatWindow.jsx`, on every page but the assistant's. The window and the page share `src/ui/Chat.jsx`, and `/-/assistant?conversation=<id>` opens a conversation. The assistant has a robot icon in the menu.
+
+The version is in a badge at the bottom of the sidebar, as in cwcloud. The pipelines of this repository are in `.gitness-ci.yml`.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.

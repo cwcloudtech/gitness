@@ -61,6 +61,10 @@ func (s *API) UserRoutes() {
 		u, err := s.CheckLogin(c.R.Context(), login, c.P.Str("password"))
 		if err != nil {
 			s.Notify(fmt.Sprintf(":no_entry: sign-in refused, ip = %s", c.ClientIP()))
+			// The account they tried, and not what they typed: it may be a password.
+			if tried, err := s.UserByLogin(c.R.Context(), login); err == nil && tried != nil {
+				core.TrailOf(c.R.Context()).Target = "@" + tried.Username
+			}
 			switch err {
 			case core.ErrBlocked:
 				return httpx.Fail(403, "This account is blocked or locked")
@@ -238,6 +242,7 @@ func (s *API) UserRoutes() {
 		if err != nil {
 			return inputOr(err)
 		}
+		core.TrailOf(c.R.Context()).Target = "@" + u.Username
 		if invite {
 			s.accountMail(c.R.Context(), u.ID, mailWelcome, "")
 		}
@@ -357,6 +362,7 @@ func (s *API) userParam(c *C) (*core.User, error) {
 	if u == nil {
 		return nil, httpx.NotFound("User")
 	}
+	core.TrailOf(c.R.Context()).Target = "@" + u.Username
 	return u, nil
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FiChevronDown, FiChevronsLeft, FiChevronsRight, FiX } from "react-icons/fi";
 import { Link, useLocation } from "react-router-dom";
 import { t } from "../i18n";
+import { session } from "../lib/session";
 import { stored } from "../lib/store";
 import { Avatar } from "../ui/bits";
 
@@ -44,6 +45,7 @@ function Section({ menu, path }) {
 export default function Sidebar({ menu, open, onClose }) {
   const { pathname } = useLocation();
   const small = narrow.use();
+  const { config } = session.use();
   useEffect(() => onClose(), [pathname, onClose]);
   if (!menu) return null;
   return (
@@ -66,6 +68,7 @@ export default function Sidebar({ menu, open, onClose }) {
         <button type="button" className="nav-item collapse" onClick={() => narrow.set(!small)}>
           {small ? <FiChevronsRight className="flip" aria-hidden /> : <FiChevronsLeft className="flip" aria-hidden />}<span>{small ? t("Expand") : t("Collapse sidebar")}</span>
         </button>
+        {config.version && <p className="nav-version" title={`gitness ${config.version}`}><span>{config.version}</span></p>}
       </nav>
     </>
   );

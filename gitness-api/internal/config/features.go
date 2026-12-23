@@ -22,6 +22,15 @@ type Features struct {
 	// AIAllowPrivate lets the AI subscriptions reach private addresses (a gateway or a
 	// local model). The link-local ones are always refused.
 	AIAllowPrivate bool
+
+	// Audit records who changed what, AuditDays is how long it's kept (0: for ever).
+	Audit     bool
+	AuditDays int
+	// IPGuard records the addresses of the visitors and refuses the banned ones.
+	IPGuard bool
+	// Geo asks ip-api.com and ipinfo.io where the addresses are.
+	Geo         bool
+	IPInfoToken string
 }
 
 // OIDCProvider is a sign-in provider: Google and Keycloak speak OIDC, GitHub OAuth2 only.
@@ -46,6 +55,11 @@ func loadFeatures() Features {
 		OIDCAutoCreate: EnvBool("GITNESS_OIDC_AUTO_CREATE", false),
 		AITokenTTL:     time.Duration(max(EnvInt("GITNESS_AI_TOKEN_TTL_MINUTES", 120), 1)) * time.Minute,
 		AIAllowPrivate: EnvBool("GITNESS_AI_ALLOW_PRIVATE_NETWORK", true),
+		Audit:          EnvBool("GITNESS_AUDIT_ENABLED", true),
+		AuditDays:      EnvInt("GITNESS_AUDIT_RETENTION_DAYS", 365),
+		IPGuard:        EnvBool("GITNESS_IP_GUARD_ENABLED", true),
+		Geo:            EnvBool("GITNESS_GEO_ENRICH_ENABLED", true),
+		IPInfoToken:    Env("GITNESS_IPINFO_TOKEN", ""),
 	}
 	if Env("GITNESS_SIGNUP_ENABLED", "") != "" {
 		open := EnvBool("GITNESS_SIGNUP_ENABLED", false)

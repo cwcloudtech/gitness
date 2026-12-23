@@ -1,7 +1,8 @@
 import {
-  FiActivity, FiBell, FiBox, FiCheckSquare, FiClock, FiCloud, FiCode, FiCpu, FiFolder, FiGitMerge, FiGrid, FiKey, FiLock, FiMail, FiMessageSquare,
+  FiActivity, FiBell, FiBox, FiCheckSquare, FiClock, FiCloud, FiCode, FiCpu, FiFolder, FiGitMerge, FiGrid, FiKey, FiLock, FiMail, FiMapPin,
   FiMonitor, FiPlay, FiServer, FiSettings, FiShield, FiSliders, FiTag, FiUser, FiUsers, FiZap,
 } from "react-icons/fi";
+import { LuBot } from "react-icons/lu";
 import { t } from "../i18n";
 import { DEVELOPER, MAINTAINER, groupLevel, projectLevel } from "../lib/access";
 
@@ -17,7 +18,7 @@ export const yourWork = () => ({
     { label: t("Merge requests"), icon: FiGitMerge, to: "/dashboard/merge_requests" },
     { label: t("To-Do List"), icon: FiClock, to: "/dashboard/todos" },
     { label: t("Activity"), icon: FiActivity, to: "/dashboard/activity" },
-    { label: t("AI assistant"), icon: FiMessageSquare, to: "/-/assistant" },
+    { label: t("AI assistant"), icon: LuBot, to: "/-/assistant" },
   ],
 });
 
@@ -54,6 +55,8 @@ export const admin = () => ({
     { label: t("Runners"), icon: FiServer, to: "/admin/runners" },
     { label: t("E-mails"), icon: FiMail, to: "/admin/mail" },
     { label: t("CI/CD variables"), icon: FiCpu, to: "/admin/application_settings/ci_cd" },
+    { label: t("IP addresses"), icon: FiMapPin, to: "/admin/ips" },
+    { label: t("Audit trail"), icon: FiActivity, to: "/admin/audit" },
   ],
 });
 

@@ -15,8 +15,10 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -195,15 +197,44 @@ func (c *C) NoContent() error {
 // ClientIP is the address of the client, behind the reverse proxy.
 func (c *C) ClientIP() string { return ClientIP(c.R) }
 
+// TrustedProxies are believed when they tell the address of the client, like the loopback and
+// the private networks. To set before the first request.
+var TrustedProxies []netip.Prefix
+
+// ClientIP is the address of the client. X-Real-Ip only counts when it comes from a proxy:
+// anyone else could write the address of someone else, or avoid a ban.
 func ClientIP(r *http.Request) string {
-	if ip := strings.TrimSpace(r.Header.Get("X-Real-Ip")); ip != "" {
+	peer := PeerIP(r.RemoteAddr)
+	if ip := NormalIP(r.Header.Get("X-Real-Ip")); ip != "" && trusted(peer) {
 		return ip
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	return peer
+}
+
+func trusted(peer string) bool {
+	a, err := netip.ParseAddr(peer)
 	if err != nil {
-		return r.RemoteAddr
+		return false
 	}
-	return host
+	return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || slices.ContainsFunc(TrustedProxies, func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
+// PeerIP is the address of the other end of a connection, "" when it isn't one.
+func PeerIP(remote string) string {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	return NormalIP(host)
+}
+
+// NormalIP writes an address in its usual form, so that it's compared as a text. "" when it isn't one.
+func NormalIP(s string) string {
+	a, err := netip.ParseAddr(strings.TrimSpace(s))
+	if err != nil {
+		return ""
+	}
+	return a.Unmap().WithZone("").String()
 }
 
 // Page is the pagination asked by the client.

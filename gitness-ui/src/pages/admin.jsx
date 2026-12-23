@@ -13,6 +13,7 @@ import { Form } from "../ui/form";
 import { FilterBox } from "../ui/pickers";
 import { Runners as RunnerList } from "../ui/runners";
 import { Variables } from "../ui/variables";
+import { UserIps } from "./audit";
 import { GroupList, ProjectList } from "./home";
 
 const useTitle = (title) => usePage([title, t("Admin area")], { crumbs: [[t("Admin area"), "/admin"], [title]] });
@@ -106,6 +107,7 @@ export function UserPage({ username }) {
           </PageHead>
           <Card title={t("Account")}><dl className="facts"><dt>ID</dt><dd>{u.id}</dd><dt>{t("Created")}</dt><dd><Time at={u.created_at} /></dd><dt>{t("Last sign-in")}</dt><dd>{u.current_sign_in_at ? <Time at={u.current_sign_in_at} /> : t("Never")}</dd><dt>{t("Two-factor authentication")}</dt><dd>{u.two_factor_enabled ? t("On") : t("Off")}</dd><dt>{t("SSH keys")}</dt><dd>{keys.length}</dd></dl></Card>
           <Card title={t("Edit")}><Form key={u.id} values={{ name: u.name, username: u.username, email: u.email, admin: u.is_admin, external: u.external, can_create_group: u.can_create_group }} fields={fields(u)} onSubmit={async ({ password, ...form }) => { const next = await api.put(`/users/${id}`, { ...form, ...(password && { password }) }); if (next.username !== username) navigate(`/admin/users/${next.username}`, { replace: true }); else user.reload(); }} /></Card>
+          <UserIps user={u} />
           <Card title={t("Projects")}><ProjectList path={`/users/${id}/projects`} /></Card>
         </>
       )}

@@ -82,6 +82,9 @@ func (s *API) MFARoutes() {
 		if err := s.CheckMFA(c.R.Context(), x.UserID, code); err != nil {
 			if errors.Is(err, core.ErrCode) || errors.Is(err, core.ErrTooManyCode) {
 				s.Notify(fmt.Sprintf("[SECURITY] :no_entry: second factor refused, user = %d, ip = %s", x.UserID, c.ClientIP()))
+				if tried, err := s.UserByID(c.R.Context(), x.UserID); err == nil && tried != nil {
+					core.TrailOf(c.R.Context()).Target = "@" + tried.Username
+				}
 			}
 			return mfaError(err)
 		}

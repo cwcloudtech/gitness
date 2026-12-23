@@ -204,6 +204,9 @@ func (s *assistantAPI) callAPI(ctx context.Context, who toolCaller, method, targ
 	req.Header.Set("X-Api-Key", who.token)
 	req.Header.Set("Accept", "application/json, text/plain")
 	req.Header.Set("User-Agent", "gitness-assistant")
+	if ip := core.TrailOf(ctx).IP; ip != "" { // the audit trail has the address of the user
+		req.Header.Set("X-Real-Ip", ip)
+	}
 	if reader != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

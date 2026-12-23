@@ -18,7 +18,7 @@ func adminCmd() *cobra.Command {
 				cols: []string{"ID:id", "Token:token"}, fields: runnerNew, fixed: client.Object{"runner_type": "instance_type"}},
 		}, runnerOps()...)...),
 		ops("variable", "Manage the CI/CD variables of the instance", variableOps("/admin/ci/variables")...),
-		adminWebhookCmd(), adminSettingsCmd())
+		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd())
 	cmd.Long = "Administrate the instance: these commands need the token of an administrator."
 	return cmd
 }
@@ -113,4 +113,23 @@ func adminSettingsCmd() *cobra.Command {
 			"user-default-internal-regex Except those whose address matches this regular expression",
 		}},
 	)
+}
+
+func adminIPCmd() *cobra.Command {
+	cols := []string{"Address:ip", "Banned:banned", "Reason:ban.reason", "Country:geo.country", "City:geo.city", "Organization:geo.org", "Last visit:last_seen_at"}
+	return ops("ip", "See and ban the IP addresses which reach the instance",
+		op{use: "ls", short: "List the addresses, the last seen first", path: "/v1/admin/ips", list: true, cols: cols,
+			fields: []string{"search An address, a country, a city, an organization or an account", "banned bool Only the banned ones, or only the others", "user-id int Seen with this account"}},
+		op{use: "get <ip>", short: "Show an address, with the accounts seen behind it", path: "/v1/admin/ips/{ip}", cols: cols},
+		op{use: "ban <ip>", short: "Ban an address, unless an administrator uses it", method: "POST", path: "/v1/admin/ips/{ip}/ban", cols: cols, fields: []string{"reason Why"}},
+		op{use: "unban <ip>", short: "Lift a ban", method: "DELETE", path: "/v1/admin/ips/{ip}/ban", cols: cols},
+	)
+}
+
+func adminAuditCmd() *cobra.Command {
+	return ops("audit", "Read the audit trail",
+		op{use: "ls", short: "List who changed what, the last actions first", path: "/v1/admin/audit", list: true,
+			cols: []string{"Date:created_at", "User:username", "Action:action", "Target:target", "Status:status", "Address:ip", "CID:cid"},
+			fields: []string{"search An action, an account, a project, an address or a correlation id", "user-id int Of this account", "ip From this address", "result success or failure",
+				"from From this day (2026-12-31) or this time", "to Until this day, included, or this time"}})
 }

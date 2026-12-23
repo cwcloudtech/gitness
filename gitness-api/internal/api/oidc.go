@@ -116,6 +116,8 @@ func (s *API) OIDCRoutes() {
 				errors.Is(err, errOIDCDisabled), errors.Is(err, errOIDCEmail):
 				code = err.Error()
 			}
+			tr := core.TrailOf(c.R.Context())
+			tr.Action, tr.Via, tr.Status, tr.Details = actionProvider, c.Param("provider"), 401, M{"error": code}
 			slog.Warn("sign-in with a provider refused", "cid", c.CID, "error", err)
 			s.Notify(fmt.Sprintf("[SECURITY] :no_entry: sign-in with a provider refused (%s), ip = %s, cid = %s", code, c.ClientIP(), c.CID))
 			return s.redirect(c, "/login", url.Values{"error": {code}, "cid": {c.CID}})
@@ -124,6 +126,8 @@ func (s *API) OIDCRoutes() {
 		if err != nil {
 			return err
 		}
+		tr := core.TrailOf(c.R.Context())
+		tr.Action, tr.Via = actionProvider, c.Param("provider")
 		token, err := s.StartSession(c.R.Context(), u, c.ClientIP(), c.R.UserAgent(), mfa)
 		if err != nil {
 			return err

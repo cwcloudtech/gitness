@@ -4,7 +4,7 @@ const category = (label, ...items) => ({type: 'category', label, collapsed: fals
 export default {
   doc: [
     'README',
-    category('Install and run', 'installation', 'migrate-from-gitlab', 'configuration', 'sign-in', 'emails', 'scaling', 'observability'),
+    category('Install and run', 'installation', 'migrate-from-gitlab', 'configuration', 'sign-in', 'emails', 'scaling', 'observability', 'audit'),
     category('Use', 'shortcuts', 'ci-cd', 'runners', 'cli', 'api', 'ai'),
     'differences-with-gitlab',
     'contact',

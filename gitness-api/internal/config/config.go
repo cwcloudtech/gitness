@@ -4,6 +4,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -45,7 +46,9 @@ type Config struct {
 	Registry                string
 	OTELEndpoint, OTELProto string
 	CORSOrigins             []string
-	LogLevel                string
+	// TrustedProxies are the reverse proxies whose X-Real-Ip is believed, besides the private networks.
+	TrustedProxies []netip.Prefix
+	LogLevel       string
 }
 
 // version is the one of the deployed image: its manifest.json tells it.
@@ -140,6 +143,17 @@ func Load() (Config, error) {
 	ext, err := url.Parse(c.ExternalURL)
 	if err != nil || ext.Host == "" {
 		return c, fmt.Errorf("GITNESS_EXTERNAL_URL must be an absolute address, got %q", c.ExternalURL)
+	}
+	for _, v := range EnvList("GITNESS_TRUSTED_PROXY") {
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			a, err := netip.ParseAddr(v)
+			if err != nil {
+				return c, fmt.Errorf("GITNESS_TRUSTED_PROXY must have addresses or networks, got %q", v)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		c.TrustedProxies = append(c.TrustedProxies, p)
 	}
 	c.SSHHost = Env("GITNESS_SSH_HOST", ext.Hostname())
 	if len(c.DBKeyBase) < 32 {

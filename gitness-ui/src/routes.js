@@ -29,6 +29,7 @@ const account = from(() => import("./pages/account"));
 const mail = from(() => import("./pages/mail"));
 const notifications = from(() => import("./pages/notifications"));
 const admin = from(() => import("./pages/admin"));
+const audit = from(() => import("./pages/audit"));
 const subscriptions = from(() => import("./pages/ai-subscriptions"));
 const assistant = from(() => import("./pages/assistant"));
 const search = from(() => import("./pages/search"));
@@ -81,6 +82,8 @@ export const rootRoutes = [
   ["/admin/projects", admin("Projects"), { menu: "admin" }],
   ["/admin/groups", admin("Groups"), { menu: "admin" }],
   ["/admin/runners/*", admin("Runners"), { menu: "admin" }],
+  ["/admin/ips", audit("Ips"), { menu: "admin" }],
+  ["/admin/audit", audit("Audit"), { menu: "admin" }],
   ["/admin/mail", mail("Mail"), { menu: "admin" }],
   ["/admin/application_settings/*", admin("InstanceCi"), { menu: "admin" }],
 ];

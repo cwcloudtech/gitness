@@ -15,6 +15,7 @@ import (
 	"gitness-api/internal/core"
 	"gitness-api/internal/db"
 	"gitness-api/internal/gitserver"
+	"gitness-api/internal/httpx"
 	"gitness-api/internal/notify"
 	"gitness-api/internal/telemetry"
 )
@@ -30,6 +31,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	if err != nil {
 		return nil, nil, err
 	}
+	httpx.TrustedProxies = cfg.TrustedProxies
 	app := core.New(cfg, pool)
 	discord := notify.New(cfg.DiscordToken)
 	app.Notify = discord.Notify
@@ -81,6 +83,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.CIRoutes()
 	a.ExtraRoutes()
 	a.MailRoutes()
+	a.AuditRoutes()
 	app.OnPush = append(app.OnPush, a.MergesAfterPush)
 	app.Hook = a.SendHooks
 	a.Jobs()
@@ -97,9 +100,17 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	}
 	app.Every("purge_temporary", 10*time.Minute, app.PurgeTemporary)
 	app.Notify(fmt.Sprintf("[START] :rocket: gitness-api %s is starting", cfg.Version))
-	done, sent := make(chan struct{}), make(chan struct{})
+	done, sent, followed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	quiet, stop := context.WithCancel(context.Background())
 	go func() { app.Work(ctx, 8); close(done) }()
 	go func() { discord.Run(quiet); close(sent) }()
-	return a.Handler(), func() { <-done; stop(); <-sent; tel.Stop(); pool.Close() }, nil
+	go func() { app.Follow(quiet); close(followed) }()
+	return a.Handler(), func() {
+		<-done
+		stop()
+		<-sent
+		<-followed
+		tel.Stop()
+		pool.Close()
+	}, nil
 }

@@ -8,11 +8,12 @@ import { groupLevel, projectLevel } from "./lib/access";
 import { enc, whenSignedOut } from "./lib/api";
 import { usePage } from "./lib/page";
 import { language } from "./lib/preferences";
-import { setUser, useUser } from "./lib/session";
+import { session, setUser, useUser } from "./lib/session";
 import { useApi } from "./lib/useApi";
 import { UserPage, cloned, find, groupRoutes, legacy, parse, projectRoutes, rootRoutes } from "./routes";
-import { Failure, Skeleton } from "./ui/bits";
+import { Empty, Failure, Skeleton } from "./ui/bits";
 import { Button } from "./ui/controls";
+import { ChatButton } from "./ui/ChatButton";
 import { CookieBanner } from "./ui/cookies";
 import { Toasts, toast } from "./ui/toast";
 
@@ -145,6 +146,7 @@ export default function App() {
   useEffect(() => {
     if (type !== "POP") window.scrollTo(0, 0);
   }, [pathname, type]);
+  if (session.use().banned) return <Empty title={t("Access denied")}>{t("Your IP address is banned from this instance. If it's a mistake, tell its administrator.")}</Empty>;
   const page = cloned(pathname);
   if (page) return <Navigate replace to={page + search + hash} />;
   return (
@@ -156,6 +158,7 @@ export default function App() {
         {kind === "namespace" && <NamespaceArea key={full} full={full} />}
       </div>
       <Shortcuts />
+      <ChatButton />
       <CookieBanner />
       <Toasts />
     </>

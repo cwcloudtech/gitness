@@ -3,7 +3,7 @@ import { applyAccount } from "./preferences";
 import { store } from "./store";
 import { clearCache } from "./useApi";
 
-/** {user, pending, config}: user is null when signed out, pending when only the second factor is missing. */
+/** {user, pending, config, banned}: banned when the address of the visitor is, user is null when signed out, pending when only the second factor is missing. */
 export const session = store({ user: null, config: { signup_enabled: false, oidc: [] } });
 export const useUser = () => session.use().user;
 
@@ -14,9 +14,11 @@ export const setUser = (user) => {
 };
 
 export async function loadSession() {
-  const [me, config] = await Promise.all([api.get("/v1/session").catch(() => null), api.get("/v1/config").catch(() => null)]);
+  let banned = false;
+  const nothing = (e) => ((banned ||= e.data?.code === "ip_banned"), null);
+  const [me, config] = await Promise.all([api.get("/v1/session").catch(nothing), api.get("/v1/config").catch(nothing)]);
   applyAccount(me?.user);
-  session.set({ user: me?.user || null, pending: !!me?.mfa_required, config: { signup_enabled: false, oidc: [], ...config } });
+  session.set({ banned, user: me?.user || null, pending: !!me?.mfa_required, config: { signup_enabled: false, oidc: [], ...config } });
 }
 
 export async function signOut() {

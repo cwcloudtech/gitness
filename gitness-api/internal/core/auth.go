@@ -41,6 +41,8 @@ type Auth struct {
 	Job     *JobAuth
 	Deploy  *DeployToken
 	Session *Session
+	// Admin is the administrator who acts as User (sudo).
+	Admin *User
 	// Setup is the second factor this web session still has to add.
 	Setup *MFASetup
 }
@@ -169,7 +171,7 @@ func (a *App) Authenticate(c *httpx.C) error {
 		if target == nil {
 			return httpx.NotFound("User with ID or username '" + sudo + "'")
 		}
-		x.User = target
+		x.Admin, x.User = x.User, target
 	}
 	return nil
 }
