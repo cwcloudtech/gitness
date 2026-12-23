@@ -1,0 +1,249 @@
+package gitserver
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"gitness-api/internal/core"
+	"gitness-api/internal/gitx"
+)
+
+// hostKeys reads the private keys of the directory (GitLab's ssh_host_*_key files can be
+// copied there), or creates one.
+func hostKeys(dir string) ([]ssh.Signer, error) {
+	files, _ := filepath.Glob(filepath.Join(dir, "ssh_host_*_key"))
+	var keys []ssh.Signer
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		k, err := ssh.ParsePrivateKey(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f, err)
+		}
+		keys = append(keys, k)
+	}
+	if len(keys) > 0 {
+		return keys, nil
+	}
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	block, err := ssh.MarshalPrivateKey(priv, "gitness")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ssh_host_ed25519_key"), pem.EncodeToMemory(block), 0o600); err != nil {
+		return nil, err
+	}
+	k, err := ssh.NewSignerFromKey(priv)
+	return []ssh.Signer{k}, err
+}
+
+type sshKey struct {
+	ID     int64
+	UserID *int64
+	Type   *string
+}
+
+// ListenSSH serves git over SSH until the context ends.
+func (s *Server) ListenSSH(ctx context.Context, addr, keyDir string) error {
+	keys, err := hostKeys(keyDir)
+	if err != nil {
+		return err
+	}
+	cfg := &ssh.ServerConfig{ServerVersion: "SSH-2.0-gitness", MaxAuthTries: 10,
+		PublicKeyCallback: func(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			sum := sha256.Sum256(key.Marshal())
+			k, err := core.Row[sshKey](ctx, s.App.Pool, `SELECT id, user_id, type FROM keys WHERE fingerprint_sha256 = $1 AND (expires_at IS NULL OR expires_at > now()) LIMIT 1`, sum[:])
+			if err != nil {
+				slog.Error("SSH key lookup failed", "error", err)
+			}
+			if err != nil || k == nil {
+				return nil, errors.New("unknown key")
+			}
+			return &ssh.Permissions{Extensions: map[string]string{"key": strconv.FormatInt(k.ID, 10)}}, nil
+		}}
+	for _, k := range keys {
+		cfg.AddHostKey(k)
+	}
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	go func() { <-ctx.Done(); _ = l.Close() }()
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				if ctx.Err() == nil {
+					slog.Error("SSH stopped", "error", err)
+				}
+				return
+			}
+			go s.serveSSH(ctx, conn, cfg)
+		}
+	}()
+	return nil
+}
+
+func (s *Server) serveSSH(ctx context.Context, conn net.Conn, cfg *ssh.ServerConfig) {
+	defer conn.Close()
+	defer func() {
+		if v := recover(); v != nil {
+			slog.Error("SSH connection failed", "panic", v)
+		}
+	}()
+	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	sc, chans, reqs, err := ssh.NewServerConn(conn, cfg)
+	if err != nil {
+		return
+	}
+	_ = conn.SetDeadline(time.Time{})
+	go ssh.DiscardRequests(reqs)
+	for nc := range chans {
+		if nc.ChannelType() != "session" {
+			_ = nc.Reject(ssh.UnknownChannelType, "only sessions are served")
+			continue
+		}
+		ch, reqs, err := nc.Accept()
+		if err != nil {
+			return
+		}
+		go s.session(ctx, sc, ch, reqs)
+	}
+}
+
+var gitCommand = regexp.MustCompile(`^git[- ](upload-pack|receive-pack|upload-archive) '?/?([^']+?)'?$`)
+
+func (s *Server) session(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, reqs <-chan *ssh.Request) {
+	defer ch.Close()
+	var env []string
+	for req := range reqs {
+		switch req.Type {
+		case "env":
+			var kv struct{ Name, Value string }
+			if ssh.Unmarshal(req.Payload, &kv) == nil && kv.Name == "GIT_PROTOCOL" && !strings.ContainsAny(kv.Value, "\n\x00") {
+				env = append(env, "GIT_PROTOCOL="+kv.Value)
+			}
+			_ = req.Reply(true, nil)
+		case "shell", "exec":
+			_ = req.Reply(true, nil)
+			var cmd struct{ Command string }
+			_ = ssh.Unmarshal(req.Payload, &cmd)
+			go func() { // the requests keep being read: a client may send signals
+				for r := range reqs {
+					_ = r.Reply(false, nil)
+				}
+			}()
+			code := s.exec(ctx, sc, ch, cmd.Command, env)
+			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{uint32(code)}))
+			return
+		default:
+			_ = req.Reply(false, nil)
+		}
+	}
+}
+
+func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, command string, env []string) int {
+	say := func(text string) int {
+		fmt.Fprintf(ch.Stderr(), "remote: %s\n", text)
+		return 1
+	}
+	k, err := core.Row[sshKey](ctx, s.App.Pool, `UPDATE keys SET last_used_at = now() WHERE id = $1 RETURNING id, user_id, type`, sc.Permissions.Extensions["key"])
+	if err != nil || k == nil {
+		return say("ERROR: the key can't be checked")
+	}
+	x := &core.Auth{}
+	if k.UserID != nil {
+		if x.User, err = s.App.UserByID(ctx, *k.UserID); err != nil || x.User != nil && !x.User.Active() {
+			return say("ERROR: Your account has been blocked.")
+		}
+	}
+	m := gitCommand.FindStringSubmatch(command)
+	if m == nil {
+		if x.User != nil {
+			fmt.Fprintf(ch, "Welcome to GitLab, @%s!\n", x.User.Username)
+			return 0
+		}
+		return say("ERROR: only git is served here")
+	}
+	service, write := m[1], m[1] == "receive-pack"
+	var t *target
+	if core.Deref(k.Type) == "DeployKey" {
+		t, err = s.openDeployKey(ctx, k.ID, m[2], write)
+	} else {
+		t, err = s.open(ctx, x, m[2], write)
+	}
+	if err != nil {
+		if errors.Is(err, errForbidden) {
+			return say("ERROR: " + err.Error())
+		}
+		if !errors.Is(err, gitx.ErrNotFound) {
+			slog.Error("git request failed", "error", err)
+		}
+		return say("ERROR: The project you were looking for could not be found or you don't have permission to view it.")
+	}
+	if write && x.User == nil {
+		return say("ERROR: this key has no owner anymore")
+	}
+	if write {
+		extra, end := s.begin(t, x.User)
+		defer end()
+		env = append(env, extra...)
+	}
+	cmdCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := t.repo.Command(cmdCtx, env, s.args(service, t.repo.Dir)...)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return say("ERROR: internal error")
+	}
+	cmd.Stdout, cmd.Stderr = ch, ch.Stderr()
+	if err := cmd.Start(); err != nil {
+		return say("ERROR: internal error")
+	}
+	go func() { _, _ = io.Copy(in, ch); _ = in.Close() }()
+	if err := cmd.Wait(); err != nil {
+		s.report(ctx, err, service, m[2])
+		return max(cmd.ProcessState.ExitCode(), 1)
+	}
+	return 0
+}
+
+// openDeployKey gives a deploy key access to its projects. It pushes as its creator.
+func (s *Server) openDeployKey(ctx context.Context, key int64, path string, write bool) (*target, error) {
+	p, err := s.App.ProjectByRef(ctx, strings.TrimSuffix(strings.Trim(path, "/"), ".git"))
+	if err != nil || p == nil {
+		return nil, errors.Join(gitx.ErrNotFound, err)
+	}
+	canPush, err := core.Col[bool](ctx, s.App.Pool, `SELECT can_push FROM deploy_keys_projects WHERE deploy_key_id = $1 AND project_id = $2`, key, p.ID)
+	if err != nil || len(canPush) == 0 {
+		return nil, errors.Join(gitx.ErrNotFound, err)
+	}
+	if write && !canPush[0] {
+		return nil, errForbidden
+	}
+	return &target{project: p, repo: s.App.Repo(p), level: core.Developer}, nil
+}

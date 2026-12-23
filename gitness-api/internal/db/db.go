@@ -1,0 +1,76 @@
+// Package db opens the PostgreSQL database shared with GitLab and keeps its partitions.
+package db
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Q is a pool or a transaction.
+type Q interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// Open connects, waiting for a database which is still starting. The timestamps without
+// time zone of GitLab are in UTC.
+func Open(ctx context.Context, url string, poolSize int) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	cfg.MaxConns = int32(poolSize)
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cfg.ConnConfig.RuntimeParams["application_name"] = "gitness"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	for i := 0; ; i++ {
+		if err = pool.Ping(ctx); err == nil {
+			return pool, nil
+		}
+		if i == 30 {
+			return nil, fmt.Errorf("the database doesn't answer: %w", err)
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// NotFound reports a query without any row.
+func NotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
+
+// UniqueViolation reports a duplicate.
+func UniqueViolation(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "23505"
+}
+
+// The usages of internal_ids (Enums::InternalId).
+const (
+	IIDIssues, IIDMergeRequests, IIDDeployments, IIDMilestones = 0, 1, 2, 3
+	IIDPipelines                                               = 5
+)
+
+// NextIID gives the next number of a project (or namespace) scope. table is where the
+// existing numbers are, for a scope which has no counter yet.
+func NextIID(ctx context.Context, tx Q, scopeColumn string, scopeID int64, usage int, table, tableColumn string) (int64, error) {
+	var iid int64
+	err := tx.QueryRow(ctx, fmt.Sprintf(`UPDATE internal_ids SET last_value = last_value + 1
+		WHERE %s = $1 AND usage = $2 RETURNING last_value`, scopeColumn), scopeID, usage).Scan(&iid)
+	if !NotFound(err) {
+		return iid, err
+	}
+	err = tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO internal_ids (%s, usage, last_value)
+		VALUES ($1, $2, (SELECT coalesce(max(iid), 0) + 1 FROM %s WHERE %s = $1))
+		ON CONFLICT (usage, %s) WHERE %s IS NOT NULL DO UPDATE SET last_value = internal_ids.last_value + 1
+		RETURNING last_value`, scopeColumn, table, tableColumn, scopeColumn, scopeColumn), scopeID, usage).Scan(&iid)
+	return iid, err
+}

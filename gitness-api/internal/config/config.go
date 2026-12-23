@@ -1,0 +1,134 @@
+// Package config reads gitness's configuration, from environment variables only.
+package config
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config is the whole configuration. Every variable has a default value.
+type Config struct {
+	Port, SSHPort string
+	DatabaseURL   string
+	PoolSize      int
+	// DBKeyBase is GitLab's db_key_base (gitlab-secrets.json): the tokens and the
+	// CI variables of an existing instance can't be read without the same value.
+	DBKeyBase string
+	// ExternalURL is the public address of the interface, the API and git over HTTP.
+	ExternalURL string
+	SSHHost     string
+	// SSHPublicPort is the port shown in the SSH clone addresses.
+	SSHPublicPort string
+	SSHHostKeyDir string
+
+	// The directories of an existing GitLab, used as they are.
+	ReposPath, ArtifactsPath, BuildsPath, UploadsPath, LFSPath string
+
+	RootUsername, RootEmail, RootPassword string
+	SignupEnabled                         bool
+	SessionTTL                            time.Duration
+	Version, ManifestPath                 string
+	DiscordToken                          string
+	OTELEndpoint, OTELProto               string
+	CORSOrigins                           []string
+	LogLevel                              string
+}
+
+// Env is an environment variable, or its default value when it's unset or empty.
+func Env(name, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(name)); v != "" {
+		return v
+	}
+	return fallback
+}
+
+// EnvInt is Env for an integer.
+func EnvInt(name string, fallback int) int {
+	if n, err := strconv.Atoi(Env(name, "")); err == nil {
+		return n
+	}
+	return fallback
+}
+
+// EnvBool is Env for a boolean: true, on, yes and 1 are true.
+func EnvBool(name string, fallback bool) bool {
+	switch strings.ToLower(Env(name, "")) {
+	case "true", "on", "yes", "1":
+		return true
+	case "false", "off", "no", "0":
+		return false
+	}
+	return fallback
+}
+
+// EnvList is Env for a comma-separated list.
+func EnvList(name string) []string {
+	var out []string
+	for _, v := range strings.Split(Env(name, ""), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// Load reads the environment.
+func Load() (Config, error) {
+	data := Env("GITNESS_DATA_PATH", "/var/opt/gitlab")
+	c := Config{
+		Port:          Env("PORT", "8080"),
+		SSHPort:       Env("GITNESS_SSH_PORT", "2222"),
+		PoolSize:      EnvInt("POSTGRES_POOL_SIZE", 20),
+		DBKeyBase:     Env("GITNESS_DB_KEY_BASE", ""),
+		ExternalURL:   strings.TrimRight(Env("GITNESS_EXTERNAL_URL", "http://localhost:3000"), "/"),
+		SSHPublicPort: Env("GITNESS_SSH_PUBLIC_PORT", "22"),
+		SSHHostKeyDir: Env("GITNESS_SSH_HOST_KEY_DIR", filepath.Join(data, "gitness", "ssh")),
+		ReposPath:     Env("GITNESS_REPOS_PATH", filepath.Join(data, "git-data", "repositories")),
+		ArtifactsPath: Env("GITNESS_ARTIFACTS_PATH", filepath.Join(data, "gitlab-rails", "shared", "artifacts")),
+		BuildsPath:    Env("GITNESS_BUILDS_PATH", filepath.Join(data, "gitlab-ci", "builds")),
+		UploadsPath:   Env("GITNESS_UPLOADS_PATH", filepath.Join(data, "gitlab-rails", "uploads")),
+		LFSPath:       Env("GITNESS_LFS_PATH", filepath.Join(data, "gitlab-rails", "shared", "lfs-objects")),
+		RootUsername:  Env("GITNESS_ROOT_USERNAME", "root"),
+		RootEmail:     Env("GITNESS_ROOT_EMAIL", "admin@example.com"),
+		RootPassword:  Env("GITNESS_ROOT_PASSWORD", ""),
+		SignupEnabled: EnvBool("GITNESS_SIGNUP_ENABLED", false),
+		SessionTTL:    time.Duration(EnvInt("GITNESS_SESSION_TTL_HOURS", 24*14)) * time.Hour,
+		Version:       Env("GITNESS_VERSION", "dev"),
+		ManifestPath:  Env("GITNESS_MANIFEST_PATH", "/manifest.json"),
+		DiscordToken:  Env("DISCORD_TOKEN", ""),
+		OTELEndpoint:  Env("GITNESS_OTEL_ENDPOINT", ""),
+		OTELProto:     Env("GITNESS_OTEL_PROTO", "otlp/grpc"),
+		CORSOrigins:   EnvList("GITNESS_CORS_ALLOWED_ORIGINS"),
+		LogLevel:      Env("LOG_LEVEL", "info"),
+	}
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(Env("POSTGRES_USER", "gitness"), Env("POSTGRES_PASSWORD", "gitness")),
+		Host:     Env("POSTGRES_HOST", "localhost") + ":" + Env("POSTGRES_PORT", "5432"),
+		Path:     "/" + Env("POSTGRES_DB", "gitness"),
+		RawQuery: "sslmode=" + url.QueryEscape(Env("POSTGRES_SSLMODE", "disable")),
+	}
+	c.DatabaseURL = u.String()
+	ext, err := url.Parse(c.ExternalURL)
+	if err != nil || ext.Host == "" {
+		return c, fmt.Errorf("GITNESS_EXTERNAL_URL must be an absolute address, got %q", c.ExternalURL)
+	}
+	c.SSHHost = Env("GITNESS_SSH_HOST", ext.Hostname())
+	if len(c.DBKeyBase) < 32 {
+		return c, fmt.Errorf("GITNESS_DB_KEY_BASE needs at least 32 characters (db_key_base of gitlab-secrets.json for an existing GitLab, else: openssl rand -hex 64)")
+	}
+	return c, nil
+}
+
+// SSHURL is a project's SSH clone address, written like GitLab.
+func (c Config) SSHURL(fullPath string) string {
+	if c.SSHPublicPort == "22" {
+		return "git@" + c.SSHHost + ":" + fullPath + ".git"
+	}
+	return "ssh://git@" + c.SSHHost + ":" + c.SSHPublicPort + "/" + fullPath + ".git"
+}

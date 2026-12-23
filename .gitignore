@@ -1,0 +1,12 @@
+.DS_Store
+node_modules/
+build/
+dist/
+/manifest.json
+.env
+.env.ci
+.env.gitness.*
+/gitness-cli/gitness
+/gitness-runner/gitness-runner
+/gitness-api/gitness-api
+/data/
