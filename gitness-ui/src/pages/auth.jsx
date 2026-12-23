@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FaGithub, FaGoogle } from "react-icons/fa";
-import { FiKey } from "react-icons/fi";
+import { FiCompass, FiKey } from "react-icons/fi";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { LANGUAGES, lang, t } from "../i18n";
 import { api } from "../lib/api";
@@ -9,7 +9,7 @@ import { setLang } from "../lib/preferences";
 import { session, setUser } from "../lib/session";
 import { Alert } from "../ui/bits";
 import { Form } from "../ui/form";
-import { Select } from "../ui/controls";
+import { Button, Select } from "../ui/controls";
 
 const icons = { google: FaGoogle, github: FaGithub };
 
@@ -27,10 +27,10 @@ const Shell = ({ title, children }) => (
       <img src="/logo.png" alt="gitness" width="240" height="128" />
       <h1>{title}</h1>
       {children}
-      <p className="auth-foot muted">
-        <Link to="/explore">{t("Explore")}</Link>
+      <footer className="auth-foot">
+        <Button to="/explore" icon={FiCompass}>{t("Explore")}</Button>
         <Select aria-label={t("Language")} value={lang} onChange={setLang} options={Object.entries(LANGUAGES)} />
-      </p>
+      </footer>
     </div>
   </main>
 );
