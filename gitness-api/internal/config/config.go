@@ -31,12 +31,14 @@ type Config struct {
 
 	RootUsername, RootEmail, RootPassword string
 	SignupEnabled                         bool
-	SessionTTL                            time.Duration
-	Version, ManifestPath                 string
-	DiscordToken                          string
-	OTELEndpoint, OTELProto               string
-	CORSOrigins                           []string
-	LogLevel                              string
+	// AllowLocalHooks lets the webhooks reach the local network.
+	AllowLocalHooks         bool
+	SessionTTL              time.Duration
+	Version, ManifestPath   string
+	DiscordToken            string
+	OTELEndpoint, OTELProto string
+	CORSOrigins             []string
+	LogLevel                string
 }
 
 // Env is an environment variable, or its default value when it's unset or empty.
@@ -81,30 +83,31 @@ func EnvList(name string) []string {
 func Load() (Config, error) {
 	data := Env("GITNESS_DATA_PATH", "/var/opt/gitlab")
 	c := Config{
-		Port:          Env("PORT", "8080"),
-		SSHPort:       Env("GITNESS_SSH_PORT", "2222"),
-		PoolSize:      EnvInt("POSTGRES_POOL_SIZE", 20),
-		DBKeyBase:     Env("GITNESS_DB_KEY_BASE", ""),
-		ExternalURL:   strings.TrimRight(Env("GITNESS_EXTERNAL_URL", "http://localhost:3000"), "/"),
-		SSHPublicPort: Env("GITNESS_SSH_PUBLIC_PORT", "22"),
-		SSHHostKeyDir: Env("GITNESS_SSH_HOST_KEY_DIR", filepath.Join(data, "gitness", "ssh")),
-		ReposPath:     Env("GITNESS_REPOS_PATH", filepath.Join(data, "git-data", "repositories")),
-		ArtifactsPath: Env("GITNESS_ARTIFACTS_PATH", filepath.Join(data, "gitlab-rails", "shared", "artifacts")),
-		BuildsPath:    Env("GITNESS_BUILDS_PATH", filepath.Join(data, "gitlab-ci", "builds")),
-		UploadsPath:   Env("GITNESS_UPLOADS_PATH", filepath.Join(data, "gitlab-rails", "uploads")),
-		LFSPath:       Env("GITNESS_LFS_PATH", filepath.Join(data, "gitlab-rails", "shared", "lfs-objects")),
-		RootUsername:  Env("GITNESS_ROOT_USERNAME", "root"),
-		RootEmail:     Env("GITNESS_ROOT_EMAIL", "admin@example.com"),
-		RootPassword:  Env("GITNESS_ROOT_PASSWORD", ""),
-		SignupEnabled: EnvBool("GITNESS_SIGNUP_ENABLED", false),
-		SessionTTL:    time.Duration(EnvInt("GITNESS_SESSION_TTL_HOURS", 24*14)) * time.Hour,
-		Version:       Env("GITNESS_VERSION", "dev"),
-		ManifestPath:  Env("GITNESS_MANIFEST_PATH", "/manifest.json"),
-		DiscordToken:  Env("DISCORD_TOKEN", ""),
-		OTELEndpoint:  Env("GITNESS_OTEL_ENDPOINT", ""),
-		OTELProto:     Env("GITNESS_OTEL_PROTO", "otlp/grpc"),
-		CORSOrigins:   EnvList("GITNESS_CORS_ALLOWED_ORIGINS"),
-		LogLevel:      Env("LOG_LEVEL", "info"),
+		Port:            Env("PORT", "8080"),
+		SSHPort:         Env("GITNESS_SSH_PORT", "2222"),
+		PoolSize:        EnvInt("POSTGRES_POOL_SIZE", 20),
+		DBKeyBase:       Env("GITNESS_DB_KEY_BASE", ""),
+		ExternalURL:     strings.TrimRight(Env("GITNESS_EXTERNAL_URL", "http://localhost:3000"), "/"),
+		SSHPublicPort:   Env("GITNESS_SSH_PUBLIC_PORT", "22"),
+		SSHHostKeyDir:   Env("GITNESS_SSH_HOST_KEY_DIR", filepath.Join(data, "gitness", "ssh")),
+		ReposPath:       Env("GITNESS_REPOS_PATH", filepath.Join(data, "git-data", "repositories")),
+		ArtifactsPath:   Env("GITNESS_ARTIFACTS_PATH", filepath.Join(data, "gitlab-rails", "shared", "artifacts")),
+		BuildsPath:      Env("GITNESS_BUILDS_PATH", filepath.Join(data, "gitlab-ci", "builds")),
+		UploadsPath:     Env("GITNESS_UPLOADS_PATH", filepath.Join(data, "gitlab-rails", "uploads")),
+		LFSPath:         Env("GITNESS_LFS_PATH", filepath.Join(data, "gitlab-rails", "shared", "lfs-objects")),
+		RootUsername:    Env("GITNESS_ROOT_USERNAME", "root"),
+		RootEmail:       Env("GITNESS_ROOT_EMAIL", "admin@example.com"),
+		RootPassword:    Env("GITNESS_ROOT_PASSWORD", ""),
+		SignupEnabled:   EnvBool("GITNESS_SIGNUP_ENABLED", false),
+		AllowLocalHooks: EnvBool("GITNESS_ALLOW_LOCAL_WEBHOOKS", false),
+		SessionTTL:      time.Duration(EnvInt("GITNESS_SESSION_TTL_HOURS", 24*14)) * time.Hour,
+		Version:         Env("GITNESS_VERSION", "dev"),
+		ManifestPath:    Env("GITNESS_MANIFEST_PATH", "/manifest.json"),
+		DiscordToken:    Env("DISCORD_TOKEN", ""),
+		OTELEndpoint:    Env("GITNESS_OTEL_ENDPOINT", ""),
+		OTELProto:       Env("GITNESS_OTEL_PROTO", "otlp/grpc"),
+		CORSOrigins:     EnvList("GITNESS_CORS_ALLOWED_ORIGINS"),
+		LogLevel:        Env("LOG_LEVEL", "info"),
 	}
 	u := url.URL{
 		Scheme:   "postgres",

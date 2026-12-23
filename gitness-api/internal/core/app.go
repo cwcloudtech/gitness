@@ -153,11 +153,13 @@ func One[T any](ctx context.Context, q db.Q, sql string, args ...any) (v T, err 
 // Where builds the conditions of a list.
 type Where struct {
 	conds []string
+	raw   []string
 	Args  []any
 }
 
 // Add adds a condition: each ? takes the next argument.
 func (w *Where) Add(cond string, args ...any) {
+	w.raw = append(w.raw, "("+cond+")")
 	for _, v := range args {
 		w.Args = append(w.Args, v)
 		cond = strings.Replace(cond, "?", "$"+strconv.Itoa(len(w.Args)), 1)
@@ -166,6 +168,15 @@ func (w *Where) Add(cond string, args ...any) {
 }
 
 // SQL is the whole condition.
+// Raw is the condition with its question marks, to put it inside another one with the
+// same arguments.
+func (w *Where) Raw() string {
+	if len(w.raw) == 0 {
+		return "true"
+	}
+	return strings.Join(w.raw, " AND ")
+}
+
 func (w *Where) SQL() string {
 	if len(w.conds) == 0 {
 		return "true"

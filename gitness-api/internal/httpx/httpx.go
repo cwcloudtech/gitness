@@ -423,6 +423,8 @@ func (p Params) Bool(k string, fallback bool) bool {
 // List is an array, or a comma-separated text.
 func (p Params) List(k string) []string {
 	switch v := p[k].(type) {
+	case []string:
+		return v
 	case []any:
 		var out []string
 		for _, x := range v {

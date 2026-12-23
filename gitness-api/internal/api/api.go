@@ -34,6 +34,8 @@ type API struct {
 	Observe func(route, method string, status int, took time.Duration)
 	// Wrap is put around the whole router (traces).
 	Wrap func(http.Handler) http.Handler
+	// OnMergeRequest starts the pipelines of a merge request, when it's opened or pushed.
+	OnMergeRequest func(ctx context.Context, p *core.Project, u *core.User, id int64)
 
 	r    chi.Router
 	docs []Doc

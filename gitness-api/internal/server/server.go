@@ -47,6 +47,15 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.GroupRoutes()
 	a.ProjectRoutes()
 	a.RepositoryRoutes()
+	a.IssueRoutes()
+	a.PlanningRoutes()
+	a.MergeRoutes()
+	a.ReleaseRoutes()
+	a.SettingRoutes()
+	a.ActivityRoutes()
+	a.WikiRoutes()
+	app.OnPush = append(app.OnPush, a.MergesAfterPush)
+	app.Hook = a.SendHooks
 
 	done := make(chan struct{})
 	go func() { app.Work(ctx, 8); close(done) }()
