@@ -55,7 +55,7 @@ func (s *API) Variables(ctx context.Context, col string, id int64) ([]variable, 
 
 // InstanceVariables are the CI variables of the whole instance.
 func (s *API) InstanceVariables(ctx context.Context) ([]variable, error) {
-	list, err := core.Rows[variable](ctx, s.Pool, `SELECT id, key, encrypted_value AS encrypted, NULL::text encrypted_salt, encrypted_value_iv AS encrypted_iv, variable_type, protected, masked, raw, hidden, '*' environment_scope, description FROM ci_instance_variables ORDER BY key`)
+	list, err := core.Rows[variable](ctx, s.Pool, `SELECT id, key, encrypted_value AS encrypted, NULL::text encrypted_salt, encrypted_value_iv AS encrypted_iv, variable_type, protected, masked, raw, coalesce((to_jsonb(v)->>'hidden')::boolean, false) AS hidden, '*' environment_scope, description FROM ci_instance_variables v ORDER BY key`)
 	for i := range list {
 		if v := &list[i]; v.Encrypted != nil {
 			if v.Value, err = s.Box.OpenGCM(*v.Encrypted, core.Deref(v.EncryptedIV)); err != nil {
@@ -247,6 +247,18 @@ func (s *API) variableRoutes() {
 			sql, status, args := `UPDATE ci_instance_variables SET key = $1, encrypted_value = $2, encrypted_value_iv = $3, variable_type = $4, protected = $5, masked = $6, raw = $7, hidden = $8, description = $9 WHERE id = $10`, 200, []any{v.Key, enc, iv, v.VariableType, v.Protected, v.Masked, v.Raw, v.Hidden, v.Description, v.ID}
 			if create {
 				sql, status, args = `INSERT INTO ci_instance_variables (key, encrypted_value, encrypted_value_iv, variable_type, protected, masked, raw, hidden, description) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, 201, args[:9]
+			}
+			// GitLab 19.0 can't hide them
+			if ok, err := db.HasColumn(c.R.Context(), s.Pool, "ci_instance_variables", "hidden"); err != nil {
+				return err
+			} else if !ok {
+				if v.Hidden {
+					return httpx.Invalid(M{"hidden": []string{"needs the database of GitLab 19.1 or later"}})
+				}
+				sql, args = `UPDATE ci_instance_variables SET key = $1, encrypted_value = $2, encrypted_value_iv = $3, variable_type = $4, protected = $5, masked = $6, raw = $7, description = $8 WHERE id = $9`, []any{v.Key, enc, iv, v.VariableType, v.Protected, v.Masked, v.Raw, v.Description, v.ID}
+				if create {
+					sql, args = `INSERT INTO ci_instance_variables (key, encrypted_value, encrypted_value_iv, variable_type, protected, masked, raw, description) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, args[:8]
+				}
 			}
 			if _, err := s.Pool.Exec(c.R.Context(), sql, args...); err != nil {
 				if db.UniqueViolation(err) {

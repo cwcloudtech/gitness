@@ -44,6 +44,13 @@ func Open(ctx context.Context, url string, poolSize int) (*pgxpool.Pool, error) 
 	}
 }
 
+// HasColumn tells whether a table has a column: the first versions of GitLab 19 don't have all
+// the ones of the schema gitness creates.
+func HasColumn(ctx context.Context, q Q, table, column string) (ok bool, err error) {
+	err = q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2)`, table, column).Scan(&ok)
+	return ok, err
+}
+
 // NotFound reports a query without any row.
 func NotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 

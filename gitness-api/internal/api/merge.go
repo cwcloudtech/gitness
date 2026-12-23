@@ -1411,7 +1411,14 @@ func (s *API) MergeRoutes() {
 			if tag.RowsAffected() == 0 {
 				return httpx.Unauthorized()
 			}
-			if _, err := s.Pool.Exec(ctx, `UPDATE merge_request_reviewers SET state = $3, updated_at = now() WHERE merge_request_id = $1 AND user_id = $2`, m.ID, p.User.ID, state); err != nil {
+			// updated_at: since GitLab 19.2
+			touch := ""
+			if ok, err := db.HasColumn(ctx, s.Pool, "merge_request_reviewers", "updated_at"); err != nil {
+				return err
+			} else if ok {
+				touch = ", updated_at = now()"
+			}
+			if _, err := s.Pool.Exec(ctx, `UPDATE merge_request_reviewers SET state = $3`+touch+` WHERE merge_request_id = $1 AND user_id = $2`, m.ID, p.User.ID, state); err != nil {
 				return err
 			}
 			if err := s.systemNote(ctx, s.Pool, p.User, p.Project, &m.Issuable, action, text); err != nil {

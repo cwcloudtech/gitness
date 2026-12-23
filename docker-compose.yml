@@ -40,15 +40,15 @@ services:
         condition: service_healthy
       migrations:
         condition: service_completed_successfully
-    # The baseline is 0: the first migration also runs on the database of a GitLab, where it
-    # only creates what is missing.
+    # V1 creates GitLab's schema on an empty database. The one of a GitLab (19.0 or later) already
+    # has it, and begins after V1: this is what the baseline says.
     command: >
       -url=jdbc:postgresql://db:5432/${POSTGRES_DB:-gitness}
       -user=${POSTGRES_USER:-gitness}
       -password=${POSTGRES_PASSWORD:-gitness}
       -connectRetries=10
       -baselineOnMigrate=true
-      -baselineVersion=0
+      -baselineVersion=1
       migrate
     volumes:
       - migrations:/flyway/sql:ro

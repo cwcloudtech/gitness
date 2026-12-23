@@ -6,7 +6,7 @@ tags:
 
 # Différences avec GitLab
 
-Gitness connaît la base de données de GitLab Community Edition **19.8**. Ce qu'il ne fait pas encore reste dans la base et sur le disque : rien n'est supprimé.
+Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu'il ne fait pas encore reste dans la base et sur le disque : rien n'est supprimé.
 
 ## Pas disponible
 

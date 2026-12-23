@@ -58,7 +58,7 @@ Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and
 
 | | |
 |---|---|
-| `gitness-db/migrations` | Flyway 10. The first migration is the schema of GitLab CE 19.8 with `if not exists`: nothing changes on an existing database, the next ones only add the tables of gitness. PostgreSQL 13 to 17 |
+| `gitness-db/migrations` | Flyway 10. The first migration is the schema of GitLab CE, for an empty database only. The database of an existing GitLab (any 19.x) begins after it (`baselineVersion=1`), and the next ones only add the tables of gitness. `beforeMigrate.sql` refuses a GitLab older than 19.0, `beforeValidate.sql` repairs the databases which 0.0.4 refused. PostgreSQL 13 to 17 |
 | `gitness-api` | Go/chi, one binary: REST API v4, git over HTTP and SSH, LFS, webhooks, CI/CD engine, runner protocol, artifacts, Auto DevOps, background jobs. The queue, the locks and the schedules are in PostgreSQL, so that several instances can run |
 | `gitness-ui` | React SPA in 8 languages (en, fr, es, it, de, ar from right to left, zh, ru), the themes of GitLab (orange buttons by default), SEO and Open Graph for the public pages |
 | `gitness-runner` | docker, docker-windows, docker-autoscaler, kubernetes, shell, ssh, instance, custom, virtualbox, parallels. Image, binaries, `.deb`, `.rpm` |
@@ -87,6 +87,10 @@ Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and
 * The id of the request is shown like in cwcloud (`message, CID: …`), except for a sign-in which is refused. It's in the `X-Cid` header, in the body of each error (`cid`) and in the logs.
 * What describes the content stays in the page: errors of a CI file, reason of a failed job, AI consoles.
 
+### Any GitLab 19.x (0.0.5)
+
+0.0.4 refused the databases older than GitLab 19.8. Now any 19.x is taken over, from the 19.0, and GitLab's own tables are never changed. The columns which came after the 19.0 are optional in the code (`db.HasColumn`): `ci_runners.uuid`, `merge_request_reviewers.updated_at`, `ci_instance_variables.hidden`. Checked on the schemas of 19.0.0 and 19.7.0 with PostgreSQL 13, and on an empty database: same answers of the API, pipelines included.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.
@@ -108,4 +112,4 @@ The API, the pipelines and two instances at the same time on PostgreSQL 13 and 1
 * Answers by e-mail, summary of a push by e-mail.
 * PostgreSQL 10 to 12: the schema of GitLab needs the version 13.
 * Container and package registries, Pages, object storage, SAML, LDAP, WebAuthn, OAuth provider, GraphQL: see [Differences with GitLab](../gitness-doc/differences-with-gitlab.md).
-* The `deploy` job has no repository to upgrade yet: `ci/app/upgrades/main.json` is empty.
+* The `deploy` job upgrades `roles/gitness` of infra-playbook (`ci/app/upgrades/main.json`): it hasn't run for real yet.

@@ -57,7 +57,7 @@ spec:
           image: {{ .Values.migrate.image }}
           command: ["/bin/sh", "-c"]
           args:
-            - exec flyway -url="jdbc:postgresql://$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB" -user="$POSTGRES_USER" -password="$POSTGRES_PASSWORD" -connectRetries=30 -baselineOnMigrate=true -baselineVersion=0 migrate
+            - exec flyway -url="jdbc:postgresql://$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB" -user="$POSTGRES_USER" -password="$POSTGRES_PASSWORD" -connectRetries=30 -baselineOnMigrate=true -baselineVersion=1 migrate
           envFrom:
             - configMapRef: {name: {{ $name }}-api}
             - secretRef: {name: {{ $name }}-api}

@@ -14,9 +14,9 @@ At the end, the users, passwords, personal access tokens, SSH keys, projects, is
 
 | Check | Why |
 |---|---|
-| GitLab Community Edition **19.8** | It's the version whose schema Gitness knows. Upgrade GitLab to 19.8 first, and wait for its background migrations (*Admin > Monitoring > Background migrations*). |
+| GitLab Community Edition **19.x** | Any 19 version, from the 19.0. Upgrade an older GitLab first, and in every case wait for its background migrations (*Admin > Monitoring > Background migrations*). |
 | Files on the disk, not in an object storage | Gitness reads the files in the mounted directory. See [object storage](#object-storage). |
-| PostgreSQL **13 or later** | GitLab 19.8 needs the 17, so your dump comes from a 17. Gitness doesn't need it. The Compose file starts a 17. See [an older PostgreSQL](#an-external-or-older-postgresql) to use yours. |
+| PostgreSQL **13 or later** | The PostgreSQL of GitLab Omnibus 19 is a 17, so your dump comes from a 17. Gitness doesn't need it. The Compose file starts a 17. See [an older PostgreSQL](#an-external-or-older-postgresql) to use yours. |
 | Docker with the Compose plugin | On the GitLab machine, or on another one which mounts the same directory. |
 | A snapshot of the machine | Gitness writes in the same repositories: the snapshot is your way back. |
 
@@ -143,9 +143,11 @@ docker compose -f docker-compose.yml -f docker-compose-gitlab.yml up -d --build
 
 The administrator of `.env.example` isn't added to a GitLab which is taken over: its administrators keep their accounts and their passwords. To add one, set the three `GITNESS_ADMIN_*` variables in `.env`.
 
-The migrations run first. On GitLab's database, the first one only creates what is missing, then the following ones add the tables of Gitness. No table of GitLab is deleted.
+The migrations run first. On GitLab's database, they only add the tables of Gitness: the ones of GitLab are neither changed nor deleted. The first migration, which creates GitLab's schema, is only for an empty database.
 
-If the database comes from an older GitLab, the migration stops at once with *this GitLab database is older than GitLab 19.8*, and changes nothing: upgrade GitLab first.
+If the database comes from an older GitLab, the migration stops at once with *this GitLab database is older than GitLab 19.0*, and changes nothing: upgrade GitLab first.
+
+The database of the very first versions lacks a few columns. With GitLab 19.0, the CI/CD variables of the instance can't be hidden (*masked and hidden*): everything else is the same.
 
 Check that the storage is the right one:
 
@@ -192,7 +194,7 @@ To use your own server instead of the container, create an empty database and re
 ```shell
 docker run --rm -v "$PWD/gitness-db/migrations:/flyway/sql:ro" flyway/flyway:10-alpine \
   -url=jdbc:postgresql://db.example.com:5432/gitness -user=gitness -password=<password> \
-  -baselineOnMigrate=true -baselineVersion=0 migrate
+  -baselineOnMigrate=true -baselineVersion=1 migrate
 ```
 
 The user of the database must be allowed to create the extensions `btree_gist` and `pg_trgm`.

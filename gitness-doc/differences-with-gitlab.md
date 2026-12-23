@@ -6,7 +6,7 @@ tags:
 
 # Differences with GitLab
 
-Gitness knows the database of GitLab Community Edition **19.8**. What it doesn't do yet stays in the database and on the disk: nothing is deleted.
+Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't do yet stays in the database and on the disk: nothing is deleted.
 
 ## Not available
 
