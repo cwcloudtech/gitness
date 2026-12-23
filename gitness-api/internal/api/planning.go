@@ -399,6 +399,9 @@ func (s *API) milestoneRoutes() {
 		if err != nil {
 			return err
 		}
+		if err := datesInOrder(c, nil, nil); err != nil {
+			return err
+		}
 		ctx := c.R.Context()
 		var id int64
 		err = s.Tx(ctx, func(tx pgx.Tx) error {
@@ -433,6 +436,9 @@ func (s *API) milestoneRoutes() {
 	s.owned("PUT", "/milestones/:milestone_id", "Milestones", "Change a milestone", "title string Title\n"+fields+"\nstate_event close|activate Close or reopen", "Milestone", ReadProject, core.Planner, func(c *C, o *owner) error {
 		m, err := find(c, o)
 		if err != nil {
+			return err
+		}
+		if err := datesInOrder(c, m.StartDate, m.DueDate); err != nil {
 			return err
 		}
 		set := setter{table: "milestones", key: "id", id: m.ID}
@@ -718,4 +724,18 @@ func (s *API) boardRoutes() {
 		}
 		return s.deleted(c, "List", `DELETE FROM lists WHERE id = $1`, l["id"])
 	})
+}
+
+// datesInOrder refuses a due date which isn't after the start date.
+func datesInOrder(c *C, start, due *time.Time) error {
+	if c.P.Has("start_date") {
+		start = httpx.ParseTime(c.P.Str("start_date"))
+	}
+	if c.P.Has("due_date") {
+		due = httpx.ParseTime(c.P.Str("due_date"))
+	}
+	if start != nil && due != nil && !due.After(*start) {
+		return httpx.Invalid(M{"due_date": []string{"must be greater than start date"}})
+	}
+	return nil
 }

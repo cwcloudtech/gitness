@@ -113,6 +113,21 @@ func (s *API) noteViews(ctx context.Context, list []note, iid int64) ([]M, error
 	if err != nil {
 		return nil, err
 	}
+	var all, diffs []int64
+	for _, n := range list {
+		all = append(all, n.ID)
+		if core.Deref(n.Type) == "DiffNote" {
+			diffs = append(diffs, n.ID)
+		}
+	}
+	awards, err := s.awardsOf(ctx, "Note", all)
+	if err != nil {
+		return nil, err
+	}
+	suggested, err := core.Rows[suggestion](ctx, s.Pool, suggestionSelect+`WHERE note_id = ANY($1) ORDER BY note_id, relative_order`, diffs)
+	if err != nil {
+		return nil, err
+	}
 	return views(list, func(n note) M {
 		m := M{"id": n.ID, "type": n.Type, "body": n.Note, "attachment": nil, "author": s.person(users, n.AuthorID), "created_at": httpx.Time(n.CreatedAt), "updated_at": httpx.Time(n.UpdatedAt), "system": n.System, "noteable_id": n.NoteableID,
 			"noteable_type": n.NoteableType, "project_id": n.ProjectID, "resolvable": n.resolvable(), "confidential": n.Confidential, "internal": n.Confidential, "imported": false, "imported_from": "none", "noteable_iid": iid, "commands_changes": M{}}
@@ -123,7 +138,15 @@ func (s *API) noteViews(ctx context.Context, list []note, iid int64) ([]M, error
 			m["resolved"], m["resolved_by"], m["resolved_at"] = n.ResolvedAt != nil, s.person(users, n.ResolvedByID), httpx.Time(n.ResolvedAt)
 		}
 		if core.Deref(n.Type) == "DiffNote" {
-			m["commit_id"], m["position"], m["suggestions"] = n.CommitID, readPosition(core.Deref(n.Position)), []any{}
+			m["commit_id"], m["position"], m["suggestions"] = n.CommitID, readPosition(core.Deref(n.Position)), []M{}
+			for i := range suggested {
+				if suggested[i].NoteID == n.ID {
+					m["suggestions"] = append(m["suggestions"].([]M), suggested[i].view(readPosition(core.Deref(n.Position))))
+				}
+			}
+		}
+		if m["award_emoji"] = awards[n.ID]; awards[n.ID] == nil {
+			m["award_emoji"] = []M{}
 		}
 		return m
 	}), nil
@@ -191,6 +214,9 @@ func (s *API) createNote(ctx context.Context, p *core.Project, u *core.User, i *
 	})
 	if err != nil {
 		return nil, err
+	}
+	if n.Position != nil {
+		s.Warn("suggestions", s.saveSuggestions(ctx, p, p, id, n.Text, n.Position))
 	}
 	s.Later(ctx, "note", core.Task{User: u.ID, Project: p.ID, ID: id, Action: "create", Text: n.Text}.With(i))
 	return core.Row[note](ctx, s.Pool, noteSelect+`WHERE t.id = $1`, id)
@@ -284,6 +310,13 @@ func (s *API) noteRoutes(kind, base, tag string) {
 		}
 		return &l[0], nil
 	}
+	s.emojiRoutes(kind, base+"/notes/:note_id", tag, func(c *C, p *Project, i *Issuable) (string, int64, error) {
+		n, err := find(c, p, i)
+		if err != nil {
+			return "", 0, err
+		}
+		return "Note", n.ID, nil
+	})
 	one := func(c *C, status int, n *note, i *Issuable) error {
 		v, err := s.noteViews(c.R.Context(), []note{*n}, i.IID)
 		if err != nil {
@@ -339,6 +372,9 @@ func (s *API) noteRoutes(kind, base, tag string) {
 			}
 			if _, err := s.Pool.Exec(ctx, `UPDATE notes SET note = $2, note_html = NULL, updated_at = now(), last_edited_at = now(), updated_by_id = $3 WHERE id = $1`, n.ID, body, p.User.ID); err != nil {
 				return nil, err
+			}
+			if n.Position != nil {
+				s.Warn("suggestions", s.saveSuggestions(ctx, p.Project, p.Project, n.ID, body, readPosition(*n.Position)))
 			}
 			s.Later(ctx, "note", core.Task{User: p.User.ID, Project: p.ID, ID: n.ID, Action: "update"}.With(i))
 		}

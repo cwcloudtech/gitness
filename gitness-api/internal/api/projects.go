@@ -253,9 +253,20 @@ func (s *API) ProjectRoutes() {
 		s.Notify(fmt.Sprintf(":package: project created, id = %d, user = %s", p.ID, u.Username))
 		return c.Created(s.projectView(c.R.Context(), pr))
 	}))
-	s.Add("GET", "/projects/:id", "Projects", "A project, by id or by path (group%2Fproject)", "", "Project", s.project(ReadProject, func(c *C, p *Project) error { return c.OK(s.projectView(c.R.Context(), p)) }))
+	s.Add("GET", "/projects/:id", "Projects", "A project, by id or by path (group%2Fproject)", "", "Project", s.project(ReadProject, func(c *C, p *Project) error {
+		m := s.projectView(c.R.Context(), p)
+		shared, err := s.sharedWith(c.R.Context(), "project_group_links", "project_id", "group_id", p.ID)
+		m["shared_with_groups"] = shared
+		if err != nil {
+			return err
+		}
+		return c.OK(m)
+	}))
 	s.Add("PUT", "/projects/:id", "Projects", "Change a project", "name string Name\npath string Path\n"+projectParams, "Project", s.project(Maintain, func(c *C, p *Project) error {
 		if err := s.updateProject(c, p, false); err != nil {
+			return err
+		}
+		if err := s.saveAvatar(c, "project", p.ID); err != nil {
 			return err
 		}
 		p, err := s.load(c, fmt.Sprint(p.ID))

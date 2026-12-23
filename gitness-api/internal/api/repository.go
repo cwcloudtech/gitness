@@ -467,6 +467,10 @@ func (s *API) RepositoryRoutes() {
 			if errors.Is(err, gitx.ErrConflict) {
 				return &httpx.Error{Status: 400, Body: M{"message": "Sorry, we cannot " + strings.ReplaceAll(action, "_", "-") + " this commit automatically. It may have been already applied, or a more recent commit may have updated some of its content.", "error_code": "conflict"}}
 			}
+			if errors.Is(err, gitx.ErrEmpty) {
+				what := map[string]string{"revert": "revert in", "cherry_pick": "cherry-pick into"}[action]
+				return &httpx.Error{Status: 400, Body: M{"message": "There is nothing to " + what + " " + branch + ".", "error_code": "empty"}}
+			}
 			if err != nil {
 				return gitErr(err, "Commit")
 			}
@@ -560,26 +564,7 @@ func (s *API) RepositoryRoutes() {
 		}
 		return nil
 	}))
-	archive := s.project(ReadCode, func(c *C, p *Project) error {
-		format := strings.TrimPrefix(c.Param("format"), ".")
-		if format == "" {
-			format = "tar.gz"
-		}
-		kind, ok := map[string]string{"zip": "zip", "tar": "tar", "tar.gz": "tar.gz", "tgz": "tar.gz"}[format]
-		if !ok {
-			return httpx.NotFound("File")
-		}
-		ref := s.ref(c, p, "sha")
-		repo := s.Repo(p.Project)
-		sha, err := repo.Resolve(c.R.Context(), ref)
-		if err != nil {
-			return httpx.NotFound("File")
-		}
-		name := core.ArchiveName(p.Project, ref, sha)
-		c.W.Header().Set("Content-Type", "application/octet-stream")
-		c.W.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + "." + format}))
-		return repo.Archive(c.R.Context(), sha, kind, name, strings.Trim(c.P.Str("path"), "/"), c.W)
-	})
+	archive := s.project(ReadCode, func(c *C, p *Project) error { return s.archive(c, p, strings.TrimPrefix(c.Param("format"), ".")) })
 	s.Add("GET", base+"/archive", "Repository", "Download the sources", "sha string Branch, tag or commit\npath string Only this directory", "binary", archive)
 	s.Add("GET", base+"/archive.:format", "Repository", "Download the sources: zip, tar.gz, tgz or tar", "sha string Branch, tag or commit\npath string Only this directory", "binary", archive)
 	s.Add("GET", base+"/compare", "Repository", "Compare two references", "from* string Reference\nto* string Reference\nstraight boolean Direct comparison, instead of from the common ancestor", "Compare", s.project(ReadCode, func(c *C, p *Project) error {
@@ -882,4 +867,25 @@ func (s *API) protectedRoutes() {
 	s.Add("DELETE", tags+"/:name", "Protected tags", "Remove the protection of a tag", "", "", s.project(Maintain, func(c *C, p *Project) error {
 		return s.deleted(c, "", `DELETE FROM protected_tags WHERE project_id = $1 AND name = $2`, p.ID, c.Param("name"))
 	}))
+}
+
+// archive sends the sources of a revision.
+func (s *API) archive(c *C, p *Project, format string) error {
+	if format == "" {
+		format = "tar.gz"
+	}
+	kind, ok := map[string]string{"zip": "zip", "tar": "tar", "tar.gz": "tar.gz", "tgz": "tar.gz"}[format]
+	if !ok {
+		return httpx.NotFound("File")
+	}
+	ref := s.ref(c, p, "sha")
+	repo := s.Repo(p.Project)
+	sha, err := repo.Resolve(c.R.Context(), ref)
+	if err != nil {
+		return httpx.NotFound("File")
+	}
+	name := core.ArchiveName(p.Project, ref, sha)
+	c.W.Header().Set("Content-Type", "application/octet-stream")
+	c.W.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + "." + format}))
+	return repo.Archive(c.R.Context(), sha, kind, name, strings.Trim(c.P.Str("path"), "/"), c.W)
 }

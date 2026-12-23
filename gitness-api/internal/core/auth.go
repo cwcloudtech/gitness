@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -79,6 +80,9 @@ func (a *App) Authenticate(c *httpx.C) error {
 			}
 		}
 		return ""
+	}
+	if runnerRoute.MatchString(r.URL.Path) && (r.Method != http.MethodGet || r.Header.Get("Job-Token") != "" || strings.HasSuffix(r.URL.Path, "/discovery")) {
+		return nil // the runners' routes check the token of the job themselves, and refuse it their own way
 	}
 	job := first(r.Header.Get("Job-Token"), c.P.Str("job_token"))
 	token := first(r.Header.Get("Private-Token"), c.P.Str("private_token"), r.Header.Get("X-Api-Key"), bearer, c.P.Str("access_token"))
@@ -169,6 +173,8 @@ func (a *App) Authenticate(c *httpx.C) error {
 	}
 	return nil
 }
+
+var runnerRoute = regexp.MustCompile(`^/api/v4/(jobs/(\d+(/trace|/artifacts(/authorize)?)?|request)|runners(/verify|/managers|/reset_authentication_token|/router/discovery)?)$`)
 
 func (x *Auth) scopeAllows(r *http.Request) bool {
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead

@@ -123,6 +123,23 @@ func (s *API) WikiRoutes() {
 		}
 		return httpx.Slice(c, list)
 	}))
+	s.Add("GET", base+"/:slug/versions", "Wikis", "The history of a page", "", "object[]", s.project(ReadProject, func(c *C, p *Project) error {
+		if err := may(p); err != nil {
+			return err
+		}
+		m, repo, err := page(c, p, slugOf(c))
+		if err != nil {
+			return err
+		}
+		pg := c.Page()
+		list, err := repo.Log(c.R.Context(), repo.DefaultBranch(c.R.Context()), gitx.LogOptions{Path: m["path"].(string), Skip: pg.Offset(), Limit: pg.PerPage})
+		if err != nil {
+			return gitErr(err, "Wiki Page")
+		}
+		return c.OK(views(list, func(x gitx.Commit) M {
+			return M{"id": x.ID, "short_id": x.ID[:8], "message": strings.TrimSpace(x.Message), "author_name": x.AuthorName, "author_email": x.AuthorEmail, "created_at": httpx.Time(&x.AuthoredDate)}
+		}))
+	}))
 	s.Add("GET", base+"/:slug", "Wikis", "A page of the wiki", "version string Commit", "WikiPage", s.project(ReadProject, func(c *C, p *Project) error {
 		if err := may(p); err != nil {
 			return err

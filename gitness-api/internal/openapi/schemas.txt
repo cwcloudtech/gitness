@@ -835,3 +835,107 @@ BoardList
   id integer Identifier = 1
   label Label?
   position integer = 0
+
+PipelineSchedule
+  id integer Identifier = 7
+  description string Description = Nightly build
+  ref string Branch or tag = refs/heads/main
+  cron string Cron expression = 0 1 * * *
+  cron_timezone string Time zone = Europe/Paris
+  next_run_at datetime? Next pipeline
+  active boolean = true
+  created_at datetime Creation
+  updated_at datetime
+  owner UserSummary Its pipelines run with their rights
+  last_pipeline Pipeline?
+  variables Variable[]? Only for the owner and the maintainers
+
+Trigger
+  id integer Identifier = 10
+  token string Token: whole for its owner only = glptt-xxxxxxxxxxxxxxxxxxxx
+  description string Description = Deployment
+  created_at datetime Creation
+  updated_at datetime
+  last_used datetime?
+  expires_at datetime? Never when it's null
+  owner UserSummary
+
+Environment
+  id integer Identifier = 3
+  name string Name = production
+  slug string Name fit for an address = production
+  external_url string? = https://app.example.com
+  tier production|staging|testing|development|other Tier
+  state available|stopping|stopped State
+  auto_stop_at datetime?
+  description string?
+  created_at datetime Creation
+  updated_at datetime
+  last_deployment Deployment?
+
+Deployment
+  id integer Identifier = 41
+  iid integer Number in the project = 4
+  ref string Branch or tag = main
+  sha string Commit
+  created_at datetime Creation
+  updated_at datetime
+  user UserSummary
+  environment object
+  deployable Job? The job which deployed
+  status created|running|success|failed|canceled|skipped|blocked State
+
+CommitStatus
+  id integer Identifier = 93
+  sha string Commit
+  ref string Branch or tag = main
+  status pending|running|success|failed|canceled|skipped State
+  name string Name = ci/tests
+  target_url string? = https://ci.example.com/builds/93
+  description string?
+  created_at datetime Creation
+  started_at datetime?
+  finished_at datetime?
+  allow_failure boolean
+  coverage number? = 87.5
+  pipeline_id integer = 12
+  author UserSummary
+
+LintResult
+  valid boolean = true
+  errors string[] What prevents the pipelines
+  warnings string[]
+  merged_yaml string? Configuration with its includes
+  includes object[] Included files
+  jobs object[]? With include_jobs
+
+Upload
+  id integer Identifier = 5
+  alt string = screenshot
+  url string Path in the project = /uploads/66dbcd21ec5d24ed6ea225176098d52b/screenshot.png
+  full_path string = /-/project/1/uploads/66dbcd21ec5d24ed6ea225176098d52b/screenshot.png
+  markdown string Text to insert = ![screenshot](/uploads/66dbcd21ec5d24ed6ea225176098d52b/screenshot.png)
+
+RunnerToken
+  id integer? Identifier = 5
+  token string Token of the runner = glrt-t1_xxxxxxxxxxxxxxxxxxxx
+  token_expires_at datetime?
+
+JobRequest
+  id integer Job = 34
+  token string Token of the job = glcbt-64_xxxxxxxxxxxxxxxxxxxx
+  allow_git_fetch boolean
+  job_info object Name, stage, project
+  git_info object Address, reference and commit to fetch
+  runner_info object Timeout, address of the log
+  variables object[] key, value, public, file, masked, raw
+  steps object[] Scripts to run
+  hooks object[]
+  image object Image of the container
+  services object[] Containers of the services
+  artifacts object[] Files to send
+  cache object[]
+  credentials object[]
+  dependencies object[] Jobs whose files are needed
+  features object
+  secrets object

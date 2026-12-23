@@ -37,6 +37,9 @@ type API struct {
 	// OnMergeRequest starts the pipelines of a merge request, when it's opened or pushed.
 	OnMergeRequest func(ctx context.Context, p *core.Project, u *core.User, id int64)
 
+	// listPipelines answers with the pipelines of a condition.
+	listPipelines func(c *C, p *Project, w *core.Where) error
+
 	r    chi.Router
 	docs []Doc
 }
@@ -78,7 +81,7 @@ func (s *API) Add(method, path, tag, summary, params, returns string, h httpx.Ha
 
 // rooted reports a path of gitness itself, out of GitLab's API.
 func rooted(path string) bool {
-	return path == "/" || path == "/metrics" || path == "/openapi.json" || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/-/")
+	return path == "/" || path == "/metrics" || path == "/openapi.json" || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/-/") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/.well-known/")
 }
 
 var pathParam = regexp.MustCompile(`:(\w+)`)
@@ -194,8 +197,7 @@ func (s *API) fallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	c := &C{W: w, R: r}
-	_ = c.JSON(404, M{"error": "404 Not Found"})
+	httpx.Adapt(s.web, s.serverError, s.Authenticate)(w, r)
 }
 
 // User is the caller, or a 401.

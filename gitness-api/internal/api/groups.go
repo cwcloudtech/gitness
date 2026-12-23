@@ -119,7 +119,11 @@ func (s *API) GroupRoutes() {
 	}))
 	s.Add("GET", "/groups/:id", "Groups", "A group, by id or by path", "with_projects boolean With its projects (default: true)", "Group", s.group(0, func(c *C, g *Group) error {
 		m := s.groupView(g.Namespace)
-		m["shared_with_groups"], m["prevent_sharing_groups_outside_hierarchy"] = []any{}, false
+		shared, err := s.sharedWith(c.R.Context(), "group_group_links", "shared_group_id", "shared_with_group_id", g.ID)
+		if err != nil {
+			return err
+		}
+		m["shared_with_groups"], m["prevent_sharing_groups_outside_hierarchy"] = shared, false
 		if c.P.Bool("with_projects", true) {
 			w := &core.Where{}
 			w.Add("p.namespace_id = ?", g.ID)
@@ -177,6 +181,9 @@ func (s *API) GroupRoutes() {
 		})
 		if err != nil {
 			return asHTTP(err)
+		}
+		if err := s.saveAvatar(c, "group", g.ID); err != nil {
+			return err
 		}
 		n, err := s.loadGroup(c, fmt.Sprint(g.ID))
 		if err != nil {

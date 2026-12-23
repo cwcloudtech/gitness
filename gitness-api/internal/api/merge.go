@@ -369,6 +369,15 @@ func (s *API) refreshDiff(ctx context.Context, p *core.Project, m *mergeRequest)
 	if err := repo.UpdateRef(ctx, "refs/keep-around/"+head, head, ""); err != nil {
 		return 0, err
 	}
+	list, err := repo.Log(ctx, start+".."+head, gitx.LogOptions{Limit: 5000})
+	if err != nil {
+		return 0, err
+	}
+	shas, order := make([]string, len(list)), make([]int, len(list))
+	authored, committed, texts := make([]time.Time, len(list)), make([]time.Time, len(list)), make([]string, len(list))
+	for i, x := range list {
+		shas[i], order[i], authored[i], committed[i], texts[i] = x.ID, i, x.AuthoredDate.UTC(), x.CommittedDate.UTC(), strings.ToValidUTF8(strings.ReplaceAll(x.Message, "\x00", ""), "?")
+	}
 	state := "collected"
 	if len(diffs) == 0 {
 		state = "empty"
@@ -384,6 +393,10 @@ func (s *API) refreshDiff(ctx context.Context, p *core.Project, m *mergeRequest)
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE merge_requests SET latest_merge_request_diff_id = $2, merge_status = 'unchecked', prepared_at = coalesce(prepared_at, now()), updated_at = CASE WHEN $3 THEN now() ELSE updated_at END WHERE id = $1`, m.ID, id, old != head); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO merge_request_diff_commits (merge_request_diff_id, relative_order, sha, authored_date, committed_date, message, project_id) SELECT $1, x.n, decode(x.sha, 'hex'), x.a, x.c, x.m, $2 FROM unnest($3::int[], $4::text[], $5::timestamp[], $6::timestamp[], $7::text[]) AS x(n, sha, a, c, m)`,
+			id, p.ID, order, shas, authored, committed, texts); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO merge_request_metrics (merge_request_id, target_project_id, created_at, updated_at, added_lines, removed_lines, commits_count) VALUES ($1, $2, now(), now(), $3, $4, $5)

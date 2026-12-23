@@ -34,10 +34,12 @@ type Config struct {
 
 	RootUsername, RootEmail, RootPassword string
 	// AllowLocalHooks lets the webhooks reach the local network.
-	AllowLocalHooks         bool
-	SessionTTL              time.Duration
-	Version, ManifestPath   string
-	DiscordToken            string
+	AllowLocalHooks       bool
+	SessionTTL            time.Duration
+	Version, ManifestPath string
+	DiscordToken          string
+	// Registry is the address of a container registry, given to the jobs as CI_REGISTRY.
+	Registry                string
 	OTELEndpoint, OTELProto string
 	CORSOrigins             []string
 	LogLevel                string
@@ -105,6 +107,7 @@ func Load() (Config, error) {
 		Version:         Env("GITNESS_VERSION", "dev"),
 		ManifestPath:    Env("GITNESS_MANIFEST_PATH", "/manifest.json"),
 		DiscordToken:    Env("DISCORD_TOKEN", ""),
+		Registry:        Env("GITNESS_REGISTRY", ""),
 		OTELEndpoint:    Env("GITNESS_OTEL_ENDPOINT", ""),
 		OTELProto:       Env("GITNESS_OTEL_PROTO", "otlp/grpc"),
 		CORSOrigins:     EnvList("GITNESS_CORS_ALLOWED_ORIGINS"),

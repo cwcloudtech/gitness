@@ -254,6 +254,7 @@ func (s *API) UserRoutes() {
 	}
 	s.keyRoutes()
 	s.tokenRoutes()
+	s.deleteUserRoutes()
 }
 
 func inputOr(err error) error {

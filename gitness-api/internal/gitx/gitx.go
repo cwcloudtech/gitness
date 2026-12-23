@@ -22,6 +22,8 @@ const ZeroSHA = "0000000000000000000000000000000000000000"
 var (
 	// ErrNotFound is an unknown revision, path or repository.
 	ErrNotFound = errors.New("not found")
+	// ErrEmpty is a commit which would change nothing.
+	ErrEmpty = errors.New("nothing to change")
 	// ErrConflict is a merge or a commit which can't be applied.
 	ErrConflict = errors.New("conflict")
 )

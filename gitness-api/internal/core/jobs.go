@@ -193,11 +193,12 @@ func (a *App) Work(ctx context.Context, workers int) {
 	wg.Wait()
 }
 
+// claim takes n jobs at most. The ARRAY is read once: in a join, PostgreSQL may run the
+// subquery again for each row, and lock more jobs than its LIMIT.
 func (a *App) claim(ctx context.Context, kinds []string, n int) ([]job, error) {
 	return Rows[job](ctx, a.Pool, `UPDATE gitness_jobs j SET locked_by = $1, locked_until = now() + make_interval(secs => $2), attempts = j.attempts + 1
-		FROM (SELECT id FROM gitness_jobs WHERE failed_at IS NULL AND run_at <= now() AND (locked_by IS NULL OR locked_until < now()) AND kind = ANY($3)
-			ORDER BY run_at, id LIMIT $4 FOR UPDATE SKIP LOCKED) x
-		WHERE j.id = x.id RETURNING j.id, j.kind, j.payload, j.attempts, j.max_attempts`, a.jobs.name, jobLease.Seconds(), kinds, n)
+		WHERE j.id = ANY (ARRAY(SELECT id FROM gitness_jobs WHERE failed_at IS NULL AND run_at <= now() AND (locked_by IS NULL OR locked_until < now()) AND kind = ANY($3)
+			ORDER BY run_at, id LIMIT $4 FOR UPDATE SKIP LOCKED)) RETURNING j.id, j.kind, j.payload, j.attempts, j.max_attempts`, a.jobs.name, jobLease.Seconds(), kinds, n)
 }
 
 func (a *App) do(ctx context.Context, j job) {

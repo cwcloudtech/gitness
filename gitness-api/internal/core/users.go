@@ -360,6 +360,13 @@ func (a *App) CreateToken(ctx context.Context, userID int64, name, description s
 	return t, value, err
 }
 
+// EnsureSettings writes the settings of a new instance: GitLab does it when it starts.
+// Its sign-up stays closed.
+func (a *App) EnsureSettings(ctx context.Context) error {
+	_, err := a.Pool.Exec(ctx, `INSERT INTO application_settings (signup_enabled, password_authentication_enabled_for_web, created_at, updated_at) SELECT false, true, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC' WHERE NOT EXISTS (SELECT 1 FROM application_settings)`)
+	return err
+}
+
 // EnsureRoot creates the first administrator of an empty instance.
 func (a *App) EnsureRoot(ctx context.Context) error {
 	if exists, err := One[bool](ctx, a.Pool, `SELECT EXISTS (SELECT 1 FROM users WHERE admin)`); err != nil || exists {

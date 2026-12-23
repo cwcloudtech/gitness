@@ -1,0 +1,23 @@
+# To contribute improvements to CI/CD templates, please follow the Development guide at:
+# https://docs.gitlab.com/development/cicd/templates/
+# This specific template is located at:
+# https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/AWS/Deploy-ECS.gitlab-ci.yml
+
+stages:
+  - build
+  - test
+  - review
+  - dast
+  - deploy
+  - production
+  - cleanup
+
+# By default, the job waits for ECS rollout completion, logs the final state, and does not fail on rollout failure.
+# Any non-empty CI_AWS_ECS_WAIT_FOR_ROLLOUT_COMPLETE_DISABLED value (including "false" or "0") disables waiting.
+# Set it in project/group CI/CD settings or the top-level .gitlab-ci.yml variables: block.
+variables:
+  AUTO_DEVOPS_PLATFORM_TARGET: ECS
+
+include:
+  - template: Jobs/Build.gitlab-ci.yml
+  - template: Jobs/Deploy/ECS.gitlab-ci.yml

@@ -77,7 +77,7 @@ func (r Repo) CommitActions(ctx context.Context, parent, message string, author,
 		return err
 	}
 	remove := func(p string) error {
-		_, err := r.run(ctx, nil, env, "update-index", "--force-remove", "--", p)
+		_, err := r.run(ctx, strings.NewReader("0 "+strings.Repeat("0", 40)+"\t"+p+"\x00"), env, "update-index", "-z", "--index-info")
 		return err
 	}
 	for _, a := range actions {
@@ -236,6 +236,9 @@ func (r Repo) CherryPick(ctx context.Context, sha, onto, message string, by Sign
 	if err != nil {
 		return "", err
 	}
+	if same, err := r.Git(ctx, "rev-parse", "--verify", "--end-of-options", onto+"^{tree}"); err == nil && same == tree {
+		return "", ErrEmpty
+	}
 	if message == "" {
 		message = c.Message
 	}
@@ -251,6 +254,9 @@ func (r Repo) Revert(ctx context.Context, sha, onto string, by Signature) (strin
 	tree, _, err := r.MergeTree(ctx, onto, c.Parents[0], sha)
 	if err != nil {
 		return "", err
+	}
+	if same, err := r.Git(ctx, "rev-parse", "--verify", "--end-of-options", onto+"^{tree}"); err == nil && same == tree {
+		return "", ErrEmpty
 	}
 	return r.commitTree(ctx, tree, fmt.Sprintf("Revert %q\n\nThis reverts commit %s", c.Title(), sha), by, by, onto)
 }

@@ -640,7 +640,7 @@ func (s *API) todo(ctx context.Context, q db.Q, p *core.Project, i *Issuable, au
 			continue
 		}
 		if _, err := q.Exec(ctx, `INSERT INTO todos (user_id, project_id, target_id, target_type, author_id, action, state, note_id, created_at, updated_at)
-			SELECT $1, $2, $3, $4, $5, $6, 'pending', $7, now(), now() WHERE NOT EXISTS (SELECT 1 FROM todos WHERE user_id = $1 AND target_type = $4 AND target_id = $3 AND action = $6 AND state = 'pending')`,
+			SELECT $1, $2, $3, $4::text, $5, $6, 'pending', $7, now(), now() WHERE NOT EXISTS (SELECT 1 FROM todos WHERE user_id = $1 AND target_type = $4::text AND target_id = $3 AND action = $6 AND state = 'pending')`,
 			id, p.ID, i.ID, i.Kind, author, action, note); err != nil {
 			return err
 		}
@@ -923,7 +923,7 @@ func (s *API) issuableRoutes(kind string, view func(c *C, p *Project, iid int64)
 		}
 		return httpx.Slice(c, s.people(users, ids))
 	}))
-	s.emojiRoutes(kind, base, tag)
+	s.emojiRoutes(kind, base, tag, func(_ *C, _ *Project, i *Issuable) (string, int64, error) { return kind, i.ID, nil })
 	s.eventRoutes(kind, base, tag)
 	s.noteRoutes(kind, base, tag)
 }
@@ -936,55 +936,107 @@ func (s *API) showTime(c *C, i *Issuable, status int) error {
 	return c.JSON(status, timeStats(i.TimeEstimate, spent))
 }
 
-func (s *API) emojiRoutes(kind, base, tag string) {
-	type award struct {
-		ID, UserID, AwardableID int64
-		Name                    string
-		CreatedAt, UpdatedAt    *time.Time
+type award struct {
+	ID, UserID, AwardableID int64
+	Name, AwardableType     string
+	CreatedAt, UpdatedAt    *time.Time
+}
+
+const awardCols = `id, user_id, awardable_id, awardable_type, name, created_at, updated_at`
+
+// awardsOf are the reactions to some texts of the same kind.
+func (s *API) awardsOf(ctx context.Context, kind string, ids []int64) (map[int64][]M, error) {
+	list, err := core.Rows[award](ctx, s.Pool, `SELECT `+awardCols+` FROM award_emoji WHERE awardable_type = $1 AND awardable_id = ANY($2) ORDER BY id`, kind, ids)
+	if err != nil {
+		return nil, err
 	}
-	view := func(users map[int64]*core.User) func(a award) M {
-		return func(a award) M {
-			return M{"id": a.ID, "name": a.Name, "user": s.person(users, &a.UserID), "created_at": httpx.Time(a.CreatedAt), "updated_at": httpx.Time(a.UpdatedAt), "awardable_id": a.AwardableID, "awardable_type": kind, "url": nil}
-		}
+	users, err := s.UsersByID(ctx, views(list, func(a award) int64 { return a.UserID }))
+	if err != nil {
+		return nil, err
 	}
+	out := map[int64][]M{}
+	for _, a := range list {
+		out[a.AwardableID] = append(out[a.AwardableID], s.awardView(users, a))
+	}
+	return out, nil
+}
+
+func (s *API) awardView(users map[int64]*core.User, a award) M {
+	return M{"id": a.ID, "name": a.Name, "user": s.person(users, &a.UserID), "created_at": httpx.Time(a.CreatedAt), "updated_at": httpx.Time(a.UpdatedAt), "awardable_id": a.AwardableID, "awardable_type": a.AwardableType, "url": nil}
+}
+
+// emojiRoutes adds the reactions. on gives what a request reacts to: its kind and its id.
+func (s *API) emojiRoutes(kind, base, tag string, on func(c *C, p *Project, i *Issuable) (string, int64, error)) {
 	s.Add("GET", base+"/award_emoji", tag, "The reactions", "", "AwardEmoji[]", s.anIssuable(kind, func(c *C, p *Project, i *Issuable) error {
-		list, err := core.Rows[award](c.R.Context(), s.Pool, `SELECT id, user_id, awardable_id, name, created_at, updated_at FROM award_emoji WHERE awardable_type = $1 AND awardable_id = $2 ORDER BY id`, kind, i.ID)
+		what, id, err := on(c, p, i)
 		if err != nil {
 			return err
 		}
-		users, err := s.UsersByID(c.R.Context(), views(list, func(a award) int64 { return a.UserID }))
+		all, err := s.awardsOf(c.R.Context(), what, []int64{id})
 		if err != nil {
 			return err
 		}
-		return httpx.Slice(c, views(list, view(users)))
+		list := all[id]
+		if list == nil {
+			list = []M{}
+		}
+		return httpx.Slice(c, list)
+	}))
+	s.Add("GET", base+"/award_emoji/:award_id", tag, "A reaction", "", "AwardEmoji", s.anIssuable(kind, func(c *C, p *Project, i *Issuable) error {
+		what, id, err := on(c, p, i)
+		if err != nil {
+			return err
+		}
+		award, err := c.ID("award_id")
+		if err != nil {
+			return err
+		}
+		all, err := s.awardsOf(c.R.Context(), what, []int64{id})
+		if err != nil {
+			return err
+		}
+		for _, m := range all[id] {
+			if m["id"] == award {
+				return c.OK(m)
+			}
+		}
+		return httpx.NotFound("Award Emoji")
 	}))
 	s.Add("POST", base+"/award_emoji", tag, "React with an emoji", "name* string Name, without the colons", "AwardEmoji", s.anIssuable(kind, func(c *C, p *Project, i *Issuable) error {
 		if p.User == nil {
 			return httpx.Unauthorized()
 		}
+		what, id, err := on(c, p, i)
+		if err != nil {
+			return err
+		}
 		name, err := need(c, "name")
 		if err != nil {
 			return err
 		}
-		a, err := core.Row[award](c.R.Context(), s.Pool, `INSERT INTO award_emoji (name, user_id, awardable_type, awardable_id, created_at, updated_at, namespace_id) SELECT $1, $2, $3, $4, now(), now(), $5
-			WHERE NOT EXISTS (SELECT 1 FROM award_emoji WHERE name = $1 AND user_id = $2 AND awardable_type = $3 AND awardable_id = $4) RETURNING id, user_id, awardable_id, name, created_at, updated_at`, strings.Trim(name, ":"), p.User.ID, kind, i.ID, p.ProjectNamespaceID)
+		a, err := core.Row[award](c.R.Context(), s.Pool, `INSERT INTO award_emoji (name, user_id, awardable_type, awardable_id, created_at, updated_at, namespace_id) SELECT $1::text, $2::bigint, $3::text, $4::bigint, now(), now(), $5
+			WHERE NOT EXISTS (SELECT 1 FROM award_emoji WHERE name = $1::text AND user_id = $2 AND awardable_type = $3::text AND awardable_id = $4) RETURNING `+awardCols, strings.Trim(name, ":"), p.User.ID, what, id, p.ProjectNamespaceID)
 		if err != nil {
 			return err
 		}
 		if a == nil {
-			return httpx.NotFound("Award Emoji Name has already been taken")
+			return httpx.Fail(404, "404 Award Emoji Name has already been taken Not Found")
 		}
-		return c.Created(view(map[int64]*core.User{p.User.ID: p.User})(*a))
+		return c.Created(s.awardView(map[int64]*core.User{p.User.ID: p.User}, *a))
 	}))
 	s.Add("DELETE", base+"/award_emoji/:award_id", tag, "Remove a reaction", "", "", s.anIssuable(kind, func(c *C, p *Project, i *Issuable) error {
-		id, err := c.ID("award_id")
+		award, err := c.ID("award_id")
 		if err != nil {
 			return err
 		}
 		if p.User == nil {
 			return httpx.Unauthorized()
 		}
-		return s.deleted(c, "Award Emoji", `DELETE FROM award_emoji WHERE id = $1 AND awardable_type = $2 AND awardable_id = $3 AND (user_id = $4 OR $5)`, id, kind, i.ID, p.User.ID, p.User.Admin)
+		what, id, err := on(c, p, i)
+		if err != nil {
+			return err
+		}
+		return s.deleted(c, "Award Emoji", `DELETE FROM award_emoji WHERE id = $1 AND awardable_type = $2 AND awardable_id = $3 AND (user_id = $4 OR $5)`, award, what, id, p.User.ID, p.User.Admin)
 	}))
 }
 
