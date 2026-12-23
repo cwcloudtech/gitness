@@ -45,10 +45,12 @@ func VisibilityLevel(name string, fallback int) int {
 
 // Namespace is a group, a user's namespace, or a project's.
 type Namespace struct {
-	ID                      int64
-	Name, Path, Type        string
-	Description             *string
-	OwnerID, ParentID       *int64
+	ID                int64
+	Name, Path, Type  string
+	Description       *string
+	OwnerID, ParentID *int64
+	// integer[] in the databases of GitLab created before 2024, bigint[] in the others: a query
+	// compares it with a parameter ("traversal_ids @> $1"), which takes the type of the column.
 	TraversalIDs            []int64 `db:"traversal_ids"`
 	FullPath, FullName      string
 	VisibilityLevel         int
@@ -270,7 +272,7 @@ func insertNamespace(ctx context.Context, tx pgx.Tx, n nsRow) (int64, error) {
 		VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $7, '{}') RETURNING id`, n.Name, n.Path, n.Type, n.OwnerID, n.ParentID, n.Visibility, now).Scan(&id); err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE namespaces SET traversal_ids = coalesce((SELECT traversal_ids FROM namespaces WHERE id = $2), '{}') || $1::bigint WHERE id = $1`, id, n.ParentID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE namespaces SET traversal_ids = coalesce((SELECT traversal_ids::bigint[] FROM namespaces WHERE id = $2), '{}') || $1::bigint WHERE id = $1`, id, n.ParentID); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO namespace_settings (namespace_id, created_at, updated_at) VALUES ($1, $2, $2) ON CONFLICT DO NOTHING`, id, now); err != nil {
@@ -283,7 +285,7 @@ func insertNamespace(ctx context.Context, tx pgx.Tx, n nsRow) (int64, error) {
 	if n.Type == "Project" {
 		return id, nil // its route is the project's
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO routes (source_id, source_type, path, name, namespace_id, created_at, updated_at) VALUES ($1, 'Namespace', $2, $3, $1, $4, $4)`,
+	_, err := tx.Exec(ctx, `INSERT INTO routes (source_id, source_type, path, name, namespace_id, created_at, updated_at) VALUES ($1::bigint, 'Namespace', $2, $3, $1::bigint, $4, $4)`,
 		id, n.FullPath, n.FullName, now)
 	return id, err
 }
@@ -410,9 +412,9 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		batch.Queue(`INSERT INTO project_ci_cd_settings (project_id, default_git_depth) VALUES ($1, 20) ON CONFLICT DO NOTHING`, id)
 		batch.Queue(`INSERT INTO project_statistics (project_id, namespace_id, created_at, updated_at) VALUES ($1, $2, $3, $3) ON CONFLICT DO NOTHING`, id, n.Namespace.ID, now)
 		if n.ForkedFrom != nil {
-			batch.Queue(`INSERT INTO fork_networks (root_project_id, organization_id) SELECT $1, 1 WHERE NOT EXISTS (SELECT 1 FROM fork_network_members WHERE project_id = $1)`, n.ForkedFrom.ID)
+			batch.Queue(`INSERT INTO fork_networks (root_project_id, organization_id) SELECT $1::bigint, 1 WHERE NOT EXISTS (SELECT 1 FROM fork_network_members WHERE project_id = $1)`, n.ForkedFrom.ID)
 			batch.Queue(`INSERT INTO fork_network_members (fork_network_id, project_id) SELECT id, root_project_id FROM fork_networks WHERE root_project_id = $1 ON CONFLICT DO NOTHING`, n.ForkedFrom.ID)
-			batch.Queue(`INSERT INTO fork_network_members (fork_network_id, project_id, forked_from_project_id) SELECT fork_network_id, $1, $2 FROM fork_network_members WHERE project_id = $2 LIMIT 1`, id, n.ForkedFrom.ID)
+			batch.Queue(`INSERT INTO fork_network_members (fork_network_id, project_id, forked_from_project_id) SELECT fork_network_id, $1, $2::bigint FROM fork_network_members WHERE project_id = $2 LIMIT 1`, id, n.ForkedFrom.ID)
 		}
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err

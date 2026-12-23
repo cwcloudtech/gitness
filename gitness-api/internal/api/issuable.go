@@ -624,8 +624,8 @@ func newDiscussionID() string {
 
 func (s *API) systemNote(ctx context.Context, q db.Q, u *core.User, p *core.Project, i *Issuable, action, text string) error {
 	_, err := q.Exec(ctx, `WITH n AS (INSERT INTO notes (note, noteable_type, noteable_id, author_id, project_id, namespace_id, system, discussion_id, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $8, true, $6, now(), now()) RETURNING id)
-		INSERT INTO system_note_metadata (note_id, action, created_at, updated_at, namespace_id) SELECT id, $7, now(), now(), $8 FROM n`, text, i.Kind, i.ID, u.ID, p.ID, newDiscussionID(), action, p.ProjectNamespaceID)
+		VALUES ($1, $2, $3, $4, $5, $8::bigint, true, $6, now(), now()) RETURNING id)
+		INSERT INTO system_note_metadata (note_id, action, created_at, updated_at, namespace_id) SELECT id, $7, now(), now(), $8::bigint FROM n`, text, i.Kind, i.ID, u.ID, p.ID, newDiscussionID(), action, p.ProjectNamespaceID)
 	return err
 }
 
@@ -640,7 +640,7 @@ func (s *API) todo(ctx context.Context, q db.Q, p *core.Project, i *Issuable, au
 			continue
 		}
 		if _, err := q.Exec(ctx, `INSERT INTO todos (user_id, project_id, target_id, target_type, author_id, action, state, note_id, created_at, updated_at)
-			SELECT $1, $2, $3, $4::text, $5, $6, 'pending', $7, now(), now() WHERE NOT EXISTS (SELECT 1 FROM todos WHERE user_id = $1 AND target_type = $4::text AND target_id = $3 AND action = $6 AND state = 'pending')`,
+			SELECT $1::bigint, $2, $3::bigint, $4::text, $5, $6, 'pending', $7, now(), now() WHERE NOT EXISTS (SELECT 1 FROM todos WHERE user_id = $1 AND target_type = $4::text AND target_id = $3 AND action = $6 AND state = 'pending')`,
 			id, p.ID, i.ID, i.Kind, author, action, note); err != nil {
 			return err
 		}
@@ -857,7 +857,7 @@ func (s *API) issuableRoutes(kind string, view func(c *C, p *Project, iid int64)
 		}))
 	}
 	s.Add("POST", base+"/todo", tag, "Add "+what+" to my to-do list", "", "Todo", signed(func(c *C, p *Project, i *Issuable) error {
-		if _, err := s.Pool.Exec(c.R.Context(), `INSERT INTO todos (user_id, project_id, target_id, target_type, author_id, action, state, created_at, updated_at) VALUES ($1, $2, $3, $4, $1, 4, 'pending', now(), now())`, p.User.ID, p.ID, i.ID, kind); err != nil {
+		if _, err := s.Pool.Exec(c.R.Context(), `INSERT INTO todos (user_id, project_id, target_id, target_type, author_id, action, state, created_at, updated_at) VALUES ($1::bigint, $2, $3, $4, $1::bigint, 4, 'pending', now(), now())`, p.User.ID, p.ID, i.ID, kind); err != nil {
 			return err
 		}
 		list, err := s.todos(c.R.Context(), p.User, "pending", "ORDER BY t.id DESC LIMIT 1")

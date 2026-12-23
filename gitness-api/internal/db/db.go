@@ -76,7 +76,7 @@ func NextIID(ctx context.Context, tx Q, scopeColumn string, scopeID int64, usage
 		return iid, err
 	}
 	err = tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO internal_ids (%s, usage, last_value)
-		VALUES ($1, $2, (SELECT coalesce(max(iid), 0) + 1 FROM %s WHERE %s = $1))
+		VALUES ($1::bigint, $2, (SELECT coalesce(max(iid), 0) + 1 FROM %s WHERE %s = $1))
 		ON CONFLICT (usage, %s) WHERE %s IS NOT NULL DO UPDATE SET last_value = internal_ids.last_value + 1
 		RETURNING last_value`, scopeColumn, table, tableColumn, scopeColumn, scopeColumn), scopeID, usage).Scan(&iid)
 	return iid, err

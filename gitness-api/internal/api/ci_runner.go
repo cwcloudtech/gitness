@@ -180,7 +180,7 @@ func (s *API) theRunner(c *C, token string, heartbeat bool) (*runner, int64, err
 	}
 	var machine int64
 	err = s.Pool.QueryRow(ctx, `INSERT INTO ci_runner_machines (runner_id, runner_type, system_xid, created_at, updated_at, contacted_at, creation_state, executor_type, platform, architecture, revision, ip_address, version, runtime_features, config, organization_id)
-		VALUES ($1, $2, $3, now(), now(), now(), 100, $4, $5, $6, $7, $8, $9, $10, $11, (SELECT organization_id FROM ci_runners WHERE id = $1 AND runner_type = $2)) ON CONFLICT (runner_id, runner_type, system_xid) DO UPDATE SET updated_at = now(), contacted_at = now(), creation_state = 100,
+		VALUES ($1::bigint, $2, $3, now(), now(), now(), 100, $4, $5, $6, $7, $8, $9, $10, $11, (SELECT organization_id FROM ci_runners WHERE id = $1 AND runner_type = $2)) ON CONFLICT (runner_id, runner_type, system_xid) DO UPDATE SET updated_at = now(), contacted_at = now(), creation_state = 100,
 			executor_type = CASE WHEN $12::boolean THEN excluded.executor_type ELSE ci_runner_machines.executor_type END, platform = coalesce(excluded.platform, ci_runner_machines.platform), architecture = coalesce(excluded.architecture, ci_runner_machines.architecture),
 			revision = coalesce(excluded.revision, ci_runner_machines.revision), ip_address = excluded.ip_address, version = coalesce(excluded.version, ci_runner_machines.version),
 			runtime_features = CASE WHEN $12::boolean THEN excluded.runtime_features ELSE ci_runner_machines.runtime_features END, config = CASE WHEN $12::boolean THEN excluded.config ELSE ci_runner_machines.config END RETURNING id`,
@@ -404,7 +404,7 @@ func (s *API) candidates(ctx context.Context, r *runner) ([]int64, error) {
 	if !r.RunUntagged {
 		w.Add("cardinality(q.tag_ids) > 0")
 	}
-	w.Add("q.tag_ids <@ ARRAY(SELECT tag_id FROM ci_runner_taggings g WHERE g.runner_id = ? AND g.runner_type = ?)", r.ID, r.RunnerType)
+	w.Add("q.tag_ids::bigint[] <@ ARRAY(SELECT tag_id FROM ci_runner_taggings g WHERE g.runner_id = ? AND g.runner_type = ?)", r.ID, r.RunnerType)
 	return core.Col[int64](ctx, s.Pool, `SELECT q.build_id FROM `+from+` WHERE `+w.SQL()+` ORDER BY `+order+` LIMIT 20`, w.Args...)
 }
 

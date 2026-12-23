@@ -100,7 +100,7 @@ func (s *API) upload(c *C, p *Project) error {
 		return err
 	}
 	var id int64
-	if err := s.Pool.QueryRow(c.R.Context(), `INSERT INTO uploads (size, path, checksum, model_id, model_type, uploader, created_at, store, secret, version, uploaded_by_user_id, project_id) VALUES ($1, $2, $3, $4, 'Project', 'FileUploader', now(), 1, $5, 2, $6, $4) RETURNING id`, size, secret+"/"+name, sum, p.ID, secret, p.User.ID).Scan(&id); err != nil {
+	if err := s.Pool.QueryRow(c.R.Context(), `INSERT INTO uploads (size, path, checksum, model_id, model_type, uploader, created_at, store, secret, version, uploaded_by_user_id, project_id) VALUES ($1, $2, $3, $4::bigint, 'Project', 'FileUploader', now(), 1, $5, 2, $6, $4::bigint) RETURNING id`, size, secret+"/"+name, sum, p.ID, secret, p.User.ID).Scan(&id); err != nil {
 		return errors.Join(err, os.Remove(dst))
 	}
 	link := "/uploads/" + secret + "/" + url.PathEscape(name)
@@ -879,7 +879,7 @@ func (s *API) destroyUser(ctx context.Context, id int64, hard bool) error {
 			}
 		}
 		// A reaction exists once by person: the ghost may already have it.
-		for _, q := range []string{`UPDATE award_emoji a SET user_id = $2 WHERE user_id = $1 AND $2::bigint IS NOT NULL`, `UPDATE ci_pipeline_schedules SET owner_id = NULL, active = false WHERE owner_id = $1 AND $2::bigint IS NOT NULL`} {
+		for _, q := range []string{`UPDATE award_emoji a SET user_id = $2::bigint WHERE user_id = $1 AND $2::bigint IS NOT NULL`, `UPDATE ci_pipeline_schedules SET owner_id = NULL, active = false WHERE owner_id = $1 AND $2::bigint IS NOT NULL`} {
 			if _, err := tx.Exec(ctx, q, id, ghost); err != nil {
 				return err
 			}

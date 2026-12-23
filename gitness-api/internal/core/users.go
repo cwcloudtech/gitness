@@ -372,7 +372,7 @@ func (a *App) CreateToken(ctx context.Context, userID int64, name, description s
 		desc = &description
 	}
 	t, err := Row[Token](ctx, a.Pool, `INSERT INTO personal_access_tokens (user_id, name, description, scopes, expires_at, token_digest, organization_id, group_id, user_type, created_at, updated_at)
-		SELECT $1, $2, $3, $4, $5, $6, organization_id, $7, user_type, now(), now() FROM users WHERE id = $1 RETURNING `+tokenColumns, userID, name, desc, yaml, expires, a.Box.Digest(value), groupID)
+		SELECT $1::bigint, $2, $3, $4, $5, $6, organization_id, $7, user_type, now(), now() FROM users WHERE id = $1 RETURNING `+tokenColumns, userID, name, desc, yaml, expires, a.Box.Digest(value), groupID)
 	return t, value, err
 }
 

@@ -152,7 +152,7 @@ func (s *API) lfsObject(c *C, repo, rest string) error {
 	}
 	if _, err := s.Pool.Exec(ctx, `WITH o AS (INSERT INTO lfs_objects (oid, size, file, file_store, created_at, updated_at) VALUES ($1, $2, $3, 1, now(), now())
 		ON CONFLICT (oid) DO UPDATE SET updated_at = now() RETURNING id)
-		INSERT INTO lfs_objects_projects (lfs_object_id, project_id, oid, created_at, updated_at) SELECT id, $4, $1, now(), now() FROM o
+		INSERT INTO lfs_objects_projects (lfs_object_id, project_id, oid, created_at, updated_at) SELECT id, $4::bigint, $1, now(), now() FROM o
 		WHERE NOT EXISTS (SELECT 1 FROM lfs_objects_projects lp, o WHERE lp.lfs_object_id = o.id AND lp.project_id = $4)`, oid, want, oid[4:], p.ID); err != nil {
 		return err
 	}

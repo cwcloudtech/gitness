@@ -1631,7 +1631,7 @@ func (s *API) setStatus(c *C, p *Project) error {
 			if x, err = pipelineByID(ctx, tx, pid); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE merge_requests m SET head_pipeline_id = $1 FROM merge_request_diffs d WHERE d.id = m.latest_merge_request_diff_id AND d.head_commit_sha = $2 AND m.state_id = 1 AND m.source_project_id = $3 AND m.source_branch = $4 AND m.head_pipeline_id IS DISTINCT FROM $1`, pid, sha, p.ID, ref); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE merge_requests m SET head_pipeline_id = $1::bigint FROM merge_request_diffs d WHERE d.id = m.latest_merge_request_diff_id AND d.head_commit_sha = $2 AND m.state_id = 1 AND m.source_project_id = $3 AND m.source_branch = $4 AND m.head_pipeline_id IS DISTINCT FROM $1`, pid, sha, p.ID, ref); err != nil {
 				return err
 			}
 		}

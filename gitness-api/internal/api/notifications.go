@@ -103,7 +103,7 @@ func (s *API) notificationRoutes() {
 		}
 		// The table has no unique index for the global row: the lock of the user keeps it alone.
 		if err := s.WithLock(ctx, fmt.Sprintf("notifications:%d", u.ID), 5*time.Second, func(ctx context.Context) error {
-			if _, err := s.Pool.Exec(ctx, `INSERT INTO notification_settings (user_id, source_type, source_id, level, created_at, updated_at) SELECT $1, nullif($2::text, ''), nullif($3::bigint, 0), $4, now(), now()
+			if _, err := s.Pool.Exec(ctx, `INSERT INTO notification_settings (user_id, source_type, source_id, level, created_at, updated_at) SELECT $1::bigint, nullif($2::text, ''), nullif($3::bigint, 0), $4, now(), now()
 				WHERE NOT EXISTS (SELECT 1 FROM notification_settings WHERE user_id = $1 AND source_type IS NOT DISTINCT FROM nullif($2::text, '') AND source_id IS NOT DISTINCT FROM nullif($3::bigint, 0))`, args[:4]...); err != nil {
 				return err
 			}

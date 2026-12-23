@@ -251,7 +251,7 @@ func (s *API) createIssue(c *C, p *Project) error {
 		}
 		// New issues go last on the boards.
 		if err := tx.QueryRow(ctx, `INSERT INTO issues (title, description, author_id, project_id, namespace_id, namespace_traversal_ids, iid, milestone_id, confidential, due_date, start_date, work_item_type_id, state_id, created_at, updated_at, relative_position)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 1, $13, $13, coalesce((SELECT max(relative_position) FROM issues WHERE project_id = $4), 0) + 513) RETURNING id`,
+			VALUES ($1, $2, $3, $4::bigint, $5, $6, $7, $8, $9, $10, $11, $12, 1, $13, $13, coalesce((SELECT max(relative_position) FROM issues WHERE project_id = $4), 0) + 513) RETURNING id`,
 			title, desc, u.ID, p.ID, p.ProjectNamespaceID, append(slices.Clone(p.TraversalIDs), p.ProjectNamespaceID), i.IID, mile, i.Confidential, httpx.ParseTime(c.P.Str("due_date")), httpx.ParseTime(c.P.Str("start_date")), kind, created).Scan(&i.ID); err != nil {
 			return err
 		}
@@ -495,7 +495,7 @@ func (s *API) IssueRoutes() {
 	}))
 	s.Add("GET", "/groups/:id/issues", "Issues", "List the issues of a group", issueFilters, "Issue[]", s.group(0, func(c *C, g *Group) error {
 		w := &core.Where{}
-		w.Add("n.traversal_ids @> ARRAY[?::bigint] AND NOT p.archived", g.ID)
+		w.Add("n.traversal_ids @> ? AND NOT p.archived", []int64{g.ID})
 		return s.listIssues(c, w)
 	}))
 	s.Add("GET", "/projects/:id/issues", "Issues", "List the issues of a project", issueFilters, "Issue[]", s.project(ReadIssues, func(c *C, p *Project) error {
@@ -636,7 +636,7 @@ func (s *API) copyIssue(c *C, p, to *Project, i *Issuable) error {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO issues (title, description, author_id, project_id, namespace_id, namespace_traversal_ids, iid, confidential, due_date, start_date, work_item_type_id, state_id, created_at, updated_at, relative_position, time_estimate)
-			SELECT title, description, author_id, $2, $3, $4, $5, confidential, due_date, start_date, work_item_type_id, state_id, created_at, now(), coalesce((SELECT max(relative_position) FROM issues WHERE project_id = $2), 0) + 513, time_estimate FROM issues WHERE id = $1 RETURNING id`,
+			SELECT title, description, author_id, $2::bigint, $3, $4, $5, confidential, due_date, start_date, work_item_type_id, state_id, created_at, now(), coalesce((SELECT max(relative_position) FROM issues WHERE project_id = $2), 0) + 513, time_estimate FROM issues WHERE id = $1 RETURNING id`,
 			i.ID, to.ID, to.ProjectNamespaceID, append(slices.Clone(to.TraversalIDs), to.ProjectNamespaceID), iid).Scan(&id); err != nil {
 			return err
 		}
@@ -724,7 +724,7 @@ func (s *API) issueLinks(one string) {
 		if target == nil || target.ID == i.ID || target.Confidential && !s.seesConfidential(ctx, to, target) {
 			return httpx.NotFound("No matching issue found. Make sure that you are adding a valid issue URL.")
 		}
-		tag, err := s.Pool.Exec(ctx, `INSERT INTO issue_links (source_id, target_id, link_type, created_at, updated_at, namespace_id) SELECT $1, $2, 0, now(), now(), $3 WHERE NOT EXISTS (SELECT 1 FROM issue_links WHERE (source_id, target_id) IN (($1, $2), ($2, $1)))`, i.ID, target.ID, p.ProjectNamespaceID)
+		tag, err := s.Pool.Exec(ctx, `INSERT INTO issue_links (source_id, target_id, link_type, created_at, updated_at, namespace_id) SELECT $1::bigint, $2::bigint, 0, now(), now(), $3 WHERE NOT EXISTS (SELECT 1 FROM issue_links WHERE (source_id, target_id) IN (($1, $2), ($2, $1)))`, i.ID, target.ID, p.ProjectNamespaceID)
 		if err != nil {
 			return err
 		}

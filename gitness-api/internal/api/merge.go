@@ -694,7 +694,7 @@ func (s *API) markMerged(ctx context.Context, p *core.Project, u *core.User, m *
 		if tag.RowsAffected() == 0 {
 			return httpx.Fail(405, "405 Method Not Allowed")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO merge_request_metrics (merge_request_id, target_project_id, created_at, updated_at, merged_at, merged_by_id) VALUES ($1, $2, now(), now(), now(), $3) ON CONFLICT (merge_request_id) DO UPDATE SET merged_at = now(), merged_by_id = $3, updated_at = now()`, m.ID, p.ID, u.ID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO merge_request_metrics (merge_request_id, target_project_id, created_at, updated_at, merged_at, merged_by_id) VALUES ($1, $2, now(), now(), now(), $3::bigint) ON CONFLICT (merge_request_id) DO UPDATE SET merged_at = now(), merged_by_id = $3, updated_at = now()`, m.ID, p.ID, u.ID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE todos SET state = 'done', updated_at = now() WHERE target_type = 'MergeRequest' AND target_id = $1 AND state = 'pending'`, m.ID); err != nil {
@@ -1024,7 +1024,7 @@ func (s *API) updateMerge(c *C, p *Project, i *Issuable) error {
 			action := core.ActionReopened
 			if event == 2 {
 				action = core.ActionClosed
-				if _, err := tx.Exec(ctx, `INSERT INTO merge_request_metrics (merge_request_id, target_project_id, created_at, updated_at, latest_closed_at, latest_closed_by_id) VALUES ($1, $2, now(), now(), now(), $3) ON CONFLICT (merge_request_id) DO UPDATE SET latest_closed_at = now(), latest_closed_by_id = $3, updated_at = now()`, i.ID, p.ID, u.ID); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO merge_request_metrics (merge_request_id, target_project_id, created_at, updated_at, latest_closed_at, latest_closed_by_id) VALUES ($1, $2, now(), now(), now(), $3::bigint) ON CONFLICT (merge_request_id) DO UPDATE SET latest_closed_at = now(), latest_closed_by_id = $3, updated_at = now()`, i.ID, p.ID, u.ID); err != nil {
 					return err
 				}
 			}
@@ -1195,7 +1195,7 @@ func (s *API) MergeRoutes() {
 	}))
 	s.Add("GET", "/groups/:id/merge_requests", "Merge requests", "List the merge requests of a group", mergeFilters, "MergeRequest[]", s.group(0, func(c *C, g *Group) error {
 		w := &core.Where{}
-		w.Add("n.traversal_ids @> ARRAY[?::bigint] AND NOT p.archived", g.ID)
+		w.Add("n.traversal_ids @> ? AND NOT p.archived", []int64{g.ID})
 		return s.listMerges(c, w)
 	}))
 	s.Add("GET", "/projects/:id/merge_requests", "Merge requests", "List the merge requests of a project", mergeFilters, "MergeRequest[]", s.project(ReadMRs, func(c *C, p *Project) error {

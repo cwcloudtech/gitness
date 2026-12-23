@@ -338,7 +338,7 @@ func (s *API) ProjectRoutes() {
 		return func(c *C, p *Project) error {
 			sql := `DELETE FROM users_star_projects WHERE project_id = $1 AND user_id = $2`
 			if on {
-				sql = `INSERT INTO users_star_projects (project_id, user_id, created_at, updated_at) SELECT $1, $2, now(), now() WHERE NOT EXISTS (SELECT 1 FROM users_star_projects WHERE project_id = $1 AND user_id = $2)`
+				sql = `INSERT INTO users_star_projects (project_id, user_id, created_at, updated_at) SELECT $1::bigint, $2::bigint, now(), now() WHERE NOT EXISTS (SELECT 1 FROM users_star_projects WHERE project_id = $1 AND user_id = $2)`
 			}
 			tag, err := s.Pool.Exec(c.R.Context(), sql, p.ID, p.User.ID)
 			if err != nil {
@@ -380,7 +380,7 @@ func (s *API) ProjectRoutes() {
 			if _, err := tx.Exec(ctx, `UPDATE projects SET namespace_id = $2, updated_at = now() WHERE id = $1`, p.ID, n.ID); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, `UPDATE namespaces SET parent_id = $2, traversal_ids = $3::bigint[] || id WHERE id = $1`, p.ProjectNamespaceID, n.ID, n.TraversalIDs)
+			_, err := tx.Exec(ctx, `UPDATE namespaces SET parent_id = $2, traversal_ids = $3::bigint[] || id::bigint WHERE id = $1`, p.ProjectNamespaceID, n.ID, n.TraversalIDs)
 			return err
 		})
 		if err != nil {

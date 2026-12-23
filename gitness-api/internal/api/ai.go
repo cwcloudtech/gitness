@@ -331,7 +331,7 @@ func (s *assistantAPI) connectionRoutes() {
 		}
 		s.seal(a, x)
 		n, err := core.Row[aiConnection](c.R.Context(), s.Pool, `INSERT INTO gitness_ai_connections (user_id, name, provider, base_url, model, max_tokens, settings, secrets, secrets_iv, position)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT coalesce(max(position), 0) + 1 FROM gitness_ai_connections WHERE user_id = $1)) RETURNING *`,
+			VALUES ($1::bigint, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT coalesce(max(position), 0) + 1 FROM gitness_ai_connections WHERE user_id = $1)) RETURNING *`,
 			u.ID, a.Name, a.Provider, a.BaseURL, a.Model, a.MaxTokens, a.Settings, a.Secrets, a.SecretsIV)
 		if err != nil {
 			return err

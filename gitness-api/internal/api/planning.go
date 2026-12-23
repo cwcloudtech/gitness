@@ -165,7 +165,7 @@ func (s *API) labelRoutes() {
 			scope := "x.project_id = " + strconv.FormatInt(o.id(), 10)
 			mr := "x.target_project_id = " + strconv.FormatInt(o.id(), 10)
 			if o.group != nil {
-				in := " IN (SELECT p.id FROM projects p JOIN namespaces n ON n.id = p.namespace_id WHERE n.traversal_ids @> ARRAY[" + strconv.FormatInt(o.id(), 10) + "::bigint])"
+				in := " IN (SELECT p.id FROM projects p JOIN namespaces n ON n.id = p.namespace_id WHERE n.traversal_ids @> '{" + strconv.FormatInt(o.id(), 10) + "}')"
 				scope, mr = "x.project_id"+in, "x.target_project_id"+in
 			}
 			counts, err := core.Rows[count](c.R.Context(), s.Pool, `SELECT k.label_id, count(x.id) FILTER (WHERE x.state_id = 1)::int opened, count(x.id) FILTER (WHERE x.state_id = 2)::int closed, 0 merge FROM label_links k JOIN issues x ON k.target_type = 'Issue' AND x.id = k.target_id AND `+scope+` GROUP BY 1
@@ -671,7 +671,7 @@ func (s *API) boardRoutes() {
 			project = o.id()
 		}
 		id, err := core.One[int64](ctx, s.Pool, `INSERT INTO lists (board_id, label_id, list_type, position, `+o.col()+`, created_at, updated_at)
-			SELECT $1, l.id, 1, coalesce((SELECT max(position) + 1 FROM lists WHERE board_id = $1 AND list_type = 1), 0), $3, now(), now() FROM labels l WHERE l.id = $2 AND (l.project_id = $4 OR l.group_id = ANY($5)) RETURNING id`, b["id"], c.P.Int64("label_id", 0), o.id(), project, o.groups())
+			SELECT $1::bigint, l.id, 1, coalesce((SELECT max(position) + 1 FROM lists WHERE board_id = $1 AND list_type = 1), 0), $3, now(), now() FROM labels l WHERE l.id = $2 AND (l.project_id = $4 OR l.group_id = ANY($5)) RETURNING id`, b["id"], c.P.Int64("label_id", 0), o.id(), project, o.groups())
 		switch {
 		case db.NotFound(err):
 			return httpx.BadRequest("Label not found!")

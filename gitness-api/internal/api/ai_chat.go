@@ -200,7 +200,7 @@ func (s *assistantAPI) chat(c *C, u *core.User) error {
 	} else if v.ID, err = core.One[int64](ctx, s.Pool, `INSERT INTO gitness_ai_conversations (user_id, title) VALUES ($1, $2) RETURNING id`, u.ID, v.Title); err != nil {
 		return err
 	}
-	if v.Title, err = core.One[string](ctx, s.Pool, `WITH e AS (INSERT INTO gitness_ai_exchanges (conversation_id, question, answer, provider, model, connection, usage) VALUES ($1, $2, $3, $4, $5, $6, $7))
+	if v.Title, err = core.One[string](ctx, s.Pool, `WITH e AS (INSERT INTO gitness_ai_exchanges (conversation_id, question, answer, provider, model, connection, usage) VALUES ($1::bigint, $2, $3, $4, $5, $6, $7))
 		UPDATE gitness_ai_conversations SET updated_at = now() WHERE id = $1 RETURNING title`, v.ID, message, a.Message, a.used.Provider, a.Model, a.used.Name, a.Tokens); err != nil {
 		return err
 	}

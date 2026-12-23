@@ -357,7 +357,7 @@ func (s *API) cancelJobs(ctx context.Context, pipelineID int64, by *int64, pick 
 				continue
 			}
 			if by != nil {
-				if _, err := tx.Exec(ctx, `UPDATE p_ci_builds SET auto_canceled_by_id = $2, auto_canceled_by_partition_id = (SELECT partition_id FROM p_ci_pipelines WHERE id = $2) WHERE id = $1`, list[i].ID, *by); err != nil {
+				if _, err := tx.Exec(ctx, `UPDATE p_ci_builds SET auto_canceled_by_id = $2::bigint, auto_canceled_by_partition_id = (SELECT partition_id FROM p_ci_pipelines WHERE id = $2) WHERE id = $1`, list[i].ID, *by); err != nil {
 					return err
 				}
 			}
@@ -366,7 +366,7 @@ func (s *API) cancelJobs(ctx context.Context, pipelineID int64, by *int64, pick 
 			}
 		}
 		if by != nil {
-			_, err = tx.Exec(ctx, `UPDATE p_ci_pipelines SET auto_canceled_by_id = $2, auto_canceled_by_partition_id = (SELECT partition_id FROM p_ci_pipelines WHERE id = $2) WHERE id = $1`, pipelineID, *by)
+			_, err = tx.Exec(ctx, `UPDATE p_ci_pipelines SET auto_canceled_by_id = $2::bigint, auto_canceled_by_partition_id = (SELECT partition_id FROM p_ci_pipelines WHERE id = $2) WHERE id = $1`, pipelineID, *by)
 		}
 		return err
 	})

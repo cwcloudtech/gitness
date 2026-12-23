@@ -262,7 +262,7 @@ func (s *API) ActivityRoutes() {
 	}))
 	s.Add("GET", "/v1/groups/:id/events", "Activity", "The activity of a group", filters, "Event[]", s.group(0, func(c *C, g *Group) error {
 		w := &core.Where{}
-		w.Add("e.project_id IN (SELECT p.id FROM projects p JOIN namespaces n ON n.id = p.namespace_id WHERE n.traversal_ids @> ARRAY[?::bigint])", g.ID)
+		w.Add("e.project_id IN (SELECT p.id FROM projects p JOIN namespaces n ON n.id = p.namespace_id WHERE n.traversal_ids @> ?)", []int64{g.ID})
 		return s.events(c, w)
 	}))
 	s.Add("GET", "/todos", "Activity", "My to-do list", "state pending|done State\naction string assigned, mentioned, build_failed, marked, review_requested...\ntype Issue|MergeRequest Target\nproject_id integer Project", "Todo[]", s.signedIn(func(c *C, u *core.User) error {
@@ -350,7 +350,7 @@ func (s *API) ActivityRoutes() {
 				case p != nil:
 					w.Add(col+" = ?", p.ID)
 				case g != nil:
-					w.Add("n.traversal_ids @> ARRAY[?::bigint]", g.ID)
+					w.Add("n.traversal_ids @> ?", []int64{g.ID})
 				}
 			}
 			switch c.P.Str("scope") {

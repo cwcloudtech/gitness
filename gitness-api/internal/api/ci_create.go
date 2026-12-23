@@ -545,7 +545,7 @@ func (s *API) saveJobs(ctx context.Context, tx pgx.Tx, n *newPipeline, d *drawn)
 			if err := tx.QueryRow(ctx, `INSERT INTO ci_resource_groups (created_at, updated_at, project_id, key) VALUES ($1, $1, $2, $3) ON CONFLICT (project_id, key) DO UPDATE SET updated_at = excluded.updated_at RETURNING id`, pipe.CreatedAt, pipe.ProjectID, x.group).Scan(&id); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO ci_resources (created_at, updated_at, resource_group_id, project_id) SELECT $1, $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM ci_resources WHERE resource_group_id = $2)`, pipe.CreatedAt, id, pipe.ProjectID); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO ci_resources (created_at, updated_at, resource_group_id, project_id) SELECT $1, $1, $2::bigint, $3 WHERE NOT EXISTS (SELECT 1 FROM ci_resources WHERE resource_group_id = $2)`, pipe.CreatedAt, id, pipe.ProjectID); err != nil {
 				return err
 			}
 			b.ResourceGroupID = &id

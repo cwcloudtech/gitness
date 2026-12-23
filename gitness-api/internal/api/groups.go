@@ -193,7 +193,7 @@ func (s *API) GroupRoutes() {
 	}))
 	s.Add("DELETE", "/groups/:id", "Groups", "Delete a group with its sub-groups and its projects, in the background", "", "Message", s.group(core.Owner, func(c *C, g *Group) error {
 		ctx := c.R.Context()
-		if _, err := s.Pool.Exec(ctx, `UPDATE projects SET pending_delete = true WHERE namespace_id IN (SELECT id FROM namespaces WHERE traversal_ids @> ARRAY[$1::bigint])`, g.ID); err != nil {
+		if _, err := s.Pool.Exec(ctx, `UPDATE projects SET pending_delete = true WHERE namespace_id IN (SELECT id FROM namespaces WHERE traversal_ids @> $1)`, []int64{g.ID}); err != nil {
 			return err
 		}
 		s.Later(ctx, "group_delete", core.Task{ID: g.ID})
@@ -202,7 +202,7 @@ func (s *API) GroupRoutes() {
 	s.Add("GET", "/groups/:id/projects", "Groups", "The projects of a group", "include_subgroups boolean With the ones of the sub-groups\n"+listParams, "Project[]", s.group(0, func(c *C, g *Group) error {
 		w := &core.Where{}
 		if c.P.Bool("include_subgroups", false) {
-			w.Add("n.traversal_ids @> ARRAY[?::bigint]", g.ID)
+			w.Add("n.traversal_ids @> ?", []int64{g.ID})
 		} else {
 			w.Add("p.namespace_id = ?", g.ID)
 		}
@@ -215,7 +215,7 @@ func (s *API) GroupRoutes() {
 	}))
 	s.Add("GET", "/groups/:id/descendant_groups", "Groups", "All the sub-groups", groupListParams, "Group[]", s.group(0, func(c *C, g *Group) error {
 		w := &core.Where{}
-		w.Add("n.traversal_ids @> ARRAY[?::bigint] AND n.id <> ?", g.ID, g.ID)
+		w.Add("n.traversal_ids @> ? AND n.id <> ?", []int64{g.ID}, g.ID)
 		return s.listGroups(c, w)
 	}))
 	s.Add("GET", "/namespaces", "Groups", "The namespaces where I may work", "search string Name or path", "Namespace[]", s.signedIn(func(c *C, u *core.User) error {
@@ -239,7 +239,7 @@ func (s *API) GroupRoutes() {
 
 func (s *API) destroyGroup(ctx context.Context, id int64) error {
 	w := &core.Where{}
-	w.Add("n.traversal_ids @> ARRAY[?::bigint]", id)
+	w.Add("n.traversal_ids @> ?", []int64{id})
 	projects, err := s.Projects(ctx, w, "")
 	if err != nil {
 		return err
@@ -250,7 +250,7 @@ func (s *API) destroyGroup(ctx context.Context, id int64) error {
 		}
 	}
 	return s.Tx(ctx, func(tx pgx.Tx) error {
-		ids, err := core.Col[int64](ctx, tx, `SELECT id FROM namespaces WHERE traversal_ids @> ARRAY[$1::bigint] ORDER BY cardinality(traversal_ids) DESC`, id)
+		ids, err := core.Col[int64](ctx, tx, `SELECT id FROM namespaces WHERE traversal_ids @> $1 ORDER BY cardinality(traversal_ids) DESC`, []int64{id})
 		if err != nil {
 			return err
 		}

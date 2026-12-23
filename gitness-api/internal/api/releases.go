@@ -191,7 +191,7 @@ func (s *API) CreateRelease(c *C, p *Project, n newRelease) (*release, error) {
 
 func (s *API) releaseMilestones(ctx context.Context, q db.Q, p *Project, id int64, names []string) error {
 	for _, n := range names {
-		tag, err := q.Exec(ctx, `INSERT INTO milestone_releases (release_id, milestone_id, project_id) SELECT $1, id, $2 FROM milestones WHERE title = $3 AND (project_id = $2 OR group_id = ANY($4))`, id, p.ID, n, p.TraversalIDs)
+		tag, err := q.Exec(ctx, `INSERT INTO milestone_releases (release_id, milestone_id, project_id) SELECT $1, id, $2::bigint FROM milestones WHERE title = $3 AND (project_id = $2 OR group_id = ANY($4))`, id, p.ID, n, p.TraversalIDs)
 		if err != nil {
 			return err
 		}
