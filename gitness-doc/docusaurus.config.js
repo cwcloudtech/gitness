@@ -32,7 +32,8 @@ export default {
       {
         hashed: true,
         language: ['en', 'fr'],
-        docsRouteBasePath: '/',
+        docsRouteBasePath: '/docs',
+        indexPages: true,
         indexBlog: false,
         highlightSearchTermsOnTargetPage: true,
         removeDefaultStopWordFilter: true,
@@ -46,7 +47,7 @@ export default {
       'classic',
       /** @type {import('@docusaurus/preset-classic').Options} */
       ({
-        docs: {routeBasePath: '/', sidebarPath: './sidebars.js'},
+        docs: {routeBasePath: 'docs', sidebarPath: './sidebars.js'},
         blog: false,
         theme: {customCss: './src/css/custom.css'},
       }),

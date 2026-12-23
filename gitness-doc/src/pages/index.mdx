@@ -1,0 +1,179 @@
+---
+title: A lighter GitLab, in Go
+description: Gitness is a lighter, open source remake of GitLab CE in Go and React. Same database, same API, same CI/CD, same runners.
+hide_table_of_contents: true
+wrapperClassName: cwl-page
+---
+
+import {Hero, Section, Grid, Card, Band, Steps, Step} from '@site/src/components/Landing';
+import ImgSlider from '@site/src/components/ImgSlider';
+
+<Hero
+  pill="Open source, MIT licence"
+  title="Your GitLab, lighter"
+  aside={<img className="cwl-hero-shot" src="/img/screenshots/en/pipeline.webp" width="1520" height="860" alt="A CI/CD pipeline in Gitness" />}
+  actions={[
+    {to: '/docs/installation', label: 'Get started'},
+    {to: '/docs/migrate-from-gitlab', label: 'Take over a GitLab'},
+    {to: '/docs/contact', label: 'Contact'},
+  ]}
+>
+
+Gitness is GitLab Community Edition remade in Go and React. It works on the same database, with the same API, the same CI/CD and the same runners, and can take the place of your GitLab at the same address.
+
+</Hero>
+
+<Section
+  id="screenshots"
+  kicker="Screenshots"
+  title="You already know how to use it"
+  lead="Projects, issues, merge requests, pipelines: everything is where you expect it."
+  narrow
+>
+
+<ImgSlider
+  path="/img/screenshots/en"
+  print_label
+  items={[
+    {filename: 'project.webp', label: 'A project: its files, its languages, its last commit'},
+    {filename: 'board.webp', label: 'The issue board of a project'},
+    {filename: 'merge-request.webp', label: 'The changes of a merge request'},
+    {filename: 'pipeline.webp', label: 'A CI/CD pipeline, with a manual deployment'},
+    {filename: 'job.webp', label: 'The log of a job'},
+    {filename: 'assistant.webp', label: 'The AI assistant, which reads the pipelines for you'},
+  ]}
+/>
+
+<p className="cwl-note">The company, its projects and the answer of the assistant are made up for the demonstration.</p>
+
+</Section>
+
+<Section id="key-points" kicker="Key points" title="Less to run, nothing to relearn" soft>
+
+<Grid>
+<Card title="Performance">
+
+One Go program does the work of the API, git over HTTP and SSH, and the background jobs. PostgreSQL is the only service it needs: no Redis, no Sidekiq, no Gitaly. The interface only loads the part that you open.
+
+[Run several instances](/docs/scaling)
+
+</Card>
+<Card title="Security">
+
+Two-factor authentication, which can be required for everyone. Sign-in with Google, GitHub or Keycloak, limited to some groups if you want. Tokens and CI/CD variables are encrypted, and an internal error only shows a number, to find its cause in the logs.
+
+[Sign-in](/docs/sign-in)
+
+</Card>
+<Card title="Built-in AI harness">
+
+An assistant, an MCP server and an agent on the command line, with the AI subscription of your choice. They work with your own rights, never more.
+
+[See how](#ai) · [AI agents and harnesses at CWCloud](https://www.cwcloud.tech/agents)
+
+</Card>
+<Card title="Your CI/CD, as it is">
+
+Your `.gitlab-ci.yml` files and your runners go on working. Gitness also has a light runner of its own, for Docker, Kubernetes, a shell and more.
+
+[CI/CD](/docs/ci-cd) · [Runners](/docs/runners)
+
+</Card>
+<Card title="The same API">
+
+Your scripts and your tools call the same `/api/v4` routes, with the same tokens. There is a [command line](/docs/cli) too.
+
+[API and webhooks](/docs/api)
+
+</Card>
+<Card title="Easy to watch">
+
+Prometheus metrics, OpenTelemetry traces, structured logs and Discord notices. It runs with Docker Compose or on Kubernetes, and its interface speaks 8 languages.
+
+[Metrics, logs and traces](/docs/observability)
+
+</Card>
+</Grid>
+
+</Section>
+
+<Section
+  id="ai"
+  kicker="Artificial intelligence"
+  title="The AI harness is inside"
+  lead="No extra service and no imposed provider: without a subscription that you bring, there is no AI at all."
+>
+
+<Grid>
+<Card title="With your own subscription">
+
+OpenAI, Anthropic, Google, Mistral, DeepSeek, OpenRouter, a LiteLLM gateway or [CWCloud](https://www.cwcloud.tech/docs/tutorials/cwai). Share it with a user or a whole group: nobody sees its key.
+
+</Card>
+<Card title="An assistant that asks first">
+
+It reads your projects, your issues and your pipelines through the API, with your rights. Before it changes anything, it asks you.
+
+</Card>
+<Card title="An MCP server for your tools">
+
+Plug in the AI client you already use. Without any configuration, a ready-made prompt opens your account to any chat for 24 hours.
+
+</Card>
+</Grid>
+
+<div className="cwl-links">
+
+[AI in Gitness](/docs/ai) [AI agents and harnesses](https://www.cwcloud.tech/agents) [CWAI, the AI of CWCloud](https://www.cwcloud.tech/docs/tutorials/cwai)
+
+</div>
+
+</Section>
+
+<Section id="migrate" soft>
+
+<Band title="Take over your GitLab">
+
+<Steps>
+<Step n="1" title="Upgrade GitLab to a 19.x">
+
+Any 19 version is taken over, from the 19.0.
+
+</Step>
+<Step n="2" title="Start Gitness on it">
+
+It uses the same database, the same repositories and the same secrets. Nothing to export, nothing to import.
+
+</Step>
+<Step n="3" title="Keep the same address">
+
+Users keep their passwords, their SSH keys and their tokens. The structure of GitLab's tables is never changed.
+
+</Step>
+</Steps>
+
+<div className="cwl-band-note">
+
+Try it on a copy first: read [the tutorial](/docs/migrate-from-gitlab), and [the differences with GitLab](/docs/differences-with-gitlab).
+
+</div>
+
+</Band>
+
+</Section>
+
+<Section id="cwcloud" title="Made by CWCloud" center>
+
+<div className="cwl-lead">
+
+Gitness is a product of [cwcloud.tech](https://www.cwcloud.tech). A question, some help to install it or to take over your GitLab? Write to the team.
+
+</div>
+
+<div className="cwl-links">
+
+[Write to us](/docs/contact) [cwcloud.tech](https://www.cwcloud.tech)
+
+</div>
+
+</Section>

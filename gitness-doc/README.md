@@ -1,6 +1,6 @@
 # gitness-doc
 
-The documentation of gitness, a [Docusaurus](https://docusaurus.io) site. The pages are in [docs](./docs/README.md), their French translation in `i18n/fr/docusaurus-plugin-content-docs/current`.
+The documentation of gitness, a [Docusaurus](https://docusaurus.io) site. The home page is `src/pages/index.mdx` (its screenshots are in `static/img/screenshots`), the other pages are in [docs](./docs/README.md). Their French translations are in `i18n/fr/docusaurus-plugin-content-pages` and `i18n/fr/docusaurus-plugin-content-docs/current`.
 
 ```shell
 pnpm install --frozen-lockfile

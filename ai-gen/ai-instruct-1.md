@@ -102,7 +102,7 @@ Checked on PostgreSQL 13 with the schema of 19.7 and 535 columns in `integer`, n
 
 ### Documentation site (begun in 0.0.6)
 
-`gitness-doc` is a Docusaurus site like the wiki of uprodit (English, French in `i18n/fr`, local search), with a contact form which uses the `contactreq` API of cwcloud like cwcloud-website. Still to do: the home page with its screenshots, the nginx image and its delivery, the deployment by the ansible role.
+`gitness-doc` is a Docusaurus site like the wiki of uprodit (English, French in `i18n/fr`, local search), with a contact form which uses the `contactreq` API of cwcloud like cwcloud-website. The home page (`src/pages/index.mdx`, French in `i18n/fr/docusaurus-plugin-content-pages`) has the blocks and the image slider of cwmerch.eu, with screenshots of a demonstration instance in both languages; the documentation is under `/docs`. Still to do: a benchmark on the home page, the nginx image and its delivery, the deployment by the ansible role.
 
 ### Reference projects
 

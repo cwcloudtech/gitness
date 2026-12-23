@@ -1,0 +1,181 @@
+---
+title: Un GitLab plus léger, en Go
+description: Gitness est une version plus légère et open source de GitLab CE, en Go et React. Même base de données, même API, même CI/CD, mêmes runners.
+hide_table_of_contents: true
+wrapperClassName: cwl-page
+---
+
+import {Hero, Section, Grid, Card, Band, Steps, Step} from '@site/src/components/Landing';
+import ImgSlider from '@site/src/components/ImgSlider';
+
+<Hero
+  pill="Open source, licence MIT"
+  title="Votre GitLab, en plus léger"
+  aside={<img className="cwl-hero-shot" src="/img/screenshots/fr/pipeline.webp" width="1520" height="860" alt="Un pipeline CI/CD dans Gitness" />}
+  actions={[
+    {to: '/docs/installation', label: 'Commencer'},
+    {to: '/docs/migrate-from-gitlab', label: 'Reprendre un GitLab'},
+    {to: '/docs/contact', label: 'Contact'},
+  ]}
+>
+
+Gitness, c'est GitLab Community Edition refait en Go et en React. Il marche sur la même base de données, avec la même API, la même CI/CD et les mêmes runners, et peut prendre la place de votre GitLab à la même adresse.
+
+</Hero>
+
+<Section
+  id="screenshots"
+  kicker="Captures"
+  title="Vous savez déjà vous en servir"
+  lead="Projets, tickets, merge requests, pipelines : tout est là où vous l'attendez."
+  narrow
+>
+
+<ImgSlider
+  path="/img/screenshots/fr"
+  print_label
+  previousLabel="Image précédente"
+  nextLabel="Image suivante"
+  items={[
+    {filename: 'project.webp', label: 'Un projet : ses fichiers, ses langages, son dernier commit'},
+    {filename: 'board.webp', label: "Le tableau des tickets d'un projet"},
+    {filename: 'merge-request.webp', label: "Les changements d'une merge request"},
+    {filename: 'pipeline.webp', label: 'Un pipeline CI/CD, avec un déploiement manuel'},
+    {filename: 'job.webp', label: "Le log d'un job"},
+    {filename: 'assistant.webp', label: "L'assistant IA, qui lit les pipelines pour vous"},
+  ]}
+/>
+
+<p className="cwl-note">L'entreprise, ses projets et la réponse de l'assistant sont inventés pour la démonstration.</p>
+
+</Section>
+
+<Section id="key-points" kicker="Points clés" title="Moins à exploiter, rien à réapprendre" soft>
+
+<Grid>
+<Card title="Performance">
+
+Un seul programme en Go fait le travail de l'API, de git en HTTP et SSH, et des tâches de fond. Il n'a besoin que de PostgreSQL : ni Redis, ni Sidekiq, ni Gitaly. L'interface ne charge que la partie que vous ouvrez.
+
+[Lancer plusieurs instances](/docs/scaling)
+
+</Card>
+<Card title="Sécurité">
+
+Une double authentification, qui peut être imposée à tous. Une connexion avec Google, GitHub ou Keycloak, limitée à certains groupes si vous le voulez. Les jetons et les variables CI/CD sont chiffrés, et une erreur interne ne montre qu'un numéro, pour retrouver sa cause dans les logs.
+
+[Connexion](/docs/sign-in)
+
+</Card>
+<Card title="Harness IA intégré">
+
+Un assistant, un serveur MCP et un agent en ligne de commande, avec l'abonnement IA de votre choix. Ils travaillent avec vos droits, jamais plus.
+
+[Voir comment](#ai) · [Agents IA et harness chez CWCloud](https://www.cwcloud.tech/fr/agents)
+
+</Card>
+<Card title="Votre CI/CD, telle quelle">
+
+Vos fichiers `.gitlab-ci.yml` et vos runners continuent de marcher. Gitness a aussi son propre runner, léger, pour Docker, Kubernetes, un shell et d'autres.
+
+[CI/CD](/docs/ci-cd) · [Runners](/docs/runners)
+
+</Card>
+<Card title="La même API">
+
+Vos scripts et vos outils appellent les mêmes routes `/api/v4`, avec les mêmes jetons. Il y a aussi une [ligne de commande](/docs/cli).
+
+[API et webhooks](/docs/api)
+
+</Card>
+<Card title="Facile à surveiller">
+
+Des métriques Prometheus, des traces OpenTelemetry, des logs structurés et des messages Discord. Il tourne avec Docker Compose ou sur Kubernetes, et son interface parle 8 langues.
+
+[Métriques, logs et traces](/docs/observability)
+
+</Card>
+</Grid>
+
+</Section>
+
+<Section
+  id="ai"
+  kicker="Intelligence artificielle"
+  title="Le harness IA est à l'intérieur"
+  lead="Pas de service en plus ni de fournisseur imposé : sans un abonnement que vous apportez, il n'y a pas d'IA du tout."
+>
+
+<Grid>
+<Card title="Avec votre propre abonnement">
+
+OpenAI, Anthropic, Google, Mistral, DeepSeek, OpenRouter, une passerelle LiteLLM ou [CWCloud](https://www.cwcloud.tech/fr/docs/tutorials/cwai). Partagez-le avec un utilisateur ou un groupe entier : personne ne voit sa clé.
+
+</Card>
+<Card title="Un assistant qui demande avant">
+
+Il lit vos projets, vos tickets et vos pipelines par l'API, avec vos droits. Avant de changer quoi que ce soit, il vous demande.
+
+</Card>
+<Card title="Un serveur MCP pour vos outils">
+
+Branchez le client IA que vous utilisez déjà. Sans aucune configuration, un prompt tout prêt ouvre votre compte à n'importe quel chat pendant 24 heures.
+
+</Card>
+</Grid>
+
+<div className="cwl-links">
+
+[L'IA dans Gitness](/docs/ai) [Agents IA et harness](https://www.cwcloud.tech/fr/agents) [CWAI, l'IA de CWCloud](https://www.cwcloud.tech/fr/docs/tutorials/cwai)
+
+</div>
+
+</Section>
+
+<Section id="migrate" soft>
+
+<Band title="Reprenez votre GitLab">
+
+<Steps>
+<Step n="1" title="Passez GitLab en 19.x">
+
+N'importe quelle version 19 est reprise, à partir de la 19.0.
+
+</Step>
+<Step n="2" title="Lancez Gitness dessus">
+
+Il utilise la même base, les mêmes dépôts et les mêmes secrets. Rien à exporter, rien à importer.
+
+</Step>
+<Step n="3" title="Gardez la même adresse">
+
+Les utilisateurs gardent leurs mots de passe, leurs clés SSH et leurs jetons. La structure des tables de GitLab n'est jamais modifiée.
+
+</Step>
+</Steps>
+
+<div className="cwl-band-note">
+
+Essayez d'abord sur une copie : lisez [le tutoriel](/docs/migrate-from-gitlab) et [les différences avec GitLab](/docs/differences-with-gitlab).
+
+</div>
+
+</Band>
+
+</Section>
+
+<Section id="cwcloud" title="Fait par CWCloud" center>
+
+<div className="cwl-lead">
+
+Gitness est un produit de [cwcloud.tech](https://www.cwcloud.tech/fr). Une question, de l'aide pour l'installer ou pour reprendre votre GitLab ? Écrivez à l'équipe.
+
+</div>
+
+<div className="cwl-links">
+
+[Nous écrire](/docs/contact) [cwcloud.tech](https://www.cwcloud.tech/fr)
+
+</div>
+
+</Section>

@@ -1,0 +1,5 @@
+{
+  "theme.SearchBar.label": {"message": "Rechercher"},
+  "theme.SearchBar.noResultsText": {"message": "Aucun résultat"},
+  "theme.SearchBar.seeAll": {"message": "Voir tous les résultats"}
+}
