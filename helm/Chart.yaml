@@ -4,4 +4,4 @@ name: gitness
 description: A lighter remake of GitLab CE, on the same database and the same files
 type: application
 version: 0.1.0
-appVersion: 0.0.5
+appVersion: 0.0.6
