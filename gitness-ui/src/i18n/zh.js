@@ -1297,4 +1297,6 @@ export default {
   "You don't follow this discussion.": "您未关注此讨论。",
   "{n} e-mail wasn't sent.": "{n} 封邮件未能发送。",
   "{n} e-mails weren't sent.": { other: "{n} 封邮件未能发送。" },
+  "{action}: done": "{action}：已完成",
+  "{name} is uploaded": "{name} 已上传",
 };

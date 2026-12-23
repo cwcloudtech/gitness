@@ -10,7 +10,7 @@ import { Action, Button, Modal } from "../ui/controls";
 import { Form, visibilityOptions } from "../ui/form";
 import { RefPicker } from "../ui/pickers";
 import { Tokens } from "../ui/tokens";
-import { toast } from "../ui/toast";
+import { attempt, toast } from "../ui/toast";
 
 export const Denied = () => <Failure error={{ status: 403, message: t("Only the maintainers can see this page.") }} />;
 const crumbs = (title) => [[t("Settings")], [title]];
@@ -146,7 +146,7 @@ function Protected({ project, scope, kind }) {
               {rows.map((b) => (
                 <tr key={b.name}>
                   <td className="mono">{b.name} {branches && b.name === project.default_branch && <Badge kind="info">{t("default")}</Badge>}</td>
-                  {branches ? <><td>{allowed(b.merge_access_levels)}</td><td>{allowed(b.push_access_levels)}</td><td><input type="checkbox" checked={b.allow_force_push} aria-label={t("Allowed to force push to {name}", { name: b.name })} onChange={async (e) => { await api.patch(`${path}/${enc(b.name)}`, { allow_force_push: e.target.checked }).catch(toast.error); list.reload(); }} /></td></> : <td>{allowed(b.create_access_levels)}</td>}
+                  {branches ? <><td>{allowed(b.merge_access_levels)}</td><td>{allowed(b.push_access_levels)}</td><td><input type="checkbox" checked={b.allow_force_push} aria-label={t("Allowed to force push to {name}", { name: b.name })} onChange={async (e) => { await attempt(() => api.patch(`${path}/${enc(b.name)}`, { allow_force_push: e.target.checked })); list.reload(); }} /></td></> : <td>{allowed(b.create_access_levels)}</td>}
                   <td><Action small confirm={t("{name} isn't protected anymore.", { name: b.name })} run={async () => { await api.del(`${path}/${enc(b.name)}`); list.reload(); }}>{t("Unprotect")}</Action></td>
                 </tr>
               ))}

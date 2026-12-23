@@ -165,7 +165,7 @@ export function Preferences() {
         </div>
       </Card>
       <Card title={t("Language")}>
-        <Field type="select" icon={FiGlobe} heading={t("Language")} label={t("Language")} value={lang} onChange={async (v) => { api.put("/v1/user", { preferred_language: { zh: "zh_CN" }[v] || v }).catch(() => {}); await setLang(v); }} options={Object.entries(LANGUAGES)} />
+        <Field type="select" icon={FiGlobe} heading={t("Language")} label={t("Language")} value={lang} onChange={async (v) => { api.put("/v1/user", { preferred_language: { zh: "zh_CN" }[v] || v }).catch(() => {}); await setLang(v); toast.ok(t("Saved")); }} options={Object.entries(LANGUAGES)} />
       </Card>
     </>
   );

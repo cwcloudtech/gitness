@@ -39,7 +39,7 @@ Les traces, les métriques et les logs partent vers ce collecteur. Sans adresse,
 
 ## Logs
 
-Un objet JSON par ligne, sur la sortie standard. Chaque requête a un identifiant, `cid`, qui est aussi dans l'en-tête `X-Cid` de la réponse. Quand quelque chose casse, l'utilisateur ne voit que cet identifiant : cherchez-le dans les logs pour trouver la cause.
+Un objet JSON par ligne, sur la sortie standard. Chaque requête a un identifiant, `cid`, qui est aussi dans l'en-tête `X-Cid` de la réponse. Il est aussi dans le corps des erreurs (`cid`), et l'interface l'affiche avec chaque erreur : *CID: 961bfdf44af4fb3c*. Quand quelque chose casse sur le serveur, l'utilisateur ne voit que cet identifiant : cherchez-le dans les logs pour trouver la cause.
 
 ## Discord
 

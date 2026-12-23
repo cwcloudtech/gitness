@@ -9,6 +9,7 @@ import { bytes, dateTime, duration, encPath } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useApi } from "../lib/useApi";
 import { Alert, Badge, Loaded, PageHead, Skeleton, Time, UserLink } from "../ui/bits";
+import { useErrorToast } from "../ui/toast";
 import { CiBadge, CiIcon, isActive, statusOf } from "../ui/ci";
 import { Action, Button } from "../ui/controls";
 import { JobAction } from "../ui/pipelines";
@@ -91,6 +92,7 @@ function Log({ log, live }) {
   const box = useRef(null);
   const { parser, version } = log;
   const toggle = useCallback((name) => setToggled((o) => ({ ...o, [name]: !(o[name] ?? !parser.sections[name]?.collapsed) })), [parser]);
+  useErrorToast(log.error?.status === 404 ? null : log.error);
   const isOpen = (name) => toggled[name] ?? !parser.sections[name]?.collapsed;
   const shown = useMemo(() => parser?.lines.filter((l, i, all) => l.in.every(isOpen) && (l.parts.length || i < all.length - 1)) || [], [parser, version, toggled]);
   const picked = /^#L(\d+)$/.exec(hash)?.[1];
@@ -101,7 +103,7 @@ function Log({ log, live }) {
   useEffect(() => {
     if (follow && live && box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [version, follow, live]);
-  if (log.error) return <Alert>{log.error.status === 404 ? t("This job has no log.") : log.error.message}</Alert>;
+  if (log.error) return <Alert>{log.error.status === 404 ? t("This job has no log.") : t("This can't be shown")}</Alert>;
   if (!parser) return <Skeleton lines={10} />;
   return (
     <div className="log-wrap">

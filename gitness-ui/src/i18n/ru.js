@@ -1297,4 +1297,6 @@ export default {
   "You don't follow this discussion.": "Вы не следите за этим обсуждением.",
   "{n} e-mail wasn't sent.": "{n} письмо не отправлено.",
   "{n} e-mails weren't sent.": { one: "{n} письмо не отправлено.", few: "{n} письма не отправлены.", many: "{n} писем не отправлено.", other: "{n} письма не отправлено." },
+  "{action}: done": "{action}: готово",
+  "{name} is uploaded": "{name} загружен",
 };

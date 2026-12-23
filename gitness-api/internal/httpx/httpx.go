@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"mime"
 	"mime/multipart"
 	"net"
@@ -114,7 +115,7 @@ func Adapt(h Handler, onError OnServerError, before ...func(c *C) error) http.Ha
 			if e.Status == 401 && r.Header.Get("Authorization") == "" && strings.HasSuffix(r.URL.Path, ".git/info/refs") {
 				w.Header().Set("WWW-Authenticate", `Basic realm="gitness"`)
 			}
-			_ = c.JSON(e.Status, e.Body)
+			_ = c.JSON(e.Status, withCID(e.Body, c.CID))
 			return
 		}
 		status := 500
@@ -126,6 +127,18 @@ func Adapt(h Handler, onError OnServerError, before ...func(c *C) error) http.Ha
 		}
 		_ = c.JSON(status, M{"message": fmt.Sprintf("%d %s", status, http.StatusText(status)), "cid": c.CID})
 	}
+}
+
+// withCID adds the correlation id to the body of an error, like cwcloud. The body may be shared
+// between the requests: it's copied.
+func withCID(body any, cid string) any {
+	m, ok := body.(M)
+	if !ok || cid == "" {
+		return body
+	}
+	out := maps.Clone(m)
+	out["cid"] = cid
+	return out
 }
 
 // NewID is a random correlation id.

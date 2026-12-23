@@ -81,6 +81,12 @@ Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and
 
 `GITNESS_ADMIN_USERNAME`, `GITNESS_ADMIN_EMAIL` and `GITNESS_ADMIN_PASSWORD`: when the three are set, the API creates this administrator at its start, unless the username or the address already is the one of an account (`EnsureAdmin` in `gitness-api/internal/core/users.go`). `.env.example` has `admin` / `changeit`, which `docker-compose-gitlab.yml` doesn't apply to a GitLab which is taken over.
 
+### Toasts and correlation id (0.0.4)
+
+* `gitness-ui/src/ui/toast.jsx`: react-toastify with the options of cwclock. Each error of the API is a red toast instead of a message in the page, each action which changes something is a green one (`tell`). They live in the dialog which is open, to stay clickable.
+* The id of the request is shown like in cwcloud (`message, CID: …`), except for a sign-in which is refused. It's in the `X-Cid` header, in the body of each error (`cid`) and in the logs.
+* What describes the content stays in the page: errors of a CI file, reason of a failed job, AI consoles.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.

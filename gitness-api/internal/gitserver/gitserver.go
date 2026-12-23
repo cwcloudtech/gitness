@@ -275,8 +275,9 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 	ctx := r.Context()
 	x, err := s.httpAuth(r)
 	if err != nil {
-		slog.Error("git authentication failed", "error", err)
-		http.Error(w, "500 Internal Server Error", 500)
+		cid := w.Header().Get("X-Cid")
+		slog.Error("git authentication failed", "cid", cid, "error", err)
+		http.Error(w, "500 Internal Server Error, CID: "+cid, 500)
 		return
 	}
 	challenge := func() {
@@ -313,8 +314,9 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 		http.Error(w, "The project you were looking for could not be found or you don't have permission to view it.", 404)
 		return
 	case err != nil:
-		slog.Error("git request failed", "error", err, "path", path)
-		http.Error(w, "500 Internal Server Error", 500)
+		cid := w.Header().Get("X-Cid")
+		slog.Error("git request failed", "cid", cid, "error", err, "path", path)
+		http.Error(w, "500 Internal Server Error, CID: "+cid, 500)
 		return
 	}
 	if write && x.User == nil {

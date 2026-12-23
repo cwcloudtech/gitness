@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { t } from "../i18n";
-import { Alert } from "./bits";
 import { Button, Select } from "./controls";
+import { attempt, doneText } from "./toast";
 
 /**
  * A field. type: any type of <input>, or textarea, select, checkbox, radio, check-list.
@@ -49,11 +49,11 @@ export function Field({ name, label, type = "text", value, onChange, options = [
 
 /**
  * A whole form from its description: fields = [{name, label, type, …}], a function of the values when
- * some depend on others. onSubmit may throw: its message is shown above the button.
+ * some depend on others. onSubmit may throw: a toast shows its message.
+ * A green toast tells what was sent, unless quiet.
  */
-export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit, onCancel, danger, children, inline }) {
+export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit, onCancel, danger, children, inline, quiet }) {
   const [form, setForm] = useState(values);
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (name, value) => setForm((f) => ({ ...f, [name]: value }));
   const list = (typeof fields === "function" ? fields(form, set) : fields).filter(Boolean);
@@ -61,19 +61,13 @@ export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit
     e.preventDefault();
     e.stopPropagation();
     setBusy(true);
-    setError("");
-    try {
-      await onSubmit(form, () => setForm(values));
-    } catch (x) {
-      setError(x.message);
-    }
+    await attempt(() => onSubmit(form, () => setForm(values)), quiet ? "" : doneText(submit));
     setBusy(false);
   };
   return (
     <form onSubmit={go} className={inline ? "form-inline" : "form"}>
       {list.map(({ onChange, ...f }) => <Field key={f.name} {...f} value={form[f.name]} onChange={(v) => { set(f.name, v); onChange?.(v, set, form); }} />)}
       {children}
-      {error && <Alert kind="danger">{error}</Alert>}
       <div className="actions">
         <Button type="submit" kind={danger ? "danger" : "confirm"} busy={busy}>{submit}</Button>
         {onCancel && <Button onClick={onCancel}>{t("Cancel")}</Button>}

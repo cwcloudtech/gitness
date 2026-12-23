@@ -1,4 +1,4 @@
-import { loadLang } from "../i18n";
+import { loadLang, t } from "../i18n";
 import { api } from "./api";
 import { store } from "./store";
 import { toast } from "../ui/toast";
@@ -64,7 +64,7 @@ export const setLook = (change) => {
   show(change);
   if (!signedIn) return;
   const { mode, accent, code, codeDark } = look.get();
-  api.put("/v1/user", { color_mode_id: idOf(modes, mode), theme_id: idOf(themes, accent), color_scheme_id: idOf(schemes, code), dark_color_scheme_id: idOf(schemes, codeDark) }).catch((e) => toast.error(e.message));
+  api.put("/v1/user", { color_mode_id: idOf(modes, mode), theme_id: idOf(themes, accent), color_scheme_id: idOf(schemes, code), dark_color_scheme_id: idOf(schemes, codeDark) }).then(() => toast.ok(t("Saved")), toast.error);
 };
 export const setTheme = (mode) => setLook({ mode });
 

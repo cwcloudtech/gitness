@@ -32,7 +32,7 @@ export default function MarkdownEditor({ value, onChange, project, label = t("Co
     for (const f of files) {
       const body = new FormData();
       body.append("file", f);
-      const res = await attempt(() => api.post(`/projects/${project.id}/uploads`, body));
+      const res = await attempt(() => api.post(`/projects/${project.id}/uploads`, body), t("{name} is uploaded", { name: f.name }));
       if (res) onChange(`${current.current}${current.current && !current.current.endsWith("\n") ? "\n" : ""}${res.value.markdown}\n`);
     }
     setUploading(false);

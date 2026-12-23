@@ -108,7 +108,7 @@ function Columns({ scope, at, board, lists, can, reload, filters }) {
               </header>
               <ul>
                 {!items && <li className="skeleton"><span /><span /></li>}
-                {error && <li className="muted pad">{error.message}</li>}
+                {error && <li className="muted pad">{t("This can't be shown")}</li>}
                 {items?.map((x) => <CardView key={x.id} issue={x} at={at} column={c} columns={columns} can={can} onMove={move} onDrag={(issue) => setDrag({ issue, from: c })} onDrop={(before) => drag && drag.issue.id !== before.id && move(drag.issue, drag.from, c, before)} />)}
                 {next && <li><Button small onClick={() => load(c, next)}>{t("Show more")}</Button></li>}
               </ul>

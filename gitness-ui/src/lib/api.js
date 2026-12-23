@@ -1,11 +1,12 @@
 import { t } from "../i18n";
 
-/** An answer other than a success. `status` is 0 when the server can't be reached. */
+/** An answer other than a success. `status` is 0 when the server can't be reached. `cid` finds the request in the logs. */
 export class ApiError extends Error {
-  constructor(message, status, data) {
+  constructor(message, status, data, cid) {
     super(message);
     this.status = status;
     this.data = data;
+    this.cid = cid;
   }
 }
 
@@ -14,7 +15,7 @@ const flatten = (v) => {
   if (v == null) return "";
   if (Array.isArray(v)) return v.map(flatten).join(", ");
   if (typeof v === "object") return Object.entries(v).map(([k, x]) => `${k === "base" ? "" : k} ${flatten(x)}`.trim()).join("; ");
-  return String(v).replace(/^\d{3} (Bad request - )?/i, "");
+  return String(v).replace(/^\d{3} (Bad request - )?/i, "").replace(/\{:(\w+)=>\["(.*?)"\]\}/g, "- $1 $2");
 };
 
 /** The address of a route of GitLab's API, or of gitness's own when it starts with /v1/. */
@@ -43,11 +44,17 @@ const fail = async (res) => {
     // Not from the API (a proxy's error page).
   }
   let message = flatten(data?.message ?? data?.error) || res.statusText || t("Something went wrong");
-  const cid = res.headers.get("X-Cid") || data?.cid;
-  if (res.status >= 500) message = t("Something went wrong on the server") + (cid ? ` (ref: ${cid})` : "");
+  if (res.status >= 500) message = t("Something went wrong on the server");
+  // Not for a sign-in which is refused: there is nothing to look for in the logs.
+  const signIn = /\/v1\/session(\/mfa)?$/.test(res.url) && res.status < 500;
+  const cid = signIn ? "" : res.headers.get("X-Cid") || data?.cid;
   if (res.status === 401 && !res.url.includes("/v1/session")) onSignedOut();
-  throw new ApiError(message, res.status, data);
+  throw new ApiError(message, res.status, data, cid);
 };
+
+let written = 0;
+/** How many requests have changed something. */
+export const writes = () => written;
 
 export async function send(method, url, body, options = {}) {
   const headers = { ...options.headers };
@@ -64,6 +71,7 @@ export async function send(method, url, body, options = {}) {
     throw new ApiError(t("The server can't be reached"), 0);
   }
   if (!res.ok && !options.accept?.includes(res.status)) await fail(res);
+  if (method !== "GET") written++;
   return res;
 }
 

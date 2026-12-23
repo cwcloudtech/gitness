@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { useApi } from "../lib/useApi";
 import { Avatar, Label } from "./bits";
 import { Dropdown, MenuItem } from "./controls";
+import { useErrorToast } from "./toast";
 
 export const useDebounced = (value, delay = 250) => {
   const [slow, setSlow] = useState(value);
@@ -38,6 +39,7 @@ function Choices({ path, params, searchable = "search", local, render, value, on
   const search = useDebounced(text);
   const list = useApi(path, { per_page: 50, ...params, ...(local ? {} : { [searchable]: search }) });
   const shown = useMemo(() => (list.data || []).filter((x) => !local || textOf(x).toLowerCase().includes(text.toLowerCase())), [list.data, local, text, textOf]);
+  useErrorToast(list.error);
   const pick = (x) => {
     onPick(x);
     if (!many) close();
@@ -48,7 +50,7 @@ function Choices({ path, params, searchable = "search", local, render, value, on
       <div className="choices">
         {!text && extra?.map(([x, label]) => <MenuItem key={label} onClick={() => pick(x)}>{label}</MenuItem>)}
         {shown.map((x) => <MenuItem key={keyOf(x)} active={value?.includes(keyOf(x))} aria-pressed={!!value?.includes(keyOf(x))} onClick={() => pick(x)}>{render(x)}</MenuItem>)}
-        {!list.loading && !shown.length && <p className="muted pad">{list.error?.message || t("Nothing found")}</p>}
+        {!list.loading && !shown.length && <p className="muted pad">{list.error ? t("This can't be shown") : t("Nothing found")}</p>}
         {list.loading && <p className="muted pad">{t("Loading")}…</p>}
       </div>
     </>

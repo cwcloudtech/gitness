@@ -1297,4 +1297,6 @@ export default {
   "You don't follow this discussion.": "أنت لا تتابع هذا النقاش.",
   "{n} e-mail wasn't sent.": "لم تُرسل رسالة واحدة ({n}).",
   "{n} e-mails weren't sent.": { zero: "لا رسائل غير مرسلة ({n}).", one: "لم تُرسل رسالة واحدة ({n}).", two: "لم تُرسل رسالتان ({n}).", few: "لم تُرسل {n} رسائل.", many: "لم تُرسل {n} رسالة.", other: "لم تُرسل {n} رسالة." },
+  "{action}: done": "{action}: تم",
+  "{name} is uploaded": "تم رفع {name}",
 };

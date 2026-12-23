@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FiAlertTriangle, FiGlobe, FiLock, FiShield } from "react-icons/fi";
 import { Link, useSearchParams } from "react-router-dom";
 import { t, tn } from "../i18n";
+import { ApiError } from "../lib/api";
 import { dateTime, textOn, timeAgo } from "../lib/format";
 import { Button } from "./controls";
+import { toast } from "./toast";
 
 export const Time = ({ at }) => (at ? <time dateTime={at} title={dateTime(at)}>{timeAgo(at)}</time> : null);
 
@@ -70,14 +72,27 @@ export const Skeleton = ({ lines = 6 }) => (
   </div>
 );
 
+/** In place of what can't be shown. The answer of the API is told by a toast, again after another try. */
 export function Failure({ error, retry }) {
   const missing = error.status === 404;
+  const told = useRef(false);
+  const answer = error instanceof ApiError;
+  useEffect(() => {
+    if (!answer || missing || told.current) return;
+    told.current = true;
+    toast.error(error);
+  }, [error, answer, missing]);
+  const again = () => {
+    told.current = false;
+    if (retry) retry();
+    else window.location.reload();
+  };
   return (
     <div className="empty" role="alert">
       <FiAlertTriangle size={40} aria-hidden />
       <h2>{missing ? t("Page not found") : error.status === 403 ? t("Access denied") : t("This can't be shown")}</h2>
-      <p>{missing ? t("It doesn't exist, or you don't have the permission to see it.") : error.message}</p>
-      {retry && !missing && <Button onClick={retry}>{t("Try again")}</Button>}
+      {missing ? <p>{t("It doesn't exist, or you don't have the permission to see it.")}</p> : !answer && error.message && <p>{error.message}</p>}
+      {(retry || answer) && !missing && error.status !== 403 && <Button onClick={again}>{t("Try again")}</Button>}
     </div>
   );
 }

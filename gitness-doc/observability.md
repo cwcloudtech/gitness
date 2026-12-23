@@ -39,7 +39,7 @@ The traces, the metrics and the logs are sent to this collector. Without an endp
 
 ## Logs
 
-One JSON object by line, on the standard output. Each request has an identifier, `cid`, which is also in the `X-Cid` header of the answer. When something breaks, the user only sees this identifier: look for it in the logs to find the cause.
+One JSON object by line, on the standard output. Each request has an identifier, `cid`, which is also in the `X-Cid` header of the answer. It is in the body of the errors too (`cid`), and the interface shows it with each error: *CID: 961bfdf44af4fb3c*. When something breaks on the server, the user only sees this identifier: look for it in the logs to find the cause.
 
 ## Discord
 

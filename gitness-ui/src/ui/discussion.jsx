@@ -11,7 +11,7 @@ import { Markdown } from "./Markdown";
 import MarkdownEditor from "./MarkdownEditor";
 import { Reactions } from "./reactions";
 import { WithSuggestions } from "./suggestions";
-import { attempt } from "./toast";
+import { attempt, doneText } from "./toast";
 
 /** The discussions of an issue, a merge request or a commit, read again every 20 seconds. */
 export function useDiscussions(path) {
@@ -32,7 +32,7 @@ export function CommentForm({ project, onSend, onCancel, submit = t("Comment"), 
   const run = async (send) => {
     if (busy || !text.trim()) return;
     setBusy(true);
-    const res = await attempt(() => send(text));
+    const res = await attempt(() => send(text), doneText(submit));
     setBusy(false);
     if (res) setText("");
   };

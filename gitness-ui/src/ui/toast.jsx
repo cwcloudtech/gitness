@@ -1,46 +1,88 @@
-import { FiAlertCircle, FiCheckCircle, FiX } from "react-icons/fi";
-import { t } from "../i18n";
-import { store } from "../lib/store";
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { FiX } from "react-icons/fi";
+import { ToastContainer, toast as toastify } from "react-toastify/unstyled";
+import "react-toastify/ReactToastify.css";
+import { lang, t } from "../i18n";
+import { writes } from "../lib/api";
 
-const toasts = store([]);
-let last = 0;
-const close = (id) => toasts.set((l) => l.filter((x) => x.id !== id));
+// The toasts live in the dialog which is open, if any: what is outside of it can't be clicked.
+const layer = document.createElement("div");
+const lift = (closing) => {
+  const open = [...document.querySelectorAll("dialog[open]")].filter((d) => d !== closing).pop() || document.body;
+  if (layer.parentNode === open) return;
+  // moveBefore doesn't start the animations again.
+  if (open.moveBefore && layer.isConnected && open.isConnected) open.moveBefore(layer, null);
+  else open.append(layer);
+};
+/** Before a dialog goes away, its toasts leave it. */
+export const leaveDialog = lift;
 
+// The same options as in cwclock.
+const options = { autoClose: 8000, draggable: true };
+let told = 0;
+const shown = new Map();
 const show = (kind, text) => {
-  const id = ++last;
-  toasts.set((l) => [...l.filter((x) => x.text !== text), { id, kind, text }]);
-  setTimeout(close, kind === "error" ? 10000 : 4000, id);
+  told++;
+  lift();
+  // The same text is only there once: the new toast takes the place of the old one, unless several
+  // parts of a page say it together.
+  const old = shown.get(text);
+  if (old && toastify.isActive(old.id) && Date.now() - old.at < 1000) return;
+  if (old) toastify.dismiss(old.id);
+  shown.set(text, { id: toastify[kind](text, options), at: Date.now() });
+  if (shown.size > 50) shown.delete(shown.keys().next().value);
+};
+
+/** What went wrong, with the correlation id of the request, like in cwcloud. */
+const reason = (e) => {
+  const text = e?.message || String(e);
+  return e?.cid ? `${text.replace(/[.。]$/, "")}, CID: ${e.cid}` : text;
 };
 
 export const toast = {
-  ok: (text) => show("ok", text),
-  error: (e) => show("error", e?.message || String(e)),
+  ok: (text) => show("success", text),
+  error: (e) => show("error", reason(e)),
 };
 
-/** Runs an action, and tells when it fails. Gives undefined in that case, {ok, value} otherwise. */
+/**
+ * Runs an action. When it changed something on the server, a green toast tells it, unless the action
+ * already said something itself. `done`: the text, nothing when it's "".
+ */
+export const tell = async (action, done = t("Saved")) => {
+  const [before, said] = [writes(), told];
+  const value = await action();
+  if (done && writes() !== before && told === said) toast.ok(done);
+  return value;
+};
+
+/** The text of a green toast, from the one of the button. */
+export const doneText = (label) => (label ? t("{action}: done", { action: label }) : undefined);
+
+/** Runs an action, and tells how it went. Gives undefined when it fails, {ok, value} otherwise. */
 export const attempt = async (action, done) => {
   try {
-    const value = await action();
-    if (done) toast.ok(done);
-    return { ok: true, value };
+    return { ok: true, value: await tell(action, done) };
   } catch (e) {
     toast.error(e);
     return undefined;
   }
 };
 
+/** Tells the error of something which is read: once, even if it's read again and again. */
+export const useErrorToast = (error) => {
+  const last = useRef(null);
+  const on = !!error;
+  last.current = error;
+  useEffect(() => {
+    if (on) toast.error(last.current);
+  }, [on]);
+};
+
+const CloseButton = ({ closeToast }) => <button type="button" className="toast-close" onClick={closeToast} aria-label={t("Close")}><FiX aria-hidden /></button>;
+
 export function Toasts() {
-  return (
-    <div className="toasts" role="status" aria-live="polite">
-      {toasts.use().map((x) => (
-        <div key={x.id} className={`toast toast-${x.kind}`}>
-          {x.kind === "error" ? <FiAlertCircle aria-hidden /> : <FiCheckCircle aria-hidden />}
-          <span>{x.text}</span>
-          <button type="button" className="icon-btn" onClick={() => close(x.id)} aria-label={t("Close")}>
-            <FiX />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
+  const rtl = lang === "ar";
+  useEffect(() => lift(), []);
+  return createPortal(<ToastContainer position={rtl ? "top-left" : "top-right"} rtl={rtl} theme="colored" limit={5} closeButton={CloseButton} aria-label={t("Notifications")} />, layer);
 }

@@ -19,7 +19,7 @@ import MarkdownEditor from "../ui/MarkdownEditor";
 import { RefPicker } from "../ui/pickers";
 import { CommitList } from "../ui/repository";
 import { ItemSidebar } from "../ui/sidebar";
-import { attempt } from "../ui/toast";
+import { attempt, useErrorToast } from "../ui/toast";
 import { Description } from "./issues";
 import { PipelineTable } from "../ui/pipelines";
 
@@ -68,6 +68,7 @@ function Proposal({ project, scope, at, level, target, source, branch, toOrigin,
   const [query] = useSearchParams();
   // The compare route works inside a project: against another one, the commits are only shown once created.
   const compare = useApi(!toOrigin && `${scope}/repository/compare`, { from: branch, to: source });
+  useErrorToast(compare.error);
   const commits = compare.data?.commits || [];
   const members = useApi(`/projects/${target.id}/users`, { per_page: 100 }).data || [];
   const issue = /^(\d+)-/.exec(source)?.[1];
@@ -86,7 +87,6 @@ function Proposal({ project, scope, at, level, target, source, branch, toOrigin,
   return (
     <>
       <PageHead title={t("New merge request")} sub={<>{t("From")} <code>{source}</code> {t("into")} <code>{toOrigin ? `${target.path_with_namespace}:${branch}` : branch}</code> <button type="button" className="link" onClick={change}>{t("Change branches")}</button></>} />
-      {compare.error && <Alert kind="danger">{compare.error.message}</Alert>}
       {compare.data && !commits.length && <Alert kind="warning">{t("{source} has no commit which isn't in {target} yet.", { source, target: branch })}</Alert>}
       <Card>
         <Form submit={t("Create merge request")} onSubmit={create} onCancel={() => navigate(-1)}

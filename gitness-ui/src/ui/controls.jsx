@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FiCheck, FiChevronDown, FiCopy, FiSearch, FiX } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
-import { attempt, toast } from "./toast";
+import { attempt, doneText, leaveDialog, toast } from "./toast";
 
 /** A button, or a link looking like one when it has `to` or `href`. kind: confirm, danger, default, ghost. */
 export function Button({ kind = "default", small, icon: Icon, to, href, busy, className = "", children, type = "button", ...rest }) {
@@ -18,7 +18,7 @@ export function Button({ kind = "default", small, icon: Icon, to, href, busy, cl
   return <button className={cls} type={type} disabled={busy || rest.disabled} aria-busy={busy || undefined} {...rest}>{inside}</button>;
 }
 
-/** A button which runs an async action, disabled meanwhile, and tells when it fails. */
+/** A button which runs an async action, disabled meanwhile, and tells how it went. `done`: the text of the green toast. */
 export function Action({ run, done, confirm, confirmLabel, ...rest }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -29,7 +29,7 @@ export function Action({ run, done, confirm, confirmLabel, ...rest }) {
   }, []);
   const go = async () => {
     setBusy(true);
-    await attempt(run, done);
+    await attempt(run, done ?? doneText([rest.children, confirmLabel, rest.title].find((x) => typeof x === "string")));
     if (!mounted.current) return;
     setBusy(false);
     setAsking(false);
@@ -55,6 +55,10 @@ export function Modal({ title, onClose, footer, wide, children }) {
     const dialog = ref.current;
     if (!dialog.open) dialog.showModal();
     return () => dialog.close();
+  }, []);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => leaveDialog(dialog);
   }, []);
   return (
     <dialog ref={ref} className={`modal${wide ? " modal-wide" : ""}`} aria-labelledby={id}

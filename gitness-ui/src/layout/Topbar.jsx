@@ -23,7 +23,7 @@ export default function Topbar({ onMenu, project, group }) {
     const text = new FormData(e.target).get("search").trim();
     if (text) navigate(`/search?${new URLSearchParams({ search: text, ...(project && { project_id: project.id }) })}`);
   };
-  const leave = () => attempt(signOut).then((r) => r && navigate("/users/sign_in"));
+  const leave = () => attempt(signOut, "").then((r) => r && navigate("/users/sign_in"));
   const languages = (
     <>
       <MenuTitle icon={FiGlobe}>{t("Language")}</MenuTitle>

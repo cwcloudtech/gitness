@@ -81,7 +81,7 @@ export function Assistant() {
         } else {
           const why = { ai_refused: t("The AI provider refused the question."), ai_unreachable: t("The AI provider can't be reached.") }[error.data?.code] || error.message;
           setMessages((m) => [...m, { role: "error", text: why, console: chatText(error), reproduce: reproduceText(error.data || {}, true) }]);
-          toast.error(why);
+          toast.error({ message: why, cid: error.cid });
         }
       }
     }

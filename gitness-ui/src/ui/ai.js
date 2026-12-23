@@ -19,7 +19,7 @@ const none = () => t("none (network error or timeout)");
 export const testText = (r) =>
   lines([[t("HTTP code"), r.http_code ?? none()], [t("Endpoint"), r.endpoint], [t("Step"), r.step && step(r.step)], ["Cid", r.cid], [t("Duration"), r.duration_ms !== undefined ? `${r.duration_ms} ms` : ""]], pretty(r.body));
 
-export const errorText = (e, name) => lines([[t("HTTP code"), e.status || none()], [t("Step"), step(name)], ["Cid", e.data?.cid], [t("Message"), e.message]], pretty(e.data));
+export const errorText = (e, name) => lines([[t("HTTP code"), e.status || none()], [t("Step"), step(name)], ["Cid", e.cid], [t("Message"), e.message]], pretty(e.data));
 
 const quote = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
 const headers = (r) => Object.entries(r.headers || {}).sort(([a], [b]) => a.localeCompare(b));

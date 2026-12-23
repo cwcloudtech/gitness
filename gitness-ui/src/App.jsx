@@ -12,25 +12,28 @@ import { useApi } from "./lib/useApi";
 import { UserPage, find, groupRoutes, legacy, parse, projectRoutes, rootRoutes } from "./routes";
 import { Failure, Skeleton } from "./ui/bits";
 import { Button } from "./ui/controls";
-import { Toasts } from "./ui/toast";
+import { Toasts, toast } from "./ui/toast";
 
 whenSignedOut(() => setUser(null));
+
+const outdated = (error) => /dynamically imported module|importing a module/i.test(error.message);
 
 /** A page which breaks doesn't take the others down. A missing file means that a new version is out. */
 class Boundary extends Component {
   state = {};
   static getDerivedStateFromError = (error) => ({ error });
+  componentDidCatch(error) {
+    if (!outdated(error)) toast.error(error);
+  }
   componentDidUpdate(old) {
     if (this.state.error && old.at !== this.props.at) this.setState({ error: undefined });
   }
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
-    const outdated = /dynamically imported module|importing a module/i.test(error.message);
     return (
       <div className="empty" role="alert">
-        <h2>{outdated ? t("A new version is available") : t("This page has a problem")}</h2>
-        {!outdated && <p>{error.message}</p>}
+        <h2>{outdated(error) ? t("A new version is available") : t("This page has a problem")}</h2>
         <Button kind="confirm" onClick={() => window.location.reload()}>{t("Reload the page")}</Button>
       </div>
     );
@@ -141,12 +144,14 @@ export default function App() {
     if (type !== "POP") window.scrollTo(0, 0);
   }, [pathname, type]);
   return (
-    <div key={lang}>
-      {kind === "root" && <Root rest={rest} />}
-      {kind === "project" && <ProjectArea key={full} full={full} rest={rest} />}
-      {kind === "group" && <GroupArea key={full} full={full} rest={rest} />}
-      {kind === "namespace" && <NamespaceArea key={full} full={full} />}
+    <>
+      <div key={lang}>
+        {kind === "root" && <Root rest={rest} />}
+        {kind === "project" && <ProjectArea key={full} full={full} rest={rest} />}
+        {kind === "group" && <GroupArea key={full} full={full} rest={rest} />}
+        {kind === "namespace" && <NamespaceArea key={full} full={full} />}
+      </div>
       <Toasts />
-    </div>
+    </>
   );
 }

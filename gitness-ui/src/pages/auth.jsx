@@ -10,6 +10,7 @@ import { session, setUser } from "../lib/session";
 import { Alert } from "../ui/bits";
 import { Form } from "../ui/form";
 import { Button, Select } from "../ui/controls";
+import { useErrorToast } from "../ui/toast";
 
 const icons = { google: FaGoogle, github: FaGithub };
 
@@ -66,7 +67,7 @@ const Ask = ({ title, path, submit }) => {
   if (sent) return <Notice title={title}>{t("If an account has this address, an e-mail is on its way.")}</Notice>;
   return (
     <Shell title={title}>
-      <Form submit={submit} onSubmit={async (form) => { await api.post(path, form); setSent(true); }} fields={[{ name: "email", label: t("Email"), type: "email", required: true, autoComplete: "email", autoFocus: true }]} />
+      <Form quiet submit={submit} onSubmit={async (form) => { await api.post(path, form); setSent(true); }} fields={[{ name: "email", label: t("Email"), type: "email", required: true, autoComplete: "email", autoFocus: true }]} />
       <p><Link to="/users/sign_in">{t("Sign in")}</Link></p>
     </Shell>
   );
@@ -90,7 +91,7 @@ export function NewPassword() {
   if (done) return <Notice title={title}>{t("Your password is changed")}</Notice>;
   return (
     <Shell title={title}>
-      <Form submit={t("Save password")}
+      <Form quiet submit={t("Save password")}
         onSubmit={async ({ password, again }) => {
           if (again !== password) throw new Error(t("The two passwords are different."));
           await api.post("/v1/password/reset", { token, password }).catch((e) => { throw e.data?.code === "invalid_link" ? new Error(t("This link is invalid, already used or too old: ask for another one.")) : e; });
@@ -114,7 +115,7 @@ export function Confirmation() {
   if (done) return <Notice title={title}>{t("{address} is confirmed.", { address: done })}</Notice>;
   return (
     <Shell title={title}>
-      <Form submit={t("Confirm my address")} fields={[]}
+      <Form quiet submit={t("Confirm my address")} fields={[]}
         onSubmit={async () => {
           const res = await api.post("/v1/confirmation", { token }).catch((e) => { throw e.data?.code === "invalid_link" ? new Error(t("This link is invalid, already used or too old: ask for another one.")) : e; });
           const { user } = session.get();
@@ -134,6 +135,8 @@ export function SignIn() {
   const { state } = useLocation();
   const [mfa, setMfa] = useState(!!pending || query.get("mfa_required") === "true");
   const [unconfirmed, setUnconfirmed] = useState(false);
+  const refused = refusals()[query.get("error")] || (query.get("error") && t("The provider refused the sign-in."));
+  useErrorToast(refused && { message: refused, cid: query.get("cid")?.slice(0, 40) });
   if (user) return <Navigate to={next} replace />;
 
   const signIn = async ({ login, password }) => {
@@ -148,16 +151,13 @@ export function SignIn() {
   if (mfa)
     return (
       <Shell title={t("Two-factor authentication")}>
-        <Form key="mfa" submit={t("Verify")} onSubmit={check} onCancel={() => setMfa(false)}
+        <Form quiet key="mfa" submit={t("Verify")} onSubmit={check} onCancel={() => setMfa(false)}
           fields={[{ name: "code", label: t("Code"), required: true, inputMode: "numeric", autoComplete: "one-time-code", autoFocus: true, hint: t("The code of your authenticator app, or a recovery code.") }]} />
       </Shell>
     );
-  const refused = refusals()[query.get("error")] || (query.get("error") && t("The provider refused the sign-in."));
-  const cid = query.get("cid");
   return (
     <Shell title={t("Sign in to gitness")}>
-      {refused && <Alert kind="danger">{refused}{cid && ` (ref: ${cid.slice(0, 40)})`}</Alert>}
-      <Form submit={t("Sign in")} onSubmit={signIn}
+      <Form quiet submit={t("Sign in")} onSubmit={signIn}
         fields={[
           { name: "login", label: t("Username or email"), required: true, autoComplete: "username", autoFocus: true, autoCapitalize: "none" },
           { name: "password", label: t("Password"), type: "password", required: true, autoComplete: "current-password" },
@@ -181,7 +181,7 @@ export function SignUp() {
   if (!config.signup_enabled) return <Navigate to="/users/sign_in" replace />;
   return (
     <Shell title={t("Register")}>
-      <Form submit={t("Register")} onSubmit={async (form) => { const res = await api.post("/v1/signup", form); if (res.user) setUser(res.user); else setWaiting(res.code); }}
+      <Form quiet submit={t("Register")} onSubmit={async (form) => { const res = await api.post("/v1/signup", form); if (res.user) setUser(res.user); else setWaiting(res.code); }}
         fields={[
           { name: "name", label: t("Full name"), required: true, autoComplete: "name" },
           { name: "username", label: t("Username"), required: true, autoComplete: "username", pattern: "[a-zA-Z0-9_][a-zA-Z0-9_.\\-]*", autoCapitalize: "none" },

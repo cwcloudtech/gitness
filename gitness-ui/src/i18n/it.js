@@ -1297,4 +1297,6 @@ export default {
   "You don't follow this discussion.": "Non segui questa discussione.",
   "{n} e-mail wasn't sent.": "{n} e-mail non è stata inviata.",
   "{n} e-mails weren't sent.": "{n} e-mail non sono state inviate.",
+  "{action}: done": "{action}: fatto",
+  "{name} is uploaded": "{name} è stato caricato",
 };
