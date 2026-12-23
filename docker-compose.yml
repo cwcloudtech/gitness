@@ -111,6 +111,21 @@ services:
     stop_grace_period: 1h5m
     restart: unless-stopped
 
+  # docker compose --profile doc up -d: the website and the documentation, on the port 3001
+  doc:
+    profiles: [doc]
+    image: ${CI_REGISTRY:-rg.fr-par.scw.cloud/gitness-rricsn}/gitness-doc:${GITNESS_DOC_VERSION:-latest}
+    build:
+      context: gitness-doc
+      target: doc
+    environment:
+      GITNESS_DOC_URL: ${GITNESS_DOC_URL:-http://localhost:3001}
+      CWCLOUD_API_URL: ${CWCLOUD_API_URL:-https://api.cwcloud.tech}
+      CWCLOUD_CONTACT_FORM_ID: ${CWCLOUD_CONTACT_FORM_ID:-}
+    ports:
+      - "3001:80"
+    restart: unless-stopped
+
 volumes:
   migrations:
   runner-data:

@@ -17,6 +17,7 @@ sources_of() {
     api) echo "gitness-api gitness-db/migrations Dockerfile" ;;
     ui) echo "gitness-ui .docker Dockerfile" ;;
     runner) echo "gitness-runner" ;;
+    doc) echo "gitness-doc" ;;
     *) echo "❌ Unknown image: ${1}" >&2; return 1 ;;
   esac
 }

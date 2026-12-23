@@ -100,9 +100,9 @@ A GitLab created before 2024 keeps `integer` ids where the newer ones have `bigi
 
 Checked on PostgreSQL 13 with the schema of 19.7 and 535 columns in `integer`, next to a new database: same rights and same answers for the 240 `GET` routes, projects, groups, merge requests, pipelines and runners, without any SQL error.
 
-### Documentation site (begun in 0.0.6)
+### Documentation site (0.0.7)
 
-`gitness-doc` is a Docusaurus site like the wiki of uprodit (English, French in `i18n/fr`, local search), with a contact form which uses the `contactreq` API of cwcloud like cwcloud-website. The home page (`src/pages/index.mdx`, French in `i18n/fr/docusaurus-plugin-content-pages`) has the blocks and the image slider of cwmerch.eu, with screenshots of a demonstration instance in both languages; the documentation is under `/docs`. Still to do: a benchmark on the home page, the nginx image and its delivery, the deployment by the ansible role.
+`gitness-doc` is a Docusaurus site like the wiki of uprodit (English, French in `i18n/fr`, local search), with a contact form which uses the `contactreq` API of cwcloud like cwcloud-website. The home page (`src/pages/index.mdx`, French in `i18n/fr/docusaurus-plugin-content-pages`) has the blocks and the image slider of cwmerch.eu, with screenshots of a demonstration instance in both languages; the documentation is under `/docs`. The `gitness-doc` image (nginx) is delivered with the others: its address and the contact form are environment variables, written in the site when it starts. The `gitness` role of infra-playbook deploys it when `gitness_doc_enabled` is true, on https://www.gitness.eu for cwcloud. Still to do: a benchmark on the home page.
 
 ### Reference projects
 

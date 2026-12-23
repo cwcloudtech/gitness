@@ -4,9 +4,9 @@
 For each project of ci/app/upgrades/<branch>.json (the branch the pipeline runs on,
 CI_COMMIT_BRANCH), after the delivery of the images:
   * clones the infrastructure repository;
-  * sets the tags of the images in its yaml file: gitness_api_image_tag, gitness_ui_image_tag
-    and gitness_runner_image_tag (or the project's "api_key", "ui_key" and "runner_key", empty
-    for an image which this project doesn't deploy).
+  * sets the tags of the images in its yaml file: gitness_api_image_tag, gitness_ui_image_tag,
+    gitness_runner_image_tag and gitness_doc_image_tag (or the project's "api_key", "ui_key",
+    "runner_key" and "doc_key", empty for an image which this project doesn't deploy).
     Only the images which exist with this version: the ones whose sources haven't changed
     aren't delivered, and keep the tag they have;
   * adds the Flyway migrations it doesn't have yet in the project's "migration_path", if it
@@ -24,7 +24,7 @@ Environment:
   WORK_DIR          where the repositories are cloned (default: /root/gitness)
 
 Project fields: git (with $$CREDS), cred, name (clone directory, unique), yaml_path, and
-optionally migration_path, api_key, ui_key, runner_key. For example:
+optionally migration_path, api_key, ui_key, runner_key, doc_key. For example:
 
   [
     {
@@ -50,10 +50,10 @@ CONFIG = os.getenv("UPGRADE_CONFIG") or os.getenv("CI_COMMIT_BRANCH") or "main"
 DRY_RUN = os.getenv("DRY_RUN", "").lower() not in ("", "0", "false", "no")
 WORK_DIR = os.getenv("WORK_DIR", "/root/gitness")
 
-APPS = ("api", "ui", "runner")
+APPS = ("api", "ui", "runner", "doc")
 MIGRATIONS = "./gitness-db/migrations"
 # The migrations, the .conf which goes with one of them, and what runs before them.
-FLYWAY_FILE = re.compile(r"^([VR]\d*(_\d+)*__.+\.sql(\.conf)?|before(Migrate|Validate)\.sql)$")
+FLYWAY_FILE = re.compile(r"^([VR]\d*(_\d+)*__.+\.sql(\.conf)?|before(Migrate|EachMigrate|Validate)\.sql)$")
 
 
 def fail(msg):

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-#? deliver.sh {api|ui|runner}: builds, pushes and scans an image, when what it's made of
+#? deliver.sh {api|ui|runner|doc}: builds, pushes and scans an image, when what it's made of
 #? has changed since the last one that was delivered (its revision is one of its labels).
 #? FORCE_DELIVER=true builds it anyway.
 

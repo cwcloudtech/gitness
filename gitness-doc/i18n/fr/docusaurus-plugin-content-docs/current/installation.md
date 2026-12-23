@@ -73,7 +73,7 @@ Ce runner utilise le socket Docker de la machine : la personne qui écrit un pip
 
 ### Choisir les images
 
-Les images publiées sont dans le registre public `rg.fr-par.scw.cloud/gitness-rricsn` : `gitness-api`, `gitness-ui` et `gitness-runner`. Sans rien dans `.env`, le tag est `latest`. Pour rester sur une version, ou utiliser votre propre registre :
+Les images publiées sont dans le registre public `rg.fr-par.scw.cloud/gitness-rricsn` : `gitness-api`, `gitness-ui`, `gitness-runner` et `gitness-doc` (ce site). Sans rien dans `.env`, le tag est `latest`. Pour rester sur une version, ou utiliser votre propre registre :
 
 ```shell
 CI_REGISTRY=rg.fr-par.scw.cloud/gitness-rricsn

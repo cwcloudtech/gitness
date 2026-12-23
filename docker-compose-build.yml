@@ -29,3 +29,14 @@ services:
         REVISION: ${REVISION:-unknown}
         IMAGE: ${CI_REGISTRY:-local}/gitness-runner:${VERSION}
       labels: *labels
+
+  doc:
+    image: ${CI_REGISTRY:-local}/gitness-doc:${VERSION}
+    build:
+      context: gitness-doc
+      dockerfile: Dockerfile
+      target: doc
+      args:
+        VERSION: ${VERSION}
+        REVISION: ${REVISION:-unknown}
+      labels: *labels

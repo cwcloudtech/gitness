@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://gitness-doc.invalid/sitemap.xml
+Sitemap: https://gitness-doc.invalid/fr/sitemap.xml

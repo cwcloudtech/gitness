@@ -1,6 +1,6 @@
 # Each push to main is first mirrored on GitHub.
 # On a push to main: lint, unit tests and gosec. When VERSION has changed as well, the
-# images of the API, the interface and the runner whose sources have changed are delivered,
+# images of the API, the interface, the runner and the documentation whose sources have changed are delivered,
 # with the tags <version> and latest, then the deployments of ci/app/upgrades are upgraded.
 # On a tag: the binaries and the packages of the CLI and of the runner, in a release.
 
@@ -43,6 +43,16 @@ ui:
   rules:
     - if: *pushed
       changes: [gitness-ui/**/*, Dockerfile, ci/ui/**/*, VERSION]
+  tags:
+    - imagesbuilder
+
+doc:
+  stage: validate
+  script:
+    - setsid ./ci/doc/validate.sh
+  rules:
+    - if: *pushed
+      changes: [gitness-doc/**/*, ci/doc/**/*, VERSION]
   tags:
     - imagesbuilder
 
@@ -89,7 +99,7 @@ deliver:
     GIT_DEPTH: 0
   parallel:
     matrix:
-      - APP: [api, ui, runner]
+      - APP: [api, ui, runner, doc]
   resource_group: deliver-$APP
   script:
     - setsid ./ci/app/prune.sh

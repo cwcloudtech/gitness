@@ -73,7 +73,7 @@ This runner uses the Docker socket of the machine: whoever writes a pipeline can
 
 ### Choose the images
 
-The published images are in the public registry `rg.fr-par.scw.cloud/gitness-rricsn`: `gitness-api`, `gitness-ui` and `gitness-runner`. Without anything in `.env`, the tag is `latest`. To stay on a version, or to use your own registry:
+The published images are in the public registry `rg.fr-par.scw.cloud/gitness-rricsn`: `gitness-api`, `gitness-ui`, `gitness-runner` and `gitness-doc` (this site). Without anything in `.env`, the tag is `latest`. To stay on a version, or to use your own registry:
 
 ```shell
 CI_REGISTRY=rg.fr-par.scw.cloud/gitness-rricsn

@@ -1,7 +1,7 @@
 import {themes} from 'prism-react-renderer';
 
-// The address of the site is only known when the container starts: the Dockerfile turns this
-// one into ${GITNESS_DOC_URL}, which envsubst replaces.
+// The address of the site is only known when the container starts: nginx/30-gitness-doc.sh
+// replaces this one with GITNESS_DOC_URL.
 const url = 'https://gitness-doc.invalid';
 const description = 'Documentation of gitness, a lighter, open source remake of GitLab CE';
 
