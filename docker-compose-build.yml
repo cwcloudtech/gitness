@@ -27,4 +27,5 @@ services:
       args:
         VERSION: ${VERSION}
         REVISION: ${REVISION:-unknown}
+        IMAGE: ${CI_REGISTRY:-local}/gitness-runner:${VERSION}
       labels: *labels

@@ -69,6 +69,11 @@ spec:
             - {name: GITNESS_URL, value: "http://{{ $name }}-ui.{{ .Release.Namespace }}:{{ .Values.ui.port }}"}
             - {name: GITNESS_RUNNER_CLONE_URL, value: "http://{{ $name }}-ui.{{ .Release.Namespace }}:{{ .Values.ui.port }}"}
             - {name: GITNESS_RUNNER_EXECUTOR, value: kubernetes}
+            # Next to each job, the same image as the runner
+            - {name: GITNESS_RUNNER_HELPER_IMAGE, value: {{ printf "%s/gitness-runner:%s" .Values.image.repository .Values.runner.tag | quote }}}
+            {{- with .Values.image.pullSecrets }}
+            - {name: GITNESS_RUNNER_KUBERNETES_PULL_SECRETS, value: {{ $n := list }}{{ range . }}{{ $n = append $n .name }}{{ end }}{{ join "," $n | quote }}}
+            {{- end }}
             - {name: GITNESS_RUNNER_KUBERNETES_NAMESPACE, value: {{ .Release.Namespace }}}
             {{- range $k, $v := .Values.runner.extra_env }}
             - {name: {{ $k }}, value: {{ $v | quote }}}

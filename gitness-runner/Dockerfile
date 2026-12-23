@@ -18,7 +18,9 @@ CMD ["go", "test", "-v", "./..."]
 # The runner, and the helper started next to each job.
 FROM alpine:${ALPINE_VERSION} AS runner
 RUN apk add --no-cache bash ca-certificates git git-lfs openssh-client tzdata
-ENV GITNESS_RUNNER_DATA=/data
+# The helper next to the jobs is this same image: its full name, when it comes from a registry.
+ARG IMAGE=""
+ENV GITNESS_RUNNER_DATA=/data GITNESS_RUNNER_HELPER_IMAGE=${IMAGE}
 VOLUME /data
 COPY --from=build /out/gitness-runner /usr/bin/gitness-runner
 EXPOSE 9252

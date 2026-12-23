@@ -29,7 +29,7 @@ const art = `       _  _
 \__, ||_| \__||_||_|\___|/__//__/     |_|   \_,_||_||_||_||_|\___||_|
 |___/`
 
-const usage = `Runs the CI jobs of gitness, or of a GitLab. It's configured by environment variables only: see the README.
+const usage = `Runs the CI jobs of gitness, or of a GitLab. It's configured by environment variables only: see gitness-doc/runners.md.
 
   gitness-runner            takes jobs and runs them
   gitness-runner version    shows the version
