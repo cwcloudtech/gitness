@@ -686,10 +686,10 @@ func (s *API) jobPayload(ctx context.Context, p *core.Project, b *build, r *runn
 	l.add("CI_PIPELINE_ID", fmt.Sprint(pipe.ID), "CI_PIPELINE_URL", s.WebURL("%s/-/pipelines/%d", p.FullPath, pipe.ID), "CI_JOB_ID", fmt.Sprint(b.ID), "CI_JOB_URL", s.WebURL("%s/-/jobs/%d", p.FullPath, b.ID))
 	l.secret("CI_JOB_TOKEN", token)
 	l.add("CI_JOB_STARTED_AT", b.StartedAt.UTC().Format(time.RFC3339), "CI_JOB_STARTED_AT_SLUG", ci.Slug(b.StartedAt.UTC().Format(time.RFC3339)), "CI_JOB_RETRY_COUNT", fmt.Sprint(tries))
-	if s.Cfg.Registry != "" {
-		l.add("CI_REGISTRY_USER", "gitlab-ci-token")
-		l.secret("CI_REGISTRY_PASSWORD", token)
-	}
+	// Even without a registry, like GitLab: a project which sets CI_REGISTRY and
+	// CI_REGISTRY_PASSWORD in its variables counts on this user.
+	l.add("CI_REGISTRY_USER", "gitlab-ci-token")
+	l.secret("CI_REGISTRY_PASSWORD", token)
 	l.secret("CI_REPOSITORY_URL", clone)
 	if user, password, err := s.deployToken(ctx, p.ID); err != nil {
 		return nil, err

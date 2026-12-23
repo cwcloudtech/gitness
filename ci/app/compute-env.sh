@@ -5,6 +5,7 @@ export VERSION="$(grep -oE "^[0-9\.]+$" VERSION)"
 export VERSION_SHA="${VERSION}-${CI_COMMIT_SHORT_SHA:-local}"
 export REVISION="${CI_COMMIT_SHA:-$(git rev-parse HEAD)}"
 export CI_REGISTRY="${CI_REGISTRY:-local}"
+export CI_REGISTRY_USER="${CI_REGISTRY_USERNAME:-${CI_REGISTRY_USER:-gitlab-ci-token}}"
 export CI_SCAN_EXIT_CODE="${CI_SCAN_EXIT_CODE:-0}"
 export CI_SCAN_SEVERITY="${CI_SCAN_SEVERITY:-CRITICAL}"
 
