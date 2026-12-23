@@ -9,18 +9,19 @@ import { toast } from "./toast";
 
 export const Time = ({ at }) => (at ? <time dateTime={at} title={dateTime(at)}>{timeAgo(at)}</time> : null);
 
-const hue = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+// The colors of GitLab, picked by the id like it does: a project keeps the one it had.
+const tones = ["red", "purple", "purple", "blue", "green", "orange", "neutral"];
+const toneOf = (of, name) => tones[(of?.id ?? [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7)) % tones.length];
 
-/** The picture of someone or something, or its first letter. */
+/** The picture of someone or something, or its first letter. Nothing is behind a picture: it may be transparent. */
 export function Avatar({ of, size = 24, square, title }) {
-  const [broken, setBroken] = useState(false);
-  const name = of?.name || of?.username || "?";
-  const style = { width: size, height: size, fontSize: size * 0.45 };
-  const cls = `avatar${square ? " avatar-square" : ""}`;
+  const [broken, setBroken] = useState(null);
+  const name = String(of?.name || of?.username || "?");
+  const picture = of?.avatar_url !== broken && of?.avatar_url;
+  const cls = `avatar${square ? " avatar-square" : ""}${square && size >= 48 ? " avatar-large" : ""}${picture ? "" : ` avatar-letter tone-${toneOf(of, name)}`}`;
   return (
-    <span className={`${cls} avatar-letter`} style={{ ...style, "--hue": hue(name) }} title={title} aria-hidden>
-      {name[0].toUpperCase()}
-      {of?.avatar_url && !broken && <img src={of.avatar_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />}
+    <span className={cls} style={{ width: size, height: size, fontSize: size * 0.42 }} title={title} aria-hidden>
+      {picture ? <img src={picture} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(picture)} /> : [...name][0].toUpperCase()}
     </span>
   );
 }

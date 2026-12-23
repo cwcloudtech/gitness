@@ -104,6 +104,12 @@ Checked on PostgreSQL 13 with the schema of 19.7 and 535 columns in `integer`, n
 
 `gitness-doc` is a Docusaurus site like the wiki of uprodit (English, French in `i18n/fr`, local search), with a contact form which uses the `contactreq` API of cwcloud like cwcloud-website. The home page (`src/pages/index.mdx`, French in `i18n/fr/docusaurus-plugin-content-pages`) has the blocks and the image slider of cwmerch.eu, with screenshots of a demonstration instance in both languages; the documentation is under `/docs`. The `gitness-doc` image (nginx) is delivered with the others: its address and the contact form are environment variables, written in the site when it starts. The `gitness` role of infra-playbook deploys it when `gitness_doc_enabled` is true, on https://www.gitness.eu for cwcloud. Still to do: a benchmark on the home page.
 
+### Look of GitLab (1.0.0)
+
+* `Avatar` (`src/ui/bits.jsx`): nothing is drawn behind a picture, which may be transparent. Without one, the letter has GitLab's translucent colors, picked by the id like GitLab does.
+* `src/ui/ci.jsx`: the status icons of `@gitlab/svgs` (MIT) and GitLab's colors. Like in GitLab, the icon of what runs doesn't turn.
+* `src/styles.css`: the palette of `@gitlab/ui` (MIT), the page as a sheet on the frame, and the glow of the frame and of the sign-in page, made of CSS gradients instead of GitLab's pictures.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.
