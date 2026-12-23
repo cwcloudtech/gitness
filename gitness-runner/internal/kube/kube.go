@@ -1,0 +1,223 @@
+// Package kube is a small client of the Kubernetes API.
+package kube
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// M is a JSON object.
+type M = map[string]any
+
+const account = "/var/run/secrets/kubernetes.io/serviceaccount/"
+
+// Client calls the API in a namespace.
+type Client struct {
+	Namespace string
+	base      *url.URL
+	token     string
+	tls       *tls.Config
+	http      *http.Client
+}
+
+// Error is an error told by the API.
+type Error struct {
+	Code    int
+	Message string
+}
+
+func (e *Error) Error() string { return "kubernetes: " + e.Message }
+
+// New makes a client. Without an address, it's the one of the cluster the program runs in.
+func New(address, token, caFile, namespace string) (*Client, error) {
+	if address == "" {
+		host, port := os.Getenv("KUBERNETES_SERVICE_HOST"), os.Getenv("KUBERNETES_SERVICE_PORT")
+		if host == "" {
+			return nil, errors.New("not in a cluster: GITNESS_RUNNER_KUBERNETES_URL is needed")
+		}
+		address = "https://" + net.JoinHostPort(host, port)
+		if caFile == "" {
+			caFile = account + "ca.crt"
+		}
+	}
+	if namespace == "" {
+		b, _ := os.ReadFile(account + "namespace")
+		if namespace = strings.TrimSpace(string(b)); namespace == "" {
+			namespace = "default"
+		}
+	}
+	base, err := url.Parse(address)
+	if err != nil {
+		return nil, err
+	}
+	c := &Client{Namespace: namespace, base: base, token: token, tls: &tls.Config{ServerName: base.Hostname()}}
+	if caFile != "" {
+		ca, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, err
+		}
+		c.tls.RootCAs = x509.NewCertPool()
+		c.tls.RootCAs.AppendCertsFromPEM(ca)
+	}
+	c.http = &http.Client{Transport: &http.Transport{TLSClientConfig: c.tls}}
+	return c, nil
+}
+
+func (c *Client) request(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.base.String(), "/")+"/api/v1/namespaces/"+c.Namespace+path, body)
+	if err != nil {
+		return nil, err
+	}
+	token := c.token
+	if token == "" { // read each time: Kubernetes renews it
+		b, _ := os.ReadFile(account + "token")
+		token = strings.TrimSpace(string(b))
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	return req, nil
+}
+
+// Call sends in and reads the answer in out. Both can be nil. The path starts after the namespace.
+func (c *Client) Call(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := c.request(ctx, method, path, body)
+	if err != nil {
+		return err
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		return readError(res)
+	}
+	switch w := out.(type) {
+	case nil:
+		_, err = io.Copy(io.Discard, res.Body)
+	case io.Writer:
+		_, err = io.Copy(w, res.Body)
+	default:
+		err = json.NewDecoder(res.Body).Decode(out)
+	}
+	return err
+}
+
+func readError(res *http.Response) error {
+	b, _ := io.ReadAll(io.LimitReader(res.Body, 8192))
+	var e struct{ Message string }
+	if json.Unmarshal(b, &e) != nil || e.Message == "" {
+		e.Message = fmt.Sprintf("the API answered %d %s", res.StatusCode, bytes.TrimSpace(b))
+	}
+	return &Error{res.StatusCode, e.Message}
+}
+
+// Exec runs a command in a container, gives it stdin and copies its output. It returns its exit code.
+// The protocol can't tell the end of stdin: the command has to stop by itself.
+func (c *Client) Exec(ctx context.Context, pod, container string, command []string, stdin string, out io.Writer) (int, error) {
+	q := url.Values{"container": {container}, "command": command, "stdin": {"1"}, "stdout": {"1"}, "stderr": {"1"}}
+	req, err := c.request(ctx, "GET", "/pods/"+pod+"/exec?"+q.Encode(), nil)
+	if err != nil {
+		return 0, err
+	}
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Close()
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
+	s, err := upgrade(conn, req, "v4.channel.k8s.io")
+	if err != nil {
+		return 0, err
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go s.keepAlive(done)
+	go func() {
+		for text := stdin; len(text) > 0; {
+			n := min(len(text), 32<<10)
+			if s.write(opBinary, append([]byte{0}, text[:n]...)) != nil {
+				return
+			}
+			text = text[n:]
+		}
+	}()
+	for {
+		message, err := s.read()
+		if ctx.Err() != nil {
+			return 0, context.Cause(ctx)
+		}
+		if err != nil {
+			return 0, fmt.Errorf("the connection to the container was cut: %w", err)
+		}
+		if len(message) == 0 {
+			continue
+		}
+		switch message[0] { // the channel
+		case 1, 2:
+			if _, err := out.Write(message[1:]); err != nil {
+				return 0, err
+			}
+		case 3:
+			return exitCode(message[1:])
+		}
+	}
+}
+
+func (c *Client) dial(ctx context.Context) (net.Conn, error) {
+	d := &net.Dialer{Timeout: 10 * time.Second}
+	host := c.base.Host
+	if c.base.Scheme == "https" {
+		if c.base.Port() == "" {
+			host += ":443"
+		}
+		return (&tls.Dialer{NetDialer: d, Config: c.tls}).DialContext(ctx, "tcp", host)
+	}
+	if c.base.Port() == "" {
+		host += ":80"
+	}
+	return d.DialContext(ctx, "tcp", host)
+}
+
+// exitCode reads the status sent at the end of a command.
+func exitCode(status []byte) (int, error) {
+	var st struct {
+		Status, Reason, Message string
+		Details                 struct {
+			Causes []struct{ Reason, Message string }
+		}
+	}
+	if err := json.Unmarshal(status, &st); err != nil {
+		return 0, err
+	}
+	if st.Status == "Success" {
+		return 0, nil
+	}
+	for _, cause := range st.Details.Causes {
+		if n, err := strconv.Atoi(cause.Message); cause.Reason == "ExitCode" && err == nil {
+			return n, nil
+		}
+	}
+	return 0, &Error{0, st.Message}
+}

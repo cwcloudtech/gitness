@@ -1,0 +1,239 @@
+package cmd
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"gitness-cli/cmd/ai/mcp"
+
+	"github.com/spf13/cobra"
+)
+
+// server answers the routes ("GET /projects/1": body, without /api/v4) and keeps the requests.
+func server(t *testing.T, routes map[string]string) *[]string {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		seen = append(seen, strings.TrimSpace(r.Method+" "+strings.TrimPrefix(r.URL.RequestURI(), "/api/v4")+" "+string(b)))
+		body, ok := routes[r.Method+" "+strings.TrimPrefix(r.URL.EscapedPath(), "/api/v4")]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			body = `{"message":"404 Not Found"}`
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("GITNESS_URL", srv.URL)
+	t.Setenv("GITNESS_TOKEN", "t")
+	t.Setenv("GITNESS_PROJECT", "")
+	return &seen
+}
+
+func run(args ...string) (string, error) {
+	root := New("test")
+	var out bytes.Buffer
+	root.SetArgs(args)
+	root.SetOut(&out)
+	root.SetErr(&out)
+	err := root.Execute()
+	return out.String(), err
+}
+
+// The requests that the commands send.
+func TestRequests(t *testing.T) {
+	for _, c := range []struct {
+		args, want string
+	}{
+		{"issue ls -p a/b --labels bug,x --per-page 5", "GET /projects/a%2Fb/issues?labels=bug%2Cx&page=1&per_page=5"},
+		{"issue create -p 1 --title T --labels bug --confidential=false", `POST /projects/1/issues {"confidential":false,"labels":["bug"],"title":"T"}`},
+		{"issue close -p 1 3", `PUT /projects/1/issues/3 {"state_event":"close"}`},
+		{"issue note -p 1 3 --message hi", `POST /projects/1/issues/3/notes {"body":"hi"}`},
+		{"mr merge -p 1 3 --remove-source-branch --message m", `PUT /projects/1/merge_requests/3/merge {"merge_commit_message":"m","should_remove_source_branch":true}`},
+		{"branch delete -p 1 feat/x", "DELETE /projects/1/repository/branches/feat%2Fx"},
+		{"pipeline run -p 1 --ref main -V A=1 -V B=x=y", `POST /projects/1/pipeline {"ref":"main","variables":[{"key":"A","value":"1"},{"key":"B","value":"x=y"}]}`},
+		{"job ls -p 1 --scope failed,success", "GET /projects/1/jobs?page=1&per_page=20&scope%5B%5D=failed&scope%5B%5D=success"},
+		{"variable delete -p 1 A --environment prod", "DELETE /projects/1/variables/A?filter%5Benvironment_scope%5D=prod"},
+		{"variable group create -g a/b --key K --value v", `POST /groups/a%2Fb/variables {"key":"K","value":"v"}`},
+		{"runner pause 4", `PUT /runners/4 {"paused":true}`},
+		{"schedule run -p 1 2", "POST /projects/1/pipeline_schedules/2/play {}"},
+		{"project fork a/b --group c", `POST /projects/a%2Fb/fork {"namespace_path":"c"}`},
+		{"api -f a=true -f b=x /x", `POST /x {"a":true,"b":"x"}`},
+		{"api -X get -f a=1 /x?b=2", "GET /x?b=2&a=1"},
+		{"api /v1/session", "GET /v1/session"},
+	} {
+		seen := server(t, nil)
+		_, _ = run(strings.Fields(c.args)...)
+		if got := strings.Join(*seen, " | "); got != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.args, got, c.want)
+		}
+	}
+}
+
+func TestUsersAndGroupsByName(t *testing.T) {
+	seen := server(t, map[string]string{"GET /users": `[{"id":7}]`, "GET /groups/a%2Fb": `{"id":9}`, "POST /projects": `{}`, "PUT /projects/1/issues/2": `{}`})
+	if _, err := run("issue", "update", "2", "-p", "1", "--assignees", "@bob"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run("project", "create", "x", "-g", "a/b"); err != nil {
+		t.Fatal(err)
+	}
+	want := `GET /users?username=bob | PUT /projects/1/issues/2 {"assignee_ids":[7]} | GET /groups/a%2Fb?with_projects=false | POST /projects {"name":"x","namespace_id":9}`
+	if got := strings.Join(*seen, " | "); got != want {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestWatchAndLog(t *testing.T) {
+	pollEvery = time.Millisecond
+	step := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		status := map[bool]string{true: "running", false: "failed"}[step < 2]
+		switch r.URL.Path {
+		case "/api/v4/projects/1/jobs/5", "/api/v4/projects/1/pipelines/9":
+			step++
+			_, _ = w.Write([]byte(`{"id":9,"status":"` + map[bool]string{true: "running", false: "failed"}[step < 3] + `"}`))
+		case "/api/v4/projects/1/pipelines/9/jobs":
+			_, _ = w.Write([]byte(`[{"id":5,"name":"test","stage":"s","status":"` + status + `"}]`))
+		case "/api/v4/projects/1/jobs/5/trace":
+			_, _ = w.Write([]byte([]string{"", "a\nsection_st", "a\nsection_start:1:x\r\x1b[0Kb\n", "a\nsection_start:1:x\r\x1b[0Kb\nc\n"}[step]))
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("GITNESS_URL", srv.URL)
+	out, err := run("job", "log", "-f", "-p", "1", "5")
+	if out != "a\nb\nc\n" || err == nil {
+		t.Errorf("log %q, %v", out, err)
+	}
+	step = 0
+	out, err = run("pipeline", "watch", "-p", "1", "9")
+	if err == nil || strings.Count(out, "running") != 1 || !strings.Contains(out, "Pipeline 9: failed") {
+		t.Errorf("watch %q, %v", out, err)
+	}
+}
+
+func TestProjectPath(t *testing.T) {
+	for _, c := range [][3]string{
+		{"https://git.example.com/a/b.git", "https://git.example.com", "a/b"},
+		{"https://user:x@git.example.com/a/b/c", "https://git.example.com:8443", "a/b/c"},
+		{"https://git.example.com/forge/a/b.git", "https://git.example.com/forge", "a/b"},
+		{"git@git.example.com:a/b.git", "https://git.example.com", "a/b"},
+		{"ssh://git@git.example.com:2222/a/b.git", "https://git.example.com/forge", "a/b"},
+		{"git@github.com:a/b.git", "https://git.example.com", ""},
+		{"/srv/a.git", "https://git.example.com", ""},
+	} {
+		if got := projectPath(c[0], c[1]); got != c[2] {
+			t.Errorf("projectPath(%s, %s) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+func TestConfigure(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("GITNESS_URL", "")
+	t.Setenv("GITNESS_TOKEN", "")
+	if _, err := run("configure", "--url", "https://a.example.com/", "--token", "s3cret"); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := run("configure", "ls")
+	if !strings.Contains(out, "https://a.example.com/") || strings.Contains(out, "s3cret") {
+		t.Errorf("settings: %s", out)
+	}
+	info, err := os.Stat(os.Getenv("HOME") + "/.gitness/config")
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("file: %v %v", info, err)
+	}
+	if _, err := run("configure", "set", "nope", "x"); err == nil {
+		t.Error("an unknown setting is accepted")
+	}
+}
+
+func rpc(t *testing.T, h http.Handler, body string) map[string]any {
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var out struct {
+		Result map[string]any
+		Error  any
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if out.Error != nil {
+		return map[string]any{"error": out.Error}
+	}
+	return out.Result
+}
+
+func TestMCP(t *testing.T) {
+	seen := server(t, map[string]string{"POST /projects/a%2Fb/issues": `{"iid":1,"title":"T"}`, "GET /projects/a%2Fb": `{"id":3}`})
+	newRoot := func() *cobra.Command { return New("test") }
+	h := mcp.NewServer(newRoot, "test")
+
+	tools := map[string]mcp.Tool{}
+	for _, tool := range mcp.Tools(newRoot()) {
+		tools[tool.Name] = tool
+		if len(tool.Name) > 64 {
+			t.Errorf("%s: the name is too long", tool.Name)
+		}
+	}
+	for _, name := range []string{"gitness_configure", "gitness_configure_get", "gitness_ai_mcp", "gitness_project_clone", "gitness_mr_checkout", "gitness_job_artifacts", "gitness_pipeline_watch"} {
+		if _, ok := tools[name]; ok {
+			t.Errorf("%s is served", name)
+		}
+	}
+	// What a command does is read from its method.
+	for name, want := range map[string][2]bool{"gitness_issue_ls": {true, false}, "gitness_issue_create": {false, false}, "gitness_mr_create": {false, false}, "gitness_group_create": {false, false},
+		"gitness_pipeline_run": {false, false}, "gitness_project_delete": {false, true}, "gitness_api": {false, true}} {
+		if a := tools[name].Annotations; a.ReadOnly != want[0] || a.Destructive != want[1] {
+			t.Errorf("%s: %+v", name, a)
+		}
+	}
+	for _, c := range []struct {
+		args   map[string]any
+		writes bool
+	}{{map[string]any{"path": "/x"}, false}, {map[string]any{"path": "/x", "method": "get", "field": []any{"a=1"}}, false},
+		{map[string]any{"path": "/x", "field": []any{"a=1"}}, true}, {map[string]any{"path": "/x", "method": "DELETE"}, true}, {map[string]any{"path": "/x", "method": 1.0}, true}} {
+		if tools["gitness_api"].Writes(c.args) != c.writes {
+			t.Errorf("api %v: writes should be %v", c.args, c.writes)
+		}
+	}
+	if s := tools["gitness_api"].InputSchema["properties"].(map[string]any); s["input"] != nil {
+		t.Error("the agent could read the files of the machine")
+	}
+
+	// A comma, a dash or an option in a value stay a value.
+	out := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gitness_issue_create","arguments":{"project":"a/b","title":"--x","labels":["a,b","c \"d\""],"weight":3}}}`)
+	if out["isError"] != false || (*seen)[0] != `POST /projects/a%2Fb/issues {"labels":["a,b","c \"d\""],"title":"--x","weight":3}` {
+		t.Errorf("%v %v", out, *seen)
+	}
+	out = rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gitness_project_delete","arguments":{"project":"--help"}}}`)
+	if out["isError"] != true || (*seen)[1] != "DELETE /projects/--help" {
+		t.Errorf("%v %v", out, *seen)
+	}
+	if out := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gitness_project_get","arguments":{"project":"a/b","nope":1}}}`); out["isError"] != true {
+		t.Errorf("an unknown parameter is accepted: %v", out)
+	}
+	if out := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gitness_project_get","arguments":{"project":"a/b","output":"json"}}}`); !strings.Contains(out["content"].([]any)[0].(map[string]any)["text"].(string), `"id": 3`) {
+		t.Errorf("%v", out)
+	}
+
+	for origin, want := range map[string]int{"": 202, "http://localhost:3000": 202, "https://evil.example.com": 403} {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","method":"notifications/initialized"}`))
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("origin %q: %d", origin, rec.Code)
+		}
+	}
+}

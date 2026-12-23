@@ -1,0 +1,7 @@
+services:
+  linter:
+    build:
+      context: .
+      dockerfile: Dockerfile.linter
+    volumes:
+      - .:/app
