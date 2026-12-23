@@ -5,6 +5,12 @@ Recreate `~/gitlab` (CE) in go+chi and react following the architecture of `~/cw
 * gitness-api (go)
 * gitness-ui (react)
 * gitness-runner (go)
+* gitness-cli (go)
+
+## UX/UI
+
+* Similar UI/UX (gitlab it's in vue.js but I want it in react and in SPA)
+* Logo in [`assets/gitness-logo.svg`](./assets/gitness-logo.svg)
 
 ## Rules
 
@@ -15,7 +21,6 @@ Recreate `~/gitlab` (CE) in go+chi and react following the architecture of `~/cw
 * Same API endpoints, including webhook for issue, merge requests, releases, etc
 * Same CICD system and auto-devops system : an existing gitlab runner should continue to work with replacement
 * Same issue and kanban board system with labels and so on
-* Similar UI/UX (it's in vue.js but I want it in react and in SPA)
 
 No AI features coming from gitlab.
 
@@ -38,3 +43,8 @@ I want it lighter.
 * `/v1/ai/adapter` endpoint for cwcloud
 * OIDC using Google, Github or Keycloack like cwcloud (do not re-use how it's implemented in gitlab)
 * MFA/TOPT like cwclock (do not re-use how it's implemented in gitlab)
+* Go cli like `~/cwc` with also embedded MCP server and agent
+
+## Licence
+
+MIT licence like cwclock (use the same LICENCE file).
