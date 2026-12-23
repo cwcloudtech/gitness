@@ -7,7 +7,7 @@ import { day } from "../lib/format";
 import { usePage } from "../lib/page";
 import { usePaged, useQuery } from "../lib/useApi";
 import { Avatar, Badge, Card, Empty, Loaded, PageHead, Pager } from "../ui/bits";
-import { Action, Button, Modal, Tabs } from "../ui/controls";
+import { Action, Button, Modal, Select, Tabs } from "../ui/controls";
 import { Form } from "../ui/form";
 import { FilterBox, Picker, UserPicker } from "../ui/pickers";
 import { attempt } from "../ui/toast";
@@ -63,7 +63,7 @@ function Members({ scope, level, user, title, groups, reload, source }) {
                       <tr key={m.id}>
                         <td><Link to={`/${m.username}`} className="user-link"><Avatar of={m} size={32} /><span><strong>{m.name}</strong><br /><span className="muted">@{m.username}</span></span></Link>{m.id === user?.id && <Badge kind="success">{t("It's you")}</Badge>}</td>
                         <td className="desktop-only">{own(m) ? t("Direct member") : t("Inherited")}</td>
-                        <td>{can && own(m) && m.access_level <= level ? <select aria-label={t("Role of {name}", { name: m.name })} value={m.access_level} onChange={(e) => save(m, { access_level: Number(e.target.value), expires_at: m.expires_at })}>{roleOptions(level).map(([l, n]) => <option key={l} value={l}>{n}</option>)}</select> : roleName(m.access_level)}</td>
+                        <td>{can && own(m) && m.access_level <= level ? <Select aria-label={t("Role of {name}", { name: m.name })} value={m.access_level} onChange={(role) => save(m, { access_level: Number(role), expires_at: m.expires_at })} options={roleOptions(level)} /> : roleName(m.access_level)}</td>
                         <td>{can && own(m) ? <input type="date" aria-label={t("Expiration of {name}", { name: m.name })} defaultValue={m.expires_at || ""} onBlur={(e) => e.target.value !== (m.expires_at || "") && save(m, { access_level: m.access_level, expires_at: e.target.value })} /> : m.expires_at ? day(m.expires_at) : "—"}</td>
                         <td className="nowrap">{own(m) && (can || m.id === user?.id) && <Action small confirm={m.id === user?.id ? t("You lose your access.") : t("{name} loses the access given here.", { name: m.name })} run={async () => { await api.del(`${scope}/members/${m.id}`); list.reload(); }}>{m.id === user?.id ? t("Leave") : t("Remove")}</Action>}</td>
                       </tr>

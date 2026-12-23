@@ -7,7 +7,7 @@ import { useApi } from "../lib/useApi";
 import { errorText, reproduceText, testText } from "../ui/ai";
 import { Alert, Avatar, Badge, Card, Empty, Loaded, PageHead } from "../ui/bits";
 import { Console } from "../ui/Console";
-import { Action, Button, Modal } from "../ui/controls";
+import { Action, Button, Dropdown, MenuItem, Modal } from "../ui/controls";
 import { Form } from "../ui/form";
 import { Picker, UserPicker } from "../ui/pickers";
 import { attempt, toast } from "../ui/toast";
@@ -111,7 +111,7 @@ function Editor({ connection: c, providers, onClose, done }) {
       { name: "provider", label: t("Provider"), type: "select", required: true, options: [["", t("Pick a provider")], ...providers.map((x) => [x.name, x.label])] },
       { name: "name", label: t("Name"), placeholder: model ? `${model}-${suffix}` : t("e.g. My OpenAI key"), maxLength: 100 },
       !oidc && { name: "token", label: form.provider === GATEWAY ? t("API key (optional)") : t("API key"), type: "password", autoComplete: "off", required: !gateway && !c.has_token, placeholder: c.has_token ? t("Leave blank to keep the stored key") : p?.key_hint, hint: form.provider === GATEWAY && t('Sent as "Authorization: Bearer". Leave empty when the gateway needs none.') },
-      { name: "model", label: t("Model"), required: gateway, placeholder: p?.default_model || t("The name of the model on the gateway"), children: (props) => <><input {...props} list="ai-models" /><datalist id="ai-models">{(p?.models || []).map((m) => <option key={m} value={m} />)}</datalist></> },
+      { name: "model", label: t("Model"), required: gateway, placeholder: p?.default_model || t("The name of the model on the gateway"), children: (props) => <div className="joined"><input {...props} />{p?.models?.length > 0 && <Dropdown align="right" title={t("Model")} panelClass="panel-select">{p.models.map((m) => <MenuItem key={m} active={props.value === m} onClick={() => props.onChange({ target: { value: m } })}>{m}</MenuItem>)}</Dropdown>}</div> },
       { name: "base_url", label: t("Base URL"), type: "url", required: gateway, placeholder: p?.default_url || "https://" },
       oidc && { name: "credentials", label: t("Credentials"), type: "textarea", required: !c.has_credentials, className: "mono", autoComplete: "off", spellCheck: false, placeholder: c.has_credentials ? t("Leave blank to keep the stored credentials") : t("Paste a credentials JSON or a P12 certificate in base64"),
         hint: kind === "invalid" ? t("Not recognized: expected a credentials JSON or a P12 certificate in base64") : kind ? t("Detected: {kind}", { kind: kindText(kind) }) : c.oidc?.credentials_kind ? t("Stored: {kind}", { kind: kindText(c.oidc.credentials_kind) || c.oidc.credentials_kind }) : t("The format is detected automatically.") },

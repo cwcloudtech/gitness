@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { FiCheck, FiChevronDown, FiCopy, FiX } from "react-icons/fi";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { FiCheck, FiChevronDown, FiCopy, FiSearch, FiX } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
 import { attempt, toast } from "./toast";
@@ -75,41 +75,142 @@ export function Modal({ title, onClose, footer, wide, children }) {
   );
 }
 
+/** Puts a panel under its button, or above it when there is more room, whatever scrolls or clips around. */
+const place = (panel, button, align) => {
+  const at = button.getBoundingClientRect();
+  const { offsetWidth: width, scrollHeight: height } = panel;
+  const below = window.innerHeight - at.bottom - 12;
+  const up = height > below && at.top - 12 > below;
+  const right = (align === "right") !== (document.documentElement.dir === "rtl");
+  panel.style.maxHeight = `${Math.max(120, up ? at.top - 12 : below)}px`;
+  panel.style.left = `${Math.max(8, Math.min(right ? at.right - width : at.left, window.innerWidth - width - 8))}px`;
+  panel.style.top = up ? "auto" : `${at.bottom + 6}px`;
+  panel.style.bottom = up ? `${window.innerHeight - at.top + 6}px` : "auto";
+};
+
 /** A button which opens a panel. children: a node, or a function given the closing function. */
-export function Dropdown({ label, icon: Icon, title, align = "left", kind = "default", small, caret = true, className = "", panelClass = "", children }) {
+export function Dropdown({ label, icon: Icon, title, align = "left", kind = "default", small, caret = true, className = "", panelClass = "", wide, button, children }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const panel = useRef(null);
+  const close = () => setOpen(false);
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const trigger = ref.current.firstElementChild;
+    if (wide) panel.current.style.minWidth = `${trigger.offsetWidth}px`;
+    // In the top layer: above the dialogs, and out of what scrolls.
+    panel.current.showPopover?.();
+    const move = () => panel.current && place(panel.current, trigger, align);
+    move();
+    const first = ['input[type="search"]', '[aria-selected="true"]', '[role="option"]'].map((x) => panel.current.querySelector(x)).find(Boolean);
+    first?.focus();
+    panel.current.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    const size = new ResizeObserver(move);
+    size.observe(panel.current.firstElementChild || panel.current);
+    window.addEventListener("resize", move);
+    window.addEventListener("scroll", move, true);
+    return () => {
+      size.disconnect();
+      window.removeEventListener("resize", move);
+      window.removeEventListener("scroll", move, true);
+    };
+  }, [open, align, wide]);
   useEffect(() => {
     if (!open) return undefined;
     const outside = (e) => !ref.current?.contains(e.target) && setOpen(false);
-    const escape = (e) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      ref.current?.querySelector("button")?.focus();
-    };
     document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", escape);
-    };
+    return () => document.removeEventListener("mousedown", outside);
   }, [open]);
-  const close = () => setOpen(false);
+  const keys = (e) => {
+    if (!open) {
+      if (e.key === "ArrowDown" && e.target === ref.current.firstElementChild) {
+        e.preventDefault();
+        setOpen(true);
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      // Not the dialog around.
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      ref.current.firstElementChild.focus();
+      return;
+    }
+    const writing = e.target.matches("input, textarea");
+    const step = { ArrowDown: 1, ArrowUp: -1, ...(writing ? {} : { Home: "first", End: "last" }) }[e.key];
+    if (!step || e.target.matches("textarea")) return;
+    const items = [...panel.current.querySelectorAll(".menu-item")];
+    if (!items.length) return;
+    e.preventDefault();
+    const now = items.indexOf(document.activeElement);
+    items.at(step === "first" ? 0 : step === "last" ? -1 : now < 0 ? (step > 0 ? 0 : -1) : (now + step) % items.length).focus();
+  };
   return (
-    <div className={`dropdown ${className}`} ref={ref} onBlur={(e) => e.relatedTarget && !ref.current.contains(e.relatedTarget) && close()}>
-      <button type="button" className={`btn btn-${kind}${small ? " btn-sm" : ""}${label ? "" : " btn-icon"}`} aria-expanded={open} aria-label={title} title={title} onClick={() => setOpen(!open)}>
+    <div className={`dropdown ${className}`} ref={ref} onKeyDown={keys} onBlur={(e) => e.relatedTarget && !ref.current.contains(e.relatedTarget) && close()}>
+      <button type="button" className={`btn btn-${kind}${small ? " btn-sm" : ""}${label ? "" : " btn-icon"}`} aria-expanded={open} aria-label={title} title={title} onClick={() => setOpen(!open)} {...button}>
         {Icon && <Icon aria-hidden />}
         {label && <span className="ellipsis">{label}</span>}
         {caret && <FiChevronDown aria-hidden className="caret" />}
       </button>
-      {open && <div className={`panel panel-${align} ${panelClass}`}>{typeof children === "function" ? children(close) : <div onClick={close}>{children}</div>}</div>}
+      {open && <div ref={panel} popover="manual" className={`panel ${panelClass}`}>{typeof children === "function" ? children(close) : <div onClick={close}>{children}</div>}</div>}
+    </div>
+  );
+}
+
+/**
+ * One choice in a list, instead of <select>, which each system draws its own way.
+ * options: [[value, label]]. onChange gets the value. prefix: a word before the choice. A long list has a search.
+ */
+export function Select({ value, onChange, options, prefix, required, name, id, disabled, className = "", ...rest }) {
+  const [text, setText] = useState("");
+  const list = useId();
+  const box = useRef(null);
+  const same = (v) => String(v) === String(value ?? "");
+  const long = options.length > 10;
+  const found = text ? options.filter(([, l]) => String(l).toLowerCase().includes(text.trim().toLowerCase())) : options;
+  const chosen = options.find(([v]) => same(v)) || options[0];
+  const pick = (v, close) => {
+    close();
+    setText("");
+    box.current.querySelector("button").focus();
+    if (!same(v)) onChange(v);
+  };
+  // A letter goes to the next choice which starts with it, as in <select>.
+  const letter = (e) => {
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || e.key === " " || e.target.matches("input")) return;
+    const items = [...e.currentTarget.querySelectorAll(".menu-item")];
+    const now = items.indexOf(document.activeElement) + 1;
+    [...items.slice(now), ...items.slice(0, now)].find((x) => x.textContent.trim().toLowerCase().startsWith(e.key.toLowerCase()))?.focus();
+  };
+  return (
+    <div className={`select ${className}`} ref={box}>
+      <Dropdown wide panelClass="panel-select" button={{ id, disabled, role: "combobox", "aria-haspopup": "listbox", "aria-controls": list, "aria-required": required || undefined, title: undefined, ...rest }}
+        label={<>{prefix && <span className="muted">{prefix} </span>}{chosen?.[1] ?? ""}</>}>
+        {(close) => (
+          <div>
+            {long && <div className="search"><FiSearch aria-hidden /><input type="search" value={text} placeholder={t("Search")} aria-label={t("Search")} onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (found.length) pick(found[0][0], close); } }} /></div>}
+            <div className="choices" role="listbox" id={list} onKeyDown={letter}>
+              {found.map(([v, l]) => (
+                <button key={v} type="button" role="option" aria-selected={same(v)} className="menu-item" onClick={() => pick(v, close)}>
+                  <span>{l}</span>{same(v) && <FiCheck className="push" aria-hidden />}
+                </button>
+              ))}
+              {!found.length && <p className="muted pad">{t("Nothing found")}</p>}
+            </div>
+          </div>
+        )}
+      </Dropdown>
+      {/* The browser's own check of a required field. */}
+      {required && <input className="select-check" tabIndex={-1} aria-hidden required name={name} value={value ?? ""} onChange={() => {}} />}
     </div>
   );
 }
 
 /** An entry of a menu: a link (to, href) or a button. */
 export function MenuItem({ to, href, icon: Icon, danger, active, children, ...rest }) {
-  const cls = `menu-item${danger ? " danger" : ""}`;
+  const cls = `menu-item${danger ? " danger" : ""}${active ? " active" : ""}`;
   const inside = <>{Icon && <Icon aria-hidden />}<span>{children}</span>{active && <FiCheck className="push" aria-hidden />}</>;
   if (to) return <Link className={cls} to={to} {...rest}>{inside}</Link>;
   if (href) return <a className={cls} href={href} {...rest}>{inside}</a>;

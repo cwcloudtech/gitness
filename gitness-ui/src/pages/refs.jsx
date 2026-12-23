@@ -7,7 +7,7 @@ import { encPath } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useApi, usePaged, useQuery } from "../lib/useApi";
 import { Badge, Card, Empty, Loaded, PageHead, Pager, Time } from "../ui/bits";
-import { Action, Button } from "../ui/controls";
+import { Action, Button, Select } from "../ui/controls";
 import { Form } from "../ui/form";
 import { Markdown } from "../ui/Markdown";
 import { FilterBox } from "../ui/pickers";
@@ -26,7 +26,7 @@ export function Branches({ project, scope, at, name, level }) {
       </PageHead>
       <div className="filters">
         <FilterBox value={query.get("search") || ""} onChange={(search) => setQuery({ search })} placeholder={t("Filter by branch name")} />
-        <select aria-label={t("Sort by")} value={sort} onChange={(e) => setQuery({ sort: e.target.value })}><option value="updated_desc">{t("Last updated")}</option><option value="updated_asc">{t("Oldest updated")}</option><option value="name_asc">{t("Name")}</option></select>
+        <Select aria-label={t("Sort by")} prefix={t("Sort by")} value={sort} onChange={(next) => setQuery({ sort: next })} options={[["updated_desc", t("Last updated")], ["updated_asc", t("Oldest updated")], ["name_asc", t("Name")]]} />
       </div>
       <Loaded from={list} empty={<Empty title={t("No branch matches")} />}>
         {(branches) => (
@@ -77,7 +77,7 @@ export function Tags({ project, scope, at, name, level }) {
       <PageHead title={t("Tags")}>{level >= DEVELOPER && <Button kind="confirm" to={`${at}/tags/new`}>{t("New tag")}</Button>}</PageHead>
       <div className="filters">
         <FilterBox value={query.get("search") || ""} onChange={(search) => setQuery({ search })} placeholder={t("Filter by tag name")} />
-        <select aria-label={t("Sort by")} value={query.get("order_by") || "updated"} onChange={(e) => setQuery({ order_by: e.target.value })}><option value="updated">{t("Last updated")}</option><option value="version">{t("Version")}</option><option value="name">{t("Name")}</option></select>
+        <Select aria-label={t("Sort by")} prefix={t("Sort by")} value={query.get("order_by") || "updated"} onChange={(order) => setQuery({ order_by: order })} options={[["updated", t("Last updated")], ["version", t("Version")], ["name", t("Name")]]} />
       </div>
       <Loaded from={list} empty={<Empty title={query.get("search") ? t("No tag matches") : t("No tag yet")}>{t("A tag marks a point of the history, like a version.")}</Empty>}>
         {(tags) => (

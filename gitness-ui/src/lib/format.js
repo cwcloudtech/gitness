@@ -1,4 +1,4 @@
-import { lang } from "../i18n";
+import { locale } from "../i18n";
 
 const units = [
   ["year", 31536000],
@@ -11,14 +11,14 @@ const units = [
 
 export const timeAgo = (date) => {
   const s = (new Date(date) - Date.now()) / 1000;
-  const f = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  const f = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   for (const [unit, size] of units) if (Math.abs(s) >= size) return f.format(Math.round(s / size), unit);
   return f.format(Math.round(s), "second");
 };
 
-export const dateTime = (date) => new Date(date).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+export const dateTime = (date) => new Date(date).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 /** A day without an hour ("2026-12-31") isn't moved by the time zone. */
-export const day = (date) => new Date(String(date).length === 10 ? `${date}T00:00` : date).toLocaleDateString(lang, { dateStyle: "medium" });
+export const day = (date) => new Date(String(date).length === 10 ? `${date}T00:00` : date).toLocaleDateString(locale, { dateStyle: "medium" });
 
 export const duration = (seconds) => {
   if (seconds == null) return "";
@@ -32,7 +32,7 @@ export const bytes = (n) => {
   const names = ["B", "KiB", "MiB", "GiB", "TiB"];
   let i = 0;
   while (n >= 1024 && i < names.length - 1) [n, i] = [n / 1024, i + 1];
-  return `${n.toLocaleString(lang, { maximumFractionDigits: i ? 1 : 0 })} ${names[i]}`;
+  return `${n.toLocaleString(locale, { maximumFractionDigits: i ? 1 : 0 })} ${names[i]}`;
 };
 
 export const slug = (text) =>

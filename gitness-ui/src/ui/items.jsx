@@ -3,7 +3,7 @@ import { FiX } from "react-icons/fi";
 import { t } from "../i18n";
 import { usePaged, useQuery } from "../lib/useApi";
 import { Badge, Empty, Label, Loaded, Pager } from "./bits";
-import { Button, Tabs } from "./controls";
+import { Button, Select, Tabs } from "./controls";
 import { ItemRow } from "./lists";
 import { FilterBox, LabelPicker, MilestonePicker, UserPicker } from "./pickers";
 
@@ -44,7 +44,7 @@ export function Filters({ scope, kind, query, setQuery, sortable = true }) {
         <LabelPicker scope={scope} label={t("Label")} value={labels} onPick={(l) => toggle(l.name)} />
         {people.map(([key, label]) => <UserPicker key={key} scope={scope} label={label} onPick={(u) => setQuery({ [key]: u.username })} />)}
         <MilestonePicker scope={scope} label={t("Milestone")} onPick={(m) => setQuery({ milestone_title: m.title })} extra={[[{ title: "None" }, t("No milestone")]]} />
-        {sortable && <select aria-label={t("Sort by")} value={query.get("sort") || "created_date"} onChange={(e) => setQuery({ sort: e.target.value })}>{sorts(kind).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+        {sortable && <Select aria-label={t("Sort by")} prefix={t("Sort by")} value={query.get("sort") || "created_date"} onChange={(sort) => setQuery({ sort })} options={sorts(kind)} />}
       </div>
       {any ? (
         <div className="badges picked-filters">

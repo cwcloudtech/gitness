@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { FiBox, FiFile, FiFileText, FiFolder } from "react-icons/fi";
 import { Link } from "react-router-dom";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import { api, enc } from "../lib/api";
 import { decodeText, encPath } from "../lib/format";
 import { useLastCommits } from "../lib/refs";
@@ -93,7 +93,7 @@ export function CommitList({ commits, at, page }) {
     <>
       {Object.entries(days).map(([date, list]) => (
         <section key={date} className="commit-day">
-          {date && <h2>{new Date(`${date}T00:00`).toLocaleDateString(document.documentElement.lang, { dateStyle: "long" })}</h2>}
+          {date && <h2>{new Date(`${date}T00:00`).toLocaleDateString(locale, { dateStyle: "long" })}</h2>}
           <ul className="rows">
             {list.map((c) => (
               <li className="row" key={c.id}>

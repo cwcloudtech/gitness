@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { api } from "../lib/api";
 import { usePaged, useQuery } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Loaded, Pager, Time } from "./bits";
-import { Action, Button, CopyField, Modal } from "./controls";
+import { Action, Button, CopyField, Modal, Select } from "./controls";
 import { Form } from "./form";
 
 const kinds = () => ({ instance_type: t("Instance"), group_type: t("Group"), project_type: t("Project") });
@@ -37,8 +37,8 @@ export function Runners({ path, owner, admin }) {
   return (
     <Card title={t("Runners")} sub={t("They run the jobs. An official gitlab-runner works as well as gitness-runner.")} count={list.page?.total} flush actions={<Button small kind="confirm" onClick={() => setCreating(true)}>{t("New runner")}</Button>}>
       {admin && <div className="filters pad">
-        <select aria-label={t("Type")} value={query.get("type") || ""} onChange={(e) => setQuery({ type: e.target.value })}><option value="">{t("Every type")}</option>{Object.entries(kinds()).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <select aria-label={t("Status")} value={query.get("status") || ""} onChange={(e) => setQuery({ status: e.target.value })}><option value="">{t("Every status")}</option>{["online", "offline", "stale", "never_contacted"].map((s) => <option key={s} value={s}>{state({ status: s })[1]}</option>)}</select>
+        <Select aria-label={t("Type")} value={query.get("type")} onChange={(type) => setQuery({ type })} options={[["", t("Every type")], ...Object.entries(kinds())]} />
+        <Select aria-label={t("Status")} value={query.get("status")} onChange={(status) => setQuery({ status })} options={[["", t("Every status")], ...["online", "offline", "stale", "never_contacted"].map((s) => [s, state({ status: s })[1]])]} />
       </div>}
       <Loaded from={list} lines={3} empty={<Empty title={t("No runner here")}>{t("Without a runner, the jobs stay pending.")}</Empty>}>
         {(rows) => (

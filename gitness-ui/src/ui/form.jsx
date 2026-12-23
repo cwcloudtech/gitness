@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { t } from "../i18n";
 import { Alert } from "./bits";
-import { Button } from "./controls";
+import { Button, Select } from "./controls";
 
 /**
  * A field. type: any type of <input>, or textarea, select, checkbox, radio, check-list.
@@ -39,8 +39,8 @@ export function Field({ name, label, type = "text", value, onChange, options = [
   return (
     <div className={`field ${className}`}>
       <label htmlFor={id}>{label}{required && <span className="required" aria-hidden> *</span>}</label>
-      {children ? children(common) : type === "textarea" ? <textarea rows={4} {...common} />
-        : type === "select" ? <select {...common}>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+      {children ? children(common) : type === "textarea" ? <textarea rows={4} dir="auto" {...common} />
+        : type === "select" ? <Select {...common} options={options} onChange={onChange} />
         : <input type={type} {...common} />}
       {text}
     </div>

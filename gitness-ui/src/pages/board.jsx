@@ -8,7 +8,7 @@ import { day } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useApi, useQuery } from "../lib/useApi";
 import { Empty, Label, Loaded, Members, PageHead } from "../ui/bits";
-import { Action, Button, Dropdown, MenuItem, Modal } from "../ui/controls";
+import { Action, Button, Dropdown, MenuItem, Modal, Select } from "../ui/controls";
 import { Form } from "../ui/form";
 import { Filters, filtersOf } from "../ui/items";
 import { LabelPicker } from "../ui/pickers";
@@ -140,7 +140,7 @@ export function Board({ project, scope, at, name, id, level }) {
   return (
     <>
       <PageHead title={board?.name || t("Issue boards")}>
-        {boards.data?.length > 1 && <select aria-label={t("Switch board")} value={board.id} onChange={(e) => navigate(`${at}/boards/${e.target.value}`)}>{boards.data.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
+        {boards.data?.length > 1 && <Select aria-label={t("Switch board")} value={board.id} onChange={(id) => navigate(`${at}/boards/${id}`)} options={boards.data.map((b) => [b.id, b.name])} />}
         {can && board && <LabelPicker scope={scope} label={t("Add list")} align="right" value={board.lists.map((l) => l.label?.name)} onPick={(l) => !board.lists.some((x) => x.label?.id === l.id) && addList(l)} />}
         {can && <Button onClick={() => setCreating(true)}>{t("New board")}</Button>}
       </PageHead>

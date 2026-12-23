@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FiBox, FiFolder, FiServer, FiUsers } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import { api } from "../lib/api";
 import { day } from "../lib/format";
 import { usePage } from "../lib/page";
@@ -31,7 +31,7 @@ export function Overview() {
   return (
     <>
       <PageHead title={t("Admin area")} sub={config.version && `gitness ${config.version}`} />
-      <div className="tiles">{tiles.map(([label, Icon, to, n]) => <Link key={to} to={to} className="tile"><Icon aria-hidden /><span>{label}</span><strong>{n?.toLocaleString() ?? "—"}</strong></Link>)}</div>
+      <div className="tiles">{tiles.map(([label, Icon, to, n]) => <Link key={to} to={to} className="tile"><Icon aria-hidden /><span>{label}</span><strong>{n?.toLocaleString(locale) ?? "—"}</strong></Link>)}</div>
     </>
   );
 }

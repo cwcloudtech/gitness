@@ -64,7 +64,7 @@ export default function Sidebar({ menu, open, onClose }) {
           })}
         </ul>
         <button type="button" className="nav-item collapse" onClick={() => narrow.set(!small)}>
-          {small ? <FiChevronsRight aria-hidden /> : <FiChevronsLeft aria-hidden />}<span>{small ? t("Expand") : t("Collapse sidebar")}</span>
+          {small ? <FiChevronsRight className="flip" aria-hidden /> : <FiChevronsLeft className="flip" aria-hidden />}<span>{small ? t("Expand") : t("Collapse sidebar")}</span>
         </button>
       </nav>
     </>

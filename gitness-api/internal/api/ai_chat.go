@@ -61,7 +61,7 @@ func title(question string) string {
 func (s *assistantAPI) chatRoutes() {
 	const tag = "AI assistant"
 	s.Add("POST", "/v1/ai/chat", tag, "Ask the assistant: it calls the API with my permissions, and asks before changing anything",
-		"message* string Question\nconversation_id integer Conversation to continue, a new one by default\nconnection_id integer Subscription to use, the first one by default\nmessages object[] History {role, message} kept by the client, without conversation_id\nproject string Project (id or path) the user is looking at\ngroup string Group (id or path) the user is looking at\nlng string Language of the interface, en or fr\nsettings object {max_tokens}",
+		"message* string Question\nconversation_id integer Conversation to continue, a new one by default\nconnection_id integer Subscription to use, the first one by default\nmessages object[] History {role, message} kept by the client, without conversation_id\nproject string Project (id or path) the user is looking at\ngroup string Group (id or path) the user is looking at\nlng en|fr|es|it|de|ar|zh|ru Language of the interface\nsettings object {max_tokens}",
 		"AIAnswer", s.aiUser(false, s.chat))
 	s.Add("GET", "/v1/ai/conversations", tag, "List my conversations, the latest first", "", "AIConversation[]", s.aiUser(false, func(c *C, u *core.User) error {
 		p := c.Page()
@@ -363,9 +363,10 @@ func (s *assistantAPI) context(c *C, u *core.User, project, group string) string
 }
 
 func languageRule(lng string) string {
-	name := "English"
-	if strings.HasPrefix(strings.ToLower(lng), "fr") {
-		name = "French"
+	code, _, _ := strings.Cut(strings.ToLower(strings.ReplaceAll(lng, "_", "-")), "-")
+	name := map[string]string{"fr": "French", "es": "Spanish", "it": "Italian", "de": "German", "ar": "Arabic", "zh": "Mandarin Chinese (simplified characters)", "ru": "Russian"}[code]
+	if name == "" {
+		name = "English"
 	}
 	return "Answer in the language of the user's latest message. If that is unclear, answer in " + name + "."
 }

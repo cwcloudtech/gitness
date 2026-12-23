@@ -9,7 +9,7 @@ import { usePage } from "../lib/page";
 import { useApi, usePaged } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Loaded, Members, PageHead, Pager, Skeleton, Time, UserLink } from "../ui/bits";
 import { CiBadge, isActive } from "../ui/ci";
-import { Action, Button, CopyButton, Dropdown, MenuItem, Modal, Tabs } from "../ui/controls";
+import { Action, Button, CopyButton, Dropdown, MenuItem, Modal, Select, Tabs } from "../ui/controls";
 import Diffs, { lineKey } from "../ui/Diff";
 import { ItemReactions } from "../ui/reactions";
 import { CommentForm, DiscussionList, Thread, useDiscussions } from "../ui/discussion";
@@ -234,7 +234,7 @@ function Changes({ mr, scope, at, user, talk, project, name, level }) {
   const comment = user ? (file, line) => setTarget({ file, line, key: `${file.new_path}:${lineKey(line.old, line.new)}` }) : undefined;
   return (
     <>
-      {versions.length > 1 && <div className="toolbar"><label className="muted" htmlFor="version">{t("Version")}</label><select id="version" value={versionId} onChange={(e) => setVersion(e.target.value)}><option value="">{t("latest version")}</option>{versions.slice(1).map((v, i) => <option key={v.id} value={v.id}>{t("version {n}", { n: versions.length - 1 - i })} ({v.head_commit_sha.slice(0, 8)})</option>)}</select></div>}
+      {versions.length > 1 && <div className="toolbar"><label className="muted" htmlFor="version">{t("Version")}</label><Select id="version" value={versionId} onChange={setVersion} options={[["", t("latest version")], ...versions.slice(1).map((v, i) => [v.id, `${t("version {n}", { n: versions.length - 1 - i })} (${v.head_commit_sha.slice(0, 8)})`])]} /></div>}
       <Loaded from={versionId ? { ...old, data: files } : latest}>{(list) => <Diffs files={list} at={at} scope={scope} sha={refs?.head_commit_sha || mr.sha} onComment={comment} below={below} pins={pins} />}</Loaded>
     </>
   );

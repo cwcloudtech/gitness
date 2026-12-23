@@ -9,6 +9,7 @@ import { setLang } from "../lib/preferences";
 import { session, setUser } from "../lib/session";
 import { Alert } from "../ui/bits";
 import { Form } from "../ui/form";
+import { Select } from "../ui/controls";
 
 const icons = { google: FaGoogle, github: FaGithub };
 
@@ -28,7 +29,7 @@ const Shell = ({ title, children }) => (
       {children}
       <p className="auth-foot muted">
         <Link to="/explore">{t("Explore")}</Link>
-        {Object.entries(LANGUAGES).filter(([code]) => code !== lang).map(([code, name]) => <button key={code} type="button" lang={code} className="link" onClick={() => setLang(code)}>{name}</button>)}
+        <Select aria-label={t("Language")} value={lang} onChange={setLang} options={Object.entries(LANGUAGES)} />
       </p>
     </div>
   </main>

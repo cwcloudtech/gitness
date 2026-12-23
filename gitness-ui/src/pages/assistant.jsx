@@ -10,7 +10,7 @@ import { useApi } from "../lib/useApi";
 import { chatText, reproduceText } from "../ui/ai";
 import { Alert, Failure, PageHead, Skeleton } from "../ui/bits";
 import { Console } from "../ui/Console";
-import { Action, Button, CopyButton, Modal } from "../ui/controls";
+import { Action, Button, CopyButton, Modal, Select } from "../ui/controls";
 import { Markdown } from "../ui/Markdown";
 import { attempt, toast } from "../ui/toast";
 import { CwcloudLink } from "./ai-subscriptions";
@@ -112,7 +112,7 @@ export function Assistant() {
         </div>
         <form className="composer" onSubmit={send}>
           <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("Ask anything about your projects…")} aria-label={t("Your question")} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />
-          {connections.data?.length > 1 && <select aria-label={t("AI subscription")} value={connection} onChange={(e) => setConnection(e.target.value)}>{connections.data.map((c, i) => <option key={c.id} value={i ? c.id : ""}>{c.name || c.provider}</option>)}</select>}
+          {connections.data?.length > 1 && <Select aria-label={t("AI subscription")} value={connection} onChange={setConnection} options={connections.data.map((c, i) => [i ? c.id : "", c.name || c.provider])} />}
           <Button kind="confirm" type="submit" icon={FiSend} disabled={sending || !text.trim()} title={t("Send")} aria-label={t("Send")} />
         </form>
       </section>

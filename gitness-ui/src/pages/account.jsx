@@ -116,7 +116,7 @@ export function Preferences() {
       <PageHead title={t("Preferences")} />
       <Card>
         <Field type="radio" label={t("Appearance")} value={choice} onChange={(v) => { setTheme(v); setChoice(v); }} options={[["light", t("Light")], ["dark", t("Dark")], ["auto", t("Auto"), t("The one of your system.")]]} />
-        <Field type="select" label={t("Language")} value={lang} onChange={async (v) => { api.put("/v1/user", { preferred_language: v }).catch(() => {}); await setLang(v); }} options={Object.entries(LANGUAGES)} />
+        <Field type="select" label={t("Language")} value={lang} onChange={async (v) => { api.put("/v1/user", { preferred_language: { zh: "zh_CN" }[v] || v }).catch(() => {}); await setLang(v); }} options={Object.entries(LANGUAGES)} />
       </Card>
     </>
   );

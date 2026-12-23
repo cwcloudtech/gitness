@@ -6,7 +6,7 @@ import { MAINTAINER } from "../lib/access";
 import { api, getAll } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { Avatar, Badge, Failure, Skeleton, Time } from "./bits";
-import { Action, Button, copy } from "./controls";
+import { Action, Button, copy, Select } from "./controls";
 import { Markdown } from "./Markdown";
 import MarkdownEditor from "./MarkdownEditor";
 import { Reactions } from "./reactions";
@@ -141,7 +141,7 @@ export function DiscussionList({ talk, project, name, user, level, extra, where 
   return (
     <section className="discussions" aria-label={t("Discussion")}>
       <div className="toolbar"><h2>{tn(comments, "{n} comment", "{n} comments")}</h2><span className="push" />
-        <select aria-label={t("Show")} value={only} onChange={(e) => setOnly(e.target.value)}><option value="all">{t("Show all activity")}</option><option value="comments">{t("Show comments only")}</option><option value="history">{t("Show history only")}</option></select>
+        <Select aria-label={t("Show")} value={only} onChange={setOnly} options={[["all", t("Show all activity")], ["comments", t("Show comments only")], ["history", t("Show history only")]]} />
       </div>
       {shown.map((d) => (d.notes[0].system ? <ul key={d.id}>{d.notes.map((n) => <SystemNote key={n.id} note={n} labels={labels} name={name} />)}</ul> : <Thread key={d.id} thread={d} talk={talk} project={project} name={name} user={user} level={level} where={where?.(d)} />))}
       {user ? (

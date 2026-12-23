@@ -1,4 +1,4 @@
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 
 // The texts of the AI consoles, ported from cwclock: what failed, and the request to reproduce.
 
@@ -31,7 +31,7 @@ export const reproduceText = (r, masked) => {
   if (!request) return "";
   const out = [];
   if (request === r.token_request) out.push(`# ${t("The OIDC token request failed: here it is.")}`);
-  if (request.bearer_expires_at) out.push(`# ${t("The Bearer is in clear and expires on {date}.", { date: new Date(request.bearer_expires_at).toLocaleString() })}`);
+  if (request.bearer_expires_at) out.push(`# ${t("The Bearer is in clear and expires on {date}.", { date: new Date(request.bearer_expires_at).toLocaleString(locale) })}`);
   if (masked) out.push(`# ${t("Every key and secret is replaced by *******: put your own values back before running it.")}`);
   else if (Object.values(request.headers || {}).some((v) => /<API key>|<value of /.test(v))) out.push(`# ${t("Replace <API key> and <value of ...> with your own values: they are never shown.")}`);
   return [...out, "", "# curl", curl(request), "", "# Postman", raw(request)].join("\n").trim();

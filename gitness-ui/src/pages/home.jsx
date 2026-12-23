@@ -7,7 +7,7 @@ import { usePage } from "../lib/page";
 import { useUser } from "../lib/session";
 import { usePaged, useQuery } from "../lib/useApi";
 import { Avatar, Card, Empty, Loaded, PageHead, Pager, Time } from "../ui/bits";
-import { Action, Button, Tabs } from "../ui/controls";
+import { Action, Button, Select, Tabs } from "../ui/controls";
 import { Events } from "../ui/events";
 import { GroupRow, ItemRow, ProjectRow } from "../ui/lists";
 import { FilterBox } from "../ui/pickers";
@@ -34,7 +34,7 @@ export function ProjectList({ path = "/projects", params, empty, relative }) {
     <>
       <div className="filters">
         <FilterBox value={query.get("name") || ""} onChange={(name) => setQuery({ name })} placeholder={t("Filter by name")} />
-        <select aria-label={t("Sort by")} value={sort} onChange={(e) => setQuery({ sort: e.target.value })}>{sorts().map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <Select aria-label={t("Sort by")} prefix={t("Sort by")} value={sort} onChange={(next) => setQuery({ sort: next })} options={sorts()} />
       </div>
       <Loaded from={list} empty={query.get("name") ? <Empty title={t("No project matches")} /> : empty || <Empty title={t("No project yet")} />}>
         {(projects) => <ul className="rows">{projects.map((p) => <ProjectRow key={p.id} project={p} relative={relative} />)}</ul>}
@@ -121,9 +121,7 @@ function Mine({ kind, title, choices }) {
       <Tabs label={title} items={choices.map(([k, label]) => ({ label, active: who === k, onClick: () => setQuery({ who: k }) }))} />
       <div className="filters">
         <FilterBox value={query.get("search") || ""} onChange={(search) => setQuery({ search })} />
-        <select aria-label={t("State")} value={state} onChange={(e) => setQuery({ state: e.target.value })}>
-          <option value="opened">{t("Open")}</option>{kind !== "issues" && <option value="merged">{t("Merged")}</option>}<option value="closed">{t("Closed")}</option><option value="all">{t("All")}</option>
-        </select>
+        <Select aria-label={t("State")} value={state} onChange={(next) => setQuery({ state: next })} options={[["opened", t("Open")], ...(kind === "issues" ? [] : [["merged", t("Merged")]]), ["closed", t("Closed")], ["all", t("All")]]} />
       </div>
       <Loaded from={list} empty={<Empty title={t("Nothing here")} />}>{(items) => <ul className="rows">{items.map((x) => <ItemRow key={x.id} item={x} kind={kind} />)}</ul>}</Loaded>
       <Pager page={list.page} />

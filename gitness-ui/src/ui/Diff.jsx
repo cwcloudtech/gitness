@@ -108,7 +108,7 @@ const DiffFile = memo(function DiffFile({ file, id, at, scope, sha, onComment, b
   return (
     <section className="file diff-file" id={id}>
       <header>
-        <button type="button" className="icon-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? t("Collapse") : t("Expand")}>{open ? <FiChevronDown /> : <FiChevronRight />}</button>
+        <button type="button" className="icon-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? t("Collapse") : t("Expand")}>{open ? <FiChevronDown /> : <FiChevronRight className="flip" />}</button>
         <strong className="mono ellipsis">{file.renamed_file && file.old_path !== file.new_path ? `${file.old_path} → ${file.new_path}` : file.new_path}</strong>
         <CopyButton text={file.new_path} title={t("Copy file path")} />
         {file.new_file && <Badge kind="success">{t("new")}</Badge>}{file.deleted_file && <Badge kind="danger">{t("deleted")}</Badge>}

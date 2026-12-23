@@ -9,7 +9,7 @@ import { usePage } from "../lib/page";
 import { useApi, usePaged, useQuery } from "../lib/useApi";
 import { Alert, Avatar, Badge, Card, Empty, Loaded, PageHead, Pager, Skeleton, Time, UserLink } from "../ui/bits";
 import { CiBadge, CiIcon, isActive, statusOf } from "../ui/ci";
-import { Action, Button, Modal, Tabs } from "../ui/controls";
+import { Action, Button, Modal, Select, Tabs } from "../ui/controls";
 import { Form } from "../ui/form";
 import { Graph } from "../ui/graph";
 import { JobAction, PipelineTable, pipelineActions } from "../ui/pipelines";
@@ -29,7 +29,7 @@ export function Pipelines({ project, scope, at, name, level }) {
       <Tabs label={t("Pipelines")} items={[["", t("All")], ["finished", t("Finished")], ["branches", t("Branches")], ["tags", t("Tags")]].map(([k, label]) => ({ label, active: which === k, count: which === k ? list.page?.total : undefined, onClick: () => setQuery({ scope: k }) }))} />
       <div className="filters">
         <FilterBox value={query.get("ref") || ""} onChange={(ref) => setQuery({ ref })} placeholder={t("Branch or tag")} />
-        <select aria-label={t("Status")} value={query.get("status") || ""} onChange={(e) => setQuery({ status: e.target.value })}>{statusOptions().map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <Select aria-label={t("Status")} value={query.get("status") || ""} onChange={(next) => setQuery({ status: next })} options={statusOptions()} />
       </div>
       <Loaded from={list} empty={<Empty title={t("No pipeline here")} action={level >= DEVELOPER && !project.ci_config_path ? <Button kind="confirm" to={`${at}/ci/editor`}>{t("Set up CI/CD")}</Button> : run}>{t("The CI/CD configuration file, .gitness-ci.yml or .gitlab-ci.yml, says how to build, test and deploy each push.")}</Empty>}>{(rows) => <PipelineTable pipelines={rows} at={at} scope={scope} level={level} reload={list.reload} />}</Loaded>
       <Pager page={list.page} />
@@ -151,7 +151,7 @@ export function Jobs({ scope, at, name, level }) {
   return (
     <>
       <PageHead title={t("Jobs")} />
-      <div className="filters"><select aria-label={t("Status")} value={status} onChange={(e) => setQuery({ status: e.target.value })}>{statusOptions().map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+      <div className="filters"><Select aria-label={t("Status")} value={status} onChange={(next) => setQuery({ status: next })} options={statusOptions()} /></div>
       <Loaded from={list} empty={<Empty title={t("No job here")} />}>{(jobs) => <JobRows jobs={jobs} at={at} scope={scope} can={level >= DEVELOPER} reload={list.reload} />}</Loaded>
       <Pager page={list.page} />
     </>

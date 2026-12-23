@@ -121,7 +121,7 @@ func (s *API) UserRoutes() {
 		return s.openSession(c, u, false)
 	})
 	s.Add("GET", "/user", "Users", "The caller's account", "", "User", s.signedIn(func(c *C, u *core.User) error { return c.OK(s.fullUser(u, true)) }))
-	s.Add("PUT", "/v1/user", "Users", "Change my profile", "name string Full name\nbio string Biography\nlocation string Location\njob_title string Job\nwebsite_url string Website\npublic_email string Public e-mail\npreferred_language string en or fr", "User", s.signedIn(func(c *C, u *core.User) error {
+	s.Add("PUT", "/v1/user", "Users", "Change my profile", "name string Full name\nbio string Biography\nlocation string Location\njob_title string Job\nwebsite_url string Website\npublic_email string Public e-mail\npreferred_language en|fr|es|it|de|ar|zh_CN|ru Language of the interface", "User", s.signedIn(func(c *C, u *core.User) error {
 		ctx := c.R.Context()
 		if _, err := s.Pool.Exec(ctx, `UPDATE users SET name = coalesce(nullif($2, ''), name), public_email = coalesce($3, public_email), preferred_language = coalesce($4, preferred_language), updated_at = now() WHERE id = $1`,
 			u.ID, c.P.Str("name"), c.P.StrPtr("public_email"), c.P.StrPtr("preferred_language")); err != nil {
