@@ -15,7 +15,9 @@ export function Variables({ path, environments }) {
   // Two variables may have the same key in different environments.
   const url = (v) => `${path}/${enc(v.key)}${environments ? `?filter[environment_scope]=${enc(v.environment_scope || "*")}` : ""}`;
   const save = async ({ visibility, ...form }) => {
-    const body = { ...form, masked: visibility !== "visible", ...(visibility === "hidden" && !editing.key && { masked_and_hidden: true }) };
+    const body = { ...form, ...(editing.key && { new_key: form.key }), masked: visibility !== "visible", ...(visibility === "hidden" && !editing.key && { masked_and_hidden: true }) };
+    // The value of a hidden one isn't known here: left empty, it stays as it is.
+    if (editing.hidden && !body.value) delete body.value;
     await (editing.key ? api.put(url(editing), body) : api.post(path, body));
     setEditing(null);
     list.reload();
@@ -46,7 +48,7 @@ export function Variables({ path, environments }) {
           <Form submit={editing.key ? t("Save changes") : t("Add variable")} onCancel={() => setEditing(null)} onSubmit={save}
             values={{ key: editing.key || "", value: editing.value || "", variable_type: editing.variable_type, environment_scope: editing.environment_scope || "*", protected: editing.protected ?? false, raw: editing.raw ?? false, description: editing.description || "", visibility: editing.hidden ? "hidden" : editing.masked ? "masked" : "visible" }}
             fields={[
-              { name: "key", label: t("Key"), required: true, readOnly: !!editing.key, autoFocus: !editing.key, pattern: "[a-zA-Z0-9_]+", className: "mono", autoComplete: "off" },
+              { name: "key", label: t("Key"), required: true, autoFocus: !editing.key, pattern: "[a-zA-Z0-9_]+", className: "mono", autoComplete: "off" },
               { name: "value", label: t("Value"), type: "textarea", className: "mono", hint: editing.hidden && t("The stored value can't be shown: write a new one to replace it.") },
               { name: "description", label: t("Description") },
               { name: "variable_type", label: t("Type"), type: "select", options: [["env_var", t("Variable (default)")], ["file", t("File")]] },

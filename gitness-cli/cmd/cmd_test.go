@@ -62,6 +62,7 @@ func TestRequests(t *testing.T) {
 		{"pipeline run -p 1 --ref main -V A=1 -V B=x=y", `POST /projects/1/pipeline {"ref":"main","variables":[{"key":"A","value":"1"},{"key":"B","value":"x=y"}]}`},
 		{"job ls -p 1 --scope failed,success", "GET /projects/1/jobs?page=1&per_page=20&scope%5B%5D=failed&scope%5B%5D=success"},
 		{"variable delete -p 1 A --environment prod", "DELETE /projects/1/variables/A?filter%5Benvironment_scope%5D=prod"},
+		{"variable update -p 1 A --new-key B", `PUT /projects/1/variables/A {"new_key":"B"}`},
 		{"variable group create -g a/b --key K --value v", `POST /groups/a%2Fb/variables {"key":"K","value":"v"}`},
 		{"runner pause 4", `PUT /runners/4 {"paused":true}`},
 		{"schedule run -p 1 2", "POST /projects/1/pipeline_schedules/2/play {}"},

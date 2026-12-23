@@ -122,6 +122,12 @@ Like GitLab: `/` opens "Search or go to…" (`src/layout/Palette.jsx`: places, p
 
 `cancelJobs` (`internal/api/ci_process.go`) always forces: the jobs are `canceled` at once, the ones already `canceling` too, whoever cancels (a user, a newer pipeline, a failed job). The runner learns it from the answers to its requests and kills the script; `gitness-runner` asks every 5 seconds when the job writes nothing. The cancel of a single job stays soft, and forces the second time.
 
+### Logs and variables of the jobs (1.0.2)
+
+* The page of a job reads its log and the job in parallel (`gitness-ui/src/pages/job.jsx`), the API reads the job once, and a refresh doesn't cancel the previous one when it's slow (`useApi.js`). The connections of gitness turn the JIT of PostgreSQL off, unless the URL sets it.
+* `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD` are given to every job, even without `GITNESS_REGISTRY`, like GitLab does whatever its documentation says. `ci/app/compute-env.sh` prefers `CI_REGISTRY_USERNAME`, the variable of the repository.
+* A CI/CD variable is renamed with `new_key` (API, interface, CLI) at the three levels. A hidden one keeps its value when none is written.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.

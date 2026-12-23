@@ -84,6 +84,9 @@ func readVariable(c *C, v variable) (variable, error) {
 	if c.P.Has("key") && v.Key == "" {
 		v.Key = c.P.Str("key")
 	}
+	if name := c.P.Str("new_key"); name != "" && v.ID != 0 {
+		v.Key = name
+	}
 	if !keyRe.MatchString(v.Key) || len(v.Key) > 255 {
 		return v, httpx.Invalid(M{"key": []string{"can contain only letters, digits and '_'."}})
 	}
@@ -172,7 +175,7 @@ func (s *API) variableRoutes() {
 		}
 		return c.Created(v.view())
 	})
-	s.owned("PUT", "/variables/:key", "CI variables", "Change a CI variable", "value string Value\nfilter[environment_scope] string Environment, when the name is used several times\n"+variableFields, "Variable", ReadProject, core.Maintainer, func(c *C, o *owner) error {
+	s.owned("PUT", "/variables/:key", "CI variables", "Change a CI variable", "new_key string New name\nvalue string Value\nfilter[environment_scope] string Environment, when the name is used several times\n"+variableFields, "Variable", ReadProject, core.Maintainer, func(c *C, o *owner) error {
 		old, err := find(c, o)
 		if err != nil {
 			return err
@@ -182,8 +185,8 @@ func (s *API) variableRoutes() {
 			return err
 		}
 		enc, iv, salt := s.Box.SealSalted(v.Value)
-		if _, err := s.Pool.Exec(c.R.Context(), `UPDATE `+table(o)+` SET encrypted_value = $2, encrypted_value_salt = $3, encrypted_value_iv = $4, variable_type = $5, protected = $6, masked = $7, raw = $8, environment_scope = $9, description = $10 WHERE id = $1`,
-			v.ID, enc, salt, iv, v.VariableType, v.Protected, v.Masked, v.Raw, v.EnvironmentScope, v.Description); err != nil {
+		if _, err := s.Pool.Exec(c.R.Context(), `UPDATE `+table(o)+` SET key = $11, encrypted_value = $2, encrypted_value_salt = $3, encrypted_value_iv = $4, variable_type = $5, protected = $6, masked = $7, raw = $8, environment_scope = $9, description = $10 WHERE id = $1`,
+			v.ID, enc, salt, iv, v.VariableType, v.Protected, v.Masked, v.Raw, v.EnvironmentScope, v.Description, v.Key); err != nil {
 			if db.UniqueViolation(err) {
 				return httpx.Invalid(M{"key": []string{"(" + v.Key + ") has already been taken"}})
 			}
@@ -270,7 +273,7 @@ func (s *API) variableRoutes() {
 		})
 	}
 	s.Add("POST", "/admin/ci/variables", "Administration", "Create a CI variable of the instance", "key* string Name\nvalue* string Value\n"+variableFields, "Variable", save(true))
-	s.Add("PUT", "/admin/ci/variables/:key", "Administration", "Change a CI variable of the instance", "value string Value\n"+variableFields, "Variable", save(false))
+	s.Add("PUT", "/admin/ci/variables/:key", "Administration", "Change a CI variable of the instance", "new_key string New name\nvalue string Value\n"+variableFields, "Variable", save(false))
 	s.Add("DELETE", "/admin/ci/variables/:key", "Administration", "Delete a CI variable of the instance", "", "", s.admin(func(c *C, u *core.User) error {
 		return s.deleted(c, "Instance Variable", `DELETE FROM ci_instance_variables WHERE key = $1`, c.Param("key"))
 	}))

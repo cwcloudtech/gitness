@@ -55,7 +55,7 @@ L'*Éditeur de pipeline* vérifie un fichier avant de le commiter. `POST /projec
 - artefacts, rapports `dotenv` et JUnit, caches
 - environnements, `on_stop`, `auto_stop_in`, déploiements
 - `id_tokens`, pour se connecter à un cloud sans secret
-- planifications, jetons de déclenchement, variables protégées, masquées et de type fichier, par environnement
+- planifications, jetons de déclenchement, variables protégées, masquées et de type fichier, par environnement ; une variable cachée se renomme sans ressaisir sa valeur
 - pipelines de merge requests, et fusion quand le pipeline réussit
 
 ## Auto DevOps

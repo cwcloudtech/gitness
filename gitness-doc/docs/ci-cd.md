@@ -55,7 +55,7 @@ deploy:
 - artifacts, `dotenv` and JUnit reports, caches
 - environments, `on_stop`, `auto_stop_in`, deployments
 - `id_tokens`, to sign in to a cloud without a secret
-- schedules, trigger tokens, protected, masked and file variables, by environment
+- schedules, trigger tokens, protected, masked and file variables, by environment; a hidden one can be renamed without writing its value again
 - pipelines of merge requests, and merging when the pipeline succeeds
 
 ## Auto DevOps
