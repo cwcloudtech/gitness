@@ -17,6 +17,7 @@ Gitness knows the database of GitLab Community Edition **19.8**. What it doesn't
 | GitLab Pages | |
 | Object storage | The files are on the disk. The runner's cache too |
 | SAML, LDAP, WebAuthn keys | [Google, GitHub, Keycloak or any OpenID Connect server](./sign-in.md) |
+| "Sign in with GitLab" for other applications (OAuth provider) | The `id_tokens` of the jobs work |
 | GraphQL API | |
 | Terraform states, Kubernetes agents, feature flags, error tracking | |
 | Service desk, incoming e-mails | |
@@ -28,6 +29,7 @@ Gitness knows the database of GitLab Community Edition **19.8**. What it doesn't
 ## Different
 
 - **E-mails**: Gitness sends none, not even to reset a password: an administrator does it. The users find what concerns them in their to-do list, and the webhooks and Discord tell the rest.
+- **Languages**: the interface is in English, French, Spanish, Italian, German, Arabic, Mandarin and Russian. It follows the browser until the user picks one.
 - **Access tokens** can live without an expiry date.
 - **Background jobs** are in PostgreSQL. There is no Redis, no Sidekiq and no Gitaly.
 - **Configuration** is in environment variables. The settings of `/etc/gitlab/gitlab.rb` aren't read, the ones of the administration are.

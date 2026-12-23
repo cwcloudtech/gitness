@@ -48,3 +48,45 @@ I want it lighter.
 ## Licence
 
 MIT licence like cwclock (use the same LICENCE file).
+
+
+## Implementation (shipped, 0.0.1)
+
+Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and French), with a [tutorial to migrate an Omnibus GitLab](../gitness-doc/migrate-from-gitlab.md).
+
+### What was delivered
+
+| | |
+|---|---|
+| `gitness-db/migrations` | Flyway 10. The first migration is the schema of GitLab CE 19.8 with `if not exists`: nothing changes on an existing database, the next ones only add the tables of gitness. PostgreSQL 13 to 17 |
+| `gitness-api` | Go/chi, one binary: REST API v4, git over HTTP and SSH, LFS, webhooks, CI/CD engine, runner protocol, artifacts, Auto DevOps, background jobs. The queue, the locks and the schedules are in PostgreSQL, so that several instances can run |
+| `gitness-ui` | React SPA in 8 languages (en, fr, es, it, de, ar from right to left, zh, ru), SEO and Open Graph for the public pages |
+| `gitness-runner` | docker, docker-windows, docker-autoscaler, kubernetes, shell, ssh, instance, custom, virtualbox, parallels. Image, binaries, `.deb`, `.rpm` |
+| `gitness-cli` | Cobra, `pretty`/`json`/`table`, `gitness admin`, MCP server and agent. Only needs a personal access token |
+| `helm`, `docker-compose*.yml`, `ci`, `.gitlab-ci.yml` | A push lints, tests and runs gosec. A bump of `VERSION` delivers the images that changed on `CI_REGISTRY`. A tag releases the CLI and the runner with goreleaser |
+
+* `.gitness-ci.yml` is read first, then `.gitlab-ci.yml`, unless the project has another name in its settings.
+* New features: unlimited personal access tokens, OTEL/Prometheus, Discord, OpenAPI on `/`, `/v1/ai/mcp`, `/v1/ai/adapter`, AI subscriptions and assistant shared with users and groups, prompt for an external chat, `/v1/health`, `/v1/manifest`.
+* MFA: the second factors of GitLab are in its database and are taken over (with its `otp_key_base`). OIDC: GitLab has it in its configuration file, so it's redone with environment variables.
+
+### Reference projects
+
+cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.
+
+### Checked
+
+The API, the pipelines and two instances at the same time on PostgreSQL 13 and 17. An official `gitlab-runner` and `gitness-runner` (docker, kubernetes, shell). The Compose stack and the chart, on a new installation. The `.deb` and `.rpm` on Debian 12 and Rocky 9.
+
+### Not checked
+
+* A real GitLab in production: do the tutorial on a copy first.
+* `docker-windows`, `virtualbox` and `parallels` on real machines, the Windows binaries.
+* Several API machines on a shared volume (NFS), the real OIDC providers, the real Discord, the publication of a release.
+* The translations haven't been read by native speakers.
+
+### Not done
+
+* E-mails: none is sent.
+* PostgreSQL 10 to 12: the schema of GitLab needs the version 13.
+* Container and package registries, Pages, object storage, SAML, LDAP, WebAuthn, OAuth provider, GraphQL: see [Differences with GitLab](../gitness-doc/differences-with-gitlab.md).
+* No deployment job in the pipeline, and no mirror on GitHub.

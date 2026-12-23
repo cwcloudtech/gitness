@@ -1,0 +1,96 @@
+---
+tags:
+  - gitness
+  - CLI
+---
+
+# Ligne de commande
+
+`gitness`, la ligne de commande de gitness, avec un serveur MCP et un agent IA. Elle utilise l'API REST v4 de GitLab : elle marche donc aussi avec un GitLab.
+
+## Installer
+
+Depuis une archive d'une release : `./install.sh` (`--install-dir`, `--bin-dir`, `--update`). Depuis les sources :
+
+```shell
+CGO_ENABLED=0 go build -ldflags "-X main.Version=1.0.0" -o gitness .
+```
+
+## Configurer
+
+```shell
+gitness configure   # demande l'adresse du serveur et un jeton d'accès personnel, rien d'autre
+gitness configure --url https://git.example.com --token glpat-...
+gitness login   # les vérifie
+```
+
+Les réglages sont dans `~/.gitness/config` (`gitness configure ls`, `get`, `set`). La variable `GITNESS_<RÉGLAGE>` l'emporte sur le fichier : `GITNESS_URL`, `GITNESS_TOKEN`, `GITNESS_FORMAT` (`pretty` par défaut, `json` ou `table`, comme `--output`), `GITNESS_PROJECT`.
+
+## Utiliser
+
+```shell
+gitness project create demo --group team --readme
+gitness project clone team/demo && cd demo
+
+gitness issue create --title "It's broken" --labels bug --assignees ada
+gitness mr create --draft                 # depuis la branche actuelle
+gitness mr checkout 12
+gitness mr merge 12 --squash
+
+gitness pipeline run --variable DEBUG=1
+gitness pipeline watch                    # échoue si le pipeline échoue
+gitness job log 345 --follow
+gitness job artifacts 345
+
+gitness variable create --key TOKEN --value ... --masked --protected
+gitness issue ls --all -o json | jq '.[].title'
+gitness api /projects/{project}/languages # n'importe quelle autre route
+```
+
+Dans un clone, le projet est celui d'`origin` ; ailleurs, `--project groupe/nom`. Les commandes : `project`, `group`, `issue` (les tickets), `label`, `milestone`, `mr`, `branch`, `tag`, `release`, `pipeline`, `job`, `variable`, `runner`, `schedule`, `webhook`, `user`, `token` et `api`. `--help` donne le reste.
+
+Ce qui demande un administrateur est à part, sous `gitness admin` : `user`, `token`, `runner`, `variable`, `webhook` et `settings`.
+
+```shell
+gitness admin user ls --blocked
+gitness admin user approve 12
+gitness admin user reset-mfa 12
+gitness admin runner ls --all -o table
+gitness admin runner create --description shared --run-untagged
+gitness admin settings update --signup-enabled=false --require-mfa
+```
+
+## IA
+
+```shell
+export GITNESS_ANTHROPIC_API_KEY=...
+gitness ai agent --provider anthropic -p "Which pipelines failed today, and why?"
+gitness ai agent -i          # une conversation
+gitness ai web-agent         # le même en HTTP, sur 127.0.0.1:8081
+gitness ai mcp               # le serveur MCP, sur http://127.0.0.1:8080/mcp
+gitness ai mcp --stdio       # le même pour un client qui le démarre
+```
+
+L'agent exécute les commandes avec votre jeton, et ce qu'elles répondent part chez le fournisseur d'IA. Il demande avant chaque modification :
+
+* dans un terminal, `y` l'accepte. Dans un script, les modifications sont refusées, sauf si `--yes` est donné ;
+* l'agent web termine sa réponse par la modification à faire, et la fait quand le message suivant est `yes` ;
+* dans un commentaire (`!gitness <question>`), il ne modifie jamais rien, à part publier sa réponse.
+
+Le serveur MCP exécute ce que demande son client : chaque outil dit s'il ne fait que lire (`readOnlyHint`) ou s'il détruit (`destructiveHint`), et c'est le client qui demande confirmation. Les noms des outils d'administration commencent par `admin_`, les autres par `gitness_` : les premiers ne sont proposés, aux clients MCP et à l'agent, qu'avec le jeton d'un administrateur.
+
+| Réglage | Défaut | |
+| --- | --- | --- |
+| `default_ai_provider` | `openai` | `openai`, `openrouter`, `google`, `deepseek`, `anthropic`, `mistral`, `cwcloud`, `litellm` ou `litellm-oidc-pkjwt` |
+| `default_ai_model` | celui du fournisseur | |
+| `<fournisseur>_api_key`, `<fournisseur>_base_url` | , l'adresse publique | `gemini_...` pour google |
+| `litellm_standard`, `litellm_base_url`, `litellm_api_key`, `litellm_model` | `openai` | Une passerelle avec l'API d'`openai` ou d'`anthropic` |
+| `litellm_oidc_pkjwt_standard`, `_base_url`, `_token_url`, `_credentials_b64`, `_client_id`, `_key_id`, `_p12_password`, `_scopes` | `openai` | La même avec un jeton OIDC, obtenu avec un JWT signé. Sans adresse de jeton (`_token_url`), c'est le JWT lui-même qui est envoyé |
+| `cli_ai_api_key` | | La clé que demandent l'agent web et le serveur MCP, dans `X-Api-Key` ou en Bearer |
+| `cors_enabled`, `cors_allowed_origins` | `false`, `["*"]` | Pour les pages web |
+| `web_agent_name` | `gitness` | Le nom à appeler dans un commentaire |
+| `webhook_secret` | | Le jeton secret du webhook des commentaires |
+
+`AI_PROVIDER_ADDITIONAL_HEADERS`, un objet JSON, ajoute des en-têtes aux requêtes envoyées au fournisseur.
+
+L'agent web prend `POST /` avec `{"message": "..."}` ou `{"messages": [{"role": "user", "message": "..."}]}`, et répond `{"status": "ok", "message": "...", "usage": {...}}`. Pour les commentaires, ajoutez un webhook sur `http://<agent web>/gitlab` avec les événements de commentaire et un jeton secret. Quiconque peut commenter fait ses demandes avec le jeton de l'agent : donnez-lui-en un qui ne peut que lire les projets concernés.
