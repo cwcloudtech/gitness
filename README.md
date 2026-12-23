@@ -6,6 +6,8 @@ A lighter, open source remake of GitLab CE in Go and React. It works on GitLab's
 
 The whole documentation is in [gitness-doc](./gitness-doc/docs/README.md), in English and in French. It's a Docusaurus site: online on https://www.gitness.eu, or [with its image](./gitness-doc/README.md). To take over an existing GitLab, read [Migrate a GitLab Omnibus to Gitness](./gitness-doc/docs/migrate-from-gitlab.md).
 
+An example of an instance: [gitness.cwcloud.tech](https://gitness.cwcloud.tech/explore), the one of CWCloud.
+
 ## Getting started
 
 With the published images:

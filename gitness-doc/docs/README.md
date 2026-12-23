@@ -9,6 +9,10 @@ Gitness is a lighter, open source remake of GitLab Community Edition, in Go and 
 
 The API, git over HTTP and SSH and the background jobs are one Go program, without Redis and without any other service than PostgreSQL.
 
+## See an instance
+
+[gitness.cwcloud.tech](https://gitness.cwcloud.tech/explore) is the instance of CWCloud. Its public projects can be browsed without an account, starting with [the one of Gitness](https://gitness.cwcloud.tech/oss/gitness): its code, its issues and its pipelines.
+
 ## Install and run
 
 * [Installation](./installation.md): Docker Compose or Kubernetes
