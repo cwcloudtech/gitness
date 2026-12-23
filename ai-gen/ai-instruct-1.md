@@ -63,7 +63,7 @@ Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and
 | `gitness-ui` | React SPA in 8 languages (en, fr, es, it, de, ar from right to left, zh, ru), the themes of GitLab (orange buttons by default), SEO and Open Graph for the public pages |
 | `gitness-runner` | docker, docker-windows, docker-autoscaler, kubernetes, shell, ssh, instance, custom, virtualbox, parallels. Image, binaries, `.deb`, `.rpm` |
 | `gitness-cli` | Cobra, `pretty`/`json`/`table`, `gitness admin`, MCP server and agent. Only needs a personal access token |
-| `helm`, `docker-compose*.yml`, `ci`, `.gitlab-ci.yml` | A push lints, tests and runs gosec. A bump of `VERSION` delivers the images that changed on `CI_REGISTRY`. A tag releases the CLI and the runner with goreleaser |
+| `helm`, `docker-compose*.yml`, `ci`, `.gitlab-ci.yml` | A push lints, tests and runs gosec. A bump of `VERSION` delivers the images that changed on `CI_REGISTRY` (`<version>` and `latest`), then `ci/app/upgrade-version.py` upgrades the infrastructure repositories, like in cwmerch. `ci/common/mirror.sh` pushes `main` to GitHub. A tag releases the CLI and the runner with goreleaser |
 
 * `.gitness-ci.yml` is read first, then `.gitlab-ci.yml`, unless the project has another name in its settings.
 * New features: unlimited personal access tokens, OTEL/Prometheus, Discord, OpenAPI on `/`, `/v1/ai/mcp`, `/v1/ai/adapter`, AI subscriptions and assistant shared with users and groups, prompt for an external chat, `/v1/health`, `/v1/manifest`.
@@ -98,4 +98,4 @@ The API, the pipelines and two instances at the same time on PostgreSQL 13 and 1
 * Answers by e-mail, summary of a push by e-mail.
 * PostgreSQL 10 to 12: the schema of GitLab needs the version 13.
 * Container and package registries, Pages, object storage, SAML, LDAP, WebAuthn, OAuth provider, GraphQL: see [Differences with GitLab](../gitness-doc/differences-with-gitlab.md).
-* No deployment job in the pipeline, and no mirror on GitHub.
+* The `deploy` job has no repository to upgrade yet: `ci/app/upgrades/main.json` is empty.

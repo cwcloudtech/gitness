@@ -1,11 +1,15 @@
 # On a push to main: lint, unit tests and gosec. When VERSION has changed as well, the
-# images of the API, the interface and the runner whose sources have changed are delivered.
+# images of the API, the interface and the runner whose sources have changed are delivered,
+# with the tags <version> and latest, then the deployments of ci/app/upgrades are upgraded.
+# Each push to main is mirrored on GitHub.
 # On a tag: the binaries and the packages of the CLI and of the runner, in a release.
 
 stages:
   - validate
   - deliver
+  - deploy
   - release
+  - publish
 
 .validate:
   stage: validate
@@ -86,6 +90,30 @@ deliver:
       changes: [VERSION]
   tags:
     - imagesbuilder
+
+# Sets the tags of the images in the infrastructure repositories, and pushes them the
+# migrations they miss: none for now.
+deploy:
+  stage: deploy
+  resource_group: deploy
+  script:
+    - setsid ./ci/app/deploy.sh
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [VERSION]
+  tags:
+    - imagesbuilder
+
+# It waits for nothing, and nothing waits for it.
+mirror:
+  stage: publish
+  needs: []
+  script:
+    - setsid ./ci/common/mirror.sh
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  tags:
+    - mirror
 
 release:
   stage: release
