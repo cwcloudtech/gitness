@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "git": "https://$$CREDS@gitlab.cwcloud.tech/comwork/infrastructure/infra-playbook.git",
+    "cred": "GIT_CWCLOUD_CREDENTIALS",
+    "name": "infra-playbook",
+    "yaml_path": "roles/gitness/defaults/main.yml",
+    "runner_key": ""
+  }
+]

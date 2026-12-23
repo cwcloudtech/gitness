@@ -5,11 +5,13 @@ For each project of ci/app/upgrades/<branch>.json (the branch the pipeline runs 
 CI_COMMIT_BRANCH), after the delivery of the images:
   * clones the infrastructure repository;
   * sets the tags of the images in its yaml file: gitness_api_image_tag, gitness_ui_image_tag
-    and gitness_runner_image_tag (or the project's "api_key", "ui_key" and "runner_key").
+    and gitness_runner_image_tag (or the project's "api_key", "ui_key" and "runner_key", empty
+    for an image which this project doesn't deploy).
     Only the images which exist with this version: the ones whose sources haven't changed
     aren't delivered, and keep the tag they have;
   * adds the Flyway migrations it doesn't have yet in the project's "migration_path", if it
-    has one (a released migration is never overwritten: Flyway checksums it);
+    has one (a released migration is never overwritten: Flyway checksums it, unlike the
+    before*.sql files);
   * commits and pushes.
 
 Environment:
@@ -50,8 +52,8 @@ WORK_DIR = os.getenv("WORK_DIR", "/root/gitness")
 
 APPS = ("api", "ui", "runner")
 MIGRATIONS = "./gitness-db/migrations"
-# The migrations, and the .conf which goes with one of them.
-FLYWAY_FILE = re.compile(r"^[VR]\d*(_\d+)*__.+\.sql(\.conf)?$")
+# The migrations, the .conf which goes with one of them, and what runs before them.
+FLYWAY_FILE = re.compile(r"^([VR]\d*(_\d+)*__.+\.sql(\.conf)?|before(Migrate|Validate)\.sql)$")
 
 
 def fail(msg):
@@ -108,7 +110,7 @@ def add_missing_migrations(dest_dir):
     os.makedirs(dest_dir, exist_ok=True)
     for name in sorted(os.listdir(MIGRATIONS)):
         dest = os.path.join(dest_dir, name)
-        if FLYWAY_FILE.match(name) and not os.path.exists(dest):
+        if FLYWAY_FILE.match(name) and (name.startswith("before") or not os.path.exists(dest)):
             shutil.copy2(os.path.join(MIGRATIONS, name), dest)
             added.append(name)
     return added
@@ -127,7 +129,8 @@ def upgrade(project, apps):
     os.makedirs(WORK_DIR, exist_ok=True)
     run(["git", "clone", "--depth", "1", url, repo_dir], secret=cred)
 
-    tags = {project.get(f"{app}_key", f"gitness_{app}_image_tag"): VERSION for app in apps}
+    keys = [project.get(f"{app}_key", f"gitness_{app}_image_tag") for app in apps]
+    tags = {key: VERSION for key in keys if key}
     set_keys(os.path.join(repo_dir, project["yaml_path"]), tags)
     if project.get("migration_path"):
         added = add_missing_migrations(os.path.join(repo_dir, project["migration_path"]))
