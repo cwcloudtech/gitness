@@ -394,7 +394,13 @@ func (s *API) ProjectRoutes() {
 		}
 		return c.OK(s.projectView(ctx, p))
 	}))
-	s.Add("GET", "/projects/:id/languages", "Projects", "The languages of a project, in percent", "", "object", s.project(ReadCode, func(c *C, p *Project) error { return c.OK(s.languages(c.R.Context(), p)) }))
+	s.Add("GET", "/projects/:id/languages", "Projects", "The languages of a project, in percent", "", "object", s.project(ReadCode, func(c *C, p *Project) error {
+		out := M{}
+		for _, l := range s.languages(c.R.Context(), p.Project) {
+			out[l.Name] = l.Share
+		}
+		return c.OK(out)
+	}))
 	s.Add("GET", "/projects/:id/users", "Projects", "The members of a project, as users", "search string Name or username", "User[]", s.project(ReadProject, func(c *C, p *Project) error {
 		w := &core.Where{}
 		w.Add(`u.id IN (SELECT user_id FROM members WHERE requested_at IS NULL AND ((source_type = 'Project' AND source_id = ?) OR (source_type = 'Namespace' AND source_id = ANY(?)))) OR u.id = ?`, p.ID, p.TraversalIDs, core.Deref(p.NamespaceOwnerID))

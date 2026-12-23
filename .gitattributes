@@ -1,0 +1,2 @@
+# The schema of GitLab, generated from its migrations: it isn't the code of gitness.
+gitness-db/migrations/V1__gitlab_schema.sql linguist-generated

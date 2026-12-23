@@ -110,6 +110,10 @@ Checked on PostgreSQL 13 with the schema of 19.7 and 535 columns in `integer`, n
 * `src/ui/ci.jsx`: the status icons of `@gitlab/svgs` (MIT) and GitLab's colors. Like in GitLab, the icon of what runs doesn't turn.
 * `src/styles.css`: the palette of `@gitlab/ui` (MIT), the page as a sheet on the frame, and the glow of the frame and of the sign-in page, made of CSS gradients instead of GitLab's pictures.
 
+### Languages of a repository (1.0.0)
+
+`internal/api/languages.go` detects them with go-enry, the Go port of GitHub's Linguist that Gitaly uses: only the programming and markup languages, without what is vendored, generated or documentation, and with the `linguist-*` attributes of `.gitattributes`. The result is kept in memory for the last commit of each project. It also gives `CI_PROJECT_REPOSITORY_LANGUAGES`. The `.gitattributes` of this repository marks the schema of GitLab as generated.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.

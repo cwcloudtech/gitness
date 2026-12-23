@@ -273,18 +273,23 @@ func (r *ciRun) predefine(ctx context.Context) error {
 		port = map[string]string{"https": "443", "http": "80"}[ext.Scheme]
 	}
 	type extra struct {
-		Topics, Languages []string
-		Label             *string
-		Strategy          *int
+		Topics   []string
+		Label    *string
+		Strategy *int
 	}
 	x, err := core.Row[extra](ctx, s.Pool, `SELECT ARRAY(SELECT t.name::text FROM project_topics k JOIN topics t ON t.id = k.topic_id WHERE k.project_id = p.id ORDER BY k.id LIMIT 20) AS topics,
-		ARRAY(SELECT l.name::text FROM repository_languages k JOIN programming_languages l ON l.id = k.programming_language_id WHERE k.project_id = p.id ORDER BY k.share DESC) AS languages,
 		external_authorization_classification_label AS label, (SELECT deploy_strategy FROM project_auto_devops WHERE project_id = p.id) AS strategy FROM projects p WHERE p.id = $1`, p.ID)
 	if err != nil {
 		return err
 	}
 	if x == nil {
 		x = &extra{}
+	}
+	var languages []string // the first five, like GitLab
+	for _, l := range s.languages(ctx, p) {
+		if len(languages) < 5 {
+			languages = append(languages, l.Name)
+		}
 	}
 	v := strings.Split(gitlabVersion, ".")
 	branch := s.Repo(p).DefaultBranch(ctx)
@@ -293,7 +298,7 @@ func (r *ciRun) predefine(ctx context.Context) error {
 		"CI_SERVER_REVISION", gitlabRevision, "GITLAB_FEATURES", "", "CI_PROJECT_ID", fmt.Sprint(p.ID), "CI_PROJECT_NAME", p.Path, "CI_PROJECT_TITLE", p.Name, "CI_PROJECT_DESCRIPTION", core.Deref(p.Description),
 		"CI_PROJECT_TOPICS", strings.ToLower(strings.Join(x.Topics, ",")), "CI_PROJECT_PATH", p.FullPath, "CI_PROJECT_PATH_SLUG", ci.Slug(p.FullPath), "CI_PROJECT_NAMESPACE", p.NamespacePath, "CI_PROJECT_NAMESPACE_SLUG", ci.Slug(p.NamespacePath),
 		"CI_PROJECT_NAMESPACE_ID", fmt.Sprint(p.NamespaceID), "CI_PROJECT_ROOT_NAMESPACE", topPath(p.FullPath), "CI_PROJECT_ROOT_NAMESPACE_SLUG", ci.Slug(topPath(p.FullPath)), "CI_PROJECT_URL", s.WebURL("%s", p.FullPath),
-		"CI_PROJECT_VISIBILITY", core.VisibilityName(p.VisibilityLevel), "CI_PROJECT_REPOSITORY_LANGUAGES", strings.ToLower(strings.Join(x.Languages, ",")), "CI_PROJECT_CLASSIFICATION_LABEL", core.Deref(x.Label),
+		"CI_PROJECT_VISIBILITY", core.VisibilityName(p.VisibilityLevel), "CI_PROJECT_REPOSITORY_LANGUAGES", strings.ToLower(strings.Join(languages, ",")), "CI_PROJECT_CLASSIFICATION_LABEL", core.Deref(x.Label),
 		"CI_DEFAULT_BRANCH", branch, "CI_DEFAULT_BRANCH_SLUG", ci.Slug(branch), "CI_CONFIG_PATH", r.configPath())
 	if reg := s.Cfg.Registry; reg != "" {
 		l.add("CI_REGISTRY", reg, "CI_REGISTRY_IMAGE", reg+"/"+strings.ToLower(p.FullPath))

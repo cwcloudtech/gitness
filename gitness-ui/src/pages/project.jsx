@@ -5,6 +5,7 @@ import { t, tn } from "../i18n";
 import { DEVELOPER, MAINTAINER } from "../lib/access";
 import { api } from "../lib/api";
 import { encPath } from "../lib/format";
+import { languageColor } from "../lib/languages";
 import { usePage } from "../lib/page";
 import { useApi } from "../lib/useApi";
 import { Alert, Avatar, Badge, Card, Failure, PageHead, Skeleton, Time, Visibility } from "../ui/bits";
@@ -34,15 +35,13 @@ const CloneMenu = ({ project, gitRef }) => (
   </Dropdown>
 );
 
-const colors = ["#e24329", "#3572a5", "#00add8", "#f1e05a", "#41b883", "#b07219", "#6e4c13", "#89e051"];
-
 const Languages = ({ scope }) => {
   const list = Object.entries(useApi(`${scope}/languages`).data || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
   if (!list.length) return null;
   return (
     <div className="languages">
-      <div className="language-bar" aria-hidden>{list.map(([name, pct], i) => <span key={name} style={{ width: `${pct}%`, background: colors[i] }} />)}</div>
-      <ul>{list.map(([name, pct], i) => <li key={name}><i style={{ background: colors[i] }} aria-hidden /> {name} <span className="muted">{pct}%</span></li>)}</ul>
+      <div className="language-bar" aria-hidden>{list.map(([name, pct], i) => <span key={name} style={{ width: `${pct}%`, background: languageColor(name, i) }} />)}</div>
+      <ul>{list.map(([name, pct], i) => <li key={name}><i style={{ background: languageColor(name, i) }} aria-hidden /> {name} <span className="muted">{pct}%</span></li>)}</ul>
     </div>
   );
 };

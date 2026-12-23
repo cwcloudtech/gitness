@@ -1,8 +1,6 @@
 package api
 
 import (
-	"context"
-	"math"
 	"net"
 	"net/url"
 	"os"
@@ -49,35 +47,4 @@ func checkRemote(raw string) error {
 		}
 	}
 	return nil
-}
-
-var languageOf = map[string]string{".go": "Go", ".js": "JavaScript", ".jsx": "JavaScript", ".mjs": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript", ".py": "Python", ".rb": "Ruby", ".java": "Java", ".kt": "Kotlin",
-	".rs": "Rust", ".c": "C", ".h": "C", ".cpp": "C++", ".cc": "C++", ".hpp": "C++", ".cs": "C#", ".php": "PHP", ".sh": "Shell", ".bash": "Shell", ".html": "HTML", ".css": "CSS", ".scss": "SCSS", ".vue": "Vue",
-	".swift": "Swift", ".dart": "Dart", ".scala": "Scala", ".lua": "Lua", ".tf": "HCL", ".sql": "PLpgSQL", ".r": "R", ".ex": "Elixir", ".exs": "Elixir", ".erl": "Erlang", ".hs": "Haskell", ".pl": "Perl", ".groovy": "Groovy"}
-
-func (s *API) languages(ctx context.Context, p *Project) M {
-	repo, out := s.Repo(p.Project), M{}
-	entries, err := repo.Tree(ctx, "HEAD", "", true)
-	if err != nil {
-		return out
-	}
-	sizes, total := map[string]int64{}, int64(0)
-	for _, e := range entries {
-		if e.Type != "blob" || strings.Contains(e.Path, "node_modules/") || strings.Contains(e.Path, "vendor/") {
-			continue
-		}
-		l := languageOf[strings.ToLower(filepath.Ext(e.Name))]
-		if e.Name == "Dockerfile" {
-			l = "Dockerfile"
-		}
-		if l != "" {
-			sizes[l], total = sizes[l]+e.Size, total+e.Size
-		}
-	}
-	for l, n := range sizes {
-		if pct := math.Round(float64(n)*10000/float64(total)) / 100; pct > 0 {
-			out[l] = pct
-		}
-	}
-	return out
 }
