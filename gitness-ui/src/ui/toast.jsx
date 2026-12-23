@@ -79,10 +79,10 @@ export const useErrorToast = (error) => {
   }, [on]);
 };
 
-const CloseButton = ({ closeToast }) => <button type="button" className="toast-close" onClick={closeToast} aria-label={t("Close")}><FiX aria-hidden /></button>;
+const CloseButton = ({ closeToast }) => <button type="button" className="Toastify__close-button Toastify__close-button--light" onClick={closeToast} aria-label={t("Close")}><FiX aria-hidden /></button>;
 
 export function Toasts() {
   const rtl = lang === "ar";
   useEffect(() => lift(), []);
-  return createPortal(<ToastContainer position={rtl ? "top-left" : "top-right"} rtl={rtl} theme="colored" limit={5} closeButton={CloseButton} aria-label={t("Notifications")} />, layer);
+  return createPortal(<ToastContainer position={rtl ? "top-left" : "top-right"} rtl={rtl} theme="light" limit={5} closeButton={CloseButton} aria-label={t("Notifications")} />, layer);
 }
