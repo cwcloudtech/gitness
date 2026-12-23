@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FaGithub, FaGoogle } from "react-icons/fa";
-import { FiCompass, FiKey } from "react-icons/fi";
+import { FiCompass, FiGlobe, FiKey } from "react-icons/fi";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { LANGUAGES, lang, t } from "../i18n";
 import { api } from "../lib/api";
@@ -29,7 +29,7 @@ const Shell = ({ title, children }) => (
       {children}
       <footer className="auth-foot">
         <Button to="/explore" icon={FiCompass}>{t("Explore")}</Button>
-        <Select aria-label={t("Language")} value={lang} onChange={setLang} options={Object.entries(LANGUAGES)} />
+        <Select aria-label={t("Language")} icon={FiGlobe} heading={t("Language")} value={lang} onChange={setLang} options={Object.entries(LANGUAGES)} />
       </footer>
     </div>
   </main>

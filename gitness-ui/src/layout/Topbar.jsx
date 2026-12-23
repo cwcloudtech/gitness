@@ -1,11 +1,11 @@
-import { FiCheckSquare, FiGitMerge, FiHelpCircle, FiInbox, FiMenu, FiMoon, FiPlus, FiSearch, FiSun } from "react-icons/fi";
+import { FiCheckSquare, FiGitMerge, FiGlobe, FiHelpCircle, FiInbox, FiMenu, FiMoon, FiPlus, FiSearch, FiSun } from "react-icons/fi";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LANGUAGES, lang, t } from "../i18n";
 import { setLang, setTheme, theme } from "../lib/preferences";
 import { session, signOut } from "../lib/session";
 import { useApi } from "../lib/useApi";
 import { Avatar } from "../ui/bits";
-import { Button, Dropdown, MenuItem } from "../ui/controls";
+import { Button, Dropdown, MenuItem, MenuTitle } from "../ui/controls";
 import { attempt } from "../ui/toast";
 
 const Count = ({ to, icon: Icon, title, n }) => (
@@ -24,6 +24,12 @@ export default function Topbar({ onMenu, project, group }) {
     if (text) navigate(`/search?${new URLSearchParams({ search: text, ...(project && { project_id: project.id }) })}`);
   };
   const leave = () => attempt(signOut).then((r) => r && navigate("/users/sign_in"));
+  const languages = (
+    <>
+      <MenuTitle icon={FiGlobe}>{t("Language")}</MenuTitle>
+      {Object.entries(LANGUAGES).map(([code, name]) => <MenuItem key={code} lang={code} active={lang === code} onClick={() => setLang(code)}>{name}</MenuItem>)}
+    </>
+  );
   return (
     <header className="topbar">
       <Button kind="ghost" icon={FiMenu} className="mobile-only" onClick={onMenu} aria-label={t("Menu")} />
@@ -63,14 +69,14 @@ export default function Topbar({ onMenu, project, group }) {
             <MenuItem to="/explore">{t("Explore")}</MenuItem>
             {user.is_admin && <MenuItem to="/admin">{t("Admin area")}</MenuItem>}
             <hr />
-            {Object.entries(LANGUAGES).map(([code, name]) => <MenuItem key={code} lang={code} active={lang === code} onClick={() => setLang(code)}>{name}</MenuItem>)}
+            {languages}
             <hr />
             <MenuItem onClick={leave}>{t("Sign out")}</MenuItem>
           </Dropdown>
         ) : (
           <>
-            <Dropdown kind="ghost" align="right" label={lang.toUpperCase()} title={t("Language")}>
-              {Object.entries(LANGUAGES).map(([code, name]) => <MenuItem key={code} lang={code} active={lang === code} onClick={() => setLang(code)}>{name}</MenuItem>)}
+            <Dropdown kind="ghost" icon={FiGlobe} align="right" label={lang.toUpperCase()} title={t("Language")}>
+              {languages}
             </Dropdown>
             <Button kind="confirm" small to="/users/sign_in" state={{ from: pathname }}>{t("Sign in")}</Button>
           </>

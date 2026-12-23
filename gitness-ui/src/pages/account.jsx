@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FiMonitor } from "react-icons/fi";
+import { FiGlobe, FiMonitor } from "react-icons/fi";
 import { LANGUAGES, lang, t, tn } from "../i18n";
 import { api } from "../lib/api";
 import { usePage } from "../lib/page";
@@ -165,7 +165,7 @@ export function Preferences() {
         </div>
       </Card>
       <Card title={t("Language")}>
-        <Field type="select" label={t("Language")} value={lang} onChange={async (v) => { api.put("/v1/user", { preferred_language: { zh: "zh_CN" }[v] || v }).catch(() => {}); await setLang(v); }} options={Object.entries(LANGUAGES)} />
+        <Field type="select" icon={FiGlobe} heading={t("Language")} label={t("Language")} value={lang} onChange={async (v) => { api.put("/v1/user", { preferred_language: { zh: "zh_CN" }[v] || v }).catch(() => {}); await setLang(v); }} options={Object.entries(LANGUAGES)} />
       </Card>
     </>
   );
