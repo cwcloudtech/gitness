@@ -29,6 +29,11 @@ func Open(ctx context.Context, url string, poolSize int) (*pgxpool.Pool, error) 
 	cfg.MaxConns = int32(poolSize) // #nosec G115 -- a setting, small
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	cfg.ConnConfig.RuntimeParams["application_name"] = "gitness"
+	// Compiling a query takes hundreds of times longer than running the short ones of gitness,
+	// and the planner chooses it too easily with partitioned tables. The URL can still ask for it.
+	if _, ok := cfg.ConnConfig.RuntimeParams["jit"]; !ok {
+		cfg.ConnConfig.RuntimeParams["jit"] = "off"
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err

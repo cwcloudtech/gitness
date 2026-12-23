@@ -21,11 +21,13 @@ export function useApi(path, params, { poll } = {}) {
   const [version, setVersion] = useState(0);
   const request = useRef({});
   request.current = { path, params };
+  const pending = useRef(null);
   const current = state.key === key ? state : { key, ...(key && cache.get(key)) };
 
   useEffect(() => {
     if (!key) return undefined;
     const abort = new AbortController();
+    pending.current = abort;
     getPage(request.current.path, request.current.params, { signal: abort.signal })
       .then((res) => {
         remember(key, res);
@@ -34,14 +36,16 @@ export function useApi(path, params, { poll } = {}) {
       .catch((error) => {
         if (abort.signal.aborted) return;
         setState((s) => (error.status === 0 && s.key === key && s.data ? s : { key, error }));
-      });
+      })
+      .finally(() => pending.current === abort && (pending.current = null));
     return () => abort.abort();
   }, [key, version]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => {
     if (!key || !poll) return undefined;
-    const timer = setInterval(() => document.visibilityState === "visible" && reload(), poll);
+    // An answer slower than the interval is waited for: asking again would cancel it for ever.
+    const timer = setInterval(() => document.visibilityState === "visible" && !pending.current && reload(), poll);
     return () => clearInterval(timer);
   }, [key, poll, reload]);
 

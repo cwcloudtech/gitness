@@ -47,26 +47,41 @@ function useLog(path, live) {
     reset();
     setLog({ parser: null, version: 0 });
   }, [path]);
+  // Whether the job is running comes later than the first read, and must not interrupt it.
+  const running = useRef(live);
+  const wake = useRef(null);
   useEffect(() => {
     const abort = new AbortController();
-    let timer;
+    let timer, busy, again;
     const tick = async () => {
-      if (document.visibilityState === "visible") {
+      clearTimeout(timer);
+      busy = true;
+      again = false;
+      if (document.visibilityState === "visible" || !running.current) {
         try {
           await read(abort.signal);
         } catch (error) {
-          if (abort.signal.aborted) return;
-          setLog((l) => (l.parser ? l : { ...l, error }));
+          if (!abort.signal.aborted) setLog((l) => (l.parser ? l : { ...l, error }));
         }
       }
-      if (live && !abort.signal.aborted) timer = setTimeout(tick, 2500);
+      busy = false;
+      if (abort.signal.aborted) return;
+      if (again) tick();
+      else if (running.current) timer = setTimeout(tick, 2500);
     };
+    // A job which has just finished may have written more than what is being read.
+    wake.current = () => (busy ? (again = !running.current) : tick());
     tick();
     return () => {
       abort.abort();
       clearTimeout(timer);
     };
-  }, [read, live]);
+  }, [read]);
+  useEffect(() => {
+    if (running.current === live) return;
+    running.current = live;
+    wake.current();
+  }, [live]);
   return log;
 }
 
@@ -88,7 +103,8 @@ const Row = memo(function Row({ line, section, open, toggle, picked }) {
 function Log({ log, live }) {
   const { hash } = useLocation();
   const [toggled, setToggled] = useState({});
-  const [follow, setFollow] = useState(live);
+  const [chosen, setFollow] = useState(null);
+  const follow = chosen ?? live;
   const box = useRef(null);
   const { parser, version } = log;
   const toggle = useCallback((name) => setToggled((o) => ({ ...o, [name]: !(o[name] ?? !parser.sections[name]?.collapsed) })), [parser]);
@@ -140,10 +156,14 @@ export function Job({ scope, at, name, id, level }) {
   const live = !!j && isActive(j.status);
   const log = useLog(`${scope}/jobs/${id}/trace`, live);
   const navigate = useNavigate();
-  if (!j) return job.error ? <Loaded from={job} /> : <Skeleton />;
+  const waiting = !log.parser?.lines.some((l) => l.parts.length);
+  if (!j) {
+    if (job.error || waiting) return job.error ? <Loaded from={job} /> : <Skeleton />;
+    // Same places as below, so that the log stays as it is once the job is there.
+    return <><PageHead title={`#${id}`} />{null}{null}<div className="with-side job"><div><Log key={id} log={log} live={false} /></div><aside className="side"><Skeleton /></aside></div></>;
+  }
   const can = level >= DEVELOPER;
   const reload = (next) => (next?.id && next.id !== j.id ? navigate(`${at}/jobs/${next.id}`) : job.reload());
-  const waiting = !log.parser?.lines.some((l) => l.parts.length);
   const files = (j.artifacts || []).filter((a) => a.file_type !== "trace" && a.file_type !== "metadata");
   return (
     <>

@@ -147,11 +147,17 @@ func (s *API) aJob(ability Ability, h func(c *C, p *Project, b *build) error) ht
 	})
 }
 
+// oneJob answers a job as it is now, once something has changed it.
 func (s *API) oneJob(c *C, p *Project, b *build, status int) error {
 	b, err := buildByID(c.R.Context(), s.Pool, b.ID)
 	if err != nil || b == nil {
 		return err
 	}
+	return s.showJob(c, p, b, status)
+}
+
+// showJob answers a job which has just been read.
+func (s *API) showJob(c *C, p *Project, b *build, status int) error {
 	v, err := s.jobViews(c.R.Context(), p.Project, []build{*b})
 	if err != nil {
 		return err
@@ -355,7 +361,7 @@ func (s *API) jobRoutes() {
 		}
 		return s.listJobs(c, p, w, "ORDER BY b.id DESC", nil)
 	}))
-	s.Add("GET", "/projects/:id/jobs/:job_id", tag, "Get a job", "", "Job", s.aJob(ReadBuilds, func(c *C, p *Project, b *build) error { return s.oneJob(c, p, b, 200) }))
+	s.Add("GET", "/projects/:id/jobs/:job_id", tag, "Get a job", "", "Job", s.aJob(ReadBuilds, func(c *C, p *Project, b *build) error { return s.showJob(c, p, b, 200) }))
 	s.Add("GET", "/projects/:id/jobs/:job_id/trace", tag, "Get the log of a job", "", "", s.aJob(ReadBuilds, s.sendTrace))
 	s.Add("GET", "/job", tag, "Get the job of a job token", "", "Job", func(c *C) error {
 		x := core.AuthOf(c)
