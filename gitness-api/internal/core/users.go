@@ -144,6 +144,8 @@ type NewUser struct {
 	Type                            int16
 	Confirmed                       bool
 	State                           string
+	// Configured is the administrator of the environment, who can be called admin.
+	Configured bool
 }
 
 // ErrTaken is a username, a path or an address already in use.
@@ -153,7 +155,8 @@ var emailRe = regexp.MustCompile(`^[^@\s<>]+@[^@\s<>]+$`)
 
 // CreateUser creates the account with its personal namespace, like GitLab.
 func (a *App) CreateUser(ctx context.Context, n NewUser) (*User, error) {
-	if !ValidPath(n.Username, true) {
+	// The interface keeps /admin, the profile of this account is only shown to the others.
+	if !ValidPath(n.Username, !(n.Configured && strings.EqualFold(n.Username, "admin"))) {
 		return nil, fmt.Errorf("username can contain only letters, digits, '_', '-' and '.'")
 	}
 	if !emailRe.MatchString(n.Email) {
@@ -380,7 +383,36 @@ func (a *App) EnsureSettings(ctx context.Context) error {
 	return err
 }
 
-// EnsureRoot creates the first administrator of an empty instance.
+// examplePassword is the one of .env.example, which everyone knows.
+const examplePassword = "changeit"
+
+// EnsureAdmin creates the administrator of the configuration, unless their username or their
+// address already is the one of an account: an existing account never changes.
+func (a *App) EnsureAdmin(ctx context.Context) error {
+	name, email, password := a.Cfg.AdminUsername, a.Cfg.AdminEmail, a.Cfg.AdminPassword
+	if name == "" || email == "" || password == "" {
+		if name+email+password != "" {
+			slog.Warn("no administrator created: GITNESS_ADMIN_USERNAME, GITNESS_ADMIN_EMAIL and GITNESS_ADMIN_PASSWORD go together")
+		}
+		return nil
+	}
+	taken, err := One[bool](ctx, a.Pool, `SELECT EXISTS (SELECT 1 FROM users WHERE lower(username) = lower($1) OR lower(email) = lower($2)) OR EXISTS (SELECT 1 FROM emails WHERE lower(email) = lower($2))
+		OR EXISTS (SELECT 1 FROM routes WHERE lower(path) = lower($1))`, name, email)
+	if err != nil || taken {
+		return err
+	}
+	if _, err = a.CreateUser(ctx, NewUser{Username: name, Name: "Administrator", Email: email, Password: password,
+		Admin: true, CanCreateGroup: true, ProjectsLimit: 100000, Confirmed: true, Configured: true}); err != nil {
+		return err
+	}
+	slog.Info("administrator created", "username", name)
+	if password == examplePassword {
+		slog.Warn("this administrator has the password of the example, which everyone knows: change it", "username", name)
+	}
+	return nil
+}
+
+// EnsureRoot creates the first administrator of an instance which has none.
 func (a *App) EnsureRoot(ctx context.Context) error {
 	if exists, err := One[bool](ctx, a.Pool, `SELECT EXISTS (SELECT 1 FROM users WHERE admin)`); err != nil || exists {
 		return err

@@ -41,6 +41,9 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 		if err := app.EnsureSettings(ctx); err != nil {
 			return fmt.Errorf("settings: %w", err)
 		}
+		if err := app.EnsureAdmin(ctx); err != nil {
+			return fmt.Errorf("administrator of GITNESS_ADMIN_USERNAME: %w", err)
+		}
 		if err := app.EnsureRoot(ctx); err != nil {
 			return fmt.Errorf("first administrator: %w", err)
 		}

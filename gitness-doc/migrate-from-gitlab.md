@@ -141,6 +141,8 @@ Always restore before the first complete start: on an empty database, Gitness cr
 docker compose -f docker-compose.yml -f docker-compose-gitlab.yml up -d --build
 ```
 
+The administrator of `.env.example` isn't added to a GitLab which is taken over: its administrators keep their accounts and their passwords. To add one, set the three `GITNESS_ADMIN_*` variables in `.env`.
+
 The migrations run first. On GitLab's database, the first one only creates what is missing, then the following ones add the tables of Gitness. No table of GitLab is deleted.
 
 If the database comes from an older GitLab, the migration stops at once with *this GitLab database is older than GitLab 19.8*, and changes nothing: upgrade GitLab first.

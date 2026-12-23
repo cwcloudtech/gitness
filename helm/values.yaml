@@ -18,7 +18,12 @@ api:
   db_key_base: changeit
   # The one of the GitLab which is taken over, for its second factors
   otp_key_base: ""
-  root_password: changeit-please
+  # Created at the start, when the three are set, if neither the username nor the address is the
+  # one of an account
+  admin:
+    username: admin
+    email: admin@example.com
+    password: ""
   # Any other variable of gitness-doc/configuration.md
   extra_env: {}
   # Variables read from existing secrets

@@ -4,6 +4,10 @@ services:
   api:
     environment:
       GITNESS_SSH_HOST_KEY_DIR: /etc/gitness/ssh
+      # This GitLab has its administrators: the one of .env.example isn't added, only yours (.env)
+      GITNESS_ADMIN_USERNAME: ${GITNESS_ADMIN_USERNAME:-}
+      GITNESS_ADMIN_EMAIL: ${GITNESS_ADMIN_EMAIL:-}
+      GITNESS_ADMIN_PASSWORD: ${GITNESS_ADMIN_PASSWORD:-}
     volumes:
       # The SSH host keys of the machine: the clients see the same server as before.
       - ${GITNESS_SSH_KEYS:-/etc/ssh}:/etc/gitness/ssh:ro

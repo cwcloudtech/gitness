@@ -34,6 +34,8 @@ type Config struct {
 	ReposPath, ArtifactsPath, BuildsPath, UploadsPath, LFSPath string
 
 	RootUsername, RootEmail, RootPassword string
+	// An administrator who is created if they don't exist, when the three are set.
+	AdminUsername, AdminEmail, AdminPassword string
 	// AllowLocalHooks lets the webhooks reach the local network.
 	AllowLocalHooks       bool
 	SessionTTL            time.Duration
@@ -112,6 +114,9 @@ func Load() (Config, error) {
 		RootUsername:    Env("GITNESS_ROOT_USERNAME", "root"),
 		RootEmail:       Env("GITNESS_ROOT_EMAIL", "admin@example.com"),
 		RootPassword:    Env("GITNESS_ROOT_PASSWORD", ""),
+		AdminUsername:   Env("GITNESS_ADMIN_USERNAME", ""),
+		AdminEmail:      Env("GITNESS_ADMIN_EMAIL", ""),
+		AdminPassword:   Env("GITNESS_ADMIN_PASSWORD", ""),
 		AllowLocalHooks: EnvBool("GITNESS_ALLOW_LOCAL_WEBHOOKS", false),
 		SessionTTL:      time.Duration(EnvInt("GITNESS_SESSION_TTL_HOURS", 24*14)) * time.Hour,
 		Version:         version(),

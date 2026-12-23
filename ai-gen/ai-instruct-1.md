@@ -77,6 +77,10 @@ Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and
 * See [E-mails](../gitness-doc/emails.md).
 * Fixed on the way: the runners of a project or a group got an error 500 when they asked for a job.
 
+### First administrator (0.0.3)
+
+`GITNESS_ADMIN_USERNAME`, `GITNESS_ADMIN_EMAIL` and `GITNESS_ADMIN_PASSWORD`: when the three are set, the API creates this administrator at its start, unless the username or the address already is the one of an account (`EnsureAdmin` in `gitness-api/internal/core/users.go`). `.env.example` has `admin` / `changeit`, which `docker-compose-gitlab.yml` doesn't apply to a GitLab which is taken over.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.

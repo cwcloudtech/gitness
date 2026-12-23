@@ -141,6 +141,8 @@ Restaurez toujours avant le premier démarrage complet : sur une base vide, Gitn
 docker compose -f docker-compose.yml -f docker-compose-gitlab.yml up -d --build
 ```
 
+L'administrateur de `.env.example` n'est pas ajouté à un GitLab repris : ses administrateurs gardent leurs comptes et leurs mots de passe. Pour en ajouter un, définissez les trois variables `GITNESS_ADMIN_*` dans `.env`.
+
 Les migrations passent en premier. Sur la base de GitLab, la première ne crée que ce qui manque, puis les suivantes ajoutent les tables de Gitness. Aucune table de GitLab n'est supprimée.
 
 Si la base vient d'un GitLab plus ancien, la migration s'arrête tout de suite avec *this GitLab database is older than GitLab 19.8*, et ne change rien : mettez d'abord GitLab à jour.

@@ -25,4 +25,6 @@ stringData:
   POSTGRES_PASSWORD: {{ .Values.db.password | quote }}
   GITNESS_DB_KEY_BASE: {{ .Values.api.db_key_base | quote }}
   GITNESS_OTP_KEY_BASE: {{ .Values.api.otp_key_base | quote }}
-  GITNESS_ROOT_PASSWORD: {{ .Values.api.root_password | quote }}
+  GITNESS_ADMIN_USERNAME: {{ .Values.api.admin.username | quote }}
+  GITNESS_ADMIN_EMAIL: {{ .Values.api.admin.email | quote }}
+  GITNESS_ADMIN_PASSWORD: {{ .Values.api.admin.password | quote }}

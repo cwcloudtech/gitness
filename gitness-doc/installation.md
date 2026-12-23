@@ -27,8 +27,9 @@ GITNESS_DB_KEY_BASE=<a long random key>
 GITNESS_EXTERNAL_URL=https://git.example.com
 GITNESS_SSH_PUBLIC_PORT=2222
 
-GITNESS_ROOT_EMAIL=you@example.com
-GITNESS_ROOT_PASSWORD=<a password>
+GITNESS_ADMIN_USERNAME=admin
+GITNESS_ADMIN_EMAIL=you@example.com
+GITNESS_ADMIN_PASSWORD=<a password>
 POSTGRES_PASSWORD=<another password>
 ```
 
@@ -52,7 +53,7 @@ docker compose up -d --build
 | `api` | API, git over HTTP and SSH, background jobs | 8080, and 2222 for SSH |
 | `ui` | The interface, which forwards everything else to the API | 3000 |
 
-Sign in on the port 3000 with `root` and your password. The interface listens in HTTP: put your usual reverse proxy in front of it for HTTPS, and give its address in `GITNESS_TRUSTED_PROXY` so that the logs have the real address of the visitors.
+Sign in on the port 3000 with `admin` and your password. The interface listens in HTTP: put your usual reverse proxy in front of it for HTTPS, and give its address in `GITNESS_TRUSTED_PROXY` so that the logs have the real address of the visitors.
 
 ### Add a runner
 
@@ -97,7 +98,10 @@ external_url: https://git.example.com
 api:
   tag: 0.0.1
   db_key_base: <a long random key>
-  root_password: <a password>
+  admin:
+    username: admin
+    email: you@example.com
+    password: <a password>
   ssh:
     type: LoadBalancer
 ui:
