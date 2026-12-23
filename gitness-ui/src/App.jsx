@@ -13,6 +13,7 @@ import { useApi } from "./lib/useApi";
 import { UserPage, cloned, find, groupRoutes, legacy, parse, projectRoutes, rootRoutes } from "./routes";
 import { Failure, Skeleton } from "./ui/bits";
 import { Button } from "./ui/controls";
+import { CookieBanner } from "./ui/cookies";
 import { Toasts, toast } from "./ui/toast";
 
 whenSignedOut(() => setUser(null));
@@ -155,6 +156,7 @@ export default function App() {
         {kind === "namespace" && <NamespaceArea key={full} full={full} />}
       </div>
       <Shortcuts />
+      <CookieBanner />
       <Toasts />
     </>
   );

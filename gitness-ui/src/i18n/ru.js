@@ -1318,4 +1318,7 @@ export default {
   "then": "затем",
   "Search a shortcut": "Найти сочетание клавиш",
   "Use the shortcuts of one key in this browser": "Использовать сочетания из одной клавиши в этом браузере",
+  "Cookies": "Файлы cookie",
+  "gitness uses cookies to give you the best experience (your session, your preferences).": "gitness использует файлы cookie, чтобы вам было удобнее работать (ваш сеанс, ваши настройки).",
+  "OK": "ОК",
 };

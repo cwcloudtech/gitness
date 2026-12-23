@@ -1318,4 +1318,7 @@ export default {
   "then": "dann",
   "Search a shortcut": "Tastenkürzel suchen",
   "Use the shortcuts of one key in this browser": "Tastenkürzel mit nur einer Taste in diesem Browser verwenden",
+  "Cookies": "Cookies",
+  "gitness uses cookies to give you the best experience (your session, your preferences).": "gitness verwendet Cookies für die bestmögliche Nutzung (Ihre Sitzung, Ihre Einstellungen).",
+  "OK": "OK",
 };

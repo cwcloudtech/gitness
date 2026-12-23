@@ -1318,4 +1318,7 @@ export default {
   "then": "然后",
   "Search a shortcut": "搜索快捷键",
   "Use the shortcuts of one key in this browser": "在此浏览器中使用单键快捷键",
+  "Cookies": "Cookie",
+  "gitness uses cookies to give you the best experience (your session, your preferences).": "gitness 使用 Cookie 为您提供最佳体验（您的会话和偏好设置）。",
+  "OK": "确定",
 };

@@ -1318,4 +1318,7 @@ export default {
   "then": "poi",
   "Search a shortcut": "Cerca una scorciatoia",
   "Use the shortcuts of one key in this browser": "Usa le scorciatoie a un solo tasto in questo browser",
+  "Cookies": "Cookie",
+  "gitness uses cookies to give you the best experience (your session, your preferences).": "gitness utilizza i cookie per offrirti la migliore esperienza (la tua sessione, le tue preferenze).",
+  "OK": "OK",
 };

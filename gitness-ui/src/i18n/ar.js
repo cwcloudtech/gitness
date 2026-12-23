@@ -1318,4 +1318,7 @@ export default {
   "then": "ثم",
   "Search a shortcut": "البحث عن اختصار",
   "Use the shortcuts of one key in this browser": "استخدام الاختصارات ذات المفتاح الواحد في هذا المتصفح",
+  "Cookies": "ملفات تعريف الارتباط",
+  "gitness uses cookies to give you the best experience (your session, your preferences).": "يستخدم gitness ملفات تعريف الارتباط ليمنحك أفضل تجربة (جلستك، تفضيلاتك).",
+  "OK": "حسنًا",
 };

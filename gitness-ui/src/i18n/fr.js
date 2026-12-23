@@ -1319,4 +1319,7 @@ export default {
   "then": "puis",
   "Search a shortcut": "Rechercher un raccourci",
   "Use the shortcuts of one key in this browser": "Utiliser les raccourcis à une seule touche dans ce navigateur",
+  "Cookies": "Cookies",
+  "gitness uses cookies to give you the best experience (your session, your preferences).": "gitness utilise des cookies pour vous offrir la meilleure expérience (votre session, vos préférences).",
+  "OK": "OK",
 };
