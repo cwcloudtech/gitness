@@ -201,6 +201,12 @@ export const parse = (pathname) => {
   return { kind: "namespace", full: decode(path.slice(1)), rest: "/" };
 };
 
+/** The address to clone, opened in a browser: the page of the project, or of its wiki. */
+export const cloned = (pathname) => {
+  const m = /^(\/(?!-\/).+?)(\.wiki)?\.git\/?$/.exec(pathname);
+  return m && !m[1].includes("/-/") ? m[1] + (m[2] ? "/-/wikis" : "") : null;
+};
+
 /** The old addresses of GitLab didn't have the /-/. */
 export const legacy = (pathname) => {
   const m = /^(\/.+?\/.+?)\/((?:tree|blob|blame|commits?|branches|tags|compare|issues|merge_requests|pipelines|jobs|milestones|labels|environments|settings|boards|wikis)(?:\/.*)?)$/.exec(pathname);

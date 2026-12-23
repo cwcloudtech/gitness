@@ -9,7 +9,7 @@ import { usePage } from "./lib/page";
 import { language } from "./lib/preferences";
 import { setUser, useUser } from "./lib/session";
 import { useApi } from "./lib/useApi";
-import { UserPage, find, groupRoutes, legacy, parse, projectRoutes, rootRoutes } from "./routes";
+import { UserPage, cloned, find, groupRoutes, legacy, parse, projectRoutes, rootRoutes } from "./routes";
 import { Failure, Skeleton } from "./ui/bits";
 import { Button } from "./ui/controls";
 import { Toasts, toast } from "./ui/toast";
@@ -136,13 +136,15 @@ function Root({ rest }) {
 }
 
 export default function App() {
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const type = useNavigationType();
   const lang = language.use();
   const { kind, full, rest } = useMemo(() => parse(pathname), [pathname]);
   useEffect(() => {
     if (type !== "POP") window.scrollTo(0, 0);
   }, [pathname, type]);
+  const page = cloned(pathname);
+  if (page) return <Navigate replace to={page + search + hash} />;
   return (
     <>
       <div key={lang}>

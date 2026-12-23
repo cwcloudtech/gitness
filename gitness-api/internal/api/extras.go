@@ -693,6 +693,9 @@ func (s *API) seo(c *C) error {
 		at = "/"
 	}
 	at = path.Clean("/" + at)
+	if !strings.Contains(at, "/-/") { // the address to clone
+		at = strings.TrimSuffix(at, ".git")
+	}
 	title, about, body, robots := "gitness", "Git repositories, issues, merge requests and CI/CD.", "", "index, follow"
 	image := s.Cfg.ExternalURL + "/og-image.png"
 	status := 200
