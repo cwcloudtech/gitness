@@ -54,7 +54,9 @@ type User struct {
 const userColumns = `u.id, u.username, u.name, u.email, u.state, u.admin, u.external, u.avatar, u.user_type, u.can_create_group,
 	u.projects_limit, u.organization_id, coalesce(u.public_email, '') public_email, u.commit_email, u.preferred_language,
 	coalesce(u.encrypted_password, '') encrypted_password, u.failed_attempts, u.locked_at, u.created_at, u.last_sign_in_at,
-	u.current_sign_in_at, u.confirmed_at, u.last_activity_on, coalesce(u.otp_required_for_login, false) otp_required,
+	u.current_sign_in_at, u.confirmed_at, u.last_activity_on, (coalesce(u.otp_required_for_login, false)
+		OR EXISTS (SELECT 1 FROM webauthn_registrations k WHERE k.user_id = u.id AND k.authentication_mode = 2)
+		OR EXISTS (SELECT 1 FROM gitness_mfa f WHERE f.user_id = u.id AND f.confirmed_at IS NOT NULL)) otp_required,
 	d.bio, d.location, d.job_title job, d.website_url,
 	(SELECT id FROM namespaces n WHERE n.owner_id = u.id AND n.type = 'User' LIMIT 1) namespace_id`
 
@@ -332,7 +334,8 @@ func yamlList(s string) []string {
 // TokenByValue finds a valid access token.
 func (a *App) TokenByValue(ctx context.Context, value string) (*Token, error) {
 	return Row[Token](ctx, a.Pool, `UPDATE personal_access_tokens SET last_used_at = now()
-		WHERE token_digest = $1 AND NOT coalesce(revoked, false) AND (expires_at IS NULL OR expires_at > current_date) RETURNING `+tokenColumns, a.Box.Digest(value))
+		WHERE token_digest = $1 AND NOT coalesce(revoked, false) AND (expires_at IS NULL OR expires_at > current_date)
+		AND NOT EXISTS (SELECT 1 FROM gitness_token_expirations e WHERE e.token_id = personal_access_tokens.id AND e.expires_at <= now()) RETURNING `+tokenColumns, a.Box.Digest(value))
 }
 
 // Tokens lists the tokens of a user.

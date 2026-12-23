@@ -1,0 +1,837 @@
+Error
+  message string What is wrong = 404 Project Not Found
+  error string Same thing for a missing or invalid parameter = title is missing
+  cid string Identifier of the request in the logs, for the errors 5xx
+
+Message
+  message string = 202 Accepted
+
+UserSummary
+  id integer Identifier = 1
+  username string Username = ann
+  name string Name = Ann
+  state active|blocked State
+  locked boolean
+  public_email string
+  avatar_url string
+  web_url string Page of the interface = https://gitness.example.com/ann
+
+AccessLevel
+  id integer Identifier = 1
+  access_level integer? 0 nobody, 30 developers, 40 maintainers = 40
+  access_level_description string = Maintainers
+  user_id integer?
+  group_id integer?
+
+User
+  id integer Identifier = 1
+  name string Name = Ann
+  username string Username = ann
+  avatar_url string?
+  bio string
+  bot boolean
+  can_create_group boolean
+  can_create_project boolean
+  color_scheme_id integer
+  commit_email string?
+  confirmed_at datetime?
+  created_at datetime Creation = 2026-12-23T15:47:13.146Z
+  current_sign_in_at datetime?
+  discord string
+  email string = ann@example.com
+  external boolean
+  followers integer
+  following integer
+  github string
+  identities object[]
+  is_admin boolean Administrator
+  is_followed boolean
+  job_title string
+  last_activity_on date?
+  last_sign_in_at datetime?
+  linkedin string
+  local_time string?
+  location string
+  locked boolean
+  namespace_id integer?
+  note string?
+  organization string
+  preferred_language string?
+  private_profile boolean
+  projects_limit integer
+  pronouns string?
+  public_email string
+  state active|blocked State = active
+  theme_id integer
+  twitter string
+  two_factor_enabled boolean A second factor protects the account
+  web_url string Page of the interface = https://gitness.example.com/ann
+  website_url string
+  work_information string?
+
+AccessToken
+  id integer Identifier = 2
+  name string Name = dev
+  active boolean
+  created_at datetime Creation = 2026-12-23T15:47:15.274Z
+  description string? Description, in Markdown
+  expires_at date? End of validity, none by default
+  last_used_at datetime?
+  revoked boolean
+  scopes string[]
+  user_id integer
+  token string The token, given once at its creation
+
+SSHKey
+  id integer Identifier = 1
+  title string Title = laptop
+  created_at datetime Creation
+  expires_at datetime? End of validity, none by default
+  key string = ssh-ed25519 AAAA…
+  last_used_at datetime?
+  usage_type string
+
+Group
+  id integer Identifier = 2
+  name string Name = Demo
+  path string = demo
+  auto_devops_enabled boolean?
+  avatar_url string?
+  created_at datetime Creation = 2026-12-23T15:47:13.783Z
+  description string? Description, in Markdown
+  emails_disabled boolean
+  emails_enabled boolean
+  full_name string
+  full_path string Full path = demo
+  lfs_enabled boolean
+  mentions_disabled boolean?
+  organization_id integer
+  parent_id integer?
+  project_creation_level string
+  request_access_enabled boolean
+  require_two_factor_authentication boolean
+  share_with_group_lock boolean
+  shared_runners_setting string
+  subgroup_creation_level string
+  two_factor_grace_period integer
+  visibility private|internal|public private, internal or public = public
+  web_url string Page of the interface = https://gitness.example.com/groups/demo
+
+Project
+  id integer Identifier = 1
+  name string Name = My App
+  path string = my-app
+  _links object
+  archived boolean
+  auto_cancel_pending_pipelines string
+  auto_devops_deploy_strategy string
+  auto_devops_enabled boolean
+  avatar_url string?
+  build_git_strategy string
+  build_timeout integer
+  builds_access_level string
+  can_create_merge_request_in boolean
+  ci_config_path string?
+  ci_default_git_depth integer
+  container_registry_enabled boolean
+  created_at datetime Creation = 2026-12-23T15:47:13.799Z
+  creator_id integer
+  default_branch string Default branch = main
+  description string? Description, in Markdown
+  empty_repo boolean
+  environments_access_level string
+  forking_access_level string
+  forks_count integer
+  group_runners_enabled boolean
+  http_url_to_repo string = https://gitness.example.com/demo/my-app.git
+  import_status string
+  issues_access_level string
+  issues_enabled boolean
+  jobs_enabled boolean
+  keep_latest_artifact boolean
+  last_activity_at datetime? Last activity
+  lfs_enabled boolean
+  merge_commit_template string?
+  merge_method merge|rebase_merge|ff
+  merge_requests_access_level string
+  merge_requests_enabled boolean
+  name_with_namespace string
+  namespace Namespace
+  only_allow_merge_if_all_discussions_are_resolved boolean
+  only_allow_merge_if_pipeline_succeeds boolean
+  open_issues_count integer
+  path_with_namespace string Full path = demo/my-app
+  permissions object
+  public_jobs boolean
+  readme_url string
+  releases_access_level string
+  remove_source_branch_after_merge boolean
+  repository_access_level string
+  request_access_enabled boolean
+  shared_runners_enabled boolean
+  snippets_access_level string
+  snippets_enabled boolean
+  squash_commit_template string?
+  squash_option string
+  ssh_url_to_repo string = ssh://git@gitness.example.com:12222/demo/my-app.git
+  star_count integer
+  tag_list string[]
+  topics string[]
+  updated_at datetime
+  visibility private|internal|public private, internal or public = public
+  web_url string Page of the interface = https://gitness.example.com/demo/my-app
+  wiki_access_level string
+  wiki_enabled boolean
+
+Namespace
+  id integer Identifier = 1
+  name string Name = Administrator
+  path string = root
+  avatar_url string?
+  full_path string Full path = root
+  kind user|group
+  parent_id integer?
+  web_url string Page of the interface = https://gitness.example.com/root
+
+Member
+  id integer Identifier = 1
+  name string Name = Administrator
+  username string Username = root
+  access_level integer 10 guest, 15 planner, 20 reporter, 30 developer, 40 maintainer, 50 owner = 50
+  avatar_url string?
+  created_at datetime Creation = 2026-12-23T15:47:13.785Z
+  created_by UserSummary?
+  expires_at datetime? End of validity, none by default
+  locked boolean
+  membership_state string
+  public_email string
+  source_id integer
+  state string State = active
+  web_url string Page of the interface = https://gitness.example.com/root
+
+Branch
+  name string Name = feat
+  can_push boolean
+  commit Commit
+  default boolean
+  developers_can_merge boolean
+  developers_can_push boolean
+  merged boolean
+  protected boolean
+  web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/tree/feat
+
+Tag
+  name string Name = v1.0
+  commit Commit
+  created_at datetime Creation = 2026-12-23T15:47:20.000+00:00
+  message string?
+  protected boolean
+  release object
+  target string
+
+Commit
+  id string Identifier = fdc9a8299c16e36b632e02ac93a83b75d2c6ae0f
+  title string Title = Merge branch 'feat2' into 'main'
+  author_email string
+  author_name string
+  authored_date datetime
+  committed_date datetime
+  committer_email string
+  committer_name string
+  created_at datetime Creation = 2026-12-23T15:47:20.000+00:00
+  extended_trailers object
+  last_pipeline Pipeline?
+  message string?
+  parent_ids string[]
+  project_id integer
+  short_id string Short identifier = fdc9a829
+  stats object
+  status string?
+  trailers object
+  web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/commit/fdc9a8299c16e36b632e02ac93a83b75d2c6ae0f
+
+TreeEntry
+  id string Identifier = 6318399a1dec80b1381675c8aa5be462a6f5d3cd
+  name string Name = README.md
+  path string = README.md
+  mode string = 100644
+  type tree|blob|commit
+
+Diff
+  a_mode string
+  b_mode string
+  deleted_file boolean
+  diff string
+  new_file boolean
+  new_path string = feat2.txt
+  old_path string = feat2.txt
+  renamed_file boolean
+  too_large boolean
+
+ProtectedBranch
+  id integer Identifier = 1
+  name string Name = main
+  allow_force_push boolean
+  code_owner_approval_required boolean
+  merge_access_levels AccessLevel[]
+  push_access_levels AccessLevel[]
+
+ProtectedTag
+  name string Name = v*
+  create_access_levels AccessLevel[]
+
+Issue
+  id integer Identifier = 2
+  iid integer Number in the project = 2
+  title string Title = Second
+  assignee UserSummary?
+  assignees UserSummary[]
+  author UserSummary
+  closed_at datetime?
+  closed_by UserSummary?
+  confidential boolean
+  created_at datetime Creation = 2026-12-23T15:47:15.999Z
+  description string? Description, in Markdown
+  discussion_locked string?
+  downvotes integer
+  due_date date?
+  has_tasks boolean
+  imported boolean
+  imported_from string
+  issue_type string
+  labels string[]
+  merge_requests_count integer
+  milestone Milestone?
+  moved_to_id integer?
+  project_id integer
+  references object
+  relative_position integer?
+  service_desk_reply_to string?
+  severity string?
+  start_date date?
+  state opened|closed State = closed
+  subscribed boolean
+  task_completion_status object
+  time_stats object
+  type string?
+  updated_at datetime
+  upvotes integer
+  user_notes_count integer
+  web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/issues/2
+
+MergeRequest
+  id integer Identifier = 2
+  iid integer Number in the project = 2
+  title string Title = F2
+  approvals_before_merge string?
+  assignee UserSummary?
+  assignees UserSummary[]
+  author UserSummary
+  blocking_discussions_resolved boolean
+  changes_count string?
+  closed_at datetime?
+  closed_by UserSummary?
+  created_at datetime Creation = 2026-12-23T15:47:19.568Z
+  description string? Description, in Markdown
+  detailed_merge_status string mergeable, or what blocks the merge = not_open
+  diff_refs object
+  discussion_locked string?
+  downvotes integer
+  draft boolean
+  first_contribution boolean
+  first_deployed_to_production_at datetime?
+  force_remove_source_branch boolean
+  has_conflicts boolean
+  head_pipeline Pipeline?
+  imported boolean
+  imported_from string
+  labels string[]
+  latest_build_finished_at datetime?
+  latest_build_started_at datetime?
+  lock_version integer
+  merge_after string?
+  merge_commit_sha string?
+  merge_error string?
+  merge_status string can_be_merged or cannot_be_merged = can_be_merged
+  merge_user UserSummary?
+  merge_when_pipeline_succeeds boolean
+  merged_at datetime?
+  merged_by UserSummary?
+  milestone Milestone?
+  pipeline Pipeline?
+  prepared_at datetime?
+  project_id integer
+  reference string?
+  references object
+  reviewers UserSummary[]
+  sha string Commit = a6ca90f1e4e3098ec4a2ab9ce76e77d148281931
+  should_remove_source_branch string?
+  source_branch string = feat2
+  source_project_id integer?
+  squash boolean
+  squash_commit_sha string?
+  squash_on_merge boolean
+  state opened|closed|merged|locked State = merged
+  subscribed boolean
+  target_branch string = main
+  target_project_id integer
+  task_completion_status object
+  time_stats object
+  updated_at datetime
+  upvotes integer
+  user_notes_count integer
+  web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/merge_requests/2
+  work_in_progress boolean
+
+Note
+  id integer Identifier = 10
+  attachment string?
+  author UserSummary
+  body string
+  commands_changes object
+  confidential boolean
+  created_at datetime Creation = 2026-12-23T15:47:18.108Z
+  imported boolean
+  imported_from string
+  internal boolean
+  noteable_id integer
+  noteable_iid integer?
+  noteable_type string
+  project_id integer
+  resolvable boolean
+  system boolean
+  system_note_icon string
+  type string?
+  updated_at datetime
+
+Discussion
+  id string Identifier = 53691d350820a6d1275745993e886cd4fa43dba9
+  individual_note boolean
+  notes Note[]
+  resolvable boolean
+
+Label
+  id integer Identifier = 1
+  name string Name = bug
+  archived boolean
+  color string = #FF0000
+  description string? Description, in Markdown
+  description_html string
+  is_project_label boolean
+  priority integer?
+  subscribed boolean
+  text_color string
+
+Milestone
+  id integer Identifier = 1
+  iid integer Number in the project = 1
+  title string Title = v1
+  created_at datetime Creation = 2026-12-23T15:47:15.812Z
+  description string? Description, in Markdown
+  due_date date?
+  expired boolean
+  project_id integer
+  start_date date?
+  state active|closed State = active
+  updated_at datetime
+  web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/milestones/1
+
+Release
+  name string Name = v1.0
+  _links object
+  assets object
+  author UserSummary
+  commit Commit
+  commit_path string
+  created_at datetime Creation = 2026-12-23T15:47:21.062Z
+  description string? Description, in Markdown
+  evidences any[]
+  milestones Milestone[]
+  released_at datetime?
+  tag_name string = v1.0
+  tag_path string
+  upcoming_release boolean
+
+ReleaseLink
+  id integer Identifier = 1
+  name string Name = b
+  direct_asset_url string
+  link_type string
+  url string
+
+Event
+  id integer Identifier = 26
+  action_name string
+  author UserSummary
+  author_id integer
+  author_username string
+  created_at datetime Creation = 2026-12-23T15:47:21.063Z
+  imported boolean
+  imported_from string
+  project object
+  project_id integer
+  push_data object
+  target_id integer?
+  target_iid integer?
+  target_title string?
+  target_type string?
+
+Todo
+  id integer Identifier = 1
+  action_name string
+  author UserSummary
+  body string
+  created_at datetime Creation
+  project object
+  state string State = pending
+  target object
+  target_type string?
+  target_url string
+  updated_at datetime
+
+Webhook
+  id integer Identifier = 1
+  name string? Name
+  alert_status string
+  branch_filter_strategy string
+  confidential_issues_events boolean
+  confidential_note_events boolean
+  created_at datetime Creation = 2026-12-23T15:47:15.604Z
+  custom_headers any[]
+  custom_webhook_template string?
+  deployment_events boolean
+  description string? Description, in Markdown
+  disabled_until string?
+  emoji_events boolean
+  enable_ssl_verification boolean
+  feature_flag_events boolean
+  issues_events boolean
+  job_events boolean
+  merge_requests_events boolean
+  milestone_events boolean
+  note_events boolean
+  pipeline_events boolean
+  project_id integer
+  push_events boolean
+  push_events_branch_filter string?
+  releases_events boolean
+  repository_update_events boolean
+  resource_access_token_events boolean
+  signing_token_present boolean
+  tag_push_events boolean
+  token_present boolean
+  url string
+  url_variables any[]
+  wiki_page_events boolean
+
+Variable
+  description string? Description, in Markdown
+  environment_scope string
+  hidden boolean
+  key string = A
+  masked boolean
+  protected boolean
+  raw boolean
+  value string
+  variable_type env_var|file
+
+WikiPage
+  title string Title = Home page
+  format string
+  slug string = Home-page
+  wiki_page_meta_id string?
+
+AwardEmoji
+  id integer Identifier = 1
+  name string Name = thumbsup
+  awardable_id integer
+  awardable_type string
+  created_at datetime Creation
+  updated_at datetime
+  url string?
+  user object
+
+DeployKey
+  id integer Identifier = 1
+  title string Title = k
+  can_push boolean
+  created_at datetime Creation = 2026-12-23T15:47:21.347Z
+  expires_at datetime? End of validity, none by default
+  fingerprint string?
+  key string = ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFbUYD3EwuSla9DBsyOzfmPqoJ0swUfXET1XEPiiBrIU k
+  last_used_at datetime?
+  usage_type string
+
+Compare
+  commit Commit
+  commits Commit[]
+  compare_same_ref boolean
+  compare_timeout boolean
+  diffs Diff[]
+  web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/compare/main...main
+
+Pipeline
+  id integer Identifier = 12
+  iid integer Number in the project = 3
+  project_id integer = 1
+  sha string Commit
+  ref string Branch or tag = main
+  status created|waiting_for_resource|preparing|pending|running|success|failed|canceled|skipped|manual|scheduled State
+  source string What started it = push
+  created_at datetime Creation
+  updated_at datetime
+  web_url string Page of the interface = https://gitness.example.com/group/project/-/pipelines/12
+
+Job
+  id integer Identifier = 34
+  name string Name = build
+  stage string Stage = test
+  status created|pending|running|success|failed|canceled|skipped|manual|scheduled State
+  ref string Branch or tag = main
+  tag boolean
+  allow_failure boolean
+  created_at datetime Creation
+  started_at datetime?
+  finished_at datetime?
+  duration number? Seconds
+  queued_duration number? Seconds
+  user UserSummary
+  commit Commit
+  pipeline Pipeline
+  web_url string Page of the interface
+  artifacts object[]
+  runner Runner?
+  artifacts_expire_at datetime?
+  tag_list string[]
+  failure_reason string? = script_failure
+
+Runner
+  id integer Identifier = 5
+  description string Description
+  active boolean
+  paused boolean
+  is_shared boolean
+  runner_type instance_type|group_type|project_type
+  name string?
+  online boolean
+  status online|offline|stale|never_contacted
+
+SessionState
+  mfa_required boolean A second factor is expected, by POST /v1/session/mfa = false
+  user User? Who is signed in
+  mfa_setup MFARequired? A second factor has to be added
+
+MFARequired
+  code string = mfa_setup_required
+  enforced boolean The delay is over: only the second factor can be set = false
+  reason global|admin|group
+  groups string[] The groups which ask for it
+  deadline datetime End of the delay
+
+ApplicationSettings
+  signup_enabled boolean = false
+  require_admin_approval_after_user_signup boolean = true
+  password_authentication_enabled_for_web boolean = true
+  password_authentication_enabled_for_git boolean = true
+  disable_password_authentication_for_users_with_sso_identities boolean = false
+  require_two_factor_authentication boolean = false
+  require_admin_two_factor_authentication boolean = false
+  two_factor_grace_period integer Hours = 48
+  disabled_oauth_sign_in_sources string[] Names of the identities table
+  domain_allowlist string[] = example.com
+  domain_denylist string[]
+  domain_denylist_enabled boolean = false
+  email_restrictions_enabled boolean = false
+  email_restrictions string
+  user_default_external boolean = false
+  user_default_internal_regex string
+
+Session
+  id integer Identifier = 7
+  ip string Address
+  user_agent string Browser
+  created_at datetime Creation
+  last_seen_at datetime
+  expires_at datetime
+  current boolean The session of this request
+
+MFA
+  id integer Identifier = 2
+  name string Name = Phone
+  confirmed boolean In use, once a first code was given
+  recovery_codes_left integer = 10
+  created_at datetime Creation
+
+MFASetup
+  id integer Identifier = 2
+  name string Name = Phone
+  confirmed boolean = false
+  secret string Secret, to type in the app
+  otpauth_url string Address held by the QR code
+  qr_code string PNG picture, as a data: address
+
+MFAConfirmed
+  id integer Identifier = 2
+  name string Name = Phone
+  confirmed boolean = true
+  recovery_codes string[]? One-time codes, given once: null when others are left
+
+Config
+  version string = 1.0.0
+  signup_enabled boolean = false
+  password_enabled boolean The sign-in with a password = true
+  oidc OIDCProvider[]
+
+OIDCProvider
+  id google|github|keycloak
+  name string Name of the button = Google
+
+Health
+  status ok|failed
+  database ok|failed Readiness only
+
+Manifest
+  version string = 1.0.0
+
+Integration
+  id integer Identifier = 3
+  title string = Discord Notifications
+  slug string = discord
+  active boolean
+  push_events boolean
+  tag_push_events boolean
+  issues_events boolean
+  confidential_issues_events boolean
+  merge_requests_events boolean
+  note_events boolean
+  confidential_note_events boolean
+  pipeline_events boolean
+  properties object Empty: the address of the webhook is a secret
+  created_at datetime Creation
+  updated_at datetime
+
+AIProvider
+  name string Value of provider = openai
+  label string = OpenAI
+  default_url string = https://api.openai.com/v1
+  default_model string = gpt-4o-mini
+  models string[] Proposals = gpt-4.1, gpt-4o-mini
+  key_hint string = sk-...
+
+AIConnection
+  id integer Identifier = 4
+  name string Name = My model
+  provider string = openai
+  model string = gpt-4o-mini
+  shared boolean Shared by someone else: only its name, provider, model and owner are given
+  owner object? {id, username, name}, for a shared one
+  base_url string = https://api.openai.com/v1
+  max_tokens integer = 4096
+  position integer = 1
+  oidc object? {standard, token_url, client_id, key_id, scopes, credentials_kind}
+  litellm object? {standard}
+  has_token boolean A key is stored
+  has_credentials boolean
+  has_p12_password boolean
+  headers object[] {name, has_value}
+  shares AIShare[] For one subscription only
+  created_at datetime Creation
+  updated_at datetime
+
+AIShare
+  id integer Identifier = 1
+  user object? {id, username, name}
+  group object? {id, full_path, name}
+
+AITest
+  ok boolean
+  http_code integer? Status of the provider = 200
+  duration_ms integer = 850
+  model string
+  endpoint string
+  step token|model What failed
+  body string Answer of the provider, without the secrets
+  answer string First characters of the model's answer
+  request AIRequest? What was sent, to try again with curl: the secrets are placeholders
+  token_request AIRequest? OIDC only
+  cid string Identifier of the request in the logs
+
+AIRequest
+  method string = POST
+  url string
+  headers object
+  body string
+
+AIUsage
+  input integer = 1200
+  output integer = 150
+  cached integer = 0
+
+AIAnswer
+  message string Answer, in Markdown
+  usage AIUsage Tokens consumed
+  model string = gpt-4o-mini
+  provider string = openai
+  connection string Name of the subscription
+  conversation_id integer = 9
+  title string Title of the conversation
+
+AIConversation
+  id integer Identifier = 9
+  title string Title
+  created_at datetime Creation
+  updated_at datetime
+  exchanges AIExchange[] For one conversation only
+
+AIExchange
+  id integer Identifier = 21
+  question string
+  answer string In Markdown
+  provider string
+  model string
+  connection string
+  usage AIUsage
+  created_at datetime Creation
+
+AIPrompt
+  lng en|fr
+  prompt string Text to paste, the token included
+  key_id integer Identifier of the token
+  key_name string = gitness-mcp-prompt
+  expires_at datetime
+
+AIAdapterAnswer
+  status string = ok
+  message string Answer, in Markdown
+  usage AIAdapterUsage
+
+AIAdapterUsage
+  prompt_tokens integer = 1200
+  completion_tokens integer = 150
+  total_tokens integer = 1350
+
+MCPAnswer
+  jsonrpc string = 2.0
+  id any Identifier of the request
+  result object
+  error object {code, message}
+
+DeployToken
+  id integer Identifier = 1
+  name string Name = registry
+  username string Login of git = gitlab+deploy-token-1
+  expires_at datetime? End of validity, none by default
+  revoked boolean
+  expired boolean
+  scopes string[] = read_repository
+  token string The token, given once at its creation
+
+Board
+  id integer Identifier = 1
+  name string Name = Development
+  lists BoardList[]
+
+BoardList
+  id integer Identifier = 1
+  label Label?
+  position integer = 0

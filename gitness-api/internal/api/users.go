@@ -49,9 +49,12 @@ func (s *API) setSession(w http.ResponseWriter, token string, ttl time.Duration)
 
 // UserRoutes adds the accounts, the sessions, the keys and the access tokens.
 func (s *API) UserRoutes() {
-	s.Add("POST", "/v1/session", "Session", "Sign in with a username or an e-mail and a password", "login* string Username or e-mail\npassword* string Password", "Session", func(c *C) error {
+	s.Add("POST", "/v1/session", "Session", "Sign in with a username or an e-mail and a password", "login* string Username or e-mail\npassword* string Password", "SessionState", func(c *C) error {
 		login, err := need(c, "login")
 		if err != nil {
+			return err
+		}
+		if err := s.passwordAllowed(c, 0); err != nil { // before the check, which would tell a right password
 			return err
 		}
 		u, err := s.CheckLogin(c.R.Context(), login, c.P.Str("password"))
@@ -63,6 +66,9 @@ func (s *API) UserRoutes() {
 			if strings.Contains(err.Error(), core.ErrCredentials.Error()) {
 				return httpx.Fail(401, "Invalid login or password")
 			}
+			return err
+		}
+		if err := s.passwordAllowed(c, u.ID); err != nil {
 			return err
 		}
 		mfa, err := s.HasMFA(c.R.Context(), u)
@@ -81,7 +87,7 @@ func (s *API) UserRoutes() {
 		return c.NoContent()
 	})
 	s.Add("GET", "/v1/sessions", "Session", "List my open sessions", "", "Session[]", s.signedIn(func(c *C, u *core.User) error {
-		list, err := core.Rows[core.Session](c.R.Context(), s.Pool, `SELECT * FROM gitness_sessions WHERE user_id = $1 AND expires_at > now() AND NOT mfa_pending ORDER BY last_seen_at DESC`, u.ID)
+		list, err := core.Rows[core.Session](c.R.Context(), s.Pool, `SELECT id, user_id, mfa_pending, ip, user_agent, created_at, last_seen_at, expires_at FROM gitness_sessions WHERE user_id = $1 AND expires_at > now() AND NOT mfa_pending ORDER BY last_seen_at DESC`, u.ID)
 		if err != nil {
 			return err
 		}
@@ -103,12 +109,13 @@ func (s *API) UserRoutes() {
 		return c.NoContent()
 	}))
 	s.Add("POST", "/v1/signup", "Session", "Create an account, when the sign-up is open", "username* string Username\nemail* string E-mail\nname string Full name\npassword* string At least 8 characters", "User", func(c *C) error {
-		if !s.Cfg.SignupEnabled {
-			return httpx.Forbidden("the sign-up is closed")
-		}
-		u, err := s.CreateUser(c.R.Context(), core.NewUser{Username: c.P.Str("username"), Name: c.P.Str("name"), Email: c.P.Str("email"), Password: c.P.Str("password"), CanCreateGroup: true, ProjectsLimit: 100000, Confirmed: true})
+		u, err := s.SignUp(c.R.Context(), core.NewUser{Username: c.P.Str("username"), Name: c.P.Str("name"), Email: c.P.Str("email"), Password: c.P.Str("password")})
 		if err != nil {
-			return inputOr(err)
+			return signupError(err)
+		}
+		if !u.Active() {
+			s.Notify(fmt.Sprintf("[USER] :hourglass: account waiting for an approval, user = %s", u.Username))
+			return c.JSON(202, M{"message": "an administrator has to approve this account", "code": "pending_approval"})
 		}
 		return s.openSession(c, u, false)
 	})
@@ -224,7 +231,7 @@ func (s *API) UserRoutes() {
 		}
 		return c.OK(s.fullUser(u, true))
 	}))
-	for action, state := range map[string]string{"block": "blocked", "unblock": "active", "ban": "banned", "unban": "active", "deactivate": "deactivated", "activate": "active"} {
+	for action, state := range map[string]string{"block": "blocked", "unblock": "active", "approve": "active", "ban": "banned", "unban": "active", "deactivate": "deactivated", "activate": "active"} {
 		s.Add("POST", "/users/:id/"+action, "Users", "Change the state of a user to "+state+" (administrators)", "", "boolean", s.admin(func(c *C, me *core.User) error {
 			u, err := s.userParam(c)
 			if err != nil {
@@ -271,7 +278,11 @@ func (s *API) openSession(c *C, u *core.User, mfa bool) error {
 		return c.OK(M{"mfa_required": true})
 	}
 	s.Notify(fmt.Sprintf(":key: signed in, user = %s, ip = %s", u.Username, c.ClientIP()))
-	return c.OK(M{"mfa_required": false, "user": s.fullUser(u, true)})
+	setup, err := s.MFASetupOf(c.R.Context(), u)
+	if err != nil {
+		return err
+	}
+	return c.OK(M{"mfa_required": false, "user": s.fullUser(u, true), "mfa_setup": setupView(setup)})
 }
 
 func (s *API) setPassword(ctx context.Context, userID int64, password string, keep int64) error {
@@ -413,6 +424,9 @@ func (s *API) newToken(c *C, caller *core.User, userID int64, groupID *int64) (M
 	if err != nil {
 		return nil, err
 	}
+	if core.ReservedToken(name) {
+		return nil, httpx.Conflict("this name is reserved for the assistant")
+	}
 	scopes := c.P.List("scopes")
 	if len(scopes) == 0 {
 		return nil, httpx.Missing("scopes")
@@ -541,6 +555,9 @@ func (s *API) tokenRoutes() {
 func (s *API) rotate(c *C, t *core.Token) error {
 	if t.Revoked {
 		return httpx.BadRequest("Token already revoked")
+	}
+	if core.ReservedToken(t.Name) {
+		return httpx.Forbidden("this token can't be rotated")
 	}
 	if _, err := s.Pool.Exec(c.R.Context(), `UPDATE personal_access_tokens SET revoked = true, updated_at = now() WHERE id = $1`, t.ID); err != nil {
 		return err

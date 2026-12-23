@@ -13,6 +13,7 @@ import (
 
 // Config is the whole configuration. Every variable has a default value.
 type Config struct {
+	Features
 	Port, SSHPort string
 	DatabaseURL   string
 	PoolSize      int
@@ -32,7 +33,6 @@ type Config struct {
 	ReposPath, ArtifactsPath, BuildsPath, UploadsPath, LFSPath string
 
 	RootUsername, RootEmail, RootPassword string
-	SignupEnabled                         bool
 	// AllowLocalHooks lets the webhooks reach the local network.
 	AllowLocalHooks         bool
 	SessionTTL              time.Duration
@@ -100,7 +100,6 @@ func Load() (Config, error) {
 		RootUsername:    Env("GITNESS_ROOT_USERNAME", "root"),
 		RootEmail:       Env("GITNESS_ROOT_EMAIL", "admin@example.com"),
 		RootPassword:    Env("GITNESS_ROOT_PASSWORD", ""),
-		SignupEnabled:   EnvBool("GITNESS_SIGNUP_ENABLED", false),
 		AllowLocalHooks: EnvBool("GITNESS_ALLOW_LOCAL_WEBHOOKS", false),
 		SessionTTL:      time.Duration(EnvInt("GITNESS_SESSION_TTL_HOURS", 24*14)) * time.Hour,
 		Version:         Env("GITNESS_VERSION", "dev"),
@@ -111,6 +110,7 @@ func Load() (Config, error) {
 		CORSOrigins:     EnvList("GITNESS_CORS_ALLOWED_ORIGINS"),
 		LogLevel:        Env("LOG_LEVEL", "info"),
 	}
+	c.Features = loadFeatures()
 	u := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(Env("POSTGRES_USER", "gitness"), Env("POSTGRES_PASSWORD", "gitness")),

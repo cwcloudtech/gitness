@@ -1,0 +1,69 @@
+package config
+
+import (
+	"strings"
+	"time"
+)
+
+// Features configures the sign-in providers, the second factor and the assistant.
+type Features struct {
+	// OTPKeyBase is GitLab's otp_key_base (gitlab-secrets.json): with it, the
+	// authenticator apps registered in GitLab still work.
+	OTPKeyBase string
+
+	// Signup opens or closes the sign-up, nil to follow GitLab's settings.
+	Signup *bool
+
+	OIDC           []OIDCProvider
+	OIDCAutoCreate bool
+
+	// AITokenTTL is the life of the assistant's temporary token, revoked after each answer.
+	AITokenTTL time.Duration
+	// AIAllowPrivate lets the AI subscriptions reach private addresses (a gateway or a
+	// local model). The link-local ones are always refused.
+	AIAllowPrivate bool
+}
+
+// OIDCProvider is a sign-in provider: Google and Keycloak speak OIDC, GitHub OAuth2 only.
+type OIDCProvider struct {
+	ID, Name               string
+	ClientID, ClientSecret string
+	// Issuer is the OIDC issuer, or GitHub's address.
+	Issuer string
+	// APIURL is GitHub's API.
+	APIURL string
+	// Identity is the provider's name in GitLab's identities table.
+	Identity string
+	// UIDField is the claim which identifies a user, GitLab's uid_field.
+	UIDField string
+	// Groups restricts the sign-in to the members of these groups (the groups claim).
+	Groups []string
+}
+
+func loadFeatures() Features {
+	f := Features{
+		OTPKeyBase:     Env("GITNESS_OTP_KEY_BASE", ""),
+		OIDCAutoCreate: EnvBool("GITNESS_OIDC_AUTO_CREATE", false),
+		AITokenTTL:     time.Duration(max(EnvInt("GITNESS_AI_TOKEN_TTL_MINUTES", 120), 1)) * time.Minute,
+		AIAllowPrivate: EnvBool("GITNESS_AI_ALLOW_PRIVATE_NETWORK", true),
+	}
+	if Env("GITNESS_SIGNUP_ENABLED", "") != "" {
+		open := EnvBool("GITNESS_SIGNUP_ENABLED", false)
+		f.Signup = &open
+	}
+	add := func(p OIDCProvider, prefix string) {
+		p.ClientID, p.ClientSecret = Env(prefix+"CLIENT_ID", ""), Env(prefix+"CLIENT_SECRET", "")
+		p.Name, p.Identity = Env(prefix+"NAME", p.Name), Env(prefix+"IDENTITY", p.Identity)
+		p.Issuer, p.APIURL = strings.TrimRight(p.Issuer, "/"), strings.TrimRight(p.APIURL, "/")
+		p.UIDField = Env(prefix+"UID_FIELD", "sub")
+		p.Groups = EnvList(prefix + "GROUPS")
+		if p.ClientID != "" && p.Issuer != "" {
+			f.OIDC = append(f.OIDC, p)
+		}
+	}
+	add(OIDCProvider{ID: "google", Name: "Google", Identity: "google_oauth2", Issuer: Env("GITNESS_OIDC_GOOGLE_ISSUER", "https://accounts.google.com")}, "GITNESS_OIDC_GOOGLE_")
+	add(OIDCProvider{ID: "github", Name: "GitHub", Identity: "github", Issuer: Env("GITNESS_OIDC_GITHUB_URL", "https://github.com"),
+		APIURL: Env("GITNESS_OIDC_GITHUB_API_URL", "https://api.github.com")}, "GITNESS_OIDC_GITHUB_")
+	add(OIDCProvider{ID: "keycloak", Name: "Keycloak", Identity: "openid_connect", Issuer: Env("GITNESS_OIDC_KEYCLOAK_ISSUER", "")}, "GITNESS_OIDC_KEYCLOAK_")
+	return f
+}

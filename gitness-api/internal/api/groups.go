@@ -28,7 +28,7 @@ func (s *API) groupView(g *core.Namespace) M {
 		sub = "owner"
 	}
 	return M{"id": g.ID, "web_url": s.WebURL("groups/%s", g.FullPath), "name": g.Name, "path": g.Path, "description": core.Deref(g.Description), "visibility": core.VisibilityName(g.VisibilityLevel), "share_with_group_lock": g.ShareWithGroupLock,
-		"require_two_factor_authentication": false, "two_factor_grace_period": 48, "project_creation_level": creation, "auto_devops_enabled": g.AutoDevopsEnabled, "subgroup_creation_level": sub, "emails_disabled": false, "emails_enabled": true,
+		"require_two_factor_authentication": g.RequireTwoFactorAuthentication, "two_factor_grace_period": g.TwoFactorGracePeriod, "project_creation_level": creation, "auto_devops_enabled": g.AutoDevopsEnabled, "subgroup_creation_level": sub, "emails_disabled": false, "emails_enabled": true,
 		"mentions_disabled": nil, "lfs_enabled": g.LfsEnabled == nil || *g.LfsEnabled, "avatar_url": avatar, "request_access_enabled": g.RequestAccessEnabled, "full_name": g.FullName, "full_path": g.FullPath, "created_at": httpx.Time(g.CreatedAt),
 		"parent_id": g.ParentID, "organization_id": g.OrganizationID, "shared_runners_setting": map[bool]string{true: "enabled", false: "disabled_and_unoverridable"}[g.SharedRunnersEnabled]}
 }
@@ -135,7 +135,7 @@ func (s *API) GroupRoutes() {
 		}
 		return c.OK(m)
 	}))
-	s.Add("PUT", "/groups/:id", "Groups", "Change a group", "name string Name\npath string Path\ndescription string Description\nvisibility public|internal|private Visibility\nrequest_access_enabled boolean Access requests\nauto_devops_enabled boolean Auto DevOps\nproject_creation_level noone|owner|maintainer|developer Who creates projects", "Group", s.group(core.Owner, func(c *C, g *Group) error {
+	s.Add("PUT", "/groups/:id", "Groups", "Change a group", "name string Name\npath string Path\ndescription string Description\nvisibility public|internal|private Visibility\nrequest_access_enabled boolean Access requests\nauto_devops_enabled boolean Auto DevOps\nproject_creation_level noone|owner|maintainer|developer Who creates projects\nrequire_two_factor_authentication boolean The members need a second factor\ntwo_factor_grace_period integer Hours left to add it", "Group", s.group(core.Owner, func(c *C, g *Group) error {
 		ctx := c.R.Context()
 		name, path := g.Name, g.Path
 		if v := strings.TrimSpace(c.P.Str("name")); v != "" {
@@ -160,6 +160,10 @@ func (s *API) GroupRoutes() {
 			set.bool(c, "request_access_enabled", "request_access_enabled")
 			set.bool(c, "auto_devops_enabled", "auto_devops_enabled")
 			set.bool(c, "lfs_enabled", "lfs_enabled")
+			set.bool(c, "require_two_factor_authentication", "require_two_factor_authentication")
+			if hours := c.P.Int("two_factor_grace_period", -1); hours >= 0 && hours <= 24*365 {
+				set.add("two_factor_grace_period", hours)
+			}
 			if v, ok := map[string]int{"noone": 0, "maintainer": 1, "developer": 2, "administrator": 3, "owner": 4}[c.P.Str("project_creation_level")]; ok {
 				set.add("project_creation_level", v)
 			}
