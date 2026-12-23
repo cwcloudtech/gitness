@@ -60,7 +60,7 @@ Everything is documented in [gitness-doc](../gitness-doc/README.md) (English and
 |---|---|
 | `gitness-db/migrations` | Flyway 10. The first migration is the schema of GitLab CE 19.8 with `if not exists`: nothing changes on an existing database, the next ones only add the tables of gitness. PostgreSQL 13 to 17 |
 | `gitness-api` | Go/chi, one binary: REST API v4, git over HTTP and SSH, LFS, webhooks, CI/CD engine, runner protocol, artifacts, Auto DevOps, background jobs. The queue, the locks and the schedules are in PostgreSQL, so that several instances can run |
-| `gitness-ui` | React SPA in 8 languages (en, fr, es, it, de, ar from right to left, zh, ru), SEO and Open Graph for the public pages |
+| `gitness-ui` | React SPA in 8 languages (en, fr, es, it, de, ar from right to left, zh, ru), the themes of GitLab (orange buttons by default), SEO and Open Graph for the public pages |
 | `gitness-runner` | docker, docker-windows, docker-autoscaler, kubernetes, shell, ssh, instance, custom, virtualbox, parallels. Image, binaries, `.deb`, `.rpm` |
 | `gitness-cli` | Cobra, `pretty`/`json`/`table`, `gitness admin`, MCP server and agent. Only needs a personal access token |
 | `helm`, `docker-compose*.yml`, `ci`, `.gitlab-ci.yml` | A push lints, tests and runs gosec. A bump of `VERSION` delivers the images that changed on `CI_REGISTRY`. A tag releases the CLI and the runner with goreleaser |

@@ -48,6 +48,10 @@ type User struct {
 	OtpRequired        bool
 	Bio, Location, Job *string
 	WebsiteURL         *string
+	ThemeID            *int64
+	ColorSchemeID      int64
+	ColorModeID        int64
+	DarkColorSchemeID  *int64
 	NamespaceID        *int64
 }
 
@@ -57,6 +61,7 @@ const userColumns = `u.id, u.username, u.name, u.email, u.state, u.admin, u.exte
 	u.current_sign_in_at, u.confirmed_at, u.last_activity_on, (coalesce(u.otp_required_for_login, false)
 		OR EXISTS (SELECT 1 FROM webauthn_registrations k WHERE k.user_id = u.id AND k.authentication_mode = 2)
 		OR EXISTS (SELECT 1 FROM gitness_mfa f WHERE f.user_id = u.id AND f.confirmed_at IS NOT NULL)) otp_required,
+	u.theme_id, u.color_scheme_id, u.color_mode_id, (SELECT dark_color_scheme_id FROM user_preferences p WHERE p.user_id = u.id) dark_color_scheme_id,
 	d.bio, d.location, d.job_title job, d.website_url,
 	(SELECT id FROM namespaces n WHERE n.owner_id = u.id AND n.type = 'User' LIMIT 1) namespace_id`
 
@@ -182,8 +187,8 @@ func (a *App) CreateUser(ctx context.Context, n NewUser) (*User, error) {
 			confirmed = &now
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO users (username, name, email, encrypted_password, admin, external, can_create_group, projects_limit,
-			user_type, state, confirmed_at, created_at, updated_at, organization_id, notification_email, feed_token, color_scheme_id, layout, dashboard, project_view)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, 1, '', $13, 1, 0, 0, 2) RETURNING id`,
+			user_type, state, confirmed_at, created_at, updated_at, organization_id, notification_email, feed_token, color_scheme_id, color_mode_id, layout, dashboard, project_view)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, 1, '', $13, 1, 3, 0, 0, 2) RETURNING id`,
 			n.Username, n.Name, strings.ToLower(n.Email), hash, n.Admin, n.External, n.CanCreateGroup, n.ProjectsLimit, n.Type, n.State, confirmed, now,
 			crypt.RandomToken("glft-", 20)).Scan(&id); err != nil {
 			return err

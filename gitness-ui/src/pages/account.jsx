@@ -3,7 +3,7 @@ import { FiMonitor } from "react-icons/fi";
 import { LANGUAGES, lang, t, tn } from "../i18n";
 import { api } from "../lib/api";
 import { usePage } from "../lib/page";
-import { setLang, setTheme, themeChoice } from "../lib/preferences";
+import { look, setLang, setLook, setTheme } from "../lib/preferences";
 import { session, setUser, useUser } from "../lib/session";
 import { useApi } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Loaded, PageHead, Time } from "../ui/bits";
@@ -108,14 +108,53 @@ export function Sessions() {
   );
 }
 
+const accents = () => ({ default: t("Default"), indigo: t("Indigo"), blue: t("Blue"), green: t("Green"), red: t("Red"), gray: t("Gray") });
+const codes = () => ({ white: t("Light"), dark: t("Dark"), "solarized-light": "Solarized Light", "solarized-dark": "Solarized Dark", monokai: "Monokai", dracula: "Dracula", none: t("None") });
+
+/** Choices shown with what they look like. */
+const Looks = ({ label, name, names, value, onChange, preview }) => (
+  <fieldset className="field">
+    <legend>{label}</legend>
+    <div className="looks">
+      {Object.entries(names).map(([key, text]) => (
+        <label key={key}>
+          {preview(key)}
+          <span><input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} /> {text}</span>
+        </label>
+      ))}
+    </div>
+  </fieldset>
+);
+
+const ThemePreview = (accent) => <span className="look-theme" data-accent={accent} aria-hidden><i /><b /></span>;
+const CodePreview = (code) => (
+  <span className="look-code" data-code={code} aria-hidden>
+    <span className="hljs-comment"># hello.rb</span>{"\n"}
+    <span className="hljs-keyword">def</span> <span className="hljs-title">hello</span>(<span className="hljs-params">name</span>){"\n"}
+    {"  puts "}<span className="hljs-string">"Hi"</span> * <span className="hljs-number">3</span>{"\n"}
+    <span className="hljs-keyword">end</span>
+  </span>
+);
+
 export function Preferences() {
   useTitle(t("Preferences"));
-  const [choice, setChoice] = useState(themeChoice());
+  const { mode, accent, code, codeDark } = look.use();
   return (
     <>
       <PageHead title={t("Preferences")} />
-      <Card>
-        <Field type="radio" label={t("Appearance")} value={choice} onChange={(v) => { setTheme(v); setChoice(v); }} options={[["light", t("Light")], ["dark", t("Dark")], ["auto", t("Auto"), t("The one of your system.")]]} />
+      <Card title={t("Appearance")}>
+        <div className="form">
+          <Field type="radio" label={t("Color mode")} value={mode} onChange={setTheme} options={[["light", t("Light")], ["dark", t("Dark")], ["auto", t("Auto"), t("The one of your system.")]]} />
+          <Looks label={t("Theme")} name="accent" names={accents()} value={accent} onChange={(v) => setLook({ accent: v })} preview={ThemePreview} />
+        </div>
+      </Card>
+      <Card title={t("Syntax highlighting")}>
+        <div className="form">
+          {mode !== "dark" && <Looks label={t("Light mode")} name="code" names={codes()} value={code} onChange={(v) => setLook({ code: v })} preview={CodePreview} />}
+          {mode !== "light" && <Looks label={t("Dark mode")} name="code-dark" names={codes()} value={codeDark} onChange={(v) => setLook({ codeDark: v })} preview={CodePreview} />}
+        </div>
+      </Card>
+      <Card title={t("Language")}>
         <Field type="select" label={t("Language")} value={lang} onChange={async (v) => { api.put("/v1/user", { preferred_language: { zh: "zh_CN" }[v] || v }).catch(() => {}); await setLang(v); }} options={Object.entries(LANGUAGES)} />
       </Card>
     </>

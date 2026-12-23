@@ -30,6 +30,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.8**. Ce qu
 
 - **E-mails** : Gitness n'en envoie aucun, pas même pour réinitialiser un mot de passe : un administrateur s'en charge. Les utilisateurs trouvent ce qui les concerne dans leur liste de tâches, et les webhooks et Discord disent le reste.
 - **Langues** : l'interface est en anglais, français, espagnol, italien, allemand, arabe, mandarin et russe. Elle suit le navigateur tant que l'utilisateur n'en choisit pas une.
+- **Thèmes** : les modes, les six thèmes et les sept colorations du code sont ceux de GitLab, et les utilisateurs gardent ceux qu'ils avaient. Le thème donne aussi sa couleur aux boutons, orange par défaut. Les couleurs des diffs et la largeur des pages ne se règlent pas.
 - **Les jetons d'accès** peuvent vivre sans date d'expiration.
 - **Les tâches de fond** sont dans PostgreSQL. Il n'y a ni Redis, ni Sidekiq, ni Gitaly.
 - **La configuration** est dans des variables d'environnement. Les réglages de `/etc/gitlab/gitlab.rb` ne sont pas lus, ceux de l'administration le sont.

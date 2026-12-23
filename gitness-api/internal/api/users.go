@@ -29,8 +29,8 @@ func (s *API) fullUser(u *core.User, private bool) M {
 	if private {
 		merge(m, M{"email": u.Email, "commit_email": u.GitEmail(), "last_sign_in_at": httpx.Time(u.LastSignInAt), "current_sign_in_at": httpx.Time(u.CurrentSignInAt), "confirmed_at": httpx.Time(u.ConfirmedAt),
 			"last_activity_on": httpx.Date(u.LastActivityOn), "projects_limit": u.ProjectsLimit, "can_create_group": u.CanCreateGroup, "can_create_project": u.ProjectsLimit > 0, "two_factor_enabled": u.OtpRequired,
-			"external": u.External, "private_profile": false, "is_admin": u.Admin, "namespace_id": u.NamespaceID, "theme_id": 3, "color_scheme_id": 1, "identities": []any{}, "note": nil,
-			"preferred_language": core.Deref(u.PreferredLanguage)})
+			"external": u.External, "private_profile": false, "is_admin": u.Admin, "namespace_id": u.NamespaceID, "theme_id": themeOf(u), "color_scheme_id": u.ColorSchemeID, "identities": []any{}, "note": nil,
+			"preferred_language": core.Deref(u.PreferredLanguage), "color_mode_id": u.ColorModeID, "dark_color_scheme_id": darkSchemeOf(u)})
 	}
 	return m
 }
@@ -121,8 +121,11 @@ func (s *API) UserRoutes() {
 		return s.openSession(c, u, false)
 	})
 	s.Add("GET", "/user", "Users", "The caller's account", "", "User", s.signedIn(func(c *C, u *core.User) error { return c.OK(s.fullUser(u, true)) }))
-	s.Add("PUT", "/v1/user", "Users", "Change my profile", "name string Full name\nbio string Biography\nlocation string Location\njob_title string Job\nwebsite_url string Website\npublic_email string Public e-mail\npreferred_language en|fr|es|it|de|ar|zh_CN|ru Language of the interface", "User", s.signedIn(func(c *C, u *core.User) error {
+	s.Add("PUT", "/v1/user", "Users", "Change my profile", "name string Full name\nbio string Biography\nlocation string Location\njob_title string Job\nwebsite_url string Website\npublic_email string Public e-mail\npreferred_language en|fr|es|it|de|ar|zh_CN|ru Language of the interface\n"+appearance, "User", s.signedIn(func(c *C, u *core.User) error {
 		ctx := c.R.Context()
+		if err := s.setAppearance(c, u.ID); err != nil {
+			return err
+		}
 		if _, err := s.Pool.Exec(ctx, `UPDATE users SET name = coalesce(nullif($2, ''), name), public_email = coalesce($3, public_email), preferred_language = coalesce($4, preferred_language), updated_at = now() WHERE id = $1`,
 			u.ID, c.P.Str("name"), c.P.StrPtr("public_email"), c.P.StrPtr("preferred_language")); err != nil {
 			return err
@@ -206,13 +209,16 @@ func (s *API) UserRoutes() {
 		}
 		return c.Created(s.fullUser(u, true))
 	}))
-	s.Add("PUT", "/users/:id", "Users", "Change a user (administrators)", "name string Full name\nemail string E-mail\npassword string Password\nadmin boolean Administrator\nexternal boolean External user\ncan_create_group boolean May create groups\nprojects_limit integer Projects limit", "User", s.admin(func(c *C, me *core.User) error {
+	s.Add("PUT", "/users/:id", "Users", "Change a user (administrators)", "name string Full name\nemail string E-mail\npassword string Password\nadmin boolean Administrator\nexternal boolean External user\ncan_create_group boolean May create groups\nprojects_limit integer Projects limit\n"+appearance, "User", s.admin(func(c *C, me *core.User) error {
 		u, err := s.userParam(c)
 		if err != nil {
 			return err
 		}
 		if u.ID == me.ID && c.P.Has("admin") && !c.P.Bool("admin", true) {
 			return httpx.Forbidden("you can't remove your own administrator role")
+		}
+		if err := s.setAppearance(c, u.ID); err != nil {
+			return err
 		}
 		ctx := c.R.Context()
 		if _, err := s.Pool.Exec(ctx, `UPDATE users SET name = coalesce(nullif($2, ''), name), email = coalesce(nullif(lower($3), ''), email), admin = $4, external = $5, can_create_group = $6, projects_limit = $7, updated_at = now() WHERE id = $1`,
