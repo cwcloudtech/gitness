@@ -1,0 +1,48 @@
+---
+tags:
+  - gitness
+  - GitLab
+---
+
+# Differences with GitLab
+
+Gitness knows the database of GitLab Community Edition **19.8**. What it doesn't do yet stays in the database and on the disk: nothing is deleted.
+
+## Not available
+
+| | |
+|---|---|
+| Container registry | Use another one, and give its address in `GITNESS_REGISTRY` |
+| Package registry (npm, Maven, Docker…) | |
+| GitLab Pages | |
+| Object storage | The files are on the disk. The runner's cache too |
+| SAML, LDAP, WebAuthn keys | [Google, GitHub, Keycloak or any OpenID Connect server](./sign-in.md) |
+| GraphQL API | |
+| Terraform states, Kubernetes agents, feature flags, error tracking | |
+| Service desk, incoming e-mails | |
+| Import of projects from other forges | |
+| File locks of Git LFS | LFS itself works |
+| Features of the paid editions (epics, approval rules, security scanners' dashboards…) | |
+| Duo and the other AI features | Gitness has [its own assistant](./ai.md) |
+
+## Different
+
+- **E-mails**: Gitness sends none, not even to reset a password: an administrator does it. The users find what concerns them in their to-do list, and the webhooks and Discord tell the rest.
+- **Access tokens** can live without an expiry date.
+- **Background jobs** are in PostgreSQL. There is no Redis, no Sidekiq and no Gitaly.
+- **Configuration** is in environment variables. The settings of `/etc/gitlab/gitlab.rb` aren't read, the ones of the administration are.
+
+## CI/CD
+
+- `run` (steps) and `secrets` (vaults) make the configuration invalid, as an unknown keyword would.
+- A `pages` job runs, but nothing publishes its site.
+- `include: component` finds the components of the same instance. There is no catalog.
+- There is no web terminal in the jobs, and no merge trains.
+
+## PostgreSQL
+
+| Version | |
+|---|---|
+| 17 | The one of the Compose file |
+| 13 to 16 | Works |
+| 12 and before | Can't work: GitLab's schema needs the version 13 |

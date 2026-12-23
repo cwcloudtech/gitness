@@ -1,0 +1,129 @@
+---
+tags:
+  - gitness
+  - docker
+  - kubernetes
+---
+
+# Installer Gitness
+
+:::info
+Vous avez déjà un GitLab ? Suivez plutôt [le tutoriel de migration](./migrate-from-gitlab.md).
+:::
+
+## Avec Docker Compose
+
+```shell
+git clone https://gitlab.cwcloud.tech/oss/gitness.git
+cd gitness
+```
+
+Créez un fichier `.env`. Les variables qui n'y sont pas ont [une valeur par défaut](./configuration.md) :
+
+```shell
+# openssl rand -hex 64 : elle chiffre les jetons et les variables de CI, ne la perdez jamais
+GITNESS_DB_KEY_BASE=<une longue clé aléatoire>
+
+GITNESS_EXTERNAL_URL=https://git.example.com
+GITNESS_SSH_PUBLIC_PORT=2222
+
+GITNESS_ROOT_EMAIL=vous@example.com
+GITNESS_ROOT_PASSWORD=<un mot de passe>
+POSTGRES_PASSWORD=<un autre mot de passe>
+```
+
+```shell
+docker compose up -d --build
+```
+
+| Service | Rôle | Port |
+|---|---|---|
+| `db` | PostgreSQL 17 | |
+| `flyway` | Crée et met à jour les tables, puis s'arrête | |
+| `api` | API, git en HTTP et SSH, tâches de fond | 8080, et 2222 pour SSH |
+| `ui` | L'interface, qui transmet tout le reste à l'API | 3000 |
+
+Connectez-vous sur le port 3000 avec `root` et votre mot de passe. L'interface écoute en HTTP : placez votre reverse proxy habituel devant pour le HTTPS, et donnez son adresse dans `GITNESS_TRUSTED_PROXY` pour que les logs aient la vraie adresse des visiteurs.
+
+### Ajouter un runner
+
+Créez un runner dans *Administration > CI/CD > Runners > Nouveau runner*, écrivez son jeton dans `.env`, puis démarrez-le :
+
+```shell
+GITNESS_RUNNER_TOKEN=glrt-...
+```
+
+```shell
+docker compose --profile runner up -d --build
+```
+
+:::warning
+Ce runner utilise le socket Docker de la machine : la personne qui écrit un pipeline peut en prendre le contrôle. Mettez le runner sur une autre machine si vous ne faites pas confiance à tout le monde. Voir [les runners](./runners.md).
+:::
+
+### Avec les images publiées
+
+`docker-compose-live.yml` lance les images d'un registre au lieu de les construire, avec votre propre PostgreSQL. Chaque image a sa propre version, car seules celles qui changent sont publiées :
+
+```shell
+CI_REGISTRY=registry.example.com/gitness
+GITNESS_API_VERSION=0.0.1
+GITNESS_UI_VERSION=0.0.1
+POSTGRES_HOST=db.example.com
+```
+
+```shell
+docker compose -f docker-compose-live.yml up -d
+```
+
+## Sur Kubernetes
+
+Le chart Helm est dans le dossier `helm` :
+
+```yaml
+# values-prod.yaml
+image:
+  repository: registry.example.com/gitness
+external_url: https://git.example.com
+api:
+  tag: 0.0.1
+  db_key_base: <une longue clé aléatoire>
+  root_password: <un mot de passe>
+  ssh:
+    type: LoadBalancer
+ui:
+  tag: 0.0.1
+  trusted_proxy: 10.0.0.0/8
+db:
+  password: <un mot de passe>
+ingress:
+  enabled: true
+  class: nginx
+  host: git.example.com
+  tls_secret: git-tls
+```
+
+```shell
+helm upgrade --install gitness ./helm -n gitness --create-namespace -f values-prod.yaml
+```
+
+- `db.enabled: false` et `db.host` utilisent votre propre PostgreSQL, à partir de la version 13.
+- `storage.existing_claim` monte un volume existant. Plusieurs répliques de l'API demandent un volume `ReadWriteMany`, voir [plusieurs instances](./scaling.md).
+- `runner.enabled: true` et `runner.token` lancent les jobs dans des pods du même namespace.
+
+## Mettre à jour
+
+Récupérez la nouvelle version, puis relancez : les migrations passent avant le démarrage de l'API.
+
+```shell
+git pull
+docker compose up -d --build
+```
+
+## Sauvegarder
+
+Il faut trois choses pour restaurer une instance :
+
+- un dump de la base (`pg_dump -Fc`) ;
+- le volume `gitness-data`, ou le dossier de `GITNESS_DATA` ;
+- `GITNESS_DB_KEY_BASE`. Sans elle, les jetons et les variables de CI ne sont plus lisibles.

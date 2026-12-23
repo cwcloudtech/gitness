@@ -1,0 +1,79 @@
+---
+tags:
+  - gitness
+  - CI/CD
+---
+
+# CI/CD
+
+The pipelines are written like those of GitLab CI: same keywords, same variables in the jobs, same runners. An existing `.gitlab-ci.yml` works as it is.
+
+## The configuration file
+
+Gitness takes the first of these that exists:
+
+1. the file chosen in *Settings > CI/CD > General pipelines*: a path of the project (`ci/main.yml`), of another project (`ci.yml@group/project`, or `ci.yml@group/project:branch`), or an address;
+2. `.gitness-ci.yml`;
+3. `.gitlab-ci.yml`;
+4. Auto DevOps, when it's on.
+
+A `.gitness-ci.yml` next to the `.gitlab-ci.yml` lets you try Gitness without touching the pipelines of GitLab.
+
+```yaml
+stages: [build, test, deploy]
+
+build:
+  stage: build
+  image: golang:1.26
+  script: go build -o app .
+  artifacts:
+    paths: [app]
+    expire_in: 1 week
+
+test:
+  stage: test
+  image: golang:1.26
+  script: go test ./...
+
+deploy:
+  stage: deploy
+  script: ./deploy.sh
+  environment:
+    name: production
+    url: https://app.example.com
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+```
+
+*Build > Pipeline editor* checks a file before you commit it. `POST /projects/:id/ci/lint` does it by the API.
+
+## What works
+
+- `rules`, `only`/`except`, `workflow`, `needs`, `parallel` and `matrix`, `extends`, `!reference`, `default`, `retry`, `when`, `allow_failure`, `timeout`, `interruptible`, `resource_group`, `coverage`, `release`
+- `include` of files, of other projects, of addresses and of GitLab's templates, with `inputs`
+- `trigger`: child pipelines and pipelines of other projects, with `strategy: depend`
+- artifacts, `dotenv` and JUnit reports, caches
+- environments, `on_stop`, `auto_stop_in`, deployments
+- `id_tokens`, to sign in to a cloud without a secret
+- schedules, trigger tokens, protected, masked and file variables, by environment
+- pipelines of merge requests, and merging when the pipeline succeeds
+
+## Auto DevOps
+
+A project without any configuration file uses GitLab's Auto DevOps template, if Auto DevOps is on in the project, its group or the instance. Its jobs push images: they need a container registry, whose address is `GITNESS_REGISTRY`, and its `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD` variables.
+
+## Trust the id_tokens
+
+The cloud which receives an `id_token` checks it with the public keys of Gitness:
+
+| | |
+|---|---|
+| Issuer | `GITNESS_EXTERNAL_URL` |
+| Configuration | `<GITNESS_EXTERNAL_URL>/.well-known/openid-configuration` |
+| Keys | `<GITNESS_EXTERNAL_URL>/oauth/discovery/keys` |
+
+After a migration, the signing key is the one of GitLab: the existing trusts keep working.
+
+## What doesn't work
+
+See [the differences with GitLab](./differences-with-gitlab.md#cicd).

@@ -1,0 +1,31 @@
+---
+tags:
+  - gitness
+---
+
+# Gitness
+
+Gitness est une réécriture open source et plus légère de GitLab Community Edition, en Go et React. Il fonctionne sur la base PostgreSQL et les fichiers de GitLab, avec la même API, la même CI/CD et les mêmes runners : il peut prendre la place d'un GitLab existant, à la même adresse.
+
+L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans Redis et sans autre service que PostgreSQL.
+
+## Installer et exploiter
+
+* [Installation](./installation.md) : Docker Compose ou Kubernetes
+* [Migrer un GitLab Omnibus vers Gitness](./migrate-from-gitlab.md)
+* [Configuration](./configuration.md) : toutes les variables d'environnement
+* [Connexion : MFA, Google, GitHub, Keycloak](./sign-in.md)
+* [Lancer plusieurs instances de l'API](./scaling.md)
+* [Métriques, logs, traces et Discord](./observability.md)
+
+## Utiliser
+
+* [CI/CD](./ci-cd.md) : `.gitness-ci.yml` ou `.gitlab-ci.yml`, Auto DevOps
+* [Runners](./runners.md) : docker, shell, Kubernetes et les autres
+* [Ligne de commande](./cli.md)
+* [API et webhooks](./api.md)
+* [Assistant IA et serveur MCP](./ai.md)
+
+## Connaître ses limites
+
+* [Différences avec GitLab](./differences-with-gitlab.md)

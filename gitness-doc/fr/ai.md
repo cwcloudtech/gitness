@@ -1,0 +1,53 @@
+---
+tags:
+  - gitness
+  - AI
+  - MCP
+---
+
+# Assistant IA et serveur MCP
+
+Il n'y a pas d'IA dans Gitness sans un abonnement que vous apportez. Les fonctions d'IA de GitLab (Duo) ne sont pas reprises.
+
+## Abonnements
+
+Chaque utilisateur ajoute les siens dans *Paramètres utilisateur > Abonnements IA* : OpenAI, Anthropic, Google, Mistral, DeepSeek, OpenRouter, CWCloud, ou une passerelle LiteLLM, avec ou sans jeton OIDC. Le bouton de test pose une question au fournisseur. En cas d'échec, il affiche la commande `curl` équivalente, avec les secrets masqués.
+
+Un abonnement peut être partagé avec un utilisateur ou un groupe entier, sous-groupes compris. Ils l'utilisent sans voir sa clé.
+
+## L'assistant
+
+Il répond à partir de ce que vous pouvez voir dans Gitness, car il appelle l'API avec vos propres droits. Il vous demande avant de modifier quoi que ce soit.
+
+| Variable | Défaut | |
+|---|---|---|
+| `GITNESS_AI_TOKEN_TTL_MINUTES` | `120` | Durée de vie du jeton que l'assistant utilise pour une question |
+| `GITNESS_AI_ALLOW_PRIVATE_NETWORK` | `true` | Permet à un abonnement de viser le réseau local, pour une passerelle |
+
+Une réponse peut prendre plus d'une minute : un reverse proxy placé devant Gitness doit attendre assez longtemps.
+
+## Serveur MCP
+
+`/v1/ai/mcp` permet à n'importe quel client d'IA d'utiliser Gitness, avec un jeton d'accès personnel :
+
+```json
+{
+  "mcpServers": {
+    "gitness": {
+      "type": "http",
+      "url": "https://git.example.com/v1/ai/mcp",
+      "headers": { "Authorization": "Bearer <jeton d'accès personnel>" }
+    }
+  }
+}
+```
+
+Il a deux outils : `gitness_api` appelle n'importe quelle route de l'API, et `gitness_skill` lit les guides écrits pour les modèles d'IA. Un jeton avec la portée `read_api` ne peut que lire.
+
+Sans aucune configuration, *Prompt IA* dans l'interface donne le début d'un prompt à coller dans n'importe quel chat, avec un jeton qui s'arrête au bout de 24 heures.
+
+La [ligne de commande](./cli.md) a aussi son propre serveur MCP, et un agent.
+
+## Depuis CWCloud
+
+`POST /v1/ai/adapter` est l'adaptateur externe de CWAI, dans CWCloud. Déclarez-y l'adresse `https://git.example.com/v1/ai/adapter`, avec un jeton d'accès personnel.

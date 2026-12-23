@@ -1,0 +1,78 @@
+---
+tags:
+  - gitness
+---
+
+# Configuration
+
+Gitness n'a aucun fichier de configuration : tout est dans des variables d'environnement. Celles du runner sont dans [sa page](./runners.md), celles de la ligne de commande dans [la sienne](./cli.md).
+
+## Réglages principaux
+
+| Variable | Défaut | |
+|---|---|---|
+| `GITNESS_EXTERNAL_URL` | `http://localhost:3000` | Adresse publique de l'interface, de l'API et de git en HTTP |
+| `GITNESS_DB_KEY_BASE` | aucun, **obligatoire** | Au moins 32 caractères. Elle chiffre les jetons et les variables de CI : `openssl rand -hex 64`, ou le `db_key_base` du GitLab que vous reprenez |
+| `GITNESS_ROOT_USERNAME`, `GITNESS_ROOT_EMAIL`, `GITNESS_ROOT_PASSWORD` | `root`, `admin@example.com`, aucun | Le premier administrateur, sur une base vide seulement |
+| `GITNESS_SIGNUP_ENABLED` | vide | `true` ou `false` permet ou non à n'importe qui de créer un compte. Vide : le réglage de l'administration |
+| `GITNESS_SESSION_TTL_HOURS` | `336` | Durée de vie d'une session |
+| `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Permet aux webhooks d'atteindre le réseau local |
+| `GITNESS_REGISTRY` | aucun | Adresse de votre registre de conteneurs, donnée aux jobs dans `CI_REGISTRY` |
+| `GITNESS_CORS_ALLOWED_ORIGINS` | aucun | Autres sites dont les pages peuvent appeler l'API, séparés par des virgules |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error` |
+| `PORT` | `8080` | Port HTTP de l'API |
+
+## Base de données
+
+PostgreSQL 13 ou plus récent.
+
+| Variable | Défaut |
+|---|---|
+| `POSTGRES_HOST` | `localhost` |
+| `POSTGRES_PORT` | `5432` |
+| `POSTGRES_USER` | `gitness` |
+| `POSTGRES_PASSWORD` | `gitness` |
+| `POSTGRES_DB` | `gitness` |
+| `POSTGRES_SSLMODE` | `disable` |
+| `POSTGRES_POOL_SIZE` | `20` |
+
+## Fichiers
+
+Les valeurs par défaut sont les dossiers d'un GitLab Omnibus.
+
+| Variable | Défaut | |
+|---|---|---|
+| `GITNESS_DATA_PATH` | `/var/opt/gitlab` | Les suivants sont dedans |
+| `GITNESS_REPOS_PATH` | `…/git-data/repositories` | Dépôts et wikis |
+| `GITNESS_ARTIFACTS_PATH` | `…/gitlab-rails/shared/artifacts` | Artefacts et journaux de jobs archivés |
+| `GITNESS_BUILDS_PATH` | `…/gitlab-ci/builds` | Journaux des jobs en cours |
+| `GITNESS_UPLOADS_PATH` | `…/gitlab-rails/uploads` | Avatars et fichiers joints |
+| `GITNESS_LFS_PATH` | `…/gitlab-rails/shared/lfs-objects` | Git LFS |
+| `GITNESS_UID`, `GITNESS_GID` | le propriétaire des dépôts | Le compte que prend Gitness |
+
+Avec Docker Compose, `GITNESS_DATA` est le dossier de la **machine** qui est monté sur `/var/opt/gitlab`.
+
+## SSH
+
+| Variable | Défaut | |
+|---|---|---|
+| `GITNESS_SSH_PORT` | `2222` | Le port d'écoute |
+| `GITNESS_SSH_PUBLIC_PORT` | `22` | Celui que voient les utilisateurs dans les adresses de clone |
+| `GITNESS_SSH_HOST` | l'hôte de `GITNESS_EXTERNAL_URL` | L'hôte qu'ils voient |
+| `GITNESS_SSH_HOST_KEY_DIR` | `…/gitness/ssh` | Les clés d'hôte, créées s'il n'y en a pas |
+
+## Interface
+
+Pour l'image `ui`.
+
+| Variable | Défaut | |
+|---|---|---|
+| `GITNESS_API_UPSTREAM` | `api:8080` | L'API |
+| `GITNESS_EXTERNAL_URL` | `http://localhost:3000` | Pour les aperçus de liens et les moteurs de recherche |
+| `GITNESS_TRUSTED_PROXY` | `127.0.0.1` | Adresse ou réseau de votre reverse proxy, dont l'en-tête `X-Forwarded-For` est cru |
+
+## Autres réglages
+
+- [Connexion](./sign-in.md) : `GITNESS_OIDC_*`, `GITNESS_OTP_KEY_BASE`
+- [IA](./ai.md) : `GITNESS_AI_*`
+- [Observabilité](./observability.md) : `GITNESS_OTEL_*`, `DISCORD_TOKEN`

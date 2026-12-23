@@ -16,11 +16,11 @@ At the end, the users, passwords, personal access tokens, SSH keys, projects, is
 |---|---|
 | GitLab Community Edition **19.8** | It's the version whose schema Gitness knows. Upgrade GitLab to 19.8 first, and wait for its background migrations (*Admin > Monitoring > Background migrations*). |
 | Files on the disk, not in an object storage | Gitness reads the files in the mounted directory. See [object storage](#object-storage). |
-| PostgreSQL **13 or later** | GitLab 19.8 needs the 17, Gitness doesn't. The Compose file starts a 17. See [an older PostgreSQL](#an-external-or-older-postgresql) to use yours. |
+| PostgreSQL **13 or later** | GitLab 19.8 needs the 17, so your dump comes from a 17. Gitness doesn't need it. The Compose file starts a 17. See [an older PostgreSQL](#an-external-or-older-postgresql) to use yours. |
 | Docker with the Compose plugin | On the GitLab machine, or on another one which mounts the same directory. |
 | A snapshot of the machine | Gitness writes in the same repositories: the snapshot is your way back. |
 
-Some parts of GitLab are not in Gitness yet. Their data stay in place, untouched, but nobody serves them: container registry, packages, GitLab Pages, Kubernetes agents, LDAP and SAML sign-in. If you need them, don't migrate yet.
+Some parts of GitLab are not in Gitness yet. Their data stay in place, untouched, but nobody serves them: container registry, packages, GitLab Pages, Kubernetes agents, LDAP and SAML sign-in, e-mails. Read [the differences with GitLab](./differences-with-gitlab.md), and don't migrate yet if you need one of them.
 
 :::tip
 Do it once on a copy of the machine, with another address. You will know how long it takes, and what your users will see.
@@ -34,7 +34,13 @@ The tokens and the CI variables are encrypted in the database. Gitness needs Git
 sudo jq -r '.gitlab_rails.db_key_base | if type == "array" then last else . end' /etc/gitlab/gitlab-secrets.json
 ```
 
-Keep it as you would keep a password. Without it, the CI variables are lost.
+Two-factor authentication has its own key:
+
+```shell
+sudo jq -r '.gitlab_rails.otp_key_base' /etc/gitlab/gitlab-secrets.json
+```
+
+Keep them as you would keep a password. Without the first one, the CI variables are lost. Without the second one, the users who have two-factor authentication can't sign in until an administrator resets it.
 
 ## 2. Stop GitLab and dump the database
 
@@ -69,8 +75,9 @@ Create a `.env` file:
 # The directory of GitLab, mounted as it is
 GITNESS_DATA=/var/opt/gitlab
 
-# The key of the step 1
+# The keys of the step 1
 GITNESS_DB_KEY_BASE=<db_key_base>
+GITNESS_OTP_KEY_BASE=<otp_key_base>
 
 # The same address as external_url in /etc/gitlab/gitlab.rb
 GITNESS_EXTERNAL_URL=https://gitlab.example.com
@@ -80,6 +87,14 @@ POSTGRES_PASSWORD=<a new password>
 ```
 
 With GitLab's Docker image, `GITNESS_DATA` is the directory which was mounted on `/var/opt/gitlab` (often `/srv/gitlab/data`), and `GITNESS_SSH_KEYS` the one which was mounted on `/etc/gitlab` (often `/srv/gitlab/config`).
+
+### Sign-in with Google, GitHub or Keycloak
+
+GitLab keeps these providers in `gitlab.rb`, which Gitness doesn't read. Write them again as [environment variables](./sign-in.md#from-gitlabrb), and add the new redirect address at the provider.
+
+:::warning
+If password sign-in is off in your GitLab, do it now: otherwise nobody could sign in to Gitness.
+:::
 
 ### The mounted directory
 

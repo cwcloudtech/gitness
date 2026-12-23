@@ -103,7 +103,7 @@ server {
         proxy_buffering off;
         proxy_pass http://gitness_api;
     }
-    location ~ ^/(-/(health|liveness|readiness)|metrics|openapi\.json)$ {
+    location ~ ^/(-/(health|liveness|readiness)|openapi\.json)$ {
         proxy_pass http://gitness_api;
     }
     location = /api-docs {

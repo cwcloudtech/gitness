@@ -1,0 +1,38 @@
+---
+tags:
+  - gitness
+  - API
+---
+
+# API and webhooks
+
+## REST API
+
+It's the REST API of GitLab, version 4: same routes, same parameters, same answers, same pagination headers. The clients made for GitLab work by changing their address.
+
+```shell
+curl -H "Private-Token: <token>" https://git.example.com/api/v4/projects
+```
+
+The documentation of all the routes, with their payloads, is at `/api-docs`, and the OpenAPI document at `/openapi.json`. On the port of the API itself, the documentation is at `/`.
+
+| Credential | Header |
+|---|---|
+| Personal, project or group access token | `Private-Token: <token>`, `Authorization: Bearer <token>` or `X-Api-Key: <token>` |
+| Token of a CI job | `Job-Token: <CI_JOB_TOKEN>` |
+
+What GitLab doesn't have is under `/v1`: sessions, MFA, AI, health.
+
+## Webhooks
+
+Same events, same payloads and same headers (`X-Gitlab-Event`, `X-Gitlab-Token`) as GitLab: pushes, tags, issues, comments, merge requests, wiki, pipelines, jobs, deployments, releases.
+
+A webhook which fails is tried again. Its last deliveries are shown in *Settings > Webhooks*, where you can send them again.
+
+:::info
+By default, a webhook can't reach the local network. `GITNESS_ALLOW_LOCAL_WEBHOOKS=true` allows it.
+:::
+
+## GraphQL
+
+There is no GraphQL API.
