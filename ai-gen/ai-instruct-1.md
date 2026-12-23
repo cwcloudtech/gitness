@@ -114,6 +114,10 @@ Checked on PostgreSQL 13 with the schema of 19.7 and 535 columns in `integer`, n
 
 `internal/api/languages.go` detects them with go-enry, the Go port of GitHub's Linguist that Gitaly uses: only the programming and markup languages, without what is vendored, generated or documentation, and with the `linguist-*` attributes of `.gitattributes`. The result is kept in memory for the last commit of each project. It also gives `CI_PROJECT_REPOSITORY_LANGUAGES`. The `.gitattributes` of this repository marks the schema of GitLab as generated.
 
+### Search and keyboard shortcuts (1.0.1)
+
+Like GitLab: `/` opens "Search or go to…" (`src/layout/Palette.jsx`: places, pages, actions, projects, groups, users, issues, files, with the `>`, `:`, `@` and `~` of GitLab) and `?` lists the shortcuts with a search (`src/layout/Shortcuts.jsx`, keys in `src/lib/shortcuts.js`). The search of the top bar opens the first one. `GET /projects/:id/repository/tree` has a `search` parameter of its own to find a file. The shortcuts of the pages that gitness doesn't have, and the ones inside an issue, a merge request or a diff, aren't there.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.

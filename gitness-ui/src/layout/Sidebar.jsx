@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { stored } from "../lib/store";
 import { Avatar } from "../ui/bits";
 
-const narrow = stored("sidebar.narrow", false);
+export const narrow = stored("sidebar.narrow", false);
 
 /** Is this entry the current page? `also`: other pages of the same project which belong to it. */
 const isActive = (path, [, to, also]) => {

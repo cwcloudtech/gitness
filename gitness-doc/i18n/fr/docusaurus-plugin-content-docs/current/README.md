@@ -26,6 +26,7 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 * [Ligne de commande](./cli.md)
 * [API et webhooks](./api.md)
 * [Assistant IA et serveur MCP](./ai.md)
+* [Recherche et raccourcis clavier](./shortcuts.md)
 
 ## Connaître ses limites
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -485,14 +487,18 @@ func (s *API) RepositoryRoutes() {
 		}))
 	}
 
-	s.Add("GET", base+"/tree", "Repository", "List a directory", "path string Directory\nref string Branch, tag or commit\nrecursive boolean With the sub-directories", "TreeEntry[]", s.project(ReadCode, func(c *C, p *Project) error {
+	s.Add("GET", base+"/tree", "Repository", "List a directory", "path string Directory\nref string Branch, tag or commit\nrecursive boolean With the sub-directories\nsearch string Words of the paths of the files to find, in all the directories", "TreeEntry[]", s.project(ReadCode, func(c *C, p *Project) error {
 		ctx, repo := c.R.Context(), s.Repo(p.Project)
 		if repo.IsEmpty(ctx) {
 			return httpx.NotFound("Tree")
 		}
-		list, err := repo.Tree(ctx, s.ref(c, p, "ref"), c.P.Str("path"), c.P.Bool("recursive", false))
+		words := strings.Fields(strings.ToLower(c.P.Str("search")))
+		list, err := repo.Tree(ctx, s.ref(c, p, "ref"), c.P.Str("path"), len(words) > 0 || c.P.Bool("recursive", false))
 		if err != nil {
 			return gitErr(err, "Tree")
+		}
+		if len(words) > 0 {
+			list = findFiles(list, words)
 		}
 		return httpx.Slice(c, list)
 	}))
@@ -888,4 +894,23 @@ func (s *API) archive(c *C, p *Project, format string) error {
 	c.W.Header().Set("Content-Type", "application/octet-stream")
 	c.W.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + "." + format}))
 	return repo.Archive(c.R.Context(), sha, kind, name, strings.Trim(c.P.Str("path"), "/"), c.W)
+}
+
+// findFiles keeps the files whose path has all the words: first the ones with the last word in their name, then the
+// shortest paths.
+func findFiles(list []gitx.TreeEntry, words []string) []gitx.TreeEntry {
+	list = slices.DeleteFunc(list, func(e gitx.TreeEntry) bool {
+		path := strings.ToLower(e.Path)
+		return e.Type != "blob" || slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(path, w) })
+	})
+	elsewhere := func(e gitx.TreeEntry) int {
+		if strings.Contains(strings.ToLower(e.Name), words[len(words)-1]) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(list, func(a, b gitx.TreeEntry) int {
+		return cmp.Or(cmp.Compare(elsewhere(a), elsewhere(b)), cmp.Compare(len(a.Path), len(b.Path)))
+	})
+	return list
 }

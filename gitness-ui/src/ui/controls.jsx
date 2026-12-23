@@ -47,8 +47,8 @@ export function Action({ run, done, confirm, confirmLabel, ...rest }) {
   );
 }
 
-/** The browser's own dialog: it keeps the focus inside and closes with Escape. */
-export function Modal({ title, onClose, footer, wide, children }) {
+/** The browser's own dialog: it keeps the focus inside and closes with Escape. plain: without its title on screen. */
+export function Modal({ title, onClose, footer, wide, plain, children }) {
   const ref = useRef(null);
   const id = useId();
   useEffect(() => {
@@ -61,18 +61,20 @@ export function Modal({ title, onClose, footer, wide, children }) {
     return () => leaveDialog(dialog);
   }, []);
   return (
-    <dialog ref={ref} className={`modal${wide ? " modal-wide" : ""}`} aria-labelledby={id}
+    <dialog ref={ref} className={`modal${wide ? " modal-wide" : ""}${plain ? " modal-top" : ""}`} aria-labelledby={plain ? undefined : id} aria-label={plain ? title : undefined}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
       onMouseDown={(e) => e.target === ref.current && onClose()}>
       <div className="modal-box">
-        <header>
-          <h2 id={id}>{title}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={t("Close")}><FiX /></button>
-        </header>
-        <div className="modal-body">{children}</div>
+        {!plain && (
+          <header>
+            <h2 id={id}>{title}</h2>
+            <button type="button" className="icon-btn" onClick={onClose} aria-label={t("Close")}><FiX /></button>
+          </header>
+        )}
+        {plain ? children : <div className="modal-body">{children}</div>}
         {footer && <footer>{footer}</footer>}
       </div>
     </dialog>

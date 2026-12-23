@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LANGUAGES, lang, t } from "../i18n";
 import { setLang, setTheme, theme } from "../lib/preferences";
 import { session, signOut } from "../lib/session";
+import { enabled, opened } from "../lib/shortcuts";
 import { useApi } from "../lib/useApi";
 import { Avatar } from "../ui/bits";
 import { Button, Dropdown, MenuItem, MenuTitle } from "../ui/controls";
@@ -15,14 +16,10 @@ const Count = ({ to, icon: Icon, title, n }) => (
 export default function Topbar({ onMenu, project, group }) {
   const { user, config } = session.use();
   const mode = theme.use();
+  const keys = enabled.use();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const counts = useApi(user && "/user_counts", {}, { poll: 120000 }).data || {};
-  const search = (e) => {
-    e.preventDefault();
-    const text = new FormData(e.target).get("search").trim();
-    if (text) navigate(`/search?${new URLSearchParams({ search: text, ...(project && { project_id: project.id }) })}`);
-  };
   const leave = () => attempt(signOut, "").then((r) => r && navigate("/users/sign_in"));
   const languages = (
     <>
@@ -34,12 +31,11 @@ export default function Topbar({ onMenu, project, group }) {
     <header className="topbar">
       <Button kind="ghost" icon={FiMenu} className="mobile-only" onClick={onMenu} aria-label={t("Menu")} />
       <Link to="/" className="brand" title="gitness"><img src="/icon-192.png" width="28" height="28" alt="" /><span>gitness</span></Link>
-      <form className="search top-search" role="search" onSubmit={search}>
-        <FiSearch aria-hidden />
-        <input key={project?.id} type="search" name="search" placeholder={project ? t("Search in {name}, or everywhere", { name: project.name }) : t("Search or go to…")} aria-label={t("Search")} />
-      </form>
+      <button type="button" className="top-search" onClick={() => opened.set("")} aria-haspopup="dialog" aria-keyshortcuts={keys ? "/ s" : undefined}>
+        <FiSearch aria-hidden /><span className="ellipsis">{project ? t("Search in {name}, or everywhere", { name: project.name }) : t("Search or go to…")}</span>{keys && <kbd aria-hidden>/</kbd>}
+      </button>
       <div className="top-actions">
-        <Button kind="ghost" icon={FiSearch} to="/search" className="mobile-only" aria-label={t("Search")} />
+        <Button kind="ghost" icon={FiSearch} onClick={() => opened.set("")} className="mobile-only" aria-label={t("Search")} />
         {user && (
           <Dropdown kind="ghost" icon={FiPlus} caret={false} align="right" title={t("Create new…")}>
             {project && <MenuItem to={`/${project.path_with_namespace}/-/issues/new`}>{t("New issue")}</MenuItem>}
@@ -56,6 +52,7 @@ export default function Topbar({ onMenu, project, group }) {
         {user && <Count to="/dashboard/todos" icon={FiInbox} title={t("To-Do List")} n={counts.todos} />}
         <Dropdown kind="ghost" icon={FiHelpCircle} caret={false} align="right" title={t("Help")} className="desktop-only">
           <MenuItem href="/api-docs">{t("REST API documentation")}</MenuItem>
+          <MenuItem onClick={() => opened.set("keys")}>{t("Keyboard shortcuts")}</MenuItem>
           <MenuItem to="/explore">{t("Explore")}</MenuItem>
           {config.version && <p className="muted pad">gitness {config.version}</p>}
         </Dropdown>

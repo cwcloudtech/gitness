@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigationType } from "react-router-dom";
 import { t } from "./i18n";
 import Layout from "./layout/Layout";
 import { admin, explore, groupMenu, projectMenu, userSettings, yourWork } from "./layout/menus";
+import Shortcuts from "./layout/Shortcuts";
 import { groupLevel, projectLevel } from "./lib/access";
 import { enc, whenSignedOut } from "./lib/api";
 import { usePage } from "./lib/page";
@@ -153,6 +154,7 @@ export default function App() {
         {kind === "group" && <GroupArea key={full} full={full} rest={rest} />}
         {kind === "namespace" && <NamespaceArea key={full} full={full} />}
       </div>
+      <Shortcuts />
       <Toasts />
     </>
   );
