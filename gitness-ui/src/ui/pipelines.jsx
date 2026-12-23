@@ -1,4 +1,4 @@
-import { FiClock, FiRefreshCw, FiSlash } from "react-icons/fi";
+import { FiClock, FiPlay, FiRefreshCw, FiSlash } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
 import { DEVELOPER } from "../lib/access";
@@ -49,3 +49,12 @@ export const PipelineTable = ({ pipelines, at, scope, level, reload }) => (
     ))}
   </ul>
 );
+
+/** Plays, retries or cancels a job, according to its state. */
+export function JobAction({ job, scope, reload, small = true, labels }) {
+  const act = (action, Icon, label) => <Action small={small} icon={Icon} title={label} aria-label={`${label}: ${job.name}`} run={async () => reload(await api.post(`${scope}/jobs/${job.id}/${action}`))}>{labels ? label : null}</Action>;
+  if (["manual", "scheduled"].includes(job.status)) return act("play", FiPlay, t("Run"));
+  if (isActive(job.status)) return act("cancel", FiSlash, t("Cancel"));
+  if (["success", "failed", "canceled"].includes(job.status)) return act("retry", FiRefreshCw, t("Retry"));
+  return null;
+}

@@ -22,6 +22,8 @@ const deploy = from(() => import("./pages/deploy"));
 const members = from(() => import("./pages/members"));
 const settings = from(() => import("./pages/settings"));
 const ci = from(() => import("./pages/ci-settings"));
+const integrations = from(() => import("./pages/integrations"));
+const wiki = from(() => import("./pages/wiki"));
 const group = from(() => import("./pages/group"));
 const account = from(() => import("./pages/account"));
 const admin = from(() => import("./pages/admin"));
@@ -105,6 +107,7 @@ export const projectRoutes = [
   ["/labels", planning("Labels")],
   ["/milestones", planning("Milestones")],
   ["/milestones/:iid", planning("Milestone")],
+  ["/wikis/*", wiki("Wiki")],
   ["/merge_requests", merges("MergeRequests")],
   ["/merge_requests/new", merges("NewMergeRequest")],
   ["/merge_requests/creations/new", merges("NewMergeRequest")],
@@ -113,6 +116,7 @@ export const projectRoutes = [
   ["/pipelines", pipelines("Pipelines")],
   ["/pipelines/new", pipelines("NewPipeline")],
   ["/pipelines/:id/*", pipelines("Pipeline")],
+  ["/ci/editor", editor("CiEditor")],
   ["/jobs", pipelines("Jobs")],
   ["/jobs/:id", job("Job")],
   ["/pipeline_schedules/*", pipelines("Schedules")],
@@ -126,7 +130,7 @@ export const projectRoutes = [
   ["/forks/new", create("Fork")],
   ["/hooks/*", settings("Webhooks")],
   ["/settings/access_tokens", settings("AccessTokens")],
-  ["/settings/integrations", settings("Webhooks")],
+  ["/settings/integrations/*", integrations("Integrations")],
   ["/settings/repository", settings("Repository")],
   ["/settings/merge_requests", settings("MergeRequests")],
   ["/settings/ci_cd", ci("ProjectCi")],
@@ -191,6 +195,6 @@ export const parse = (pathname) => {
 
 /** The old addresses of GitLab didn't have the /-/. */
 export const legacy = (pathname) => {
-  const m = /^(\/.+?\/.+?)\/((?:tree|blob|blame|commits?|branches|tags|compare|issues|merge_requests|pipelines|jobs|milestones|labels|environments|settings|boards)(?:\/.*)?)$/.exec(pathname);
+  const m = /^(\/.+?\/.+?)\/((?:tree|blob|blame|commits?|branches|tags|compare|issues|merge_requests|pipelines|jobs|milestones|labels|environments|settings|boards|wikis)(?:\/.*)?)$/.exec(pathname);
   return m && `${m[1]}/-/${m[2]}`;
 };

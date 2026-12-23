@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { t } from "../i18n";
 import { MAINTAINER } from "../lib/access";
 import { api } from "../lib/api";
@@ -27,7 +28,7 @@ function Triggers({ scope }) {
   );
 }
 
-export function ProjectCi({ project, scope, name, level, reloadProject }) {
+export function ProjectCi({ project, scope, at, name, level, reloadProject }) {
   usePage([t("CI/CD settings"), name], { crumbs: [[t("Settings")], [t("CI/CD")]] });
   if (level < MAINTAINER) return <Denied />;
   const save = async (form) => {
@@ -45,7 +46,7 @@ export function ProjectCi({ project, scope, name, level, reloadProject }) {
             { name: "public_jobs", label: t("Project-based pipeline visibility"), type: "checkbox", hint: t("Those who see the project also see its pipelines and its logs.") },
             { name: "auto_cancel", label: t("Auto-cancel redundant pipelines"), type: "checkbox", hint: t("A new push cancels the older pipelines of the branch.") },
             { name: "keep_latest_artifact", label: t("Keep artifacts from most recent successful jobs"), type: "checkbox" },
-            { name: "ci_config_path", label: t("CI/CD configuration file"), placeholder: ".gitlab-ci.yml", className: "mono" },
+            { name: "ci_config_path", label: t("CI/CD configuration file"), placeholder: ".gitness-ci.yml", className: "mono", hint: <>{t("Empty: .gitness-ci.yml, else .gitlab-ci.yml. Otherwise a file of the project (ci/main.yml), of another project (ci.yml@group/project, or ci.yml@group/project:branch), or the address of a file (https://example.com/ci.yml).")} <Link to={`${at}/ci/editor`}>{t("Pipeline editor")}</Link></> },
             { name: "build_git_strategy", label: t("Git strategy"), type: "select", options: [["fetch", "git fetch"], ["clone", "git clone"]] },
             { name: "ci_default_git_depth", label: t("Git shallow clone"), type: "number", min: 0, max: 1000, hint: t("The number of commits to fetch, 0 for all of them.") },
             { name: "build_timeout", label: t("Timeout (minutes)"), type: "number", min: 10 },
@@ -54,7 +55,7 @@ export function ProjectCi({ project, scope, name, level, reloadProject }) {
       <Card title={t("Auto DevOps")}>
         <Form onSubmit={save} values={{ auto_devops_enabled: project.auto_devops_enabled, auto_devops_deploy_strategy: project.auto_devops_deploy_strategy }}
           fields={(form) => [
-            { name: "auto_devops_enabled", label: t("Default to Auto DevOps pipeline"), type: "checkbox", hint: t("Builds, tests and deploys the project when it has no .gitlab-ci.yml.") },
+            { name: "auto_devops_enabled", label: t("Default to Auto DevOps pipeline"), type: "checkbox", hint: t("Builds, tests and deploys the project when it has no CI/CD configuration file.") },
             form.auto_devops_enabled && { name: "auto_devops_deploy_strategy", label: t("Deployment strategy"), type: "radio", options: [["continuous", t("Continuous deployment to production")], ["timed_incremental", t("Continuous deployment to production using timed incremental rollout")], ["manual", t("Automatic deployment to staging, manual deployment to production")]] },
           ]} />
       </Card>

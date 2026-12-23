@@ -105,6 +105,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
             {level >= DEVELOPER && (
               <Dropdown icon={FiPlus} title={t("Add")}>
                 <MenuItem to={`${at}/new/${encPath(ref)}`}>{t("New file")}</MenuItem>
+                {project.jobs_enabled && <MenuItem to={`${at}/ci/editor`}>{t("CI/CD configuration")}</MenuItem>}
                 <MenuItem to={`${at}/branches/new`}>{t("New branch")}</MenuItem>
                 <MenuItem to={`${at}/tags/new`}>{t("New tag")}</MenuItem>
               </Dropdown>
@@ -118,7 +119,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
           <Readme project={project} gitRef={ref} path="" />
         </>
       )}
-      {level >= MAINTAINER && project.auto_devops_enabled && <Alert><FiBell aria-hidden /> {t("Auto DevOps builds, tests and deploys this project when it has no .gitlab-ci.yml.")} <Link to={`${at}/settings/ci_cd`}>{t("Settings")}</Link></Alert>}
+      {level >= MAINTAINER && project.auto_devops_enabled && <Alert><FiBell aria-hidden /> {t("Auto DevOps builds, tests and deploys this project when it has no CI/CD configuration file.")} <Link to={`${at}/settings/ci_cd`}>{t("Settings")}</Link></Alert>}
     </>
   );
 }

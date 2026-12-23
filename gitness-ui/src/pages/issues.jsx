@@ -9,6 +9,7 @@ import { useApi } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Loaded, PageHead, Skeleton, Time, UserLink } from "../ui/bits";
 import { Action, Button, Dropdown, MenuItem } from "../ui/controls";
 import { Discussions } from "../ui/discussion";
+import { ItemReactions } from "../ui/reactions";
 import { Form } from "../ui/form";
 import { ItemList } from "../ui/items";
 import { Markdown } from "../ui/Markdown";
@@ -137,6 +138,7 @@ export function Issue({ project, scope, at, name, iid, level, user }) {
       <div className="with-side">
         <div>
           <Description item={x} project={project} name={name} can={can} save={save} editing={editing} setEditing={setEditing} />
+          <ItemReactions path={`${scope}/issues/${iid}`} user={user} />
           {(linked.length > 0 || links.length > 0) && (
             <Card title={t("Linked items")} flush>
               <ul className="rows tight">

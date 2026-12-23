@@ -11,6 +11,7 @@ import { Alert, Badge, Card, Empty, Loaded, Members, PageHead, Pager, Skeleton, 
 import { CiBadge, isActive } from "../ui/ci";
 import { Action, Button, CopyButton, Dropdown, MenuItem, Modal, Tabs } from "../ui/controls";
 import Diffs, { lineKey } from "../ui/Diff";
+import { ItemReactions } from "../ui/reactions";
 import { CommentForm, DiscussionList, Thread, useDiscussions } from "../ui/discussion";
 import { Field, Form } from "../ui/form";
 import { ItemList } from "../ui/items";
@@ -101,7 +102,7 @@ function Proposal({ project, scope, at, level, target, source, branch, toOrigin,
           <div className="field"><span className="legend">{t("Description")}</span><MarkdownEditor value={text} onChange={setDescription} project={project} label={t("Description")} rows={10} placeholder="" /></div>
         </Form>
       </Card>
-      {commits.length > 0 && <><h2>{tn(commits.length, "{n} commit", "{n} commits")}</h2><CommitList commits={[...commits].reverse()} at={at} /><Diffs files={compare.data.diffs} at={at} sha={source} /></>}
+      {commits.length > 0 && <><h2>{tn(commits.length, "{n} commit", "{n} commits")}</h2><CommitList commits={[...commits].reverse()} at={at} /><Diffs files={compare.data.diffs} at={at} scope={scope} sha={source} /></>}
     </>
   );
 }
@@ -227,13 +228,14 @@ function Changes({ mr, scope, at, user, talk, project, name, level }) {
     const threads = placed[key];
     const writing = target?.key === key;
     if (!threads && !writing) return null;
-    return <>{threads?.map((d) => <Thread key={d.id} thread={d} {...props} />)}{writing && <CommentForm project={project} autoFocus rows={3} submit={t("Start thread")} onSend={send} onCancel={() => setTarget(null)} />}</>;
+    return <>{threads?.map((d) => <Thread key={d.id} thread={d} {...props} />)}{writing && <CommentForm project={project} autoFocus rows={3} submit={t("Start thread")} line={target.line.new ? target.line.text : undefined} onSend={send} onCancel={() => setTarget(null)} />}</>;
   };
+  const pins = (file) => (talk.list || []).map((d) => d.notes[0]?.position).filter((p) => p?.new_path === file.new_path && p.old_line && p.new_line).map((p) => p.new_line);
   const comment = user ? (file, line) => setTarget({ file, line, key: `${file.new_path}:${lineKey(line.old, line.new)}` }) : undefined;
   return (
     <>
       {versions.length > 1 && <div className="toolbar"><label className="muted" htmlFor="version">{t("Version")}</label><select id="version" value={versionId} onChange={(e) => setVersion(e.target.value)}><option value="">{t("latest version")}</option>{versions.slice(1).map((v, i) => <option key={v.id} value={v.id}>{t("version {n}", { n: versions.length - 1 - i })} ({v.head_commit_sha.slice(0, 8)})</option>)}</select></div>}
-      <Loaded from={versionId ? { ...old, data: files } : latest}>{(list) => <Diffs files={list} at={at} sha={refs?.head_commit_sha || mr.sha} onComment={comment} below={below} />}</Loaded>
+      <Loaded from={versionId ? { ...old, data: files } : latest}>{(list) => <Diffs files={list} at={at} scope={scope} sha={refs?.head_commit_sha || mr.sha} onComment={comment} below={below} pins={pins} />}</Loaded>
     </>
   );
 }
@@ -300,6 +302,7 @@ export function MergeRequest({ project, scope, at, name, iid, tab = "", level, u
         <div className="with-side">
           <div>
             <Description item={mr} project={project} name={name} can={can} save={save} editing={editing} setEditing={setEditing} />
+            <ItemReactions path={url} user={user} />
             <MergeBox mr={mr} scope={scope} at={at} level={level} user={user} save={save} reload={reload} talk={talk} />
             <DiscussionList talk={talk} project={project} name={name} user={user} level={level}
               where={(d) => d.notes[0].position && <Link className="mono" to={`${base}/diffs`}>{d.notes[0].position.new_path}:{d.notes[0].position.new_line || d.notes[0].position.old_line}</Link>}

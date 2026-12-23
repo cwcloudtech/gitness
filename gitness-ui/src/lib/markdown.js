@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
+import { emojis } from "./emoji";
 import { encPath, slug } from "./format";
 import { escapeHtml, highlight } from "./highlight";
 
@@ -23,14 +24,13 @@ const references = {
 };
 
 let project = "";
-const emojis = { smile: "😄", tada: "🎉", rocket: "🚀", warning: "⚠️", white_check_mark: "✅", x: "❌", bug: "🐛", memo: "📝", fire: "🔥", heart: "❤️", thumbsup: "👍", "+1": "👍", thumbsdown: "👎", "-1": "👎", eyes: "👀", sparkles: "✨", bulb: "💡", lock: "🔒", key: "🔑", zap: "⚡", construction: "🚧", star: "⭐", book: "📖", wrench: "🔧", package: "📦", information_source: "ℹ️" };
 
 marked.use({
   extensions: [references],
   renderer: {
     code({ text, lang }) {
       const language = (lang || "").split(/[\s:{]/)[0].toLowerCase();
-      return `<pre class="code-block"><code>${highlight(text, language)}</code></pre>\n`;
+      return `<pre class="code-block"${language === "mermaid" ? " data-mermaid" : ""}><code>${highlight(text, language)}</code></pre>\n`;
     },
     heading({ tokens, depth }) {
       const inside = this.parser.parseInline(tokens);
@@ -51,13 +51,16 @@ const join = (dir, path) => {
   return out.join("/");
 };
 
+// [[Page]] and [[text|page]], as in the wikis of GitLab.
+const wikiLinks = (text) => text.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g, (all, label, page = label) => `[${label}](/${encPath(page.trim().replaceAll(" ", "-"))})`);
+
 /**
  * Safe HTML of a Markdown text. `context`: {project, projectId, ref, dir} resolves the relative links
- * and images, and the references.
+ * and images, and the references. With `wiki`, the relative links go to the pages of the wiki.
  */
-export function renderMarkdown(text, { project: path = "", projectId, ref, dir = "" } = {}) {
+export function renderMarkdown(text, { project: path = "", projectId, ref, dir = "", wiki } = {}) {
   project = path;
-  const source = (text || "").replace(/(^|\s):([a-z0-9_+-]+):(?=\s|$|[.,!?])/g, (all, before, name) => (emojis[name] ? before + emojis[name] : all));
+  const source = (wiki ? wikiLinks(text || "") : text || "").replace(/(^|\s):([a-z0-9_+-]+):(?=\s|$|[.,!?])/g, (all, before, name) => (emojis[name] ? before + emojis[name] : all));
   const body = DOMPurify.sanitize(marked.parse(source), {
     RETURN_DOM: true,
     SANITIZE_NAMED_PROPS: true, // The ids get the "user-content-" prefix, as in GitLab.
@@ -75,6 +78,10 @@ export function renderMarkdown(text, { project: path = "", projectId, ref, dir =
         a.rel = "noopener noreferrer nofollow";
       }
     } else if (href.startsWith("/uploads/") && path) a.setAttribute("href", `/${path}${href}`);
+    else if (wiki && !absolute.test(href)) {
+      const [page, hash] = href.split("#");
+      a.setAttribute("href", `/${path}/-/wikis/${encPath(join(dir, local(page)).replace(/\.(md|markdown)$/, ""))}${hash ? `#${hash}` : ""}`);
+    }
     else if (!absolute.test(href) && ref) {
       const hash = href.includes("#") ? href.slice(href.indexOf("#")) : "";
       a.setAttribute("href", `/${path}/-/blob/${encPath(ref)}/${encPath(join(dir, local(href)))}${hash}`);

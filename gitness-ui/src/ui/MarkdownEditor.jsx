@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
-import { FiBold, FiCheckSquare, FiCode, FiItalic, FiLink, FiList, FiPaperclip } from "react-icons/fi";
+import { FiBold, FiCheckSquare, FiCode, FiFilePlus, FiItalic, FiLink, FiList, FiPaperclip } from "react-icons/fi";
 import { t } from "../i18n";
 import { api } from "../lib/api";
 import { Markdown } from "./Markdown";
 import { attempt } from "./toast";
 
-/** A text area for Markdown: a tool bar, a preview, and the files dropped or pasted. */
-export default function MarkdownEditor({ value, onChange, project, label = t("Comment"), rows = 5, onSubmit, autoFocus, placeholder = t("Write a comment or drag your files here…"), id }) {
+/** A text area for Markdown: a tool bar, a preview, and the files dropped or pasted. `line`: the line of code to suggest a change for. */
+export default function MarkdownEditor({ value, onChange, project, label = t("Comment"), rows = 5, onSubmit, autoFocus, line, placeholder = t("Write a comment or drag your files here…"), id }) {
   const [preview, setPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
   const area = useRef(null);
@@ -44,7 +44,8 @@ export default function MarkdownEditor({ value, onChange, project, label = t("Co
     [FiLink, t("Link"), () => insert("[", "](url)")],
     [FiList, t("List"), () => insert("- ", "", true)],
     [FiCheckSquare, t("Task list"), () => insert("- [ ] ", "", true)],
-  ];
+    line !== undefined && [FiFilePlus, t("Insert suggestion"), () => insert(`\`\`\`suggestion:-0+0\n${line}\n\`\`\`\n`)],
+  ].filter(Boolean);
   return (
     <div className="md-editor">
       <div className="md-bar">

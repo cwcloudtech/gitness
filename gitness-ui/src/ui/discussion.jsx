@@ -9,6 +9,8 @@ import { Avatar, Badge, Failure, Skeleton, Time } from "./bits";
 import { Action, Button, copy } from "./controls";
 import { Markdown } from "./Markdown";
 import MarkdownEditor from "./MarkdownEditor";
+import { Reactions } from "./reactions";
+import { WithSuggestions } from "./suggestions";
 import { attempt } from "./toast";
 
 /** The discussions of an issue, a merge request or a commit, read again every 20 seconds. */
@@ -24,7 +26,7 @@ export function useDiscussions(path) {
 }
 
 /** A comment being written. `actions`: more buttons, given the text and the sending function. */
-export function CommentForm({ project, onSend, onCancel, submit = t("Comment"), initial = "", autoFocus, extra, rows }) {
+export function CommentForm({ project, onSend, onCancel, submit = t("Comment"), initial = "", autoFocus, extra, rows, line }) {
   const [text, setText] = useState(initial);
   const [busy, setBusy] = useState(false);
   const run = async (send) => {
@@ -36,7 +38,7 @@ export function CommentForm({ project, onSend, onCancel, submit = t("Comment"), 
   };
   return (
     <div className="comment-form">
-      <MarkdownEditor value={text} onChange={setText} project={project} onSubmit={() => run(onSend)} autoFocus={autoFocus} rows={rows} />
+      <MarkdownEditor value={text} onChange={setText} project={project} onSubmit={() => run(onSend)} autoFocus={autoFocus} rows={rows} line={line} />
       <div className="actions">
         <Button kind="confirm" busy={busy || !text.trim()} onClick={() => run(onSend)}>{submit}</Button>
         {extra?.(run, busy, text)}
@@ -65,7 +67,8 @@ function Note({ note, thread, talk, project, name, user, level }) {
           {mine && <Action small kind="ghost" icon={FiTrash2} title={t("Delete comment")} aria-label={t("Delete comment")} confirm={t("This comment is deleted.")} confirmLabel={t("Delete comment")} run={async () => { await api.del(at); await talk.reload(); }} />}
         </header>
         {editing ? <CommentForm initial={note.body} submit={t("Save comment")} project={project} autoFocus onCancel={() => setEditing(false)} onSend={async (body) => { await api.put(at, { body }); await talk.reload(); setEditing(false); }} />
-          : <Markdown text={note.body} context={{ project: name, projectId: project?.id }} />}
+          : <WithSuggestions note={note} reload={talk.reload} context={{ project: name, projectId: project?.id }} />}
+        {note.award_emoji && !editing && <Reactions path={`${talk.path}/notes/${note.id}/award_emoji`} list={note.award_emoji} reload={talk.reload} user={user} />}
       </div>
     </article>
   );

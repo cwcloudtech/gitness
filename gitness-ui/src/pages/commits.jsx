@@ -89,7 +89,7 @@ export function Commit({ project, scope, at, name, sha, level, user }) {
             </dl>
           </Card>
           <Tabs label={t("Commit")} items={[["changes", t("Changes"), diff.page?.total ?? diff.data?.length], ["comments", t("Comments")]].map(([k, label, count]) => ({ label, count, active: tab === k, onClick: () => setTab(k) }))} />
-          {tab === "changes" ? <Loaded from={diff}>{(files) => <Diffs files={files} at={at} sha={c.id} />}</Loaded>
+          {tab === "changes" ? <Loaded from={diff}>{(files) => <Diffs files={files} at={at} scope={scope} sha={c.id} />}</Loaded>
             : <Discussions path={`${scope}/repository/commits/${sha}`} project={project} name={name} user={user} level={level} />}
           {action && <Pick project={project} scope={scope} at={at} commit={c} action={action} user={user} onClose={() => setAction("")} />}
         </>
@@ -122,7 +122,7 @@ export function Compare({ project, scope, at, name, rest = "", level }) {
             <>
               <h2>{tn(r.commits.length, "{n} commit", "{n} commits")}</h2>
               <CommitList commits={[...r.commits].reverse().slice(0, 100)} at={at} />
-              <Diffs files={r.diffs} at={at} sha={r.commit?.id} />
+              <Diffs files={r.diffs} at={at} scope={scope} sha={r.commit?.id} />
             </>
           ) : <Empty title={t("There isn't anything to compare")} />)}
         </Loaded>

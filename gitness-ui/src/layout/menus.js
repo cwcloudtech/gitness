@@ -3,7 +3,7 @@ import {
   FiMonitor, FiPlay, FiServer, FiSettings, FiShield, FiSliders, FiTag, FiUser, FiUsers, FiZap,
 } from "react-icons/fi";
 import { t } from "../i18n";
-import { MAINTAINER, groupLevel, projectLevel } from "../lib/access";
+import { DEVELOPER, MAINTAINER, groupLevel, projectLevel } from "../lib/access";
 
 // A menu: {label, icon, to} or {label, icon, items: [[label, to, also]]}. `also` is a regexp of the
 // other addresses for which the entry is the current one.
@@ -58,6 +58,7 @@ export const admin = () => ({
 export const projectMenu = (project, user) => {
   const at = `/${project.path_with_namespace}`;
   const level = projectLevel(project, user);
+  const hasWiki = project.wiki_access_level !== "disabled";
   const ref = encodeURIComponent(project.default_branch || "main").replaceAll("%2F", "/");
   return {
     title: t("Project"),
@@ -65,8 +66,8 @@ export const projectMenu = (project, user) => {
     menus: [
       { label: t("Manage"), icon: FiUsers, items: [[t("Activity"), `${at}/activity`], user && [t("Members"), `${at}/-/project_members`], [t("Labels"), `${at}/-/labels`]] },
       {
-        label: t("Plan"), icon: FiCheckSquare, hidden: !project.issues_enabled,
-        items: [[t("Issues"), `${at}/-/issues`, "work_items"], [t("Issue boards"), `${at}/-/boards`], [t("Milestones"), `${at}/-/milestones`]],
+        label: t("Plan"), icon: FiCheckSquare, hidden: !project.issues_enabled && !hasWiki,
+        items: [...(project.issues_enabled ? [[t("Issues"), `${at}/-/issues`, "work_items"], [t("Issue boards"), `${at}/-/boards`], [t("Milestones"), `${at}/-/milestones`]] : []), hasWiki && [t("Wiki"), `${at}/-/wikis`]],
       },
       {
         label: t("Code"), icon: FiCode,
@@ -81,7 +82,7 @@ export const projectMenu = (project, user) => {
       },
       {
         label: t("Build"), icon: FiPlay, hidden: !project.jobs_enabled,
-        items: [[t("Pipelines"), `${at}/-/pipelines`], [t("Jobs"), `${at}/-/jobs`], [t("Pipeline schedules"), `${at}/-/pipeline_schedules`], [t("Artifacts"), `${at}/-/artifacts`]],
+        items: [[t("Pipelines"), `${at}/-/pipelines`], [t("Jobs"), `${at}/-/jobs`], level >= DEVELOPER && [t("Pipeline editor"), `${at}/-/ci/editor`], [t("Pipeline schedules"), `${at}/-/pipeline_schedules`], [t("Artifacts"), `${at}/-/artifacts`]],
       },
       { label: t("Deploy"), icon: FiTag, items: [[t("Releases"), `${at}/-/releases`]] },
       { label: t("Operate"), icon: FiCloud, items: [[t("Environments"), `${at}/-/environments`]] },
@@ -90,6 +91,7 @@ export const projectMenu = (project, user) => {
         items: [
           [t("General"), `${at}/edit`],
           [t("Access tokens"), `${at}/-/settings/access_tokens`],
+          [t("Integrations"), `${at}/-/settings/integrations`],
           [t("Webhooks"), `${at}/-/hooks`],
           [t("Repository"), `${at}/-/settings/repository`],
           [t("Merge requests"), `${at}/-/settings/merge_requests`],

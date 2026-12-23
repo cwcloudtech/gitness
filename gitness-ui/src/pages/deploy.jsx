@@ -49,7 +49,7 @@ export function Environments({ scope, at, name, level }) {
       <PageHead title={t("Environments")}>{create}</PageHead>
       <Tabs label={t("State")} items={[["available", t("Active")], ["stopped", t("Stopped")]].map(([k, label]) => ({ label, active: states === k, onClick: () => setQuery({ scope: k }) }))} />
       <div className="filters"><FilterBox value={query.get("search") || ""} onChange={(search) => setQuery({ search })} /></div>
-      <Loaded from={list} empty={<Empty title={t("No environment here")} action={states === "available" && create}>{t("An environment is a place where the code is deployed. A job with environment: in .gitlab-ci.yml creates it.")}</Empty>}>
+      <Loaded from={list} empty={<Empty title={t("No environment here")} action={states === "available" && create}>{t("An environment is a place where the code is deployed. A job with environment: in the CI/CD configuration file creates it.")}</Empty>}>
         {(rows) => (
           <ul className="rows">
             {rows.map((e) => (

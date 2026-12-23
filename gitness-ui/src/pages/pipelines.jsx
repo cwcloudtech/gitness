@@ -11,7 +11,8 @@ import { Alert, Avatar, Badge, Card, Empty, Loaded, PageHead, Pager, Skeleton, T
 import { CiBadge, CiIcon, isActive, statusOf } from "../ui/ci";
 import { Action, Button, Modal, Tabs } from "../ui/controls";
 import { Form } from "../ui/form";
-import { byStage, PipelineTable, pipelineActions, stageStatus } from "../ui/pipelines";
+import { Graph } from "../ui/graph";
+import { JobAction, PipelineTable, pipelineActions } from "../ui/pipelines";
 import { FilterBox, RefPicker } from "../ui/pickers";
 
 const statusOptions = () => [["", t("Every status")], ["running", t("Running")], ["pending", t("Pending")], ["success", t("Passed")], ["failed", t("Failed")], ["canceled", t("Canceled")], ["skipped", t("Skipped")], ["manual", t("Manual")]];
@@ -30,7 +31,7 @@ export function Pipelines({ project, scope, at, name, level }) {
         <FilterBox value={query.get("ref") || ""} onChange={(ref) => setQuery({ ref })} placeholder={t("Branch or tag")} />
         <select aria-label={t("Status")} value={query.get("status") || ""} onChange={(e) => setQuery({ status: e.target.value })}>{statusOptions().map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       </div>
-      <Loaded from={list} empty={<Empty title={t("No pipeline here")} action={run}>{t("Add a .gitlab-ci.yml file to build, test and deploy each push.")}</Empty>}>{(rows) => <PipelineTable pipelines={rows} at={at} scope={scope} level={level} reload={list.reload} />}</Loaded>
+      <Loaded from={list} empty={<Empty title={t("No pipeline here")} action={level >= DEVELOPER && !project.ci_config_path ? <Button kind="confirm" to={`${at}/ci/editor`}>{t("Set up CI/CD")}</Button> : run}>{t("The CI/CD configuration file, .gitness-ci.yml or .gitlab-ci.yml, says how to build, test and deploy each push.")}</Empty>}>{(rows) => <PipelineTable pipelines={rows} at={at} scope={scope} level={level} reload={list.reload} />}</Loaded>
       <Pager page={list.page} />
     </>
   );
@@ -66,15 +67,6 @@ export function NewPipeline({ project, scope, at, name }) {
   );
 }
 
-/** Plays, retries or cancels a job, according to its state. */
-export function JobAction({ job, scope, reload, small = true, labels }) {
-  const act = (action, Icon, label) => <Action small={small} icon={Icon} title={label} aria-label={`${label}: ${job.name}`} run={async () => reload(await api.post(`${scope}/jobs/${job.id}/${action}`))}>{labels ? label : null}</Action>;
-  if (["manual", "scheduled"].includes(job.status)) return act("play", FiPlay, t("Run"));
-  if (isActive(job.status)) return act("cancel", FiSlash, t("Cancel"));
-  if (["success", "failed", "canceled"].includes(job.status)) return act("retry", FiRefreshCw, t("Retry"));
-  return null;
-}
-
 export function Pipeline({ scope, at, name, id, level }) {
   const pipeline = useApi(`${scope}/pipelines/${id}`, {}, { poll: 5000 });
   const p = pipeline.data;
@@ -104,27 +96,7 @@ export function Pipeline({ scope, at, name, id, level }) {
       <p className="muted">{tn(all.length, "{n} job", "{n} jobs")}{p.duration != null && ` · ${t("Duration")} ${duration(p.duration)}`}{p.queued_duration > 0 && ` · ${t("queued for {time}", { time: duration(p.queued_duration) })}`}{p.finished_at && ` · ${t("finished")} ${dateTime(p.finished_at)}`}</p>
       <Tabs label={t("Pipeline")} items={[["graph", t("Pipeline")], ["jobs", t("Jobs"), all.length], failed.length && ["failures", t("Failed jobs"), failed.length], tests?.total?.count > 0 && ["tests", t("Tests"), tests.total.count], variables.length > 0 && ["variables", t("Variables"), variables.length]].filter(Boolean).map(([k, label, count]) => ({ label, count, active: tab === k, onClick: () => setTab(k) }))} />
       {tab === "graph" && (
-        <Loaded from={jobs}>
-          {() => (
-            <div className="graph">
-              {byStage(all).map((s) => (
-                <section key={s.name} className="stage">
-                  <h2><CiIcon status={stageStatus(s.jobs)} size={16} /> {s.name}</h2>
-                  <ul>
-                    {s.jobs.map((j) => (
-                      <li key={j.id} className="job-pill">
-                        <CiIcon status={statusOf(j)} />
-                        {j.downstream_pipeline !== undefined ? (j.downstream_pipeline ? <Link className="ellipsis" to={localPath(j.downstream_pipeline.web_url)} title={j.name}>{j.name} <FiExternalLink aria-hidden /></Link> : <span className="ellipsis">{j.name}</span>)
-                          : <Link className="ellipsis" to={`${at}/jobs/${j.id}`} title={j.name}>{j.name}</Link>}
-                        {can && j.downstream_pipeline === undefined && <JobAction job={j} scope={scope} reload={reload} />}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          )}
-        </Loaded>
+        <Loaded from={jobs}>{() => <Graph jobs={all} at={at} scope={scope} can={can} reload={reload} />}</Loaded>
       )}
       {(tab === "jobs" || tab === "failures") && <JobRows jobs={tab === "jobs" ? all : failed} at={at} scope={scope} can={can} reload={reload} />}
       {tab === "tests" && <TestReport scope={scope} id={id} />}
@@ -205,7 +177,7 @@ export function Artifacts({ scope, at, name, level }) {
                 </li>
               ))}
             </ul>
-          ) : <Empty title={t("No artifacts here")}>{t("A job keeps files with artifacts:paths in .gitlab-ci.yml.")}</Empty>;
+          ) : <Empty title={t("No artifacts here")}>{t("A job keeps files with artifacts:paths in the CI/CD configuration file.")}</Empty>;
         }}
       </Loaded>
       <Pager page={list.page} />

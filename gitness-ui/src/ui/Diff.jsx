@@ -1,13 +1,15 @@
-import { Fragment, memo, useMemo, useState } from "react";
-import { FiChevronDown, FiChevronRight, FiMessageSquare } from "react-icons/fi";
+import { Fragment, memo, useEffect, useMemo, useState } from "react";
+import { FiArrowDown, FiArrowUp, FiChevronDown, FiChevronRight, FiMaximize2, FiMessageSquare } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { t, tn } from "../i18n";
-import { countDiff, parseDiff, sideBySide } from "../lib/diff";
+import { api, enc } from "../lib/api";
+import { countDiff, parseDiff, opening, sideBySide, STEP, unfold } from "../lib/diff";
 import { encPath } from "../lib/format";
 import { highlight, languageOf } from "../lib/highlight";
 import { stored } from "../lib/store";
 import { Badge, Empty } from "./bits";
 import { CopyButton } from "./controls";
+import { attempt } from "./toast";
 
 const view = stored("diff.view", "inline");
 const sign = { add: "+", del: "-" };
@@ -23,8 +25,16 @@ const Num = ({ n, line, onComment }) => (
   </td>
 );
 
+/** Shows more of the lines around a hunk. */
+const More = ({ row, onMore }) => {
+  if (!onMore || row.gap === undefined || row.hidden === 0) return null;
+  const button = (Icon, label, start, end) => <button type="button" className="icon-btn" title={label} aria-label={label} onClick={() => onMore(row.gap, start, end)}><Icon /></button>;
+  if (row.hidden <= STEP) return button(FiMaximize2, tn(row.hidden, "Show {n} hidden line", "Show the {n} hidden lines"), row.hidden, 0);
+  return <>{row.gap > 0 && button(FiArrowDown, t("Show the next lines"), STEP, 0)}{!row.last && button(FiArrowUp, t("Show the previous lines"), 0, STEP)}</>;
+};
+
 /** The lines of a file. `below(line)` gives what goes under a line: the discussions, the form. */
-function Lines({ lines, language, onComment, below }) {
+function Lines({ lines, language, onComment, below, onMore }) {
   const mode = view.use();
   const under = (line, cols) => {
     const inside = line && below?.(line);
@@ -36,7 +46,7 @@ function Lines({ lines, language, onComment, below }) {
         <tbody>
           {lines.map((l, i) => (
             <Fragment key={i}>
-              {l.kind === "hunk" || l.kind === "note" ? <tr className={l.kind}><td colSpan={2} className="line-number" /><td>{l.text}</td></tr> : (
+              {l.kind === "hunk" || l.kind === "note" ? <tr className={l.kind}><td colSpan={2} className="line-number"><More row={l} onMore={onMore} /></td><td>{l.text}</td></tr> : (
                 <tr className={l.kind}><Num n={l.old} line={l} onComment={onComment} /><Num n={l.new} line={null} /><td data-sign={sign[l.kind] || " "}><Line text={l.text} language={language} /></td></tr>
               )}
               {under(l, 3)}
@@ -51,7 +61,7 @@ function Lines({ lines, language, onComment, below }) {
       <tbody>
         {sideBySide(lines).map(([a, b], i) => (
           <Fragment key={i}>
-            {a && (a.kind === "hunk" || a.kind === "note") ? <tr className={a.kind}><td className="line-number" /><td colSpan={3}>{a.text}</td></tr> : (
+            {a && (a.kind === "hunk" || a.kind === "note") ? <tr className={a.kind}><td className="line-number"><More row={a} onMore={onMore} /></td><td colSpan={3}>{a.text}</td></tr> : (
               <tr>
                 {[[a, a?.old], [b, b?.new]].map(([l, n], side) => (
                   <Fragment key={side}>
@@ -69,9 +79,29 @@ function Lines({ lines, language, onComment, below }) {
   );
 }
 
-const DiffFile = memo(function DiffFile({ file, id, at, sha, onComment, below, open: start, extra }) {
-  const lines = useMemo(() => parseDiff(file.diff), [file.diff]);
-  const big = lines.length > 1500;
+const DiffFile = memo(function DiffFile({ file, id, at, scope, sha, onComment, below, pins, open: start, extra }) {
+  const parsed = useMemo(() => parseDiff(file.diff), [file.diff]);
+  const [content, setContent] = useState(null);
+  const [shown, setShown] = useState({});
+  const canUnfold = !!sha && !!scope && parsed.length > 0 && !file.new_file && !file.deleted_file;
+  const lines = useMemo(() => (canUnfold ? unfold(parsed, content, shown) : parsed), [canUnfold, parsed, content, shown]);
+  const readFile = async () => {
+    const read = (await api.text(`${scope}/repository/files/${enc(file.new_path)}/raw`, { ref: sha })).split("\n");
+    if (read.at(-1) === "") read.pop();
+    setContent(read);
+  };
+  // The discussions on lines which the diff leaves out.
+  const pinned = pins?.(file).join();
+  useEffect(() => {
+    const wanted = canUnfold && pinned ? opening(parsed, pinned.split(",").map(Number)) : {};
+    if (!Object.keys(wanted).length) return;
+    readFile().then(() => setShown((old) => ({ ...wanted, ...old })), () => {}); // They're in the overview too.
+  }, [canUnfold, pinned, parsed]);
+  const more = async (gap, start, end) => {
+    if (!content && !(await attempt(readFile))) return;
+    setShown((old) => ({ ...old, [gap]: [(old[gap]?.[0] || 0) + start, (old[gap]?.[1] || 0) + end] }));
+  };
+  const big = parsed.length > 1500;
   const [open, setOpen] = useState(start && !big);
   const { add, del } = useMemo(() => countDiff(file.diff), [file.diff]);
   const language = languageOf(file.new_path);
@@ -89,14 +119,18 @@ const DiffFile = memo(function DiffFile({ file, id, at, sha, onComment, below, o
       </header>
       {extra}
       {open && (file.too_large || file.collapsed && !file.diff ? <p className="muted pad">{t("This diff is too large to be shown.")}</p>
-        : lines.length ? <div className="diff-scroll"><Lines lines={lines} language={language} onComment={onComment && ((l) => onComment(file, l))} below={below && ((l) => below(file, l))} /></div>
+        : lines.length ? <div className="diff-scroll"><Lines lines={lines} language={language} onMore={canUnfold ? more : null} onComment={onComment && ((l) => onComment(file, l))} below={below && ((l) => below(file, l))} /></div>
         : <p className="muted pad">{file.renamed_file ? t("File renamed without changes.") : t("No text to compare: an empty or a binary file, or a change of its mode.")}</p>)}
-      {!open && big && <p className="muted pad">{t("{n} lines", { n: lines.length })} · <button type="button" className="link" onClick={() => setOpen(true)}>{t("Show the diff")}</button></p>}
+      {!open && big && <p className="muted pad">{t("{n} lines", { n: parsed.length })} · <button type="button" className="link" onClick={() => setOpen(true)}>{t("Show the diff")}</button></p>}
     </section>
   );
 });
 
-export default function Diffs({ files, at, sha, onComment, below, extra }) {
+/**
+ * With `scope` and `sha`, the version of the new files, the lines around the changes can be shown, and
+ * those which `pins(file)` gives are from the start.
+ */
+export default function Diffs({ files, at, scope, sha, onComment, below, pins, extra }) {
   const mode = view.use();
   const [shown, setShown] = useState(50);
   const total = useMemo(() => files.reduce((sum, f) => {
@@ -116,7 +150,7 @@ export default function Diffs({ files, at, sha, onComment, below, extra }) {
           {[["inline", t("Inline")], ["split", t("Side-by-side")]].map(([k, label]) => <button key={k} type="button" aria-pressed={mode === k} onClick={() => view.set(k)}>{label}</button>)}
         </div>
       </div>
-      {files.slice(0, shown).map((f, i) => <DiffFile key={`${f.old_path}:${f.new_path}`} id={`diff-${i}`} file={f} at={at} sha={sha} onComment={onComment} below={below} open extra={extra?.(f)} />)}
+      {files.slice(0, shown).map((f, i) => <DiffFile key={`${f.old_path}:${f.new_path}`} id={`diff-${i}`} file={f} at={at} scope={scope} sha={sha} onComment={onComment} below={below} pins={pins} open extra={extra?.(f)} />)}
       {files.length > shown && <button type="button" className="btn btn-default" onClick={() => setShown(shown + 50)}><span>{t("Show more")}</span></button>}
     </div>
   );

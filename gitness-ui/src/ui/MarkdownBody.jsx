@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { t } from "../i18n";
 import { renderMarkdown } from "../lib/markdown";
+import { theme } from "../lib/preferences";
 import { copy } from "./controls";
 
 const jump = (root, hash) => root.querySelector(`#${CSS.escape(`user-content-${decodeURIComponent(hash.slice(1))}`)}`)?.scrollIntoView();
@@ -10,6 +11,7 @@ export default function MarkdownBody({ text, context }) {
   const ref = useRef(null);
   const navigate = useNavigate();
   const { hash } = useLocation();
+  const dark = theme.use() === "dark";
   const key = JSON.stringify(context);
   const html = useMemo(() => ({ __html: renderMarkdown(text, key && JSON.parse(key)) }), [text, key]);
 
@@ -21,6 +23,23 @@ export default function MarkdownBody({ text, context }) {
       block.append(button);
     }
   }, [html]);
+  // The diagrams, whose library is only loaded with the first one. The source stays when it's wrong.
+  useEffect(() => {
+    let stopped = false;
+    for (const block of ref.current.querySelectorAll("pre[data-mermaid]")) {
+      const place = block.previousElementSibling?.matches(".mermaid-view") ? block.previousElementSibling : null;
+      import("../lib/mermaid").then(({ draw }) => draw(block.querySelector("code").textContent, dark)).then((svg) => {
+        if (stopped) return;
+        const view = place || Object.assign(document.createElement("div"), { className: "mermaid-view" });
+        view.innerHTML = svg;
+        if (!place) block.before(view);
+        block.hidden = true;
+      }).catch((e) => {
+        if (!stopped) block.title = t("This diagram can't be drawn: {error}", { error: e.message });
+      });
+    }
+    return () => (stopped = true);
+  }, [html, dark]);
   useEffect(() => {
     if (hash.length > 1) jump(ref.current, hash);
   }, [html, hash]);

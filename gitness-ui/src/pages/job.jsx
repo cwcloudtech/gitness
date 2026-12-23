@@ -11,7 +11,8 @@ import { useApi } from "../lib/useApi";
 import { Alert, Badge, Loaded, PageHead, Skeleton, Time, UserLink } from "../ui/bits";
 import { CiBadge, CiIcon, isActive, statusOf } from "../ui/ci";
 import { Action, Button } from "../ui/controls";
-import { VariableRows, JobAction } from "./pipelines";
+import { JobAction } from "../ui/pipelines";
+import { VariableRows } from "./pipelines";
 
 const reasons = () => ({
   script_failure: t("The script failed."), runner_system_failure: t("The runner had a system failure."), stuck_or_timeout_failure: t("The job was stuck, or took too long."), job_execution_timeout: t("The job took too long."),
