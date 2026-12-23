@@ -1,0 +1,73 @@
+services:
+  db:
+    image: postgres:17-alpine
+    # GitLab's schema has more than 1500 tables, created in one transaction.
+    command: postgres -c max_locks_per_transaction=512
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gitness}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gitness}
+      POSTGRES_DB: ${POSTGRES_DB:-gitness}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  flyway:
+    image: flyway/flyway:10-alpine
+    depends_on:
+      db:
+        condition: service_healthy
+    # The baseline is 0: the first migration also runs on the database of a GitLab, where it
+    # only creates what is missing.
+    command: >
+      -url=jdbc:postgresql://db:5432/${POSTGRES_DB:-gitness}
+      -user=${POSTGRES_USER:-gitness}
+      -password=${POSTGRES_PASSWORD:-gitness}
+      -connectRetries=10
+      -baselineOnMigrate=true
+      -baselineVersion=0
+      migrate
+    volumes:
+      - ./gitness-db/migrations:/flyway/sql:ro
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+    env_file:
+      - .env.example
+      - path: .env
+        required: false
+    ports:
+      - "8080:8080"
+      - "${GITNESS_SSH_PUBLIC_PORT:-2222}:2222"
+    volumes:
+      # A volume, or the directory of an existing GitLab: GITNESS_DATA=/var/opt/gitlab
+      - ${GITNESS_DATA:-gitness-data}:/var/opt/gitlab
+    restart: unless-stopped
+
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: ui
+    env_file:
+      - .env.example
+      - path: .env
+        required: false
+    depends_on:
+      - api
+    ports:
+      - "3000:80"
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  gitness-data:

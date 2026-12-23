@@ -192,14 +192,7 @@ func (s *API) createNote(ctx context.Context, p *core.Project, u *core.User, i *
 	if err != nil {
 		return nil, err
 	}
-	s.Go("note created", func(ctx context.Context) {
-		sign := "#"
-		if i.Kind == mrKind {
-			sign = "!"
-		}
-		s.Warn("references", s.crossReference(ctx, u, p, sign+strconv.FormatInt(i.IID, 10), n.Text))
-		s.noteHook(ctx, u, p, i, id, "create")
-	})
+	s.Later(ctx, "note", core.Task{User: u.ID, Project: p.ID, ID: id, Action: "create", Text: n.Text}.With(i))
 	return core.Row[note](ctx, s.Pool, noteSelect+`WHERE t.id = $1`, id)
 }
 
@@ -347,7 +340,7 @@ func (s *API) noteRoutes(kind, base, tag string) {
 			if _, err := s.Pool.Exec(ctx, `UPDATE notes SET note = $2, note_html = NULL, updated_at = now(), last_edited_at = now(), updated_by_id = $3 WHERE id = $1`, n.ID, body, p.User.ID); err != nil {
 				return nil, err
 			}
-			s.Go("note updated", func(ctx context.Context) { s.noteHook(ctx, p.User, p.Project, i, n.ID, "update") })
+			s.Later(ctx, "note", core.Task{User: p.User.ID, Project: p.ID, ID: n.ID, Action: "update"}.With(i))
 		}
 		if c.P.Has("resolved") && n.resolvable() {
 			if err := s.resolve(ctx, p, i, core.Deref(n.DiscussionID), c.P.Bool("resolved", false)); err != nil {

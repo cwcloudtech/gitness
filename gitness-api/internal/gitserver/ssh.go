@@ -24,19 +24,13 @@ import (
 	"gitness-api/internal/gitx"
 )
 
-// hostKeys reads the private keys of the directory (GitLab's ssh_host_*_key files can be
-// copied there), or creates one.
-func hostKeys(dir string) ([]ssh.Signer, error) {
-	files, _ := filepath.Glob(filepath.Join(dir, "ssh_host_*_key"))
+// hostKeys are the keys which were found in the directory, or a new one written there.
+func hostKeys(found [][]byte, dir string) ([]ssh.Signer, error) {
 	var keys []ssh.Signer
-	for _, f := range files {
-		raw, err := os.ReadFile(f)
-		if err != nil {
-			return nil, err
-		}
+	for _, raw := range found {
 		k, err := ssh.ParsePrivateKey(raw)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", f, err)
+			return nil, fmt.Errorf("a key of %s: %w", dir, err)
 		}
 		keys = append(keys, k)
 	}
@@ -54,10 +48,21 @@ func hostKeys(dir string) ([]ssh.Signer, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "ssh_host_ed25519_key"), pem.EncodeToMemory(block), 0o600); err != nil {
+	// Several instances may do it at once: the first one wins, the others read its key.
+	name := filepath.Join(dir, "ssh_host_ed25519_key")
+	mine := fmt.Sprintf("%s.%d.%d", name, os.Getpid(), time.Now().UnixNano())
+	if err := os.WriteFile(mine, pem.EncodeToMemory(block), 0o600); err != nil {
 		return nil, err
 	}
-	k, err := ssh.NewSignerFromKey(priv)
+	defer os.Remove(mine) //nolint:errcheck
+	if err := os.Link(mine, name); err != nil && !os.IsExist(err) {
+		return nil, err
+	}
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	k, err := ssh.ParsePrivateKey(raw)
 	return []ssh.Signer{k}, err
 }
 
@@ -68,8 +73,8 @@ type sshKey struct {
 }
 
 // ListenSSH serves git over SSH until the context ends.
-func (s *Server) ListenSSH(ctx context.Context, addr, keyDir string) error {
-	keys, err := hostKeys(keyDir)
+func (s *Server) ListenSSH(ctx context.Context, addr string) error {
+	keys, err := hostKeys(s.App.Cfg.SSHHostKeys, s.App.Cfg.SSHHostKeyDir)
 	if err != nil {
 		return err
 	}

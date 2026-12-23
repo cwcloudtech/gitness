@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -284,10 +283,7 @@ func (s *API) createIssue(c *C, p *Project) error {
 		}
 		return err
 	}
-	s.Go("issue created", func(ctx context.Context) {
-		s.Warn("references", s.crossReference(ctx, u, p.Project, "#"+strconv.FormatInt(i.IID, 10), core.Deref(desc)))
-		s.issueHook(ctx, u, p.Project, i.ID, "open", nil)
-	})
+	s.Later(ctx, "issue_created", core.Task{User: u.ID, Project: p.ID, ID: i.ID, Text: core.Deref(desc)}.With(i))
 	m, err := s.issueView(c, p, i.IID)
 	if err != nil {
 		return err
@@ -322,9 +318,7 @@ func (s *API) setIssueState(ctx context.Context, u *core.User, p *core.Project, 
 	}
 	old := i.StateID
 	i.StateID = state
-	s.Go("issue "+verb, func(ctx context.Context) {
-		s.issueHook(ctx, u, p, i.ID, verb, M{"state_id": M{"previous": old, "current": state}})
-	})
+	s.Later(ctx, "issue_hook", core.Task{User: u.ID, Project: p.ID, ID: i.ID, Action: verb, Changes: M{"state_id": M{"previous": old, "current": state}}})
 	return nil
 }
 
@@ -432,7 +426,7 @@ func (s *API) updateIssue(c *C, p *Project, i *Issuable) error {
 		return err
 	}
 	if len(changes) > 0 {
-		s.Go("issue updated", func(ctx context.Context) { s.issueHook(ctx, u, p.Project, i.ID, "update", changes) })
+		s.Later(ctx, "issue_hook", core.Task{User: u.ID, Project: p.ID, ID: i.ID, Action: "update", Changes: changes})
 	}
 	switch c.P.Str("state_event") {
 	case "close":

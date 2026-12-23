@@ -112,7 +112,7 @@ func (s *API) hookView(h webhook) (M, error) {
 	return m, nil
 }
 
-// SendHooks sends an event to the webhooks which listen to it. It runs in a background task.
+// SendHooks sends an event to the webhooks which listen to it. The requests are made by the jobs.
 func (s *API) SendHooks(ctx context.Context, p *core.Project, kind string, payload map[string]any) {
 	if hookEvents[kind] == "" {
 		return
@@ -127,7 +127,8 @@ func (s *API) SendHooks(ctx context.Context, p *core.Project, kind string, paylo
 		if kind == "push_events" && !h.matches(strings.TrimPrefix(fmt.Sprint(payload["ref"]), "refs/heads/")) || h.status() != "executable" {
 			continue
 		}
-		s.Go("webhook", func(ctx context.Context) { _, _, _ = s.deliver(ctx, h, kind, payload) })
+		// Not tried again when the receiver fails, like GitLab: its answer is in the log.
+		s.Warn("webhook", s.Enqueue(ctx, s.Pool, "webhook", core.Task{ID: h.ID, Action: kind}.With(payload), core.Options{Attempts: 2}))
 	}
 }
 

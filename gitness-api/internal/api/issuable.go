@@ -181,27 +181,27 @@ func (s *API) related(ctx context.Context, kind string, list []*Issuable, extraU
 	step(func() (e error) { r.labels, e = s.labelsOf(ctx, s.Pool, kind, ids); return })
 	step(func() (e error) {
 		if kind == mrKind {
-			if r.assignees, e = s.pairs(ctx, `SELECT merge_request_id id, user_id value FROM merge_request_assignees WHERE merge_request_id = ANY($1) ORDER BY id`, ids); e == nil {
-				r.reviewers, e = s.pairs(ctx, `SELECT merge_request_id id, user_id value FROM merge_request_reviewers WHERE merge_request_id = ANY($1) ORDER BY id`, ids)
+			if r.assignees, e = s.pairs(ctx, `SELECT merge_request_id id, user_id AS value FROM merge_request_assignees WHERE merge_request_id = ANY($1) ORDER BY id`, ids); e == nil {
+				r.reviewers, e = s.pairs(ctx, `SELECT merge_request_id id, user_id AS value FROM merge_request_reviewers WHERE merge_request_id = ANY($1) ORDER BY id`, ids)
 			}
 			return
 		}
-		r.assignees, e = s.pairs(ctx, `SELECT issue_id id, user_id value FROM issue_assignees WHERE issue_id = ANY($1) ORDER BY user_id`, ids)
+		r.assignees, e = s.pairs(ctx, `SELECT issue_id id, user_id AS value FROM issue_assignees WHERE issue_id = ANY($1) ORDER BY user_id`, ids)
 		return
 	})
 	step(func() (e error) {
-		r.notes, e = s.counts(ctx, `SELECT noteable_id id, count(*) value FROM notes WHERE noteable_type = $1 AND noteable_id = ANY($2) AND NOT system GROUP BY 1`, kind, ids)
+		r.notes, e = s.counts(ctx, `SELECT noteable_id id, count(*) AS value FROM notes WHERE noteable_type = $1 AND noteable_id = ANY($2) AND NOT system GROUP BY 1`, kind, ids)
 		return
 	})
 	for name, m := range map[string]*map[int64]int{"thumbsup": &r.up, "thumbsdown": &r.down} {
 		step(func() (e error) {
-			*m, e = s.counts(ctx, `SELECT awardable_id id, count(*) value FROM award_emoji WHERE awardable_type = $1 AND awardable_id = ANY($2) AND name = $3 GROUP BY 1`, kind, ids, name)
+			*m, e = s.counts(ctx, `SELECT awardable_id id, count(*) AS value FROM award_emoji WHERE awardable_type = $1 AND awardable_id = ANY($2) AND name = $3 GROUP BY 1`, kind, ids, name)
 			return
 		})
 	}
 	step(func() (e error) {
 		col := (&Issuable{Kind: kind}).column()
-		r.spent, e = s.counts(ctx, `SELECT `+col+` id, sum(time_spent) value FROM timelogs WHERE `+col+` = ANY($1) GROUP BY 1`, ids)
+		r.spent, e = s.counts(ctx, `SELECT `+col+` id, sum(time_spent) AS value FROM timelogs WHERE `+col+` = ANY($1) GROUP BY 1`, ids)
 		return
 	})
 	step(func() (e error) {
@@ -998,7 +998,7 @@ func (s *API) eventRoutes(kind, base, tag string) {
 		LabelID     *int64
 		MilestoneID *int64
 	}
-	for what, cols := range map[string]string{"label": "action, 0 state, label_id, NULL::bigint milestone_id", "state": "0 action, state, NULL::bigint label_id, NULL::bigint milestone_id", "milestone": "action, state, NULL::bigint label_id, milestone_id"} {
+	for what, cols := range map[string]string{"label": "action, 0 state, label_id, NULL::bigint milestone_id", "state": "0 AS action, state, NULL::bigint label_id, NULL::bigint milestone_id", "milestone": "action, state, NULL::bigint label_id, milestone_id"} {
 		s.Add("GET", base+"/resource_"+what+"_events", tag, "The history of the "+what, "", "object[]", s.anIssuable(kind, func(c *C, p *Project, i *Issuable) error {
 			ctx := c.R.Context()
 			list, err := core.Rows[event](ctx, s.Pool, `SELECT id, user_id, created_at, `+cols+` FROM resource_`+what+`_events WHERE `+i.column()+` = $1 ORDER BY id`, i.ID)

@@ -18,7 +18,6 @@ import (
 // creates the first ones.
 
 const (
-	partitionLock     = 7143201
 	firstCIPartition  = 100
 	idPartitionWidth  = 10_000_000
 	hookLogsRetention = 14 * 24 * time.Hour
@@ -34,7 +33,7 @@ type parentTable struct {
 // EnsurePartitions creates the partitions the next days need, and drops the old webhook logs.
 func EnsurePartitions(ctx context.Context, pool *pgxpool.Pool) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, partitionLock); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO gitness_locks (name, token, expires_at) VALUES ('partitions', '', now()) ON CONFLICT (name) DO UPDATE SET expires_at = now()`); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO ci_partitions (id, status, created_at, updated_at)

@@ -66,7 +66,7 @@ type Namespace struct {
 	CreatedAt               *time.Time
 }
 
-const nsColumns = `n.id, n.name, n.path, coalesce(n.type, 'User') type, nd.description, n.owner_id, n.parent_id, n.traversal_ids, r.path full_path, coalesce(r.name, n.name) full_name,
+const nsColumns = `n.id, n.name, n.path, coalesce(n.type, 'User') AS type, nd.description, n.owner_id, n.parent_id, n.traversal_ids, r.path full_path, coalesce(r.name, n.name) full_name,
 	n.visibility_level, n.avatar, n.request_access_enabled, n.project_creation_level, n.subgroup_creation_level, n.auto_devops_enabled, n.shared_runners_enabled,
 	n.lfs_enabled, coalesce(n.share_with_group_lock, false) share_with_group_lock, n.runners_token_encrypted, n.default_branch_protection, n.organization_id, n.created_at`
 
@@ -156,7 +156,7 @@ type Project struct {
 	OrganizationID            *int64
 }
 
-const projectColumns = `p.id, coalesce(p.name, '') name, coalesce(p.path, '') path, p.description, r.path full_path, coalesce(r.name, p.name) full_name, p.namespace_id, p.project_namespace_id,
+const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '') path, p.description, r.path full_path, coalesce(r.name, p.name) full_name, p.namespace_id, p.project_namespace_id,
 	nr.path namespace_path, n.name namespace_name, CASE WHEN n.type = 'Group' THEN 'group' ELSE 'user' END namespace_kind, n.owner_id namespace_owner_id, n.traversal_ids,
 	p.creator_id, p.visibility_level, p.archived, coalesce(p.pending_delete, false) pending_delete, p.storage_version, p.avatar, p.star_count, p.created_at, p.updated_at, p.last_activity_at,
 	p.ci_config_path, p.build_timeout, p.build_allow_git_fetch, p.public_builds, p.shared_runners_enabled, p.lfs_enabled, p.request_access_enabled, p.auto_cancel_pending_pipelines auto_cancel_pending,

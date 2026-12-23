@@ -81,11 +81,9 @@ func (s *API) WikiRoutes() {
 			return err
 		}
 		a := actions[0]
-		s.Go("wiki", func(ctx context.Context) {
-			slug := strings.TrimSuffix(a.FilePath, extOf(a.FilePath))
-			s.Hook(ctx, p.Project, "wiki_page_events", M{"object_kind": "wiki_page", "user": s.HookUser(p.User), "project": s.HookProject(ctx, p.Project), "wiki": M{"web_url": s.WebURL("%s/-/wikis/home", p.FullPath), "default_branch": branch, "path_with_namespace": p.FullPath + ".wiki"},
-				"object_attributes": M{"slug": slug, "title": lastPart(slug), "format": "markdown", "message": message, "action": a.Action, "content": a.Content, "url": s.WebURL("%s/-/wikis/%s", p.FullPath, slug), "version_id": sha}})
-		})
+		slug := strings.TrimSuffix(a.FilePath, extOf(a.FilePath))
+		s.Hook(ctx, p.Project, "wiki_page_events", M{"object_kind": "wiki_page", "user": s.HookUser(p.User), "project": s.HookProject(ctx, p.Project), "wiki": M{"web_url": s.WebURL("%s/-/wikis/home", p.FullPath), "default_branch": branch, "path_with_namespace": p.FullPath + ".wiki"},
+			"object_attributes": M{"slug": slug, "title": lastPart(slug), "format": "markdown", "message": message, "action": a.Action, "content": a.Content, "url": s.WebURL("%s/-/wikis/%s", p.FullPath, slug), "version_id": sha}})
 		return nil
 	}
 	slugOf := func(c *C) string {

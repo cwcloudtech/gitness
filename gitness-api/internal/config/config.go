@@ -25,6 +25,8 @@ type Config struct {
 	// SSHPublicPort is the port shown in the SSH clone addresses.
 	SSHPublicPort string
 	SSHHostKeyDir string
+	// SSHHostKeys are the private keys found there, read before leaving root.
+	SSHHostKeys [][]byte
 
 	// The directories of an existing GitLab, used as they are.
 	ReposPath, ArtifactsPath, BuildsPath, UploadsPath, LFSPath string

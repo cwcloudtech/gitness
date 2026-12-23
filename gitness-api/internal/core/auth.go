@@ -180,7 +180,7 @@ func (x *Auth) scopeAllows(r *http.Request) bool {
 
 // JobByToken finds the running job of a token.
 func (a *App) JobByToken(ctx context.Context, token string) (*JobAuth, error) {
-	return Row[JobAuth](ctx, a.Pool, `SELECT id, project_id, commit_id pipeline_id, partition_id, user_id, coalesce(ref, '') ref, coalesce(tag, false) tag
+	return Row[JobAuth](ctx, a.Pool, `SELECT id, project_id, commit_id pipeline_id, partition_id, user_id, coalesce(ref, '') AS ref, coalesce(tag, false) tag
 		FROM p_ci_builds WHERE token_encrypted IN ($1, $2) AND status IN ('running', 'canceling') AND partition_id = ANY (SELECT id FROM ci_partitions)`,
 		a.Box.EncryptToken(token), a.Box.EncryptTokenLegacy(token))
 }

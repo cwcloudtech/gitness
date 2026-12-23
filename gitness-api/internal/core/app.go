@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"log/slog"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -44,61 +43,18 @@ type App struct {
 	// Notify writes to Discord.
 	Notify func(text string)
 
-	background chan func(context.Context)
+	jobs shared
 }
 
 // New builds the application.
 func New(cfg config.Config, pool *pgxpool.Pool) *App {
-	return &App{Cfg: cfg, Pool: pool, Box: crypt.New(cfg.DBKeyBase),
+	a := &App{Cfg: cfg, Pool: pool, Box: crypt.New(cfg.DBKeyBase),
 		Hook:   func(context.Context, *Project, string, map[string]any) {},
-		Notify: func(string) {}, background: make(chan func(context.Context), 10_000)}
-}
-
-// Go runs a task in the background. The tasks are lost when the process stops: the
-// schedulers find again what matters (pipelines, deletions).
-func (a *App) Go(name string, task func(ctx context.Context)) {
-	job := func(ctx context.Context) {
-		defer func() {
-			if v := recover(); v != nil {
-				slog.Error("background task failed", "task", name, "panic", v)
-			}
-		}()
-		task(ctx)
-	}
-	select {
-	case a.background <- job:
-	default:
-		slog.Warn("too many background tasks, this one is run at once", "task", name)
-		job(context.Background())
-	}
-}
-
-// Work runs the background tasks until the context ends, then the ones left.
-func (a *App) Work(ctx context.Context, workers int) {
-	done := make(chan struct{})
-	for range workers {
-		go func() {
-			defer func() { done <- struct{}{} }()
-			for {
-				select {
-				case job := <-a.background:
-					job(context.WithoutCancel(ctx))
-				case <-ctx.Done():
-					for {
-						select {
-						case job := <-a.background:
-							job(context.WithoutCancel(ctx))
-						default:
-							return
-						}
-					}
-				}
-			}
-		}()
-	}
-	for range workers {
-		<-done
-	}
+		Notify: func(string) {}, jobs: newShared()}
+	a.pushJobs()
+	a.Every("purge", time.Hour, a.PurgeShared)
+	a.Every("partitions", 6*time.Hour, func(ctx context.Context) error { return db.EnsurePartitions(ctx, a.Pool) })
+	return a
 }
 
 // Tx runs f in a transaction.
@@ -167,7 +123,6 @@ func (w *Where) Add(cond string, args ...any) {
 	w.conds = append(w.conds, "("+cond+")")
 }
 
-// SQL is the whole condition.
 // Raw is the condition with its question marks, to put it inside another one with the
 // same arguments.
 func (w *Where) Raw() string {
@@ -177,6 +132,7 @@ func (w *Where) Raw() string {
 	return strings.Join(w.raw, " AND ")
 }
 
+// SQL is the whole condition.
 func (w *Where) SQL() string {
 	if len(w.conds) == 0 {
 		return "true"

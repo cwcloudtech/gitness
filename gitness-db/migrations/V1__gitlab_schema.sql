@@ -23,6 +23,20 @@ BEGIN
 END
 $$;
 
+-- An older GitLab has other columns: it must be upgraded first, by GitLab itself. This is
+-- checked before anything is created in its schema.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM gitness_baseline_relations WHERE name = 'schema_migrations') THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '20261205100001') THEN
+    RAISE EXCEPTION 'gitness: this GitLab database is older than GitLab 19.8 (last migration: %). Upgrade GitLab to 19.8 first: nothing was changed.',
+      (SELECT max(version) FROM schema_migrations);
+  END IF;
+END
+$$;
+
 CREATE OR REPLACE PROCEDURE gitness_baseline_run(rel text, stmt text) LANGUAGE plpgsql AS $$
 DECLARE
   existing boolean := EXISTS (SELECT 1 FROM gitness_baseline_relations WHERE name = 'schema_migrations');
@@ -34,6 +48,14 @@ BEGIN
   -- GitLab manages its partitions itself: their names differ from one instance to another.
   IF existing AND rel LIKE 'gitlab\_partitions\_%' THEN
     RETURN;
+  END IF;
+  -- GitLab needs PostgreSQL 17, gitness runs from the 13.
+  IF current_setting('server_version_num')::int < 150000 THEN
+    stmt := replace(stmt, ' NULLS NOT DISTINCT', '');
+    stmt := regexp_replace(stmt, 'ON DELETE SET NULL \([a-z_, ]+\)', 'ON DELETE SET NULL');
+  END IF;
+  IF current_setting('server_version_num')::int < 140000 THEN
+    stmt := replace(stmt, 'pg_inherits.inhdetachpending', 'false');
   END IF;
   EXECUTE stmt;
 EXCEPTION

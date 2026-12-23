@@ -1,0 +1,208 @@
+---
+tags:
+  - gitness
+  - GitLab
+---
+
+# Migrate a GitLab Omnibus to Gitness
+
+Gitness uses GitLab's own database schema and directories. There is no export and no import: you restore a dump of the database, you mount the directory of the machine in the container, and you start.
+
+At the end, the users, passwords, personal access tokens, SSH keys, projects, issues, merge requests, CI variables and pipelines are the same, at the same addresses.
+
+## What to check first
+
+| Check | Why |
+|---|---|
+| GitLab Community Edition **19.8** | It's the version whose schema Gitness knows. Upgrade GitLab to 19.8 first, and wait for its background migrations (*Admin > Monitoring > Background migrations*). |
+| Files on the disk, not in an object storage | Gitness reads the files in the mounted directory. See [object storage](#object-storage). |
+| PostgreSQL **13 or later** | GitLab 19.8 needs the 17, Gitness doesn't. The Compose file starts a 17. See [an older PostgreSQL](#an-external-or-older-postgresql) to use yours. |
+| Docker with the Compose plugin | On the GitLab machine, or on another one which mounts the same directory. |
+| A snapshot of the machine | Gitness writes in the same repositories: the snapshot is your way back. |
+
+Some parts of GitLab are not in Gitness yet. Their data stay in place, untouched, but nobody serves them: container registry, packages, GitLab Pages, Kubernetes agents, LDAP and SAML sign-in. If you need them, don't migrate yet.
+
+:::tip
+Do it once on a copy of the machine, with another address. You will know how long it takes, and what your users will see.
+:::
+
+## 1. Get the encryption key
+
+The tokens and the CI variables are encrypted in the database. Gitness needs GitLab's key to read them:
+
+```shell
+sudo jq -r '.gitlab_rails.db_key_base | if type == "array" then last else . end' /etc/gitlab/gitlab-secrets.json
+```
+
+Keep it as you would keep a password. Without it, the CI variables are lost.
+
+## 2. Stop GitLab and dump the database
+
+Only PostgreSQL stays up, for the time of the dump:
+
+```shell
+sudo gitlab-ctl stop
+sudo gitlab-ctl start postgresql
+```
+
+```shell
+sudo -u gitlab-psql /opt/gitlab/embedded/bin/pg_dump -h /var/opt/gitlab/postgresql -Fc gitlabhq_production > gitlab.dump
+```
+
+Then stop everything, and prevent GitLab from starting again with the machine. **GitLab and Gitness must never run together on the same files.**
+
+```shell
+sudo gitlab-ctl stop
+sudo systemctl disable --now gitlab-runsvdir
+```
+
+## 3. Configure Gitness
+
+```shell
+git clone https://gitlab.cwcloud.tech/oss/gitness.git
+cd gitness
+```
+
+Create a `.env` file:
+
+```shell
+# The directory of GitLab, mounted as it is
+GITNESS_DATA=/var/opt/gitlab
+
+# The key of the step 1
+GITNESS_DB_KEY_BASE=<db_key_base>
+
+# The same address as external_url in /etc/gitlab/gitlab.rb
+GITNESS_EXTERNAL_URL=https://gitlab.example.com
+GITNESS_SSH_PUBLIC_PORT=2222
+
+POSTGRES_PASSWORD=<a new password>
+```
+
+With GitLab's Docker image, `GITNESS_DATA` is the directory which was mounted on `/var/opt/gitlab` (often `/srv/gitlab/data`), and `GITNESS_SSH_KEYS` the one which was mounted on `/etc/gitlab` (often `/srv/gitlab/config`).
+
+### The mounted directory
+
+These are the directories which Gitness uses. They are the default ones of Omnibus, so there is nothing to set:
+
+| Content | Directory | Variable, if you moved it |
+|---|---|---|
+| Git repositories and wikis | `git-data/repositories` | `GITNESS_REPOS_PATH` |
+| CI artifacts and archived job logs | `gitlab-rails/shared/artifacts` | `GITNESS_ARTIFACTS_PATH` |
+| Logs of the running jobs | `gitlab-ci/builds` | `GITNESS_BUILDS_PATH` |
+| Uploads (avatars, attached files) | `gitlab-rails/uploads` | `GITNESS_UPLOADS_PATH` |
+| Git LFS | `gitlab-rails/shared/lfs-objects` | `GITNESS_LFS_PATH` |
+
+These variables are paths **inside the container**: if a directory is on another disk, mount it too.
+
+The container starts as root, looks at who owns the repositories (the `git` account of the machine, whatever its number) and takes this identity for good. It never changes the owner or the permissions of what is already there. `GITNESS_UID` and `GITNESS_GID` force another account.
+
+### Git over SSH
+
+`docker-compose-gitlab.yml` mounts the SSH host keys of the machine, read-only. Your users don't get the *host identification has changed* warning.
+
+With Omnibus, git over SSH goes through the SSH server of the machine, on the port 22. Gitness has its own, so there are two choices:
+
+- keep the port 2222 of the example. The users have to change the address of their clones to `ssh://git@gitlab.example.com:2222/group/project.git`;
+- keep the port 22 for git, which changes nothing for them: move the SSH server of the machine to another port (`Port` in `/etc/ssh/sshd_config`), **check that you can still connect**, then set `GITNESS_SSH_PUBLIC_PORT=22`.
+
+## 4. Restore the database
+
+```shell
+docker compose up -d --wait db
+```
+
+```shell
+docker compose exec -T db pg_restore -U gitness -d gitness --no-owner --no-acl --exit-on-error < gitlab.dump
+```
+
+:::info
+Always restore before the first complete start: on an empty database, Gitness creates its tables and the restoration would fail.
+:::
+
+## 5. Start
+
+```shell
+docker compose -f docker-compose.yml -f docker-compose-gitlab.yml up -d --build
+```
+
+The migrations run first. On GitLab's database, the first one only creates what is missing, then the following ones add the tables of Gitness. No table of GitLab is deleted.
+
+If the database comes from an older GitLab, the migration stops at once with *this GitLab database is older than GitLab 19.8*, and changes nothing: upgrade GitLab first.
+
+Check that the storage is the right one:
+
+```shell
+docker compose logs api | grep '"storage"'
+```
+
+`uid` has to be the number of the `git` account (`id -u git` on the machine), and `ssh_host_keys` must not be 0.
+
+## 6. Put HTTPS in front
+
+Omnibus had its own nginx for HTTPS. The interface of Gitness listens in HTTP on the port 3000, so put your usual reverse proxy in front of it. With [Caddy](https://caddyserver.com), which gets the certificate by itself:
+
+```
+gitlab.example.com {
+    reverse_proxy localhost:3000
+}
+```
+
+## 7. Check
+
+- Sign in with your usual account and password.
+- Open a project, an issue with an attached file, a merge request, an old job log.
+- Clone and push, over HTTPS and SSH.
+- Look at *Settings > CI/CD > Variables* of a project. If the page fails, the key of the step 1 is wrong.
+- Run a pipeline. The GitLab runners need nothing: they have the same address and the same token.
+
+## Go back to GitLab
+
+As long as nobody has pushed anything in Gitness, stop it and start GitLab again. Its database was not changed:
+
+```shell
+docker compose down
+sudo systemctl enable --now gitlab-runsvdir
+sudo gitlab-ctl start
+```
+
+After that, GitLab would not know about what was done in Gitness (pushes, issues, artifacts): restore the snapshot of the machine instead.
+
+## An external or older PostgreSQL
+
+To use your own server instead of the container, create an empty database and restore the dump in it (step 4), run the migrations, then set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` in the `.env` file:
+
+```shell
+docker run --rm -v "$PWD/gitness-db/migrations:/flyway/sql:ro" flyway/flyway:10-alpine \
+  -url=jdbc:postgresql://db.example.com:5432/gitness -user=gitness -password=<password> \
+  -baselineOnMigrate=true -baselineVersion=0 migrate
+```
+
+The user of the database must be allowed to create the extensions `btree_gist` and `pg_trgm`.
+
+Gitness works from PostgreSQL 13. A dump made by PostgreSQL 17 can't be restored as it is in an older version, because three of its instructions don't exist there. This command rewrites them:
+
+```shell
+pg_restore -f - --no-owner --no-acl gitlab.dump \
+  | sed -e '/^SET transaction_timeout/d' -e '/^.restrict /d' -e '/^.unrestrict /d' \
+        -e 's/ NULLS NOT DISTINCT//' \
+        -e 's/ON DELETE SET NULL ([a-z_, ]*)/ON DELETE SET NULL/' \
+        -e 's/pg_inherits.inhdetachpending/false/' \
+  | psql -v ON_ERROR_STOP=1 -h db.example.com -U gitness -d gitness
+```
+
+:::warning
+`sed` reads the data too, not only the structure: a text which has exactly these words (an issue about PostgreSQL, for instance) would lose them. Prefer PostgreSQL 17 when you can.
+:::
+
+PostgreSQL 10, 11 and 12 can't work: GitLab's schema has triggers on partitioned tables which only exist since the 13.
+
+## Object storage
+
+If the artifacts, the uploads or the LFS files of your GitLab are in an object storage, bring them back to the disk before the step 2, with GitLab still running. Remove the object storage from `/etc/gitlab/gitlab.rb`, following [GitLab's documentation](https://docs.gitlab.com/administration/object_storage/), then:
+
+```shell
+sudo gitlab-rake gitlab:artifacts:migrate_to_local
+sudo gitlab-rake gitlab:lfs:migrate_to_local
+sudo gitlab-rake gitlab:uploads:migrate_to_local:all
+```

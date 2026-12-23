@@ -325,7 +325,7 @@ type mergeDiff struct {
 	CreatedAt         *time.Time
 }
 
-const diffSelect = `SELECT id, coalesce(base_commit_sha, '') base, coalesce(start_commit_sha, base_commit_sha, '') start, coalesce(head_commit_sha, '') head, coalesce(state, '') state, coalesce(commits_count, 0) commits_count, coalesce(files_count, 0)::int files_count, created_at FROM merge_request_diffs `
+const diffSelect = `SELECT id, coalesce(base_commit_sha, '') base, coalesce(start_commit_sha, base_commit_sha, '') AS start, coalesce(head_commit_sha, '') head, coalesce(state, '') state, coalesce(commits_count, 0) commits_count, coalesce(files_count, 0)::int files_count, created_at FROM merge_request_diffs `
 
 func (s *API) lastDiff(ctx context.Context, mergeID int64) (*mergeDiff, error) {
 	return core.Row[mergeDiff](ctx, s.Pool, diffSelect+`WHERE id = (SELECT latest_merge_request_diff_id FROM merge_requests WHERE id = $1)`, mergeID)
@@ -581,18 +581,14 @@ type mergeOptions struct {
 
 // doMerge merges for good.
 func (s *API) doMerge(ctx context.Context, p *core.Project, u *core.User, m *mergeRequest, o mergeOptions) error {
-	repo := s.Repo(p)
 	// Two merges at once would lose one of them: one at a time per branch.
-	conn, err := s.Pool.Acquire(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Release()
-	const key = `hashtextextended('gitness-merge-' || $1::bigint || $2::text, 0)`
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(`+key+`)`, p.ID, m.TargetBranch); err != nil {
-		return err
-	}
-	defer conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(`+key+`)`, p.ID, m.TargetBranch) //nolint:errcheck
+	return s.WithLock(ctx, fmt.Sprintf("merge:%d:%s", p.ID, m.TargetBranch), time.Minute, func(ctx context.Context) error {
+		return s.mergeNow(ctx, p, u, m, o)
+	})
+}
+
+func (s *API) mergeNow(ctx context.Context, p *core.Project, u *core.User, m *mergeRequest, o mergeOptions) error {
+	repo := s.Repo(p)
 	target, head := repo.Ref(ctx, "refs/heads/"+m.TargetBranch), core.Deref(m.HeadSHA)
 	if target == "" || head == "" {
 		return httpx.Fail(405, "405 Method Not Allowed")
@@ -604,6 +600,7 @@ func (s *API) doMerge(ctx context.Context, p *core.Project, u *core.User, m *mer
 	squash = squashFor(p, squash)
 	by := signature(u)
 	source, squashSHA, mergeSHA, result := head, "", "", ""
+	var err error
 	if squash && repo.Count(ctx, target+".."+head) > 1 {
 		msg := o.SquashMessage
 		if msg == "" {
@@ -695,19 +692,7 @@ func (s *API) markMerged(ctx context.Context, p *core.Project, u *core.User, m *
 		return err
 	}
 	m.StateID = 3
-	s.Go("merged", func(ctx context.Context) {
-		s.mergeHook(ctx, u, p, m.ID, "merge", M{"state_id": M{"previous": 1, "current": 3}}, nil)
-		if m.TargetBranch != s.Repo(p).DefaultBranch(ctx) {
-			return
-		}
-		issues, err := s.closedBy(ctx, p, core.Deref(m.Description))
-		s.Warn("issues closed by a merge", err)
-		for _, i := range issues {
-			if i.StateID == 1 {
-				s.Warn("issue closed by a merge", s.setIssueState(ctx, u, p, i, 2, ""))
-			}
-		}
-	})
+	s.Later(ctx, "merged", core.Task{User: u.ID, Project: p.ID, ID: m.ID})
 	return nil
 }
 
@@ -886,13 +871,7 @@ func (s *API) createMerge(c *C, p *Project) error {
 	if err := s.setClosing(ctx, target.Project, m); err != nil {
 		return err
 	}
-	s.Go("merge request created", func(ctx context.Context) {
-		s.Warn("references", s.crossReference(ctx, u, target.Project, "!"+strconv.FormatInt(i.IID, 10), core.Deref(desc)))
-		s.mergeHook(ctx, u, target.Project, i.ID, "open", nil, nil)
-		if s.OnMergeRequest != nil {
-			s.OnMergeRequest(ctx, target.Project, u, i.ID)
-		}
-	})
+	s.Later(ctx, "merge_created", core.Task{User: u.ID, Project: target.ID, ID: i.ID})
 	v, err := s.mergeView(c, target, i.IID)
 	if err != nil {
 		return err
@@ -1063,9 +1042,7 @@ func (s *API) updateMerge(c *C, p *Project, i *Issuable) error {
 		}
 	}
 	if len(changes) > 0 {
-		s.Go("merge request updated", func(ctx context.Context) {
-			s.mergeHook(ctx, u, p.Project, i.ID, map[int]string{0: "update", 2: "close", 5: "reopen"}[event], changes, nil)
-		})
+		s.Later(ctx, "merge_hook", core.Task{User: u.ID, Project: p.ID, ID: i.ID, Action: map[int]string{0: "update", 2: "close", 5: "reopen"}[event], Changes: changes})
 	}
 	v, err := s.mergeView(c, p, i.IID)
 	if err != nil {
@@ -1428,7 +1405,7 @@ func (s *API) MergeRoutes() {
 					return err
 				}
 			}
-			s.Go("approval", func(ctx context.Context) { s.mergeHook(ctx, p.User, p.Project, m.ID, action, nil, nil) })
+			s.Later(ctx, "merge_hook", core.Task{User: p.User.ID, Project: p.ID, ID: m.ID, Action: action})
 			return approvals(c, p, m, 201)
 		})
 	}

@@ -118,6 +118,20 @@ BEGIN
 END
 $$;
 
+-- An older GitLab has other columns: it must be upgraded first, by GitLab itself. This is
+-- checked before anything is created in its schema.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM gitness_baseline_relations WHERE name = 'schema_migrations') THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '@FIRST@') THEN
+    RAISE EXCEPTION 'gitness: this GitLab database is older than GitLab @MILESTONE@ (last migration: %). Upgrade GitLab to @MILESTONE@ first: nothing was changed.',
+      (SELECT max(version) FROM schema_migrations);
+  END IF;
+END
+$$;
+
 CREATE OR REPLACE PROCEDURE gitness_baseline_run(rel text, stmt text) LANGUAGE plpgsql AS $$
 DECLARE
   existing boolean := EXISTS (SELECT 1 FROM gitness_baseline_relations WHERE name = 'schema_migrations');
@@ -129,6 +143,14 @@ BEGIN
   -- GitLab manages its partitions itself: their names differ from one instance to another.
   IF existing AND rel LIKE 'gitlab\\_partitions\\_%' THEN
     RETURN;
+  END IF;
+  -- GitLab needs PostgreSQL 17, gitness runs from the 13.
+  IF current_setting('server_version_num')::int < 150000 THEN
+    stmt := replace(stmt, ' NULLS NOT DISTINCT', '');
+    stmt := regexp_replace(stmt, 'ON DELETE SET NULL \\([a-z_, ]+\\)', 'ON DELETE SET NULL');
+  END IF;
+  IF current_setting('server_version_num')::int < 140000 THEN
+    stmt := replace(stmt, 'pg_inherits.inhdetachpending', 'false');
   END IF;
   EXECUTE stmt;
 EXCEPTION
@@ -153,5 +175,10 @@ INSERT INTO schema_migrations (version)
   SELECT unnest(string_to_array('%s', ','))
   WHERE NOT EXISTS (SELECT 1 FROM gitness_baseline_relations WHERE name = 'schema_migrations')
   ON CONFLICT DO NOTHING;""" % ",".join(versions))
+# The first migration of this version tells it from the older ones.
+milestone = ".".join(version.split(".")[:2])
+first = min(f.split("_")[0] for d in ("migrate", "post_migrate") for f in os.listdir(f"{root}/db/{d}")
+            if f.endswith(".rb") and re.search(rf"milestone ['\"]{re.escape(milestone)}['\"]", open(f"{root}/db/{d}/{f}").read()))
+HEAD = HEAD.replace("@FIRST@", first).replace("@MILESTONE@", milestone)
 open(out, "w").write(HEAD + "\n".join(lines) + "\n\nDROP PROCEDURE gitness_baseline_run(text, text);\nRESET client_min_messages;\nRESET check_function_bodies;\n")
 print(len(lines), "statements")

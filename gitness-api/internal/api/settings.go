@@ -34,7 +34,7 @@ type variable struct {
 	Value            string `db:"-"`
 }
 
-const variableCols = `id, key, encrypted_value encrypted, encrypted_value_salt encrypted_salt, encrypted_value_iv encrypted_iv, variable_type, protected, masked, raw, hidden, environment_scope, description`
+const variableCols = `id, key, encrypted_value AS encrypted, encrypted_value_salt AS encrypted_salt, encrypted_value_iv AS encrypted_iv, variable_type, protected, masked, raw, hidden, environment_scope, description`
 
 // Variables are the CI variables of a project or of a group, decrypted.
 func (s *API) Variables(ctx context.Context, col string, id int64) ([]variable, error) {
@@ -55,7 +55,7 @@ func (s *API) Variables(ctx context.Context, col string, id int64) ([]variable, 
 
 // InstanceVariables are the CI variables of the whole instance.
 func (s *API) InstanceVariables(ctx context.Context) ([]variable, error) {
-	list, err := core.Rows[variable](ctx, s.Pool, `SELECT id, key, encrypted_value encrypted, NULL::text encrypted_salt, encrypted_value_iv encrypted_iv, variable_type, protected, masked, raw, hidden, '*' environment_scope, description FROM ci_instance_variables ORDER BY key`)
+	list, err := core.Rows[variable](ctx, s.Pool, `SELECT id, key, encrypted_value AS encrypted, NULL::text encrypted_salt, encrypted_value_iv AS encrypted_iv, variable_type, protected, masked, raw, hidden, '*' environment_scope, description FROM ci_instance_variables ORDER BY key`)
 	for i := range list {
 		if v := &list[i]; v.Encrypted != nil {
 			if v.Value, err = s.Box.OpenGCM(*v.Encrypted, core.Deref(v.EncryptedIV)); err != nil {
@@ -357,7 +357,7 @@ func (s *API) deployTokenRoutes() {
 			link = "group_deploy_tokens"
 		}
 		type row struct{ Data M }
-		rows, err := core.Rows[row](c.R.Context(), s.Pool, `SELECT to_jsonb(t) data FROM deploy_tokens t JOIN `+link+` l ON l.deploy_token_id = t.id WHERE l.`+o.col()+` = $1 AND ($2 = 0 OR t.id = $2) AND (NOT coalesce(t.revoked, false) OR $2 > 0) ORDER BY t.id`, o.id(), id)
+		rows, err := core.Rows[row](c.R.Context(), s.Pool, `SELECT to_jsonb(t) AS data FROM deploy_tokens t JOIN `+link+` l ON l.deploy_token_id = t.id WHERE l.`+o.col()+` = $1 AND ($2 = 0 OR t.id = $2) AND (NOT coalesce(t.revoked, false) OR $2 > 0) ORDER BY t.id`, o.id(), id)
 		if err != nil {
 			return nil, err
 		}

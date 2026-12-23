@@ -184,7 +184,7 @@ func (s *API) CreateRelease(c *C, p *Project, n newRelease) (*release, error) {
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}
-	s.Go("release created", func(ctx context.Context) { s.releaseHook(ctx, p, list[0], "create") })
+	s.Later(ctx, "release", core.Task{Project: p.ID, Action: "create"}.With(list[0]))
 	s.Notify(":package: release created, project = " + p.FullPath + ", tag = " + n.Tag)
 	return &list[0], nil
 }
@@ -331,7 +331,7 @@ func (s *API) ReleaseRoutes() {
 		if r, err = find(c, p); err != nil {
 			return err
 		}
-		s.Go("release updated", func(ctx context.Context) { s.releaseHook(ctx, p, *r, "update") })
+		s.Later(c.R.Context(), "release", core.Task{Project: p.ID, Action: "update"}.With(*r))
 		return show(c, p, 200, r)
 	}))
 	s.Add("DELETE", one, "Releases", "Delete a release. Its tag stays", "", "Release", s.project(Develop, func(c *C, p *Project) error {
@@ -346,7 +346,7 @@ func (s *API) ReleaseRoutes() {
 		if _, err := s.Pool.Exec(c.R.Context(), `DELETE FROM releases WHERE id = $1`, r.ID); err != nil {
 			return err
 		}
-		s.Go("release deleted", func(ctx context.Context) { s.releaseHook(ctx, p, *r, "delete") })
+		s.Later(c.R.Context(), "release", core.Task{Project: p.ID, Action: "delete"}.With(*r))
 		return c.OK(v[0])
 	}))
 	links := func(c *C, p *Project, r *release, id int64) ([]releaseLink, error) {

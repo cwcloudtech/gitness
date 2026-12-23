@@ -326,7 +326,7 @@ func (s *API) ActivityRoutes() {
 			'assigned_issues', (SELECT count(*) FROM issue_assignees a JOIN issues i ON i.id = a.issue_id WHERE a.user_id = $1 AND i.state_id = 1),
 			'assigned_merge_requests', (SELECT count(*) FROM merge_request_assignees a JOIN merge_requests m ON m.id = a.merge_request_id WHERE a.user_id = $1 AND m.state_id = 1),
 			'merge_requests', (SELECT count(*) FROM merge_request_assignees a JOIN merge_requests m ON m.id = a.merge_request_id WHERE a.user_id = $1 AND m.state_id = 1),
-			'review_requested_merge_requests', (SELECT count(*) FROM merge_request_reviewers a JOIN merge_requests m ON m.id = a.merge_request_id WHERE a.user_id = $1 AND m.state_id = 1)) data`, u.ID)
+			'review_requested_merge_requests', (SELECT count(*) FROM merge_request_reviewers a JOIN merge_requests m ON m.id = a.merge_request_id WHERE a.user_id = $1 AND m.state_id = 1)) AS data`, u.ID)
 		if err != nil {
 			return err
 		}

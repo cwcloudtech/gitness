@@ -3,9 +3,11 @@ package core
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -276,10 +278,23 @@ func (a *App) AfterPush(ctx context.Context, p *Project, u *User, c RefChange) {
 			a.protectDefault(ctx, p)
 		}
 	}
-	a.Go("push", func(ctx context.Context) {
-		commits, total := a.pushedCommits(ctx, repo, c)
+	task := Task{Project: p.ID}.With(c)
+	if u != nil {
+		task.User = u.ID
+	}
+	a.Later(ctx, "push", task)
+	a.Later(ctx, "after_push", task)
+}
+
+func (a *App) pushJobs() {
+	a.Handle("push", func(ctx context.Context, t Task, p *Project, u *User) error {
+		var c RefChange
+		if err := json.Unmarshal(t.Data, &c); err != nil {
+			return err
+		}
+		commits, total := a.pushedCommits(ctx, a.Repo(p), c)
 		if err := a.pushEvent(ctx, p, u, c, commits, total); err != nil {
-			a.warn("push event", err)
+			return err
 		}
 		_, _ = a.Pool.Exec(ctx, `UPDATE projects SET last_repository_updated_at = $2, last_activity_at = $2 WHERE id = $1`, p.ID, Now())
 		kind := "push_events"
@@ -287,10 +302,21 @@ func (a *App) AfterPush(ctx context.Context, p *Project, u *User, c RefChange) {
 			kind = "tag_push_events"
 		}
 		a.Hook(ctx, p, kind, a.PushPayload(ctx, p, u, c, commits, total))
+		return nil
 	})
-	for _, f := range a.OnPush {
-		a.Go("after push", func(ctx context.Context) { f(ctx, p, u, c) })
-	}
+	a.Handle("after_push", func(ctx context.Context, t Task, p *Project, u *User) error {
+		var c RefChange
+		if err := json.Unmarshal(t.Data, &c); err != nil {
+			return err
+		}
+		// Two pushes at once on a merge request would both count its new commits.
+		return a.WithLock(ctx, "push:"+strconv.FormatInt(p.ID, 10), time.Minute, func(ctx context.Context) error {
+			for _, f := range a.OnPush {
+				f(ctx, p, u, c)
+			}
+			return nil
+		})
+	})
 }
 
 func (a *App) protectDefault(ctx context.Context, p *Project) {

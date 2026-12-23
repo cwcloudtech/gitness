@@ -1,0 +1,30 @@
+# gitness
+
+A lighter, open source remake of GitLab CE in Go and React. It works on GitLab's own PostgreSQL database and files, with the same API, the same CI/CD and the same runners.
+
+## Documentation
+
+The whole documentation is in [gitness-doc](./gitness-doc/README.md). To take over an existing GitLab, read [Migrate a GitLab Omnibus to Gitness](./gitness-doc/migrate-from-gitlab.md).
+
+## Getting started
+
+```shell
+docker compose up -d --build
+```
+
+Then open http://localhost:3000. The account of the first administrator is in [.env.example](./.env.example): change it, and `GITNESS_DB_KEY_BASE`, in a `.env` file before any real use.
+
+## Content
+
+| Directory | |
+|---|---|
+| `gitness-api` | API, git over HTTP and SSH, background jobs, in one Go binary |
+| `gitness-ui` | Interface (React) |
+| `gitness-runner` | CI/CD runner (Go) |
+| `gitness-cli` | Command line, with an MCP server and an agent (Go) |
+| `gitness-db` | Flyway migrations |
+| `gitness-doc` | Documentation |
+
+## Licence
+
+[MIT](./LICENSE). The database schema comes from GitLab CE, see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

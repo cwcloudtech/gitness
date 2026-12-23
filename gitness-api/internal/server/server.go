@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"gitness-api/internal/api"
 	"gitness-api/internal/config"
@@ -22,24 +23,25 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := db.EnsurePartitions(ctx, pool); err != nil {
-		return nil, nil, err
-	}
-	for _, dir := range []string{cfg.ReposPath, cfg.ArtifactsPath, cfg.BuildsPath, cfg.UploadsPath, cfg.LFSPath} {
-		if err := os.MkdirAll(dir, 0o2770); err != nil {
-			return nil, nil, fmt.Errorf("storage: %w", err)
-		}
-	}
 	app := core.New(cfg, pool)
-	if err := app.EnsureRoot(ctx); err != nil {
-		return nil, nil, fmt.Errorf("first administrator: %w", err)
+	// The instances which start together would create the same things.
+	if err := app.WithLock(ctx, "start", 5*time.Minute, func(ctx context.Context) error {
+		if err := db.EnsurePartitions(ctx, pool); err != nil {
+			return err
+		}
+		if err := app.EnsureRoot(ctx); err != nil {
+			return fmt.Errorf("first administrator: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return nil, nil, err
 	}
 	run := filepath.Join(os.TempDir(), "gitness")
 	git, err := gitserver.New(app, run)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := git.ListenSSH(ctx, ":"+cfg.SSHPort, cfg.SSHHostKeyDir); err != nil {
+	if err := git.ListenSSH(ctx, ":"+cfg.SSHPort); err != nil {
 		return nil, nil, fmt.Errorf("SSH: %w", err)
 	}
 	a := api.New(app, git)
@@ -56,6 +58,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.WikiRoutes()
 	app.OnPush = append(app.OnPush, a.MergesAfterPush)
 	app.Hook = a.SendHooks
+	a.Jobs()
 
 	done := make(chan struct{})
 	go func() { app.Work(ctx, 8); close(done) }()

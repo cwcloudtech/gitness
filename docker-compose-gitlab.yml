@@ -1,0 +1,9 @@
+# To take over a GitLab: see gitness-doc/migrate-from-gitlab.md
+#   docker compose -f docker-compose.yml -f docker-compose-gitlab.yml up -d
+services:
+  api:
+    environment:
+      GITNESS_SSH_HOST_KEY_DIR: /etc/gitness/ssh
+    volumes:
+      # The SSH host keys of the machine: the clients see the same server as before.
+      - ${GITNESS_SSH_KEYS:-/etc/ssh}:/etc/gitness/ssh:ro

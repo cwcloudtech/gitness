@@ -16,6 +16,7 @@ import (
 	"gitness-api/internal/config"
 	"gitness-api/internal/gitserver"
 	"gitness-api/internal/server"
+	"gitness-api/internal/storage"
 )
 
 func main() {
@@ -27,6 +28,9 @@ func main() {
 	level := slog.LevelInfo
 	_ = level.UnmarshalText([]byte(cfg.LogLevel))
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})))
+	if err == nil {
+		err = storage.Prepare(&cfg)
+	}
 	if err == nil {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()

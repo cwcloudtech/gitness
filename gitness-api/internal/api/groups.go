@@ -185,7 +185,7 @@ func (s *API) GroupRoutes() {
 		if _, err := s.Pool.Exec(ctx, `UPDATE projects SET pending_delete = true WHERE namespace_id IN (SELECT id FROM namespaces WHERE traversal_ids @> ARRAY[$1::bigint])`, g.ID); err != nil {
 			return err
 		}
-		s.Go("group deletion", func(ctx context.Context) { s.Warn("group deletion", s.destroyGroup(ctx, g.Namespace)) })
+		s.Later(ctx, "group_delete", core.Task{ID: g.ID})
 		return c.JSON(202, M{"message": "202 Accepted"})
 	}))
 	s.Add("GET", "/groups/:id/projects", "Groups", "The projects of a group", "include_subgroups boolean With the ones of the sub-groups\n"+listParams, "Project[]", s.group(0, func(c *C, g *Group) error {
@@ -226,9 +226,9 @@ func (s *API) GroupRoutes() {
 	s.memberRoutes()
 }
 
-func (s *API) destroyGroup(ctx context.Context, g *core.Namespace) error {
+func (s *API) destroyGroup(ctx context.Context, id int64) error {
 	w := &core.Where{}
-	w.Add("n.traversal_ids @> ARRAY[?::bigint]", g.ID)
+	w.Add("n.traversal_ids @> ARRAY[?::bigint]", id)
 	projects, err := s.Projects(ctx, w, "")
 	if err != nil {
 		return err
@@ -239,7 +239,7 @@ func (s *API) destroyGroup(ctx context.Context, g *core.Namespace) error {
 		}
 	}
 	return s.Tx(ctx, func(tx pgx.Tx) error {
-		ids, err := core.Col[int64](ctx, tx, `SELECT id FROM namespaces WHERE traversal_ids @> ARRAY[$1::bigint] ORDER BY cardinality(traversal_ids) DESC`, g.ID)
+		ids, err := core.Col[int64](ctx, tx, `SELECT id FROM namespaces WHERE traversal_ids @> ARRAY[$1::bigint] ORDER BY cardinality(traversal_ids) DESC`, id)
 		if err != nil {
 			return err
 		}
