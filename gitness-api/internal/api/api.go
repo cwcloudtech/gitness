@@ -31,7 +31,7 @@ type API struct {
 	*core.App
 	Git *gitserver.Server
 	// Observe is told about each answered request (metrics).
-	Observe func(route, method string, status int, took time.Duration)
+	Observe func(ctx context.Context, route, method string, status int, took time.Duration)
 	// Wrap is put around the whole router (traces).
 	Wrap func(http.Handler) http.Handler
 
@@ -44,7 +44,7 @@ func (s *API) Docs() []Doc { return s.docs }
 
 // New prepares the router. The routes are added by the Routes functions.
 func New(app *core.App, git *gitserver.Server) *API {
-	return &API{App: app, Git: git, r: chi.NewRouter(), Observe: func(string, string, int, time.Duration) {}, Wrap: func(h http.Handler) http.Handler { return h }}
+	return &API{App: app, Git: git, r: chi.NewRouter(), Observe: func(context.Context, string, string, int, time.Duration) {}, Wrap: func(h http.Handler) http.Handler { return h }}
 }
 
 // Doc describes a route: the OpenAPI document is made from it.
@@ -64,7 +64,7 @@ type Doc struct {
 func (s *API) Add(method, path, tag, summary, params, returns string, h httpx.Handler) {
 	s.docs = append(s.docs, Doc{Method: method, Path: path, Tag: tag, Summary: summary, Params: params, Returns: returns})
 	full := path
-	if !strings.HasPrefix(path, "/v1/") && path != "/" {
+	if !rooted(path) {
 		full = "/api/v4" + path
 	}
 	pattern := pathParam.ReplaceAllString(full, "{$1}")
@@ -74,6 +74,11 @@ func (s *API) Add(method, path, tag, summary, params, returns string, h httpx.Ha
 	}
 }
 
+// rooted reports a path of gitness itself, out of GitLab's API.
+func rooted(path string) bool {
+	return path == "/" || path == "/metrics" || path == "/openapi.json" || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/-/")
+}
+
 var pathParam = regexp.MustCompile(`:(\w+)`)
 
 func (s *API) serverError(c *C, status int, err error) {
@@ -81,7 +86,7 @@ func (s *API) serverError(c *C, status int, err error) {
 	if strings.HasPrefix(err.Error(), "panic:") {
 		slog.Error("stack", "cid", c.CID, "stack", string(debug.Stack()))
 	}
-	s.Notify(fmt.Sprintf(":rotating_light: %d on %s %s, cid = %s", status, c.R.Method, c.R.URL.Path, c.CID))
+	s.Notify(fmt.Sprintf("[ERROR] :fire: %d on %s %s, cid = %s", status, c.R.Method, c.R.URL.Path, c.CID))
 }
 
 // Handler is the whole HTTP server.
@@ -151,9 +156,9 @@ func (s *API) middleware(next http.Handler) http.Handler {
 			route = "other"
 		}
 		took := time.Since(start)
-		s.Observe(route, r.Method, sw.status, took)
+		s.Observe(r.Context(), route, r.Method, sw.status, took)
 		level := slog.LevelInfo
-		if r.URL.Path == "/health" || r.URL.Path == "/metrics" || strings.HasSuffix(r.URL.Path, "/jobs/request") && sw.status == 204 {
+		if r.URL.Path == "/v1/health" || strings.HasPrefix(r.URL.Path, "/-/") || r.URL.Path == "/metrics" || strings.HasSuffix(r.URL.Path, "/jobs/request") && sw.status == 204 {
 			level = slog.LevelDebug
 		}
 		slog.Log(r.Context(), level, "request", "cid", cid, "method", r.Method, "path", r.URL.Path, "status", sw.status, "size", sw.size, "ms", took.Milliseconds(), "ip", httpx.ClientIP(r))

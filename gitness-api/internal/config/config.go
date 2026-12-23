@@ -13,6 +13,7 @@ import (
 
 // Config is the whole configuration. Every variable has a default value.
 type Config struct {
+	Features
 	Port, SSHPort string
 	DatabaseURL   string
 	PoolSize      int
@@ -106,6 +107,7 @@ func Load() (Config, error) {
 		CORSOrigins:   EnvList("GITNESS_CORS_ALLOWED_ORIGINS"),
 		LogLevel:      Env("LOG_LEVEL", "info"),
 	}
+	c.Features = loadFeatures()
 	u := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(Env("POSTGRES_USER", "gitness"), Env("POSTGRES_PASSWORD", "gitness")),

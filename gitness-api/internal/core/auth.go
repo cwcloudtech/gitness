@@ -40,6 +40,8 @@ type Auth struct {
 	Job     *JobAuth
 	Deploy  *DeployToken
 	Session *Session
+	// Setup is the second factor this web session still has to add.
+	Setup *MFASetup
 }
 
 // Can reports a scope: the sessions and the passwords have all of them.
@@ -110,6 +112,9 @@ func (a *App) Authenticate(c *httpx.C) error {
 			}
 			return httpx.Unauthorized()
 		}
+		if !tokenMayCall(t, r.URL.EscapedPath()) {
+			return httpx.Forbidden("this token can't be used here")
+		}
 		x.Token, x.Scopes = t, t.ScopeList()
 		if x.User, err = a.UserByID(ctx, t.UserID); err != nil {
 			return err
@@ -136,6 +141,15 @@ func (a *App) Authenticate(c *httpx.C) error {
 	}
 	if x.User != nil && !x.User.Active() {
 		return httpx.Forbidden("Your account has been blocked.")
+	}
+	if x.Session != nil {
+		var err error
+		if x.Setup, err = a.MFASetupOf(ctx, x.User); err != nil {
+			return err
+		}
+		if x.Setup != nil && x.Setup.Enforced && !setupMayCall(r.URL.Path) {
+			return &httpx.Error{Status: 403, Body: httpx.M{"message": "add a second factor to your account first", "code": "mfa_setup_required"}}
+		}
 	}
 	if sudo := first(r.Header.Get("Sudo"), c.P.Str("sudo")); sudo != "" && x.User != nil {
 		if !x.User.Admin || !x.Can("sudo") {
@@ -218,7 +232,7 @@ func (a *App) GitLogin(ctx context.Context, user, password string) (*Auth, error
 		if err != nil {
 			return nil, err
 		}
-		if t != nil {
+		if t != nil && !ReservedToken(t.Name) {
 			u, err := a.UserByID(ctx, t.UserID)
 			if err != nil || u == nil || !u.Active() {
 				return nil, err
@@ -244,16 +258,17 @@ func (a *App) GitLogin(ctx context.Context, user, password string) (*Auth, error
 	if mfa, err := a.HasMFA(ctx, u); err != nil || mfa {
 		return nil, err // an access token is needed
 	}
+	if setup, err := a.MFASetupOf(ctx, u); err != nil || setup != nil && setup.Enforced {
+		return nil, err
+	}
+	if allowed, err := a.PasswordAllowed(ctx, u.ID, true); err != nil || !allowed {
+		return nil, err
+	}
 	return &Auth{User: u}, nil
 }
 
 // HasMFA reports an account protected by a second factor, set in gitness or in GitLab.
-func (a *App) HasMFA(ctx context.Context, u *User) (bool, error) {
-	if u.OtpRequired {
-		return true, nil
-	}
-	return One[bool](ctx, a.Pool, `SELECT EXISTS (SELECT 1 FROM gitness_mfa WHERE user_id = $1 AND confirmed_at IS NOT NULL)`, u.ID)
-}
+func (a *App) HasMFA(_ context.Context, u *User) (bool, error) { return u.OtpRequired, nil }
 
 // CleanSessions deletes the expired sessions.
 func (a *App) CleanSessions(ctx context.Context) error {

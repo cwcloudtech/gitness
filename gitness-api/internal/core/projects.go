@@ -64,11 +64,15 @@ type Namespace struct {
 	DefaultBranchProtection *int
 	OrganizationID          *int64
 	CreatedAt               *time.Time
+
+	RequireTwoFactorAuthentication bool
+	TwoFactorGracePeriod           int
 }
 
 const nsColumns = `n.id, n.name, n.path, coalesce(n.type, 'User') type, nd.description, n.owner_id, n.parent_id, n.traversal_ids, r.path full_path, coalesce(r.name, n.name) full_name,
 	n.visibility_level, n.avatar, n.request_access_enabled, n.project_creation_level, n.subgroup_creation_level, n.auto_devops_enabled, n.shared_runners_enabled,
-	n.lfs_enabled, coalesce(n.share_with_group_lock, false) share_with_group_lock, n.runners_token_encrypted, n.default_branch_protection, n.organization_id, n.created_at`
+	n.lfs_enabled, coalesce(n.share_with_group_lock, false) share_with_group_lock, n.runners_token_encrypted, n.default_branch_protection, n.organization_id, n.created_at,
+	n.require_two_factor_authentication, n.two_factor_grace_period`
 
 const nsFrom = ` FROM namespaces n JOIN routes r ON r.source_id = n.id AND r.source_type = 'Namespace' LEFT JOIN namespace_details nd ON nd.namespace_id = n.id `
 
