@@ -1,0 +1,79 @@
+{{- $name := include "gitness.name" . -}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-ui
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.ui.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $name }}-ui
+      {{- include "gitness.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}-ui
+        {{- include "gitness.selector" . | nindent 8 }}
+    spec:
+      {{- include "gitness.pull" . | nindent 6 }}
+      containers:
+        - name: ui
+          image: {{ .Values.image.repository }}/gitness-ui:{{ .Values.ui.tag }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - {name: GITNESS_API_UPSTREAM, value: "{{ $name }}-api:8080"}
+            - {name: GITNESS_EXTERNAL_URL, value: {{ .Values.external_url | quote }}}
+            - {name: GITNESS_TRUSTED_PROXY, value: {{ .Values.ui.trusted_proxy | quote }}}
+            {{- range $k, $v := .Values.ui.extra_env }}
+            - {name: {{ $k }}, value: {{ $v | quote }}}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 80}
+          readinessProbe:
+            httpGet: {path: /manifest.json, port: http}
+          resources: {{- toYaml .Values.ui.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-ui
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: {{ $name }}-ui
+    {{- include "gitness.selector" . | nindent 4 }}
+  ports:
+    - {name: http, port: {{ .Values.ui.port }}, targetPort: http}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+  annotations: {{- toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  {{- with .Values.ingress.class }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls_secret }}
+  tls:
+    - secretName: {{ . }}
+      hosts: [{{ $.Values.ingress.host }}]
+  {{- end }}
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}-ui
+                port:
+                  name: http
+      {{- with .Values.ingress.host }}
+      host: {{ . }}
+      {{- end }}
+{{- end }}

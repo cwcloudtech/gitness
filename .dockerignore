@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/dist
+**/build
+data
+ai-gen
+gitness-doc
+gitness-cli
+gitness-runner
+.env*

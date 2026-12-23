@@ -163,7 +163,7 @@ func (s *Server) session(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel
 				}
 			}()
 			code := s.exec(ctx, sc, ch, cmd.Command, env)
-			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{uint32(code)}))
+			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{uint32(code)})) // #nosec G115 -- the exit code of a process
 			return
 		default:
 			_ = req.Reply(false, nil)

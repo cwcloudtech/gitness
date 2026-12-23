@@ -1,0 +1,28 @@
+{{- $name := include "gitness.name" . -}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-api
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+data:
+  GITNESS_EXTERNAL_URL: {{ .Values.external_url | quote }}
+  GITNESS_SSH_PUBLIC_PORT: {{ .Values.api.ssh.port | quote }}
+  POSTGRES_HOST: {{ .Values.db.enabled | ternary (printf "%s-db" $name) .Values.db.host | quote }}
+  POSTGRES_PORT: {{ .Values.db.port | quote }}
+  POSTGRES_DB: {{ .Values.db.name | quote }}
+  POSTGRES_USER: {{ .Values.db.user | quote }}
+  {{- range $k, $v := .Values.api.extra_env }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}-api
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+stringData:
+  POSTGRES_PASSWORD: {{ .Values.db.password | quote }}
+  GITNESS_DB_KEY_BASE: {{ .Values.api.db_key_base | quote }}
+  GITNESS_OTP_KEY_BASE: {{ .Values.api.otp_key_base | quote }}
+  GITNESS_ROOT_PASSWORD: {{ .Values.api.root_password | quote }}

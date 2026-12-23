@@ -26,7 +26,7 @@ func Open(ctx context.Context, url string, poolSize int) (*pgxpool.Pool, error) 
 	if err != nil {
 		return nil, err
 	}
-	cfg.MaxConns = int32(poolSize)
+	cfg.MaxConns = int32(poolSize) // #nosec G115 -- a setting, small
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	cfg.ConnConfig.RuntimeParams["application_name"] = "gitness"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

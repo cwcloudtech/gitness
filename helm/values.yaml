@@ -1,0 +1,75 @@
+---
+image:
+  # Registry of the images gitness-api, gitness-ui and gitness-runner
+  repository: changeit
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+# Address of the interface, the API and git over HTTP
+external_url: http://localhost:3000
+
+api:
+  # Each image has its own version: only the ones that change are delivered.
+  tag: latest
+  # More than one needs a volume which can be mounted by several nodes (ReadWriteMany).
+  replicas: 1
+  # Encrypts the tokens and the CI variables: openssl rand -hex 64, or the db_key_base of the
+  # GitLab which is taken over (gitlab-secrets.json).
+  db_key_base: changeit
+  # The one of the GitLab which is taken over, for its second factors
+  otp_key_base: ""
+  root_password: changeit-please
+  # Any other variable of gitness-doc/configuration.md
+  extra_env: {}
+  # Variables read from existing secrets
+  extra_secrets: []
+  resources: {}
+  ssh:
+    type: ClusterIP
+    port: 22
+
+# /var/opt/gitlab: repositories, artifacts, job logs, uploads
+storage:
+  # An existing claim, the one of a GitLab for instance
+  existing_claim: ""
+  access_mode: ReadWriteOnce
+  class: ""
+  size: 20Gi
+
+db:
+  # false: an existing PostgreSQL 13 or newer, at db.host
+  enabled: true
+  host: ""
+  image: postgres:17-alpine
+  port: 5432
+  name: gitness
+  user: gitness
+  password: changeit
+  size: 10Gi
+
+migrate:
+  image: flyway/flyway:10-alpine
+
+ui:
+  tag: latest
+  replicas: 1
+  port: 3000
+  # Address or network of the ingress, whose X-Forwarded-For header is trusted
+  trusted_proxy: 127.0.0.1
+  extra_env: {}
+  resources: {}
+
+ingress:
+  enabled: false
+  class: ""
+  host: ""
+  tls_secret: ""
+  annotations: {}
+
+# Runs the jobs in pods. Its token comes from the administration of gitness.
+runner:
+  enabled: false
+  tag: latest
+  token: ""
+  extra_env: {}
+  size: 5Gi

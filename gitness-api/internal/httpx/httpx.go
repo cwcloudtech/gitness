@@ -268,7 +268,8 @@ type Params map[string]any
 // File is an uploaded file.
 type File struct{ *multipart.FileHeader }
 
-const maxJSON = 100 << 20
+// The files of the jobs have the limit of their project instead.
+const maxJSON, maxForm = 100 << 20, 200 << 20
 
 // ReadParams merges the query and the body. The raw bodies (packages, traces) are left alone.
 func ReadParams(r *http.Request) (Params, error) {
@@ -311,16 +312,41 @@ func ReadParams(r *http.Request) (Params, error) {
 			return nil, BadRequest("the form can't be read")
 		}
 		add(r.PostForm)
-	case ct == "multipart/form-data":
-		if err := r.ParseMultipartForm(8 << 20); err != nil {
-			return nil, BadRequest("the form can't be read")
-		}
-		add(r.MultipartForm.Value)
-		for k, fs := range r.MultipartForm.File {
-			p[k] = File{fs[0]}
+	case ct == "multipart/form-data" && !Late(r):
+		if err := p.readForm(r, maxForm); err != nil {
+			return nil, err
 		}
 	}
 	return p, nil
+}
+
+// Late reports the files of a job: they may be huge, and are only read by ReadForm, once the
+// token of the job is checked.
+func Late(r *http.Request) bool {
+	return r.Header.Get("Job-Token") != "" && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/artifacts")
+}
+
+// ReadForm adds the fields and the files of a multipart body, up to a size.
+func (c *C) ReadForm(limit int64) error { return c.P.readForm(c.R, limit) }
+
+func (p Params) readForm(r *http.Request, limit int64) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, limit)
+	if err := r.ParseMultipartForm(8 << 20); err != nil { // #nosec G120 -- bounded just above
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			return Fail(413, "413 Request Entity Too Large")
+		}
+		return BadRequest("the form can't be read")
+	}
+	for k, vs := range r.MultipartForm.Value {
+		for _, v := range vs {
+			p.set(k, v)
+		}
+	}
+	for k, fs := range r.MultipartForm.File {
+		p[k] = File{fs[0]}
+	}
+	return nil
 }
 
 var keyParts = regexp.MustCompile(`\[([^\]]*)\]`)

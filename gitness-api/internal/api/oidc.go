@@ -55,6 +55,7 @@ func (s *API) oidcCallback(p config.OIDCProvider) string {
 }
 
 func (s *API) setFlow(c *C, value string, age int) {
+	// #nosec G124 -- Secure follows the public address: http is possible on a local network.
 	http.SetCookie(c.W, &http.Cookie{Name: oidcCookie, Value: value, Path: "/v1/oidc", HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: strings.HasPrefix(s.Cfg.ExternalURL, "https://"), MaxAge: age})
 }

@@ -2,6 +2,8 @@
 
 ARG NODE_IMAGE_TAG=24-alpine
 ARG NGINX_IMAGE_TAG=1.29-alpine
+ARG GOLANG_IMAGE_TAG=1.26-alpine
+ARG ALPINE_IMAGE_TAG=3.22
 
 # Stage ui build
 FROM node:${NODE_IMAGE_TAG} AS ui-build
@@ -27,3 +29,30 @@ COPY --from=ui-build /app/build /usr/share/nginx/html
 COPY .docker/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY .docker/nginx/30-gitness-url.sh /docker-entrypoint.d/30-gitness-url.sh
 EXPOSE 80
+
+# Stage api build
+FROM golang:${GOLANG_IMAGE_TAG} AS api-build
+WORKDIR /app
+COPY gitness-api/go.mod gitness-api/go.sum ./
+RUN go mod download
+COPY gitness-api/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gitness-api .
+COPY VERSION manifest.jso[n] ./
+RUN if [ ! -f manifest.json ]; then echo "{\"version\": \"$(cat VERSION)\"}" > manifest.json; fi
+
+# Stage api unit tests
+FROM api-build AS api-tests
+RUN apk add --no-cache git
+CMD ["go", "test", "./..."]
+
+# Stage api run
+FROM alpine:${ALPINE_IMAGE_TAG} AS api
+RUN apk add --no-cache ca-certificates git
+COPY --from=api-build /out/gitness-api /usr/local/bin/gitness-api
+COPY --from=api-build /app/manifest.json /manifest.json
+# The migrations of this version, for the job which runs them (see helm and docker-compose-live.yml).
+COPY gitness-db/migrations /migrations
+# It begins as root to read the SSH host keys, then takes the owner of the files of GitLab.
+VOLUME /var/opt/gitlab
+EXPOSE 8080 2222
+CMD ["gitness-api"]

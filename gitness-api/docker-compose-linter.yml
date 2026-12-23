@@ -1,0 +1,17 @@
+services:
+  linter:
+    build:
+      context: .
+      dockerfile: Dockerfile.linter
+    volumes:
+      - .:/app
+  # Not checked: the errors that are ignored (G104), and what GitLab's formats ask for: git run with the arguments of the
+  # requests (G204), files named by the database (G304) and readable by their group (G301, G302), MD5 and SHA-1 as
+  # identifiers (G401, G501, G505).
+  gosec:
+    build:
+      context: .
+      dockerfile: Dockerfile.linter
+    volumes:
+      - .:/app
+    command: ["gosec", "-exclude=G104,G204,G301,G302,G304,G401,G501,G505", "./..."]

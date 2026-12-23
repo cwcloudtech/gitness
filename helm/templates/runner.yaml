@@ -1,0 +1,88 @@
+{{- if .Values.runner.enabled }}
+{{- $name := include "gitness.name" . -}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}-runner
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-runner
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, pods/exec, pods/attach, secrets, configmaps, services, events]
+    verbs: [get, list, watch, create, patch, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-runner
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-runner
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}-runner
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}-runner
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+stringData:
+  GITNESS_RUNNER_TOKEN: {{ .Values.runner.token | quote }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}-runner
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ $name }}-runner
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $name }}-runner
+      {{- include "gitness.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}-runner
+        {{- include "gitness.selector" . | nindent 8 }}
+    spec:
+      {{- include "gitness.pull" . | nindent 6 }}
+      serviceAccountName: {{ $name }}-runner
+      # It waits for its jobs before it stops.
+      terminationGracePeriodSeconds: 3900
+      containers:
+        - name: runner
+          image: {{ .Values.image.repository }}/gitness-runner:{{ .Values.runner.tag }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - {name: GITNESS_URL, value: "http://{{ $name }}-ui.{{ .Release.Namespace }}:{{ .Values.ui.port }}"}
+            - {name: GITNESS_RUNNER_CLONE_URL, value: "http://{{ $name }}-ui.{{ .Release.Namespace }}:{{ .Values.ui.port }}"}
+            - {name: GITNESS_RUNNER_EXECUTOR, value: kubernetes}
+            - {name: GITNESS_RUNNER_KUBERNETES_NAMESPACE, value: {{ .Release.Namespace }}}
+            {{- range $k, $v := .Values.runner.extra_env }}
+            - {name: {{ $k }}, value: {{ $v | quote }}}
+            {{- end }}
+          envFrom:
+            - secretRef: {name: {{ $name }}-runner}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .Values.runner.size }}
+{{- end }}

@@ -1,0 +1,60 @@
+{{- if .Values.db.enabled }}
+{{- $name := include "gitness.name" . -}}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}-db
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ $name }}-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $name }}-db
+      {{- include "gitness.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}-db
+        {{- include "gitness.selector" . | nindent 8 }}
+    spec:
+      containers:
+        - name: db
+          image: {{ .Values.db.image }}
+          # GitLab's schema has more than 1500 tables, created in one transaction.
+          args: ["postgres", "-c", "max_locks_per_transaction=512"]
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          envFrom:
+            - configMapRef: {name: {{ $name }}-api}
+            - secretRef: {name: {{ $name }}-api}
+          ports:
+            - {name: postgresql, containerPort: 5432}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -h localhost -U $POSTGRES_USER -d $POSTGRES_DB"]
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .Values.db.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-db
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app: {{ $name }}-db
+    {{- include "gitness.selector" . | nindent 4 }}
+  ports:
+    - {name: postgresql, port: {{ .Values.db.port }}, targetPort: postgresql}
+{{- end }}

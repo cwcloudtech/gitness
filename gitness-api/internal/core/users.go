@@ -316,7 +316,7 @@ type Token struct {
 	CreatedAt   *time.Time
 }
 
-const tokenColumns = `id, user_id, name, description, coalesce(scopes, '') scopes, coalesce(revoked, false) revoked, expires_at, last_used_at, created_at`
+const tokenColumns = `id, user_id, name, description, coalesce(scopes, '') scopes, coalesce(revoked, false) revoked, expires_at, last_used_at, created_at` // #nosec G101 -- names of columns
 
 // ScopeList reads the YAML array of the scopes.
 func (t *Token) ScopeList() []string { return yamlList(t.Scopes) }

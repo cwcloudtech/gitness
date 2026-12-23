@@ -1,0 +1,102 @@
+# On a push to main: lint, unit tests and gosec. When VERSION has changed as well, the
+# images of the API, the interface and the runner whose sources have changed are delivered.
+# On a tag: the binaries and the packages of the CLI and of the runner, in a release.
+
+stages:
+  - validate
+  - deliver
+  - release
+
+.validate:
+  stage: validate
+  parallel:
+    matrix:
+      - CHECK: [lint, test, gosec]
+  tags:
+    - imagesbuilder
+
+api:
+  extends: .validate
+  script:
+    - setsid ./ci/api/validate.sh "${CHECK}"
+  rules:
+    - if: &pushed $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [gitness-api/**/*, Dockerfile, ci/api/**/*, VERSION]
+
+ui:
+  stage: validate
+  script:
+    - setsid ./ci/ui/validate.sh
+  rules:
+    - if: *pushed
+      changes: [gitness-ui/**/*, Dockerfile, ci/ui/**/*, VERSION]
+  tags:
+    - imagesbuilder
+
+runner:
+  extends: .validate
+  script:
+    - setsid ./ci/runner/validate.sh "${CHECK}"
+  rules: &runner_rules
+    - if: *pushed
+      changes: [gitness-runner/**/*, ci/runner/**/*, VERSION]
+
+runner-test-release:
+  stage: validate
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - setsid ./ci/runner/test-release.sh
+  rules: *runner_rules
+  tags:
+    - imagesbuilder
+
+cli:
+  extends: .validate
+  script:
+    - setsid ./ci/cli/validate.sh "${CHECK}"
+  rules: &cli_rules
+    - if: *pushed
+      changes: [gitness-cli/**/*, ci/cli/**/*, VERSION]
+
+cli-test-release:
+  stage: validate
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - setsid ./ci/cli/test-release.sh
+  rules: *cli_rules
+  tags:
+    - imagesbuilder
+
+deliver:
+  stage: deliver
+  variables:
+    # What has changed since the last image is read in the history.
+    GIT_DEPTH: 0
+  parallel:
+    matrix:
+      - APP: [api, ui, runner]
+  resource_group: deliver-$APP
+  script:
+    - setsid ./ci/app/prune.sh
+    - setsid ./ci/app/deliver.sh "${APP}"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [VERSION]
+  tags:
+    - imagesbuilder
+
+release:
+  stage: release
+  variables:
+    GIT_DEPTH: 0
+  # One after the other: both add their files to the same release.
+  script:
+    - setsid ./ci/runner/release.sh
+    - setsid ./ci/cli/release.sh
+    - setsid ./ci/common/notif.sh "release"
+  rules:
+    - if: $CI_COMMIT_TAG
+  tags:
+    - imagesbuilder

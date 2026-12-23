@@ -1,0 +1,117 @@
+{{- $name := include "gitness.name" . -}}
+{{- $image := printf "%s/gitness-api:%s" .Values.image.repository .Values.api.tag -}}
+{{- if not .Values.storage.existing_claim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+  annotations:
+    # The repositories outlive the release.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ .Values.storage.access_mode }}]
+  {{- with .Values.storage.class }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.size }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-api
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  {{- if ne .Values.storage.access_mode "ReadWriteMany" }}
+  # Two nodes can't share the volume.
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      app: {{ $name }}-api
+      {{- include "gitness.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}-api
+        {{- include "gitness.selector" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      {{- include "gitness.pull" . | nindent 6 }}
+      # The migrations of this version run before it starts: Flyway lets one instance do it.
+      initContainers:
+        - name: migrations
+          image: {{ $image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "-c", "cp /migrations/* /sql/"]
+          volumeMounts:
+            - {name: sql, mountPath: /sql}
+        - name: flyway
+          image: {{ .Values.migrate.image }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - exec flyway -url="jdbc:postgresql://$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB" -user="$POSTGRES_USER" -password="$POSTGRES_PASSWORD" -connectRetries=30 -baselineOnMigrate=true -baselineVersion=0 migrate
+          envFrom:
+            - configMapRef: {name: {{ $name }}-api}
+            - secretRef: {name: {{ $name }}-api}
+          volumeMounts:
+            - {name: sql, mountPath: /flyway/sql}
+      containers:
+        - name: api
+          image: {{ $image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - configMapRef: {name: {{ $name }}-api}
+            - secretRef: {name: {{ $name }}-api}
+            {{- range .Values.api.extra_secrets }}
+            - secretRef: {name: {{ . }}}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: ssh, containerPort: 2222}
+          readinessProbe:
+            httpGet: {path: /-/readiness, port: http}
+          livenessProbe:
+            httpGet: {path: /-/liveness, port: http}
+            initialDelaySeconds: 20
+          volumeMounts:
+            - {name: data, mountPath: /var/opt/gitlab}
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+      volumes:
+        - name: sql
+          emptyDir: {}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.storage.existing_claim | default (printf "%s-data" $name) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-api
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: {{ $name }}-api
+    {{- include "gitness.selector" . | nindent 4 }}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-ssh
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.api.ssh.type }}
+  selector:
+    app: {{ $name }}-api
+    {{- include "gitness.selector" . | nindent 4 }}
+  ports:
+    - {name: ssh, port: {{ .Values.api.ssh.port }}, targetPort: ssh}

@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -43,6 +44,15 @@ type Config struct {
 	OTELEndpoint, OTELProto string
 	CORSOrigins             []string
 	LogLevel                string
+}
+
+// version is the one of the deployed image: its manifest.json tells it.
+func version() string {
+	var m struct{ Version string }
+	if raw, err := os.ReadFile(Env("GITNESS_MANIFEST_PATH", "/manifest.json")); err == nil && json.Unmarshal(raw, &m) == nil && m.Version != "" {
+		return m.Version
+	}
+	return Env("GITNESS_VERSION", "dev")
 }
 
 // Env is an environment variable, or its default value when it's unset or empty.
@@ -104,7 +114,7 @@ func Load() (Config, error) {
 		RootPassword:    Env("GITNESS_ROOT_PASSWORD", ""),
 		AllowLocalHooks: EnvBool("GITNESS_ALLOW_LOCAL_WEBHOOKS", false),
 		SessionTTL:      time.Duration(EnvInt("GITNESS_SESSION_TTL_HOURS", 24*14)) * time.Hour,
-		Version:         Env("GITNESS_VERSION", "dev"),
+		Version:         version(),
 		ManifestPath:    Env("GITNESS_MANIFEST_PATH", "/manifest.json"),
 		DiscordToken:    Env("DISCORD_TOKEN", ""),
 		Registry:        Env("GITNESS_REGISTRY", ""),

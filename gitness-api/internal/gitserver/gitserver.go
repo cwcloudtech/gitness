@@ -69,7 +69,7 @@ func New(app *core.App, dir string) (*Server, error) {
 		return nil, err
 	}
 	go func() {
-		if err := http.Serve(l, http.HandlerFunc(s.serveHook)); err != nil {
+		if err := http.Serve(l, http.HandlerFunc(s.serveHook)); err != nil { // #nosec G114 -- a local socket, only for the git hooks
 			slog.Error("the git hooks aren't served anymore", "error", err)
 		}
 	}()
@@ -246,7 +246,7 @@ func (s *Server) open(ctx context.Context, x *core.Auth, path string, write bool
 	return t, nil
 }
 
-var errForbidden = errors.New("You are not allowed to push code to this project.")
+var errForbidden = errors.New("You are not allowed to push code to this project.") //revive:disable-line:error-strings GitLab's text
 
 // begin registers a push, for its hooks. The returned function ends it.
 func (s *Server) begin(t *target, u *core.User) (env []string, end func()) {
@@ -329,7 +329,7 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 	if action == "info/refs" {
 		w.Header().Set("Content-Type", "application/x-git-"+service+"-advertisement")
 		head := "# service=git-" + service + "\n"
-		fmt.Fprintf(w, "%04x%s0000", len(head)+4, head)
+		fmt.Fprintf(w, "%04x%s0000", len(head)+4, head) // #nosec G705 -- one of git's two services, and not HTML
 		cmd := t.repo.Command(ctx, env, s.args(service, "--stateless-rpc", "--advertise-refs", t.repo.Dir)...)
 		cmd.Stdout = w
 		s.report(ctx, cmd.Run(), service, path)

@@ -1,0 +1,30 @@
+services:
+  api:
+    image: ${CI_REGISTRY:-local}/gitness-api:${VERSION}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+      labels: &labels
+        org.opencontainers.image.version: ${VERSION}
+        org.opencontainers.image.revision: ${REVISION:-unknown}
+        org.opencontainers.image.licenses: MIT
+
+  ui:
+    image: ${CI_REGISTRY:-local}/gitness-ui:${VERSION}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: ui
+      labels: *labels
+
+  runner:
+    image: ${CI_REGISTRY:-local}/gitness-runner:${VERSION}
+    build:
+      context: gitness-runner
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        VERSION: ${VERSION}
+        REVISION: ${REVISION:-unknown}
+      labels: *labels

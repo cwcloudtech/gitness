@@ -181,7 +181,7 @@ func (s *API) saveArtifact(ctx context.Context, b *build, r io.Reader, n newArti
 func zipMetadata(w io.Writer, archive *zip.Reader) error {
 	out := gzip.NewWriter(w)
 	write := func(b []byte) error {
-		if err := binary.Write(out, binary.BigEndian, uint32(len(b))); err != nil { //nolint:gosec // a line of a few bytes
+		if err := binary.Write(out, binary.BigEndian, uint32(len(b))); err != nil { // #nosec G115 -- a line of a few bytes
 			return err
 		}
 		_, err := out.Write(b)
@@ -304,6 +304,15 @@ func (s *API) uploadArtifact(c *C) error {
 	if err != nil {
 		return err
 	}
+	limit, err := s.maxArtifact(ctx, p)
+	if err != nil {
+		return err
+	}
+	if httpx.Late(c.R) {
+		if err := c.ReadForm(limit + 1<<20); err != nil {
+			return err
+		}
+	}
 	kind := c.P.Str("artifact_type")
 	if kind == "" {
 		kind = "archive"
@@ -315,10 +324,6 @@ func (s *API) uploadArtifact(c *C) error {
 	f := c.P.File("file")
 	if f == nil {
 		return httpx.BadRequest("- Missing artifacts file!")
-	}
-	limit, err := s.maxArtifact(ctx, p)
-	if err != nil {
-		return err
 	}
 	if f.Size > limit {
 		return tooLarge()
@@ -623,7 +628,7 @@ func (s *API) sendEntry(c *C, p *Project, b *build, name string) error {
 		c.W.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 		c.W.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(name)}))
 		c.W.Header().Set("Content-Length", strconv.FormatUint(f.UncompressedSize64, 10))
-		_, _ = io.Copy(c.W, r) //nolint:gosec // the size is announced
+		_, _ = io.Copy(c.W, r) // #nosec G110 -- sent as it goes, never kept in memory
 		return nil
 	}
 	return httpx.NotFound("")

@@ -1,3 +1,5 @@
+name: gitness
+
 services:
   db:
     image: postgres:17-alpine
@@ -68,6 +70,30 @@ services:
       - "3000:80"
     restart: unless-stopped
 
+  # docker compose --profile runner up -d, with GITNESS_RUNNER_TOKEN in .env: the token of a
+  # runner created in the administration. It runs the jobs in containers, by Docker's socket.
+  runner:
+    profiles: [runner]
+    build:
+      context: gitness-runner
+      target: runner
+    environment:
+      GITNESS_URL: ${GITNESS_RUNNER_URL:-http://ui}
+      GITNESS_RUNNER_TOKEN: ${GITNESS_RUNNER_TOKEN:-}
+      GITNESS_RUNNER_EXECUTOR: docker
+      # The containers of the jobs reach gitness by its network.
+      GITNESS_RUNNER_NETWORK: ${GITNESS_RUNNER_NETWORK:-gitness_default}
+      GITNESS_RUNNER_CLONE_URL: ${GITNESS_RUNNER_CLONE_URL:-http://ui}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - runner-data:/data
+    depends_on:
+      - ui
+    # It waits for its jobs before it stops.
+    stop_grace_period: 1h5m
+    restart: unless-stopped
+
 volumes:
+  runner-data:
   db-data:
   gitness-data:

@@ -173,6 +173,7 @@ func (s *API) outbound(ctx context.Context, verify bool) *http.Client {
 		}
 		return nil
 	}}
+	// #nosec G402 -- the "SSL verification" option of each webhook.
 	return &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{DialContext: dial.DialContext, TLSClientConfig: &tls.Config{InsecureSkipVerify: !verify}, TLSHandshakeTimeout: 10 * time.Second, DisableKeepAlives: true}, //nolint:gosec // the user's choice, like in GitLab
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }

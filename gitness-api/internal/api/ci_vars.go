@@ -35,7 +35,7 @@ type varList []ciVar
 
 func (l *varList) add(kv ...string) {
 	for i := 0; i < len(kv); i += 2 {
-		*l = append(*l, ciVar{Key: kv[i], Value: kv[i+1], Public: true})
+		*l = append(*l, ciVar{Key: kv[i], Value: kv[i+1], Public: true}) // #nosec G602 -- called with pairs
 	}
 }
 

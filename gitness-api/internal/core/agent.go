@@ -16,7 +16,7 @@ import (
 // of the assistant, PromptToken is the one written in the prompt for the other chats.
 const (
 	AgentTokenPrefix = "ai-agent-"
-	PromptToken      = "gitness-mcp-prompt"
+	PromptToken      = "gitness-mcp-prompt" // #nosec G101 -- the name of a token
 	mcpPath          = "/v1/ai/mcp"
 )
 

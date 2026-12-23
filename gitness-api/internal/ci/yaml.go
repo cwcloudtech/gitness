@@ -27,7 +27,7 @@ type Map struct {
 func NewMap(kv ...any) *Map {
 	m := &Map{m: map[string]any{}}
 	for i := 0; i < len(kv); i += 2 {
-		m.Set(kv[i].(string), kv[i+1])
+		m.Set(kv[i].(string), kv[i+1]) // #nosec G602 -- called with pairs
 	}
 	return m
 }

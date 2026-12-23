@@ -43,6 +43,7 @@ func merge(m, more M) M {
 }
 
 func (s *API) setSession(w http.ResponseWriter, token string, ttl time.Duration) {
+	// #nosec G124 -- Secure follows the public address: http is possible on a local network.
 	http.SetCookie(w, &http.Cookie{Name: core.SessionCookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: strings.HasPrefix(s.Cfg.ExternalURL, "https://"), MaxAge: int(ttl.Seconds())})
 }
