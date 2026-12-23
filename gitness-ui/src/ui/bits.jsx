@@ -1,0 +1,132 @@
+import { useState } from "react";
+import { FiAlertTriangle, FiGlobe, FiLock, FiShield } from "react-icons/fi";
+import { Link, useSearchParams } from "react-router-dom";
+import { t, tn } from "../i18n";
+import { dateTime, textOn, timeAgo } from "../lib/format";
+import { Button } from "./controls";
+
+export const Time = ({ at }) => (at ? <time dateTime={at} title={dateTime(at)}>{timeAgo(at)}</time> : null);
+
+const hue = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+
+/** The picture of someone or something, or its first letter. */
+export function Avatar({ of, size = 24, square, title }) {
+  const [broken, setBroken] = useState(false);
+  const name = of?.name || of?.username || "?";
+  const style = { width: size, height: size, fontSize: size * 0.45 };
+  const cls = `avatar${square ? " avatar-square" : ""}`;
+  return (
+    <span className={`${cls} avatar-letter`} style={{ ...style, "--hue": hue(name) }} title={title} aria-hidden>
+      {name[0].toUpperCase()}
+      {of?.avatar_url && !broken && <img src={of.avatar_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />}
+    </span>
+  );
+}
+
+export const UserLink = ({ user, avatar = true, size = 20 }) =>
+  user ? (
+    <Link className="user-link" to={`/${user.username}`} title={`@${user.username}`}>
+      {avatar && <Avatar of={user} size={size} />}
+      <span>{user.name}</span>
+    </Link>
+  ) : (
+    <span>{t("Ghost User")}</span>
+  );
+
+export const Badge = ({ kind = "neutral", icon: Icon, children, ...rest }) => <span className={`badge badge-${kind}`} {...rest}>{Icon && <Icon aria-hidden />}{children}</span>;
+
+/** A label, given as an object or as a name. Scoped labels (key::value) have two parts. */
+export function Label({ label, to, onRemove }) {
+  const { name, color, text_color, description } = typeof label === "string" ? { name: label } : label;
+  const at = name.lastIndexOf("::");
+  const style = { "--label": color || "#737278", "--label-text": text_color || textOn(color || "#737278") };
+  const inside = at > 0 ? <><span>{name.slice(0, at)}</span><span className="scoped">{name.slice(at + 2)}</span></> : <span>{name}</span>;
+  return (
+    <span className="label" style={style} title={description || undefined}>
+      {to ? <Link to={to}>{inside}</Link> : inside}
+      {onRemove && <button type="button" onClick={onRemove} aria-label={t("Remove {name}", { name })}>×</button>}
+    </span>
+  );
+}
+
+const visibilities = { public: [FiGlobe, "Public"], internal: [FiShield, "Internal"], private: [FiLock, "Private"] };
+export function Visibility({ level }) {
+  const [Icon, text] = visibilities[level] || visibilities.private;
+  return <span className="muted icon-line" title={t(text)}><Icon aria-label={t(text)} /></span>;
+}
+
+export const Empty = ({ title, children, action }) => (
+  <div className="empty">
+    <img src="/favicon-96x96.png" alt="" width="72" height="72" />
+    <h2>{title}</h2>
+    {children && <p>{children}</p>}
+    {action}
+  </div>
+);
+
+export const Skeleton = ({ lines = 6 }) => (
+  <div className="skeleton" role="status" aria-label={t("Loading")}>
+    {Array.from({ length: lines }, (_, i) => <span key={i} style={{ width: `${92 - ((i * 23) % 45)}%` }} />)}
+  </div>
+);
+
+export function Failure({ error, retry }) {
+  const missing = error.status === 404;
+  return (
+    <div className="empty" role="alert">
+      <FiAlertTriangle size={40} aria-hidden />
+      <h2>{missing ? t("Page not found") : error.status === 403 ? t("Access denied") : t("This can't be shown")}</h2>
+      <p>{missing ? t("It doesn't exist, or you don't have the permission to see it.") : error.message}</p>
+      {retry && !missing && <Button onClick={retry}>{t("Try again")}</Button>}
+    </div>
+  );
+}
+
+/** Shows what useApi gives: a skeleton, an error, an empty state or the content. */
+export function Loaded({ from, lines, empty, children }) {
+  if (from.error) return <Failure error={from.error} retry={from.reload} />;
+  if (from.loading || from.data === undefined) return <Skeleton lines={lines} />;
+  if (empty && Array.isArray(from.data) && from.data.length === 0) return empty;
+  return children(from.data);
+}
+
+export function Pager({ page }) {
+  const [query] = useSearchParams();
+  if (!page || (!page.next && !page.prev)) return null;
+  const to = (n) => {
+    const q = new URLSearchParams(query);
+    q.set("page", n);
+    return `?${q}`;
+  };
+  return (
+    <nav className="pager" aria-label={t("Pages")}>
+      {page.prev ? <Button to={to(page.prev)} small>{t("Previous")}</Button> : <Button small disabled>{t("Previous")}</Button>}
+      <span className="muted">{page.pages ? t("Page {n} of {total}", { n: page.page, total: page.pages }) : t("Page {n}", { n: page.page })}</span>
+      {page.next ? <Button to={to(page.next)} small>{t("Next")}</Button> : <Button small disabled>{t("Next")}</Button>}
+    </nav>
+  );
+}
+
+export const PageHead = ({ title, children, sub }) => (
+  <div className="page-head">
+    <div><h1>{title}</h1>{sub && <p className="muted">{sub}</p>}</div>
+    {children && <div className="actions">{children}</div>}
+  </div>
+);
+
+/** A titled box, with a list or a form inside. */
+export const Card = ({ title, sub, actions, count, children, flush, id }) => (
+  <section className="card" id={id}>
+    {(title || actions) && <header><div><h2>{title}{count != null && <span className="count">{count}</span>}</h2>{sub && <p className="muted">{sub}</p>}</div>{actions && <div className="actions">{actions}</div>}</header>}
+    <div className={flush ? "" : "card-body"}>{children}</div>
+  </section>
+);
+
+export const Alert = ({ kind = "info", children }) => <div className={`alert alert-${kind}`} role={kind === "danger" ? "alert" : undefined}>{children}</div>;
+
+export const Members = ({ list, size = 24 }) => (
+  <span className="stack" aria-label={tn(list.length, "{n} person", "{n} people")}>
+    {list.slice(0, 4).map((u) => <Link key={u.id} to={`/${u.username}`} title={u.name} aria-label={u.name}><Avatar of={u} size={size} /></Link>)}
+    {list.length > 4 && <span className="muted">+{list.length - 4}</span>}
+  </span>
+);

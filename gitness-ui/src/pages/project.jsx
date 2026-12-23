@@ -1,0 +1,129 @@
+import { useState } from "react";
+import { FiBell, FiCode, FiDownload, FiGitBranch, FiGitCommit, FiPlus, FiStar, FiTag } from "react-icons/fi";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { t, tn } from "../i18n";
+import { DEVELOPER, MAINTAINER } from "../lib/access";
+import { api } from "../lib/api";
+import { encPath } from "../lib/format";
+import { usePage } from "../lib/page";
+import { useApi } from "../lib/useApi";
+import { Alert, Avatar, Badge, Card, Failure, PageHead, Skeleton, Time, Visibility } from "../ui/bits";
+import { Action, Button, CopyField, Dropdown, MenuItem } from "../ui/controls";
+import { Events } from "../ui/events";
+import { RefPicker } from "../ui/pickers";
+import { FileTable, LastCommit, Readme } from "../ui/repository";
+
+export function ById({ id }) {
+  const { data, error } = useApi(`/projects/${id}`);
+  if (error) return <Failure error={error} />;
+  return data ? <Navigate replace to={`/${data.path_with_namespace}`} /> : <Skeleton />;
+}
+
+const CloneMenu = ({ project, gitRef }) => (
+  <Dropdown kind="confirm" label={t("Code")} icon={FiCode} align="right" panelClass="panel-clone">
+    {() => (
+      <>
+        <CopyField label={t("Clone with SSH")} value={project.ssh_url_to_repo} />
+        <CopyField label={t("Clone with HTTP")} value={project.http_url_to_repo} />
+        {gitRef && <p className="muted">{t("Download source code")}</p>}
+        {gitRef && <div className="actions">{["zip", "tar.gz", "tar"].map((f) => <Button key={f} small icon={FiDownload} href={`/${project.path_with_namespace}/-/archive/${encPath(gitRef)}/${project.path}-${gitRef.replaceAll("/", "-")}.${f}`} download>{f}</Button>)}</div>}
+      </>
+    )}
+  </Dropdown>
+);
+
+const colors = ["#e24329", "#3572a5", "#00add8", "#f1e05a", "#41b883", "#b07219", "#6e4c13", "#89e051"];
+
+const Languages = ({ scope }) => {
+  const list = Object.entries(useApi(`${scope}/languages`).data || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  if (!list.length) return null;
+  return (
+    <div className="languages">
+      <div className="language-bar" aria-hidden>{list.map(([name, pct], i) => <span key={name} style={{ width: `${pct}%`, background: colors[i] }} />)}</div>
+      <ul>{list.map(([name, pct], i) => <li key={name}><i style={{ background: colors[i] }} aria-hidden /> {name} <span className="muted">{pct}%</span></li>)}</ul>
+    </div>
+  );
+};
+
+const EmptyRepository = ({ project, at, level }) => (
+  <Card title={t("The repository for this project is empty")}>
+    {level >= DEVELOPER ? (
+      <>
+        <p>{t("Create a file here, or push a repository from your computer.")}</p>
+        <div className="actions"><Button kind="confirm" icon={FiPlus} to={`${at}/new/${encPath(project.default_branch || "main")}`}>{t("New file")}</Button></div>
+        <h3>{t("Create a new repository")}</h3>
+        <pre className="commands">{`git clone ${project.ssh_url_to_repo}\ncd ${project.path}\ngit switch --create ${project.default_branch || "main"}\ntouch README.md\ngit add README.md\ngit commit -m "Add README"\ngit push --set-upstream origin ${project.default_branch || "main"}`}</pre>
+        <h3>{t("Push an existing repository")}</h3>
+        <pre className="commands">{`cd existing_repo\ngit remote add origin ${project.ssh_url_to_repo}\ngit push --set-upstream origin --all\ngit push --set-upstream origin --tags`}</pre>
+      </>
+    ) : <p>{t("Nothing was pushed yet.")}</p>}
+  </Card>
+);
+
+export function Overview({ project, scope, at, name, level, user, setProject }) {
+  usePage([project.name, name], { index: project.visibility === "public", description: project.description });
+  const navigate = useNavigate();
+  const ref = project.default_branch;
+  const starred = useApi(user && "/projects", { starred: true, search: project.path, per_page: 100, simple: true });
+  const [star, setStar] = useState(null);
+  const isStarred = star ?? !!starred.data?.some((p) => p.id === project.id);
+  const branches = useApi(!project.empty_repo && `${scope}/repository/branches`, { per_page: 1 }).page?.total;
+  const tags = useApi(!project.empty_repo && `${scope}/repository/tags`, { per_page: 1 }).page?.total;
+  const toggleStar = async () => {
+    // 304: it was already so in another tab.
+    const p = await api.post(`${scope}/${isStarred ? "unstar" : "star"}`).catch((e) => {
+      if (e.status !== 304) throw e;
+    });
+    setStar(!isStarred);
+    if (p) setProject((old) => ({ ...old, star_count: p.star_count }));
+  };
+  return (
+    <>
+      <div className="project-head">
+        <Avatar of={project} square size={48} />
+        <h1>{project.name} <Visibility level={project.visibility} /></h1>
+        <div className="actions">
+          {user && <Action small icon={FiStar} run={toggleStar} aria-pressed={isStarred}>{`${isStarred ? t("Unstar") : t("Star")} · ${project.star_count}`}</Action>}
+          {user && <Button small icon={FiGitBranch} to={`${at}/forks/new`}>{`${t("Fork")} · ${project.forks_count}`}</Button>}
+        </div>
+      </div>
+      {project.archived && <Alert kind="warning">{t("This project is archived: it's read-only.")}</Alert>}
+      {project.forked_from_project && <p className="muted">{t("Forked from")} <Link to={`/${project.forked_from_project.path_with_namespace}`}>{project.forked_from_project.name_with_namespace}</Link></p>}
+      {project.description && <p>{project.description}</p>}
+      {project.topics?.length > 0 && <p className="badges">{project.topics.map((x) => <Badge key={x}>{x}</Badge>)}</p>}
+      {project.empty_repo ? <EmptyRepository project={project} at={at} level={level} /> : (
+        <>
+          <ul className="stats">
+            <li><Link to={`${at}/commits/${encPath(ref)}`}><FiGitCommit aria-hidden /> {t("Commits")}</Link></li>
+            <li><Link to={`${at}/branches`}><FiGitBranch aria-hidden /> {branches == null ? t("Branches") : tn(branches, "{n} branch", "{n} branches")}</Link></li>
+            <li><Link to={`${at}/tags`}><FiTag aria-hidden /> {tags == null ? t("Tags") : tn(tags, "{n} tag", "{n} tags")}</Link></li>
+            <li className="muted">{t("Created")} <Time at={project.created_at} /></li>
+          </ul>
+          <Languages scope={scope} />
+          <div className="toolbar">
+            <RefPicker project={project} value={ref} onPick={(r) => navigate(`${at}/tree/${encPath(r)}`)} />
+            {level >= DEVELOPER && (
+              <Dropdown icon={FiPlus} title={t("Add")}>
+                <MenuItem to={`${at}/new/${encPath(ref)}`}>{t("New file")}</MenuItem>
+                <MenuItem to={`${at}/branches/new`}>{t("New branch")}</MenuItem>
+                <MenuItem to={`${at}/tags/new`}>{t("New tag")}</MenuItem>
+              </Dropdown>
+            )}
+            <span className="push" />
+            <Button to={`${at}/commits/${encPath(ref)}`} className="desktop-only">{t("History")}</Button>
+            <CloneMenu project={project} gitRef={ref} />
+          </div>
+          <LastCommit project={project} gitRef={ref} at={at} />
+          <FileTable project={project} gitRef={ref} path="" at={at} />
+          <Readme project={project} gitRef={ref} path="" />
+        </>
+      )}
+      {level >= MAINTAINER && project.auto_devops_enabled && <Alert><FiBell aria-hidden /> {t("Auto DevOps builds, tests and deploys this project when it has no .gitlab-ci.yml.")} <Link to={`${at}/settings/ci_cd`}>{t("Settings")}</Link></Alert>}
+    </>
+  );
+}
+
+export function ProjectActivity({ scope, name }) {
+  usePage([t("Activity"), name], { crumbs: [[t("Activity")]] });
+  return <><PageHead title={t("Activity")} /><Events path={`${scope}/events`} project={name} /></>;
+}

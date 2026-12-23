@@ -1,0 +1,81 @@
+import { FiCheckSquare, FiGitMerge, FiHelpCircle, FiInbox, FiMenu, FiMoon, FiPlus, FiSearch, FiSun } from "react-icons/fi";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { LANGUAGES, lang, t } from "../i18n";
+import { setLang, setTheme, theme } from "../lib/preferences";
+import { session, signOut } from "../lib/session";
+import { useApi } from "../lib/useApi";
+import { Avatar } from "../ui/bits";
+import { Button, Dropdown, MenuItem } from "../ui/controls";
+import { attempt } from "../ui/toast";
+
+const Count = ({ to, icon: Icon, title, n }) => (
+  <Link to={to} className="btn btn-ghost btn-icon counter" title={title} aria-label={n ? `${title} (${n})` : title}><Icon aria-hidden />{n > 0 && <span>{n > 99 ? "99+" : n}</span>}</Link>
+);
+
+export default function Topbar({ onMenu, project, group }) {
+  const { user, config } = session.use();
+  const mode = theme.use();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const counts = useApi(user && "/user_counts", {}, { poll: 120000 }).data || {};
+  const search = (e) => {
+    e.preventDefault();
+    const text = new FormData(e.target).get("search").trim();
+    if (text) navigate(`/search?${new URLSearchParams({ search: text, ...(project && { project_id: project.id }) })}`);
+  };
+  const leave = () => attempt(signOut).then((r) => r && navigate("/users/sign_in"));
+  return (
+    <header className="topbar">
+      <Button kind="ghost" icon={FiMenu} className="mobile-only" onClick={onMenu} aria-label={t("Menu")} />
+      <Link to="/" className="brand" title="gitness"><img src="/icon-192.png" width="28" height="28" alt="" /><span>gitness</span></Link>
+      <form className="search top-search" role="search" onSubmit={search}>
+        <FiSearch aria-hidden />
+        <input key={project?.id} type="search" name="search" placeholder={project ? t("Search in {name}, or everywhere", { name: project.name }) : t("Search or go to…")} aria-label={t("Search")} />
+      </form>
+      <div className="top-actions">
+        <Button kind="ghost" icon={FiSearch} to="/search" className="mobile-only" aria-label={t("Search")} />
+        {user && (
+          <Dropdown kind="ghost" icon={FiPlus} caret={false} align="right" title={t("Create new…")}>
+            {project && <MenuItem to={`/${project.path_with_namespace}/-/issues/new`}>{t("New issue")}</MenuItem>}
+            {project && <MenuItem to={`/${project.path_with_namespace}/-/merge_requests/new`}>{t("New merge request")}</MenuItem>}
+            {group && <MenuItem to={`/projects/new?namespace_id=${group.id}`}>{t("New project in this group")}</MenuItem>}
+            {group && <MenuItem to={`/groups/new?parent_id=${group.id}`}>{t("New subgroup")}</MenuItem>}
+            {(project || group) && <hr />}
+            <MenuItem to="/projects/new">{t("New project")}</MenuItem>
+            {user.can_create_group && <MenuItem to="/groups/new">{t("New group")}</MenuItem>}
+          </Dropdown>
+        )}
+        {user && <Count to="/dashboard/issues" icon={FiCheckSquare} title={t("Assigned issues")} n={counts.assigned_issues} />}
+        {user && <Count to="/dashboard/merge_requests" icon={FiGitMerge} title={t("Merge requests")} n={(counts.assigned_merge_requests || 0) + (counts.review_requested_merge_requests || 0)} />}
+        {user && <Count to="/dashboard/todos" icon={FiInbox} title={t("To-Do List")} n={counts.todos} />}
+        <Dropdown kind="ghost" icon={FiHelpCircle} caret={false} align="right" title={t("Help")} className="desktop-only">
+          <MenuItem href="/api-docs">{t("REST API documentation")}</MenuItem>
+          <MenuItem to="/explore">{t("Explore")}</MenuItem>
+          {config.version && <p className="muted pad">gitness {config.version}</p>}
+        </Dropdown>
+        <Button kind="ghost" icon={mode === "dark" ? FiSun : FiMoon} onClick={() => setTheme(mode === "dark" ? "light" : "dark")} title={t("Light or dark mode")} aria-label={t("Light or dark mode")} />
+        {user ? (
+          <Dropdown kind="ghost" align="right" caret={false} title={t("My account")} label={<Avatar of={user} size={26} />}>
+            <Link to={`/${user.username}`} className="who"><strong>{user.name}</strong><span className="muted">@{user.username}</span></Link>
+            <hr />
+            <MenuItem to="/-/user_settings/profile">{t("Edit profile")}</MenuItem>
+            <MenuItem to="/-/profile/preferences">{t("Preferences")}</MenuItem>
+            <MenuItem to="/explore">{t("Explore")}</MenuItem>
+            {user.is_admin && <MenuItem to="/admin">{t("Admin area")}</MenuItem>}
+            <hr />
+            {Object.entries(LANGUAGES).map(([code, name]) => <MenuItem key={code} lang={code} active={lang === code} onClick={() => setLang(code)}>{name}</MenuItem>)}
+            <hr />
+            <MenuItem onClick={leave}>{t("Sign out")}</MenuItem>
+          </Dropdown>
+        ) : (
+          <>
+            <Dropdown kind="ghost" align="right" label={lang.toUpperCase()} title={t("Language")}>
+              {Object.entries(LANGUAGES).map(([code, name]) => <MenuItem key={code} lang={code} active={lang === code} onClick={() => setLang(code)}>{name}</MenuItem>)}
+            </Dropdown>
+            <Button kind="confirm" small to="/users/sign_in" state={{ from: pathname }}>{t("Sign in")}</Button>
+          </>
+        )}
+      </div>
+    </header>
+  );
+}

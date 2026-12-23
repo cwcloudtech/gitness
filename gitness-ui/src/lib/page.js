@@ -1,0 +1,35 @@
+import { useEffect } from "react";
+import { store } from "./store";
+
+const SITE = "gitness";
+const HOME = "Git repositories, issues, merge requests and CI/CD";
+
+/** What the current page gives to the layout: the breadcrumbs. */
+export const page = store({ crumbs: [] });
+
+const meta = (selector, attribute, value) => document.head.querySelector(selector)?.setAttribute(attribute, value);
+
+/**
+ * Names the page: the title of the tab, the breadcrumbs and the tags read by the search engines
+ * and the social networks. `title` goes from the page to the project: ["Issues", "group/project"].
+ */
+export function usePage(title, { crumbs = [], description, index = false } = {}) {
+  const text = [title].flat().filter(Boolean).join(" · ");
+  const trail = JSON.stringify(crumbs);
+  useEffect(() => page.set({ crumbs: JSON.parse(trail) }), [trail]);
+  useEffect(() => {
+    const full = text ? `${text} · ${SITE}` : `${SITE} · ${HOME}`;
+    const about = (description || `${text || HOME} · ${SITE}`).replace(/\s+/g, " ").slice(0, 200);
+    const url = window.location.origin + window.location.pathname;
+    document.title = full;
+    meta('meta[name="description"]', "content", about);
+    meta('meta[name="robots"]', "content", index ? "index, follow" : "noindex");
+    meta('link[rel="canonical"]', "href", url);
+    meta('meta[property="og:url"]', "content", url);
+    for (const kind of ['property="og:', 'name="twitter:']) {
+      meta(`meta[${kind}title"]`, "content", full);
+      meta(`meta[${kind}description"]`, "content", about);
+      meta(`meta[${kind}image"]`, "content", `${window.location.origin}/og-image.png`);
+    }
+  }, [text, description, index]);
+}

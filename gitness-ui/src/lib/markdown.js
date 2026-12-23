@@ -1,0 +1,100 @@
+import DOMPurify from "dompurify";
+import { Marked } from "marked";
+import { encPath, slug } from "./format";
+import { escapeHtml, highlight } from "./highlight";
+
+const marked = new Marked({ gfm: true, breaks: false });
+
+// GitLab's references: @user, #12, !34. They need a project, except the users.
+const references = {
+  name: "reference",
+  level: "inline",
+  start: (src) => src.match(/[\s(,][@#!]\w/)?.index,
+  tokenizer(src, tokens) {
+    const m = /^([\s(,]?)(?:@([a-zA-Z0-9_][\w.-]*[a-zA-Z0-9_]|[a-zA-Z0-9_])|([#!])(\d+))(?![\w/])/.exec(src);
+    // Without a separator before it, it's only a reference at the start of the text.
+    if (!m || (!m[1] && tokens.length)) return undefined;
+    return { type: "reference", raw: m[0], before: m[1], user: m[2], kind: m[3], iid: m[4] };
+  },
+  renderer({ before, user, kind, iid }) {
+    if (user) return `${before}<a href="/${user}">@${user}</a>`;
+    return project ? `${before}<a href="/${project}/-/${kind === "#" ? "issues" : "merge_requests"}/${iid}">${kind}${iid}</a>` : `${before}${kind}${iid}`;
+  },
+};
+
+let project = "";
+const emojis = { smile: "😄", tada: "🎉", rocket: "🚀", warning: "⚠️", white_check_mark: "✅", x: "❌", bug: "🐛", memo: "📝", fire: "🔥", heart: "❤️", thumbsup: "👍", "+1": "👍", thumbsdown: "👎", "-1": "👎", eyes: "👀", sparkles: "✨", bulb: "💡", lock: "🔒", key: "🔑", zap: "⚡", construction: "🚧", star: "⭐", book: "📖", wrench: "🔧", package: "📦", information_source: "ℹ️" };
+
+marked.use({
+  extensions: [references],
+  renderer: {
+    code({ text, lang }) {
+      const language = (lang || "").split(/[\s:{]/)[0].toLowerCase();
+      return `<pre class="code-block"><code>${highlight(text, language)}</code></pre>\n`;
+    },
+    heading({ tokens, depth }) {
+      const inside = this.parser.parseInline(tokens);
+      const id = slug(inside.replace(/<[^>]+>|&[a-z0-9#]+;/g, ""));
+      return `<h${depth} id="${escapeHtml(id)}">${inside}<a class="anchor" href="#${escapeHtml(id)}" aria-hidden="true" tabindex="-1">#</a></h${depth}>\n`;
+    },
+  },
+});
+
+const absolute = /^([a-z][a-z0-9+.-]*:|\/\/|\/|#)/i;
+
+const join = (dir, path) => {
+  const out = [];
+  for (const part of [...dir.split("/"), ...path.split("/")]) {
+    if (part === "..") out.pop();
+    else if (part && part !== ".") out.push(part);
+  }
+  return out.join("/");
+};
+
+/**
+ * Safe HTML of a Markdown text. `context`: {project, projectId, ref, dir} resolves the relative links
+ * and images, and the references.
+ */
+export function renderMarkdown(text, { project: path = "", projectId, ref, dir = "" } = {}) {
+  project = path;
+  const source = (text || "").replace(/(^|\s):([a-z0-9_+-]+):(?=\s|$|[.,!?])/g, (all, before, name) => (emojis[name] ? before + emojis[name] : all));
+  const body = DOMPurify.sanitize(marked.parse(source), {
+    RETURN_DOM: true,
+    SANITIZE_NAMED_PROPS: true, // The ids get the "user-content-" prefix, as in GitLab.
+    FORBID_TAGS: ["style", "form", "button", "textarea", "select", "iframe", "object", "embed", "video", "audio"],
+    FORBID_ATTR: ["style", "srcset"],
+  });
+  // A text can't borrow the look of the site.
+  for (const e of body.querySelectorAll("[class]")) if (!/^(hljs-[\w- ]+|code-block|anchor)$/.test(e.className)) e.removeAttribute("class");
+  const local = (value) => decodeURIComponent(value.split(/[?#]/)[0]);
+  for (const a of body.querySelectorAll("a[href]")) {
+    const href = a.getAttribute("href");
+    if (/^(https?:)?\/\//i.test(href)) {
+      if (new URL(href, window.location).origin !== window.location.origin) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer nofollow";
+      }
+    } else if (href.startsWith("/uploads/") && path) a.setAttribute("href", `/${path}${href}`);
+    else if (!absolute.test(href) && ref) {
+      const hash = href.includes("#") ? href.slice(href.indexOf("#")) : "";
+      a.setAttribute("href", `/${path}/-/blob/${encPath(ref)}/${encPath(join(dir, local(href)))}${hash}`);
+    }
+  }
+  for (const img of body.querySelectorAll("img[src]")) {
+    const src = img.getAttribute("src");
+    img.loading = "lazy";
+    if (src.startsWith("/uploads/") && path) img.setAttribute("src", `/${path}${src}`);
+    else if (!absolute.test(src) && ref) img.setAttribute("src", `/api/v4/projects/${projectId}/repository/files/${encodeURIComponent(join(dir, local(src)))}/raw?ref=${encodeURIComponent(ref)}`);
+  }
+  for (const box of body.querySelectorAll("input")) {
+    if (box.type === "checkbox") box.disabled = true;
+    else box.remove();
+  }
+  for (const table of body.querySelectorAll("table")) {
+    const wrap = document.createElement("div");
+    wrap.className = "table-scroll";
+    table.replaceWith(wrap);
+    wrap.append(table);
+  }
+  return body.innerHTML;
+}

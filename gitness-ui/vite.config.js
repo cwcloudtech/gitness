@@ -1,0 +1,24 @@
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+const api = process.env.GITNESS_API_URL || "http://localhost:8080";
+
+// The paths which nginx also gives to the API (.docker/nginx/default.conf.template).
+const toApi = [
+  "^/(api|v1)/",
+  "^/(.*/)?uploads/([0-9a-f]{32}/|-/)",
+  "^/.*\\.git/(info|git-upload-pack|git-receive-pack|gitlab-lfs)",
+  "^/.*/-/(raw|archive)/",
+  "^/.*/-/jobs/\\d+/(artifacts/(download|raw|file)|raw)",
+  "^/-/(health|liveness|readiness)$",
+  "^/openapi.json$",
+];
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: Number(process.env.PORT) || 3000,
+    proxy: Object.fromEntries(toApi.map((path) => [path, { target: api }])),
+  },
+  build: { outDir: "build", target: "es2022" },
+});

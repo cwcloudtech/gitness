@@ -1,0 +1,152 @@
+import { Component, Suspense, useEffect, useMemo } from "react";
+import { Navigate, useLocation, useNavigationType } from "react-router-dom";
+import { t } from "./i18n";
+import Layout from "./layout/Layout";
+import { admin, explore, groupMenu, projectMenu, userSettings, yourWork } from "./layout/menus";
+import { groupLevel, projectLevel } from "./lib/access";
+import { enc, whenSignedOut } from "./lib/api";
+import { usePage } from "./lib/page";
+import { language } from "./lib/preferences";
+import { setUser, useUser } from "./lib/session";
+import { useApi } from "./lib/useApi";
+import { UserPage, find, groupRoutes, legacy, parse, projectRoutes, rootRoutes } from "./routes";
+import { Failure, Skeleton } from "./ui/bits";
+import { Button } from "./ui/controls";
+import { Toasts } from "./ui/toast";
+
+whenSignedOut(() => setUser(null));
+
+/** A page which breaks doesn't take the others down. A missing file means that a new version is out. */
+class Boundary extends Component {
+  state = {};
+  static getDerivedStateFromError = (error) => ({ error });
+  componentDidUpdate(old) {
+    if (this.state.error && old.at !== this.props.at) this.setState({ error: undefined });
+  }
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    const outdated = /dynamically imported module|importing a module/i.test(error.message);
+    return (
+      <div className="empty" role="alert">
+        <h2>{outdated ? t("A new version is available") : t("This page has a problem")}</h2>
+        {!outdated && <p>{error.message}</p>}
+        <Button kind="confirm" onClick={() => window.location.reload()}>{t("Reload the page")}</Button>
+      </div>
+    );
+  }
+}
+
+const SignInFirst = () => {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to="/users/sign_in" replace state={{ from: pathname + search + hash }} />;
+};
+
+function Missing({ error }) {
+  usePage(t("Page not found"));
+  return <Failure error={error || { status: 404 }} />;
+}
+
+/** What doesn't exist may only be hidden: signing in may show it. */
+const Unknown = ({ error, menu }) => {
+  const user = useUser();
+  if (!user && (!error || error.status === 404 || error.status === 401)) return <SignInFirst />;
+  return <Layout menu={menu || yourWork()}><Missing error={error} /></Layout>;
+};
+
+const Show = ({ found, ...props }) => {
+  const { pathname } = useLocation();
+  if (!found) return <Missing />;
+  return (
+    <Boundary at={pathname}>
+      <Suspense fallback={<Skeleton />}><found.Page {...found.params} {...found.options} {...props} /></Suspense>
+    </Boundary>
+  );
+};
+
+const trail = (path, last) => {
+  const parts = path.split("/");
+  return parts.map((name, i) => [i === parts.length - 1 && last ? last : name, `/groups/${parts.slice(0, i + 1).join("/")}`]);
+};
+
+const Loading = () => <Layout menu={yourWork()}><Skeleton /></Layout>;
+
+function ProjectArea({ full, rest, fallback }) {
+  const user = useUser();
+  const { pathname, search, hash } = useLocation();
+  const { data: project, error, reload, setData } = useApi(`/projects/${enc(full)}`, { license: true });
+  if (error) {
+    if (error.status === 404 && fallback) return fallback;
+    return <Unknown error={error} />;
+  }
+  if (!project) return <Loading />;
+  if (project.path_with_namespace !== full) {
+    // Renamed, or not written with the same case.
+    return <Navigate replace to={pathname.replace(encodeURI(full), project.path_with_namespace) + search + hash} />;
+  }
+  const at = `/${full}/-`;
+  return (
+    <Layout menu={projectMenu(project, user)} project={project} base={[...trail(project.namespace.full_path, project.namespace.name), [project.name, `/${full}`]]}>
+      <Show found={find(projectRoutes, rest)} project={project} scope={`/projects/${project.id}`} at={at} name={full} level={projectLevel(project, user)} user={user} reloadProject={reload} setProject={setData} />
+    </Layout>
+  );
+}
+
+function GroupArea({ full, rest }) {
+  const user = useUser();
+  const { data: group, error, reload } = useApi(`/groups/${enc(full)}`, { with_projects: false });
+  const mine = useApi(group && user && !user.is_admin && `/groups/${group.id}/members/all`, { query: user?.username });
+  if (error) return <Unknown error={error} />;
+  if (!group) return <Loading />;
+  const member = mine.data?.find((m) => m.id === user.id);
+  return (
+    <Layout menu={groupMenu(group, user, member)} group={group} base={trail(full, group.name)}>
+      <Show found={find(groupRoutes, rest)} group={group} scope={`/groups/${group.id}`} at={`/groups/${full}/-`} name={full} level={groupLevel(group, user, member)} user={user} reloadGroup={reload} />
+    </Layout>
+  );
+}
+
+/** /name: a user or a group. /a/b: a project or a group. */
+function NamespaceArea({ full }) {
+  const single = !full.includes("/");
+  const { pathname, search, hash } = useLocation();
+  const users = useApi(single ? "/users" : null, { username: full });
+  if (single) {
+    if (!users.data && !users.error) return <Loading />;
+    return users.data?.[0] ? <Layout menu={yourWork()}><Show found={{ Page: UserPage, params: {} }} person={users.data[0]} /></Layout> : <GroupArea full={full} rest="/" />;
+  }
+  const old = legacy(pathname);
+  return <ProjectArea full={full} rest="/" fallback={old ? <Navigate replace to={old + search + hash} /> : <GroupArea full={full} rest="/" />} />;
+}
+
+const menus = { work: yourWork, explore, settings: userSettings, admin };
+
+function Root({ rest }) {
+  const user = useUser();
+  const found = find(rootRoutes, rest);
+  const { open, menu, bare } = found.options;
+  if (!user && !open) return <SignInFirst />;
+  if (menu === "admin" && !user.is_admin) return <Unknown error={{ status: 403 }} />;
+  if (bare) return <Show found={found} />;
+  const items = user || menu !== "work" ? (menus[menu] || yourWork)() : explore();
+  return <Layout menu={items}><Show found={found} user={user} /></Layout>;
+}
+
+export default function App() {
+  const { pathname } = useLocation();
+  const type = useNavigationType();
+  const lang = language.use();
+  const { kind, full, rest } = useMemo(() => parse(pathname), [pathname]);
+  useEffect(() => {
+    if (type !== "POP") window.scrollTo(0, 0);
+  }, [pathname, type]);
+  return (
+    <div key={lang}>
+      {kind === "root" && <Root rest={rest} />}
+      {kind === "project" && <ProjectArea key={full} full={full} rest={rest} />}
+      {kind === "group" && <GroupArea key={full} full={full} rest={rest} />}
+      {kind === "namespace" && <NamespaceArea key={full} full={full} />}
+      <Toasts />
+    </div>
+  );
+}

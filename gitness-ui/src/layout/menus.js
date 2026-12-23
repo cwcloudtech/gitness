@@ -1,0 +1,118 @@
+import {
+  FiActivity, FiBox, FiCheckSquare, FiClock, FiCloud, FiCode, FiCpu, FiFolder, FiGitMerge, FiGrid, FiKey, FiLock, FiMessageSquare,
+  FiMonitor, FiPlay, FiServer, FiSettings, FiShield, FiSliders, FiTag, FiUser, FiUsers, FiZap,
+} from "react-icons/fi";
+import { t } from "../i18n";
+import { MAINTAINER, groupLevel, projectLevel } from "../lib/access";
+
+// A menu: {label, icon, to} or {label, icon, items: [[label, to, also]]}. `also` is a regexp of the
+// other addresses for which the entry is the current one.
+
+export const yourWork = () => ({
+  title: t("Your work"),
+  menus: [
+    { label: t("Projects"), icon: FiBox, to: "/dashboard/projects" },
+    { label: t("Groups"), icon: FiUsers, to: "/dashboard/groups" },
+    { label: t("Issues"), icon: FiCheckSquare, to: "/dashboard/issues" },
+    { label: t("Merge requests"), icon: FiGitMerge, to: "/dashboard/merge_requests" },
+    { label: t("To-Do List"), icon: FiClock, to: "/dashboard/todos" },
+    { label: t("Activity"), icon: FiActivity, to: "/dashboard/activity" },
+    { label: t("AI assistant"), icon: FiMessageSquare, to: "/-/assistant" },
+  ],
+});
+
+export const explore = () => ({
+  title: t("Explore"),
+  menus: [
+    { label: t("Projects"), icon: FiBox, to: "/explore/projects" },
+    { label: t("Groups"), icon: FiUsers, to: "/explore/groups" },
+  ],
+});
+
+export const userSettings = () => ({
+  title: t("User settings"),
+  menus: [
+    { label: t("Profile"), icon: FiUser, to: "/-/user_settings/profile" },
+    { label: t("Account and two-factor authentication"), icon: FiShield, to: "/-/profile/account" },
+    { label: t("Password"), icon: FiLock, to: "/-/user_settings/password/edit" },
+    { label: t("Access tokens"), icon: FiKey, to: "/-/user_settings/personal_access_tokens" },
+    { label: t("SSH keys"), icon: FiKey, to: "/-/user_settings/ssh_keys" },
+    { label: t("Active sessions"), icon: FiMonitor, to: "/-/user_settings/active_sessions" },
+    { label: t("Preferences"), icon: FiSliders, to: "/-/profile/preferences" },
+    { label: t("AI subscriptions"), icon: FiZap, to: "/-/user_settings/ai_subscriptions" },
+  ],
+});
+
+export const admin = () => ({
+  title: t("Admin area"),
+  menus: [
+    { label: t("Overview"), icon: FiGrid, to: "/admin" },
+    { label: t("Projects"), icon: FiBox, to: "/admin/projects" },
+    { label: t("Users"), icon: FiUsers, to: "/admin/users" },
+    { label: t("Groups"), icon: FiFolder, to: "/admin/groups" },
+    { label: t("Runners"), icon: FiServer, to: "/admin/runners" },
+    { label: t("CI/CD variables"), icon: FiCpu, to: "/admin/application_settings/ci_cd" },
+  ],
+});
+
+export const projectMenu = (project, user) => {
+  const at = `/${project.path_with_namespace}`;
+  const level = projectLevel(project, user);
+  const ref = encodeURIComponent(project.default_branch || "main").replaceAll("%2F", "/");
+  return {
+    title: t("Project"),
+    context: { ...project, to: at },
+    menus: [
+      { label: t("Manage"), icon: FiUsers, items: [[t("Activity"), `${at}/activity`], user && [t("Members"), `${at}/-/project_members`], [t("Labels"), `${at}/-/labels`]] },
+      {
+        label: t("Plan"), icon: FiCheckSquare, hidden: !project.issues_enabled,
+        items: [[t("Issues"), `${at}/-/issues`, "work_items"], [t("Issue boards"), `${at}/-/boards`], [t("Milestones"), `${at}/-/milestones`]],
+      },
+      {
+        label: t("Code"), icon: FiCode,
+        items: [
+          project.merge_requests_enabled && [t("Merge requests"), `${at}/-/merge_requests`],
+          [t("Repository"), `${at}/-/tree/${ref}`, "tree|blob|blame|edit|new"],
+          [t("Branches"), `${at}/-/branches`],
+          [t("Commits"), `${at}/-/commits/${ref}`, "commits?"],
+          [t("Tags"), `${at}/-/tags`],
+          [t("Compare revisions"), `${at}/-/compare`],
+        ],
+      },
+      {
+        label: t("Build"), icon: FiPlay, hidden: !project.jobs_enabled,
+        items: [[t("Pipelines"), `${at}/-/pipelines`], [t("Jobs"), `${at}/-/jobs`], [t("Pipeline schedules"), `${at}/-/pipeline_schedules`], [t("Artifacts"), `${at}/-/artifacts`]],
+      },
+      { label: t("Deploy"), icon: FiTag, items: [[t("Releases"), `${at}/-/releases`]] },
+      { label: t("Operate"), icon: FiCloud, items: [[t("Environments"), `${at}/-/environments`]] },
+      {
+        label: t("Settings"), icon: FiSettings, hidden: level < MAINTAINER,
+        items: [
+          [t("General"), `${at}/edit`],
+          [t("Access tokens"), `${at}/-/settings/access_tokens`],
+          [t("Webhooks"), `${at}/-/hooks`],
+          [t("Repository"), `${at}/-/settings/repository`],
+          [t("Merge requests"), `${at}/-/settings/merge_requests`],
+          [t("CI/CD"), `${at}/-/settings/ci_cd`],
+        ],
+      },
+    ],
+  };
+};
+
+export const groupMenu = (group, user, level) => {
+  const at = `/groups/${group.full_path}`;
+  return {
+    title: t("Group"),
+    context: { ...group, to: at },
+    menus: [
+      { label: t("Manage"), icon: FiUsers, items: [user && [t("Members"), `${at}/-/group_members`], [t("Labels"), `${at}/-/labels`]] },
+      { label: t("Plan"), icon: FiCheckSquare, items: [[t("Issues"), `${at}/-/issues`], [t("Milestones"), `${at}/-/milestones`]] },
+      { label: t("Code"), icon: FiCode, items: [[t("Merge requests"), `${at}/-/merge_requests`]] },
+      {
+        label: t("Settings"), icon: FiSettings, hidden: groupLevel(group, user, level) < MAINTAINER,
+        items: [[t("General"), `${at}/-/edit`], [t("Access tokens"), `${at}/-/settings/access_tokens`], [t("CI/CD"), `${at}/-/settings/ci_cd`], [t("Runners"), `${at}/-/runners`]],
+      },
+    ],
+  };
+};
