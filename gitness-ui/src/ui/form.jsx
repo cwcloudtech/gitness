@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
 import { t } from "../i18n";
 import { Button, Select } from "./controls";
-import { attempt, doneText } from "./toast";
+import { doneText } from "./done";
+import { attempt } from "./toast";
 
 /**
  * A field. type: any type of <input>, or textarea, select, checkbox, radio, check-list.
@@ -50,9 +51,9 @@ export function Field({ name, label, type = "text", value, onChange, options = [
 /**
  * A whole form from its description: fields = [{name, label, type, …}], a function of the values when
  * some depend on others. onSubmit may throw: a toast shows its message.
- * A green toast tells what was sent, unless quiet.
+ * A green toast tells what was done, unless quiet: `done`, or a sentence from the label of the button.
  */
-export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit, onCancel, danger, children, inline, quiet }) {
+export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit, onCancel, danger, children, inline, quiet, done }) {
   const [form, setForm] = useState(values);
   const [busy, setBusy] = useState(false);
   const set = (name, value) => setForm((f) => ({ ...f, [name]: value }));
@@ -61,7 +62,7 @@ export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit
     e.preventDefault();
     e.stopPropagation();
     setBusy(true);
-    await attempt(() => onSubmit(form, () => setForm(values)), quiet ? "" : doneText(submit));
+    await attempt(() => onSubmit(form, () => setForm(values)), quiet ? "" : done ?? doneText(submit));
     setBusy(false);
   };
   return (

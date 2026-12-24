@@ -9,6 +9,7 @@ import { useApi } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Loaded, PageHead, Skeleton, Time, UserLink } from "../ui/bits";
 import { Action, Button, Dropdown, MenuItem } from "../ui/controls";
 import { Discussions } from "../ui/discussion";
+import { doneText } from "../ui/done";
 import { ItemReactions } from "../ui/reactions";
 import { Form } from "../ui/form";
 import { ItemList } from "../ui/items";
@@ -33,8 +34,8 @@ export function Issues({ project, scope, at, name, level, user }) {
           <>
             <span>{tn(iids.length, "{n} issue selected", "{n} issues selected")}</span>
             <LabelPicker scope={scope} label={t("Add a label")} small onPick={(l) => attempt(each(iids, { add_labels: l.name }, done))} />
-            <Action small run={each(iids, { state_event: "close" }, done)}>{t("Close")}</Action>
-            <Action small run={each(iids, { state_event: "reopen" }, done)}>{t("Reopen")}</Action>
+            <Action small done={t("Issue successfully closed")} run={each(iids, { state_event: "close" }, done)}>{t("Close")}</Action>
+            <Action small done={t("Issue successfully reopened")} run={each(iids, { state_event: "reopen" }, done)}>{t("Reopen")}</Action>
           </>
         ))} />
     </>
@@ -129,7 +130,7 @@ export function Issue({ project, scope, at, name, iid, level, user }) {
               {level >= REPORTER && <MenuItem onClick={() => attempt(() => save({ confidential: !x.confidential }))}>{x.confidential ? t("Turn off confidentiality") : t("Turn on confidentiality")}</MenuItem>}
               {level >= REPORTER && <MenuItem onClick={() => attempt(() => save({ discussion_locked: !x.discussion_locked }))}>{x.discussion_locked ? t("Unlock discussion") : t("Lock discussion")}</MenuItem>}
               <MenuItem to={`${at}/branches/new?branch_name=${enc(`${iid}-${x.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60)}`)}`}>{t("Create a branch")}</MenuItem>
-              {level >= 50 && <MenuItem danger onClick={() => window.confirm(t("Delete this issue for good?")) && attempt(async () => { await api.del(`${scope}/issues/${iid}`); navigate(`${at}/issues`); })}>{t("Delete issue")}</MenuItem>}
+              {level >= 50 && <MenuItem danger onClick={() => window.confirm(t("Delete this issue for good?")) && attempt(async () => { await api.del(`${scope}/issues/${iid}`); navigate(`${at}/issues`); }, doneText(t("Delete issue")))}>{t("Delete issue")}</MenuItem>}
             </Dropdown>
           </div>
         )}

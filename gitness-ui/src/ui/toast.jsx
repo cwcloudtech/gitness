@@ -49,15 +49,12 @@ export const toast = {
  * Runs an action. When it changed something on the server, a green toast tells it, unless the action
  * already said something itself. `done`: the text, nothing when it's "".
  */
-export const tell = async (action, done = t("Saved")) => {
+export const tell = async (action, done = t("Changes successfully saved")) => {
   const [before, said] = [writes(), told];
   const value = await action();
   if (done && writes() !== before && told === said) toast.ok(done);
   return value;
 };
-
-/** The text of a green toast, from the one of the button. */
-export const doneText = (label) => (label ? t("{action}: done", { action: label }) : undefined);
 
 /** Runs an action, and tells how it went. Gives undefined when it fails, {ok, value} otherwise. */
 export const attempt = async (action, done) => {

@@ -33,7 +33,7 @@ export function ProjectCi({ project, scope, at, name, level, reloadProject }) {
   if (level < MAINTAINER) return <Denied />;
   const save = async (form) => {
     await api.put(scope, form);
-    toast.ok(t("Saved"));
+    toast.ok(t("Changes successfully saved"));
     reloadProject();
   };
   return (

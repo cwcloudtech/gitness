@@ -18,7 +18,7 @@ import { FilterBox } from "../ui/pickers";
 const isWeb = (url) => /^https?:\/\//i.test(url || "");
 const Open = ({ env }) => isWeb(env.external_url) && <Button small icon={FiExternalLink} href={env.external_url} target="_blank" rel="noopener noreferrer">{t("Open the site")}</Button>;
 
-const Stop = ({ env, scope, reload }) => <Action small icon={FiSquare} confirm={t("The environment {name} is stopped: its on_stop job runs.", { name: env.name })} run={async () => { await api.post(`${scope}/environments/${env.id}/stop`); reload(); }}>{t("Stop")}</Action>;
+const Stop = ({ env, scope, reload }) => <Action small icon={FiSquare} confirm={t("The environment {name} is stopped: its on_stop job runs.", { name: env.name })} done={t("Environment successfully stopped")} run={async () => { await api.post(`${scope}/environments/${env.id}/stop`); reload(); }}>{t("Stop")}</Action>;
 
 const tiers = ["production", "staging", "testing", "development", "other"];
 
@@ -56,7 +56,7 @@ export function Environments({ scope, at, name, level }) {
               <li className="row" key={e.id}>
                 <div className="grow"><div className="row-title"><Link to={`${at}/environments/${e.id}`}>{e.name}</Link>{e.tier && <Badge kind={e.tier === "production" ? "success" : "neutral"}>{e.tier}</Badge>}</div>
                   <div className="row-sub muted">{e.last_deployment ? <><span>#{e.last_deployment.iid}</span><span className="mono">{e.last_deployment.ref}</span><Link className="mono" to={`${at}/commit/${e.last_deployment.sha}`}>{e.last_deployment.sha?.slice(0, 8)}</Link><Time at={e.last_deployment.created_at} /></> : <span>{t("Never deployed")}</span>}</div></div>
-                <div className="actions"><Open env={e} />{can && <Button small onClick={() => setEditing(e)}>{t("Edit")}</Button>}{can && e.state !== "stopped" && <Stop env={e} scope={scope} reload={list.reload} />}{can && e.state === "stopped" && <Action small confirm={t("The environment is deleted.")} run={async () => { await api.del(`${scope}/environments/${e.id}`); list.reload(); }}>{t("Delete")}</Action>}</div>
+                <div className="actions"><Open env={e} />{can && <Button small onClick={() => setEditing(e)}>{t("Edit")}</Button>}{can && e.state !== "stopped" && <Stop env={e} scope={scope} reload={list.reload} />}{can && e.state === "stopped" && <Action small confirm={t("The environment is deleted.")} done={t("Environment successfully deleted")} run={async () => { await api.del(`${scope}/environments/${e.id}`); list.reload(); }}>{t("Delete")}</Action>}</div>
               </li>
             ))}
           </ul>
@@ -166,7 +166,7 @@ export function NewRelease({ project, scope, at, name, level }) {
   };
   return (
     <>
-      <PageHead title={title}>{editing && level >= MAINTAINER && <Action confirm={t("The release is deleted. Its tag stays.")} run={async () => { await api.del(`${scope}/releases/${enc(tag)}`); navigate(`${at}/releases`); }}>{t("Delete")}</Action>}</PageHead>
+      <PageHead title={title}>{editing && level >= MAINTAINER && <Action confirm={t("The release is deleted. Its tag stays.")} done={t("Release successfully deleted")} run={async () => { await api.del(`${scope}/releases/${enc(tag)}`); navigate(`${at}/releases`); }}>{t("Delete")}</Action>}</PageHead>
       <Card>
         <Form submit={editing ? t("Save changes") : t("Create release")} onSubmit={save} onCancel={() => navigate(-1)} values={{ tag_name: tag, name: old.data?.name || "", ref: project.default_branch, milestones: old.data?.milestones?.map((m) => m.title) || [] }}
           fields={[

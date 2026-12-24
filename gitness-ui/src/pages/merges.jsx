@@ -13,6 +13,7 @@ import { Action, Button, CopyButton, Dropdown, MenuItem, Modal, Select, Tabs } f
 import Diffs, { lineKey } from "../ui/Diff";
 import { ItemReactions } from "../ui/reactions";
 import { CommentForm, DiscussionList, Thread, useDiscussions } from "../ui/discussion";
+import { doneText } from "../ui/done";
 import { Field, Form } from "../ui/form";
 import { ItemList } from "../ui/items";
 import MarkdownEditor from "../ui/MarkdownEditor";
@@ -282,7 +283,7 @@ export function MergeRequest({ project, scope, at, name, iid, tab = "", level, u
           {can && mr.state !== "merged" && (
             <Dropdown align="right" title={t("More actions")} label={t("More")}>
               {open && <MenuItem onClick={() => attempt(() => save({ title: mr.draft ? mr.title.replace(/^\s*(\[draft\]|draft:|\(draft\))\s*/i, "") : `Draft: ${mr.title}` }))}>{mr.draft ? t("Mark as ready") : t("Mark as draft")}</MenuItem>}
-              <MenuItem onClick={() => attempt(toggle)}>{open ? t("Close merge request") : t("Reopen merge request")}</MenuItem>
+              <MenuItem onClick={() => attempt(toggle, doneText(open ? t("Close merge request") : t("Reopen merge request")))}>{open ? t("Close merge request") : t("Reopen merge request")}</MenuItem>
             </Dropdown>
           )}
         </div>
@@ -314,7 +315,7 @@ export function MergeRequest({ project, scope, at, name, iid, tab = "", level, u
       {tab === "commits" && <Loaded from={commits} empty={<Empty title={t("No commit")} />}>{(list) => <CommitList commits={list} at={at} page={commits.page} />}</Loaded>}
       {tab === "pipelines" && (
         <>
-          {can && <div className="toolbar"><span className="push" /><Action kind="confirm" done={t("The pipeline has started")} run={async () => { await api.post(`${url}/pipelines`); pipelines.reload(); }}>{t("Run pipeline")}</Action></div>}
+          {can && <div className="toolbar"><span className="push" /><Action kind="confirm" done={t("Pipeline successfully started")} run={async () => { await api.post(`${url}/pipelines`); pipelines.reload(); }}>{t("Run pipeline")}</Action></div>}
           <Loaded from={pipelines} empty={<Empty title={t("No pipeline ran for this merge request")} />}>{(list) => <PipelineTable pipelines={list} at={at} scope={scope} level={level} reload={pipelines.reload} />}</Loaded>
           <Pager page={pipelines.page} />
         </>

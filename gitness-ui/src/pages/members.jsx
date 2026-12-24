@@ -41,14 +41,14 @@ function Members({ scope, level, user, title, groups, reload, source }) {
   const tab = query.get("tab") || "members";
   const list = usePaged(`${scope}/members/all`, { query: query.get("search") });
   const can = level >= MAINTAINER;
-  const save = (m, body) => attempt(async () => { await api.put(`${scope}/members/${m.id}`, body); list.reload(); }, t("Saved"));
+  const save = (m, body) => attempt(async () => { await api.put(`${scope}/members/${m.id}`, body); list.reload(); }, t("Changes successfully saved"));
   const own = (m) => m.source_id == null || m.source_id === source;
   return (
     <>
       <PageHead title={title}>{can && <><Button onClick={() => setInviting("group")}>{t("Invite a group")}</Button><Button kind="confirm" onClick={() => setInviting("people")}>{t("Invite members")}</Button></>}</PageHead>
       <Tabs label={title} items={[["members", t("Members"), list.page?.total], ["groups", t("Groups"), groups?.length || undefined]].map(([k, label, count]) => ({ label, count, active: tab === k, onClick: () => setQuery({ tab: k }) }))} />
       {tab === "groups" ? (
-        groups?.length ? <ul className="rows">{groups.map((g) => <li className="row" key={g.group_id}><div className="grow"><Link to={`/groups/${g.group_full_path}`}>{g.group_full_path}</Link></div><Badge>{roleName(g.group_access_level)}</Badge>{g.expires_at && <span className="muted">{t("until {date}", { date: day(g.expires_at) })}</span>}{can && <Action small confirm={t("The members of {name} lose the access which this gave them.", { name: g.group_name })} run={async () => { await api.del(`${scope}/share/${g.group_id}`); reload(); }}>{t("Remove")}</Action>}</li>)}</ul>
+        groups?.length ? <ul className="rows">{groups.map((g) => <li className="row" key={g.group_id}><div className="grow"><Link to={`/groups/${g.group_full_path}`}>{g.group_full_path}</Link></div><Badge>{roleName(g.group_access_level)}</Badge>{g.expires_at && <span className="muted">{t("until {date}", { date: day(g.expires_at) })}</span>}{can && <Action small confirm={t("The members of {name} lose the access which this gave them.", { name: g.group_name })} done={t("Group successfully removed")} run={async () => { await api.del(`${scope}/share/${g.group_id}`); reload(); }}>{t("Remove")}</Action>}</li>)}</ul>
           : <Empty title={t("No group is invited")} />
       ) : (
         <>
@@ -65,7 +65,7 @@ function Members({ scope, level, user, title, groups, reload, source }) {
                         <td className="desktop-only">{own(m) ? t("Direct member") : t("Inherited")}</td>
                         <td>{can && own(m) && m.access_level <= level ? <Select aria-label={t("Role of {name}", { name: m.name })} value={m.access_level} onChange={(role) => save(m, { access_level: Number(role), expires_at: m.expires_at })} options={roleOptions(level)} /> : roleName(m.access_level)}</td>
                         <td>{can && own(m) ? <input type="date" aria-label={t("Expiration of {name}", { name: m.name })} defaultValue={m.expires_at || ""} onBlur={(e) => e.target.value !== (m.expires_at || "") && save(m, { access_level: m.access_level, expires_at: e.target.value })} /> : m.expires_at ? day(m.expires_at) : "—"}</td>
-                        <td className="nowrap">{own(m) && (can || m.id === user?.id) && <Action small confirm={m.id === user?.id ? t("You lose your access.") : t("{name} loses the access given here.", { name: m.name })} run={async () => { await api.del(`${scope}/members/${m.id}`); list.reload(); }}>{m.id === user?.id ? t("Leave") : t("Remove")}</Action>}</td>
+                        <td className="nowrap">{own(m) && (can || m.id === user?.id) && <Action small confirm={m.id === user?.id ? t("You lose your access.") : t("{name} loses the access given here.", { name: m.name })} done={t("Member successfully removed")} run={async () => { await api.del(`${scope}/members/${m.id}`); list.reload(); }}>{m.id === user?.id ? t("Leave") : t("Remove")}</Action>}</td>
                       </tr>
                     ))}
                   </tbody>

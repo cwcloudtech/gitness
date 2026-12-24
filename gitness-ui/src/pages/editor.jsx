@@ -132,7 +132,7 @@ function Lint({ project, gitRef, text }) {
   const res = state?.text === text ? state.res : null;
   return (
     <>
-      <div className="toolbar"><Action run={async () => setState({ text, res: await api.post(`/projects/${project.id}/ci/lint`, { content: text, ref: gitRef, include_jobs: true }) })}>{t("Validate")}</Action></div>
+      <div className="toolbar"><Action done="" run={async () => setState({ text, res: await api.post(`/projects/${project.id}/ci/lint`, { content: text, ref: gitRef, include_jobs: true }) })}>{t("Validate")}</Action></div>
       {res && (res.valid ? <Alert kind="success">{t("The configuration is valid.")}</Alert> : <Alert kind="danger"><ul>{res.errors.map((e) => <li key={e}>{e}</li>)}</ul></Alert>)}
       {res?.warnings?.length > 0 && <Alert kind="warning"><ul>{res.warnings.map((w) => <li key={w}>{w}</li>)}</ul></Alert>}
       {res?.jobs?.length > 0 && <Card title={t("Jobs")} count={res.jobs.length} flush><ul className="rows tight">{res.jobs.map((j) => <li className="row" key={j.name}><strong className="grow">{j.name}</strong><span className="muted">{j.stage}</span></li>)}</ul></Card>}

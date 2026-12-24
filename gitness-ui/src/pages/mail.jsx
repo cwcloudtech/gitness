@@ -40,7 +40,7 @@ export function Mail() {
     const { api_key, password, port, ...rest } = form;
     await api.put(`/v1/mail/providers/${p.id}`, { ...rest, ...(p.id === "smtp" && { port: Number(port) || 0 }), ...(api_key && { api_key }), ...(password && { password }) });
     setEditing(null);
-    toast.ok(t("Saved"));
+    toast.ok(t("Changes successfully saved"));
     refresh();
   };
   return (
@@ -66,13 +66,13 @@ export function Mail() {
                       {p.configured && <p className="muted">{p.id === "smtp" ? `${p.host}:${p.port}` : p.url || p.default_url}</p>}
                     </div>
                     <Button small onClick={() => setEditing(p)}>{p.configured ? t("Edit") : t("Set up")}</Button>
-                    {p.configured && <Action small confirm={t("{name} and its key are forgotten.", { name: p.name })} run={async () => { await api.del(`/v1/mail/providers/${p.id}`); refresh(); }}>{t("Remove")}</Action>}
+                    {p.configured && <Action small confirm={t("{name} and its key are forgotten.", { name: p.name })} done={t("Provider successfully removed")} run={async () => { await api.del(`/v1/mail/providers/${p.id}`); refresh(); }}>{t("Remove")}</Action>}
                   </li>
                 ))}
               </ul>
             </Card>
             <Card title={t("Sender")}>
-              <Form values={{ from_email: x.from_email, from_name: x.from_name, reply_to: x.reply_to }} onSubmit={async (form) => { await api.put("/v1/mail", form); toast.ok(t("Saved")); refresh(); }}
+              <Form values={{ from_email: x.from_email, from_name: x.from_name, reply_to: x.reply_to }} onSubmit={async (form) => { await api.put("/v1/mail", form); toast.ok(t("Changes successfully saved")); refresh(); }}
                 fields={[
                   { name: "from_email", label: t("Address"), type: "email", placeholder: x.default_from, hint: t("Your provider has to accept this address or its domain.") },
                   { name: "from_name", label: t("Name"), placeholder: "gitness", hint: t("The notifications show the name of who did it instead.") },
@@ -86,7 +86,7 @@ export function Mail() {
               </Card>
             )}
             <Card title={t("Confirmation of the addresses")}>
-              <Form values={{ mode: x.email_confirmation_setting }} onSubmit={async ({ mode }) => { await api.put("/application/settings", { email_confirmation_setting: mode }); toast.ok(t("Saved")); refresh(); }}
+              <Form values={{ mode: x.email_confirmation_setting }} onSubmit={async ({ mode }) => { await api.put("/application/settings", { email_confirmation_setting: mode }); toast.ok(t("Changes successfully saved")); refresh(); }}
                 fields={[{ name: "mode", type: "radio", label: t("When someone registers"), options: [
                   ["off", t("No confirmation")],
                   ["soft", t("Within three days"), t("The account works at once, then stops until the address is confirmed.")],

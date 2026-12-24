@@ -15,7 +15,7 @@ export function Notifications() {
   const { config } = session.use();
   const mine = useApi("/notification_settings");
   const others = useApi("/v1/notification_settings");
-  const save = (body) => attempt(async () => { await api.put("/notification_settings", body); mine.reload(); }, t("Saved"));
+  const save = (body) => attempt(async () => { await api.put("/notification_settings", body); mine.reload(); }, t("Changes successfully saved"));
   return (
     <>
       <PageHead title={title} sub={t("Which e-mails you receive.")} />

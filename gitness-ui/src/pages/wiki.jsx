@@ -152,7 +152,7 @@ export function Wiki({ project, scope, at, name, level, rest = "" }) {
         <Button to={`${url}/history`}>{t("Page history")}</Button>
         {cloneButton}
         {can && !version && <><Button to={`${url}/edit`}>{t("Edit")}</Button><Button kind="confirm" to={`${base}/new`}>{t("New page")}</Button>
-          <Action confirm={t("The page {name} is deleted. Its history stays in the repository of the wiki.", { name: page.title })} confirmLabel={t("Delete page")} run={async () => { await api.del(`${scope}/wikis/${enc(slug)}`); list.reload(); navigate(`${base}/pages`); }}>{t("Delete")}</Action></>}
+          <Action confirm={t("The page {name} is deleted. Its history stays in the repository of the wiki.", { name: page.title })} confirmLabel={t("Delete page")} done={t("Page successfully deleted")} run={async () => { await api.del(`${scope}/wikis/${enc(slug)}`); list.reload(); navigate(`${base}/pages`); }}>{t("Delete")}</Action></>}
       </PageHead>
       {version && <Alert>{t("This is an old version of the page.")} <Link to={url}>{t("See the latest one")}</Link></Alert>}
       <div className="with-side">

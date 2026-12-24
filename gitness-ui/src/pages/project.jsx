@@ -15,7 +15,7 @@ import { Events } from "../ui/events";
 import { NotificationPicker } from "../ui/notifications";
 import { RefPicker } from "../ui/pickers";
 import { FileTable, LastCommit, Readme } from "../ui/repository";
-import { doneText } from "../ui/toast";
+import { doneText } from "../ui/done";
 
 export function ById({ id }) {
   const { data, error } = useApi(`/projects/${id}`);

@@ -87,6 +87,7 @@ export const rootRoutes = [
   ["/admin/ips", audit("Ips"), { menu: "admin" }],
   ["/admin/audit", audit("Audit"), { menu: "admin" }],
   ["/admin/mail", mail("Mail"), { menu: "admin" }],
+  ["/admin/application_settings/integrations/*", integrations("InstanceIntegrations"), { menu: "admin" }],
   ["/admin/application_settings/*", admin("InstanceCi"), { menu: "admin" }],
 ];
 

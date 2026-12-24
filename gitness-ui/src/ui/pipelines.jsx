@@ -29,8 +29,8 @@ const Stages = ({ id, scope, at, updated }) => {
 
 export const pipelineActions = (p, scope, reload, small) => (
   <>
-    {["failed", "canceled"].includes(p.status) && <Action small={small} icon={FiRefreshCw} title={t("Retry")} aria-label={t("Retry pipeline {id}", { id: p.id })} run={async () => { await api.post(`${scope}/pipelines/${p.id}/retry`); reload(); }}>{small ? null : t("Retry")}</Action>}
-    {isActive(p.status) && <Action small={small} icon={FiSlash} title={t("Cancel")} aria-label={t("Cancel pipeline {id}", { id: p.id })} run={async () => { await api.post(`${scope}/pipelines/${p.id}/cancel`); reload(); }}>{small ? null : t("Cancel pipeline")}</Action>}
+    {["failed", "canceled"].includes(p.status) && <Action small={small} icon={FiRefreshCw} title={t("Retry")} aria-label={t("Retry pipeline {id}", { id: p.id })} done={t("Pipeline successfully started")} run={async () => { await api.post(`${scope}/pipelines/${p.id}/retry`); reload(); }}>{small ? null : t("Retry")}</Action>}
+    {isActive(p.status) && <Action small={small} icon={FiSlash} title={t("Cancel")} aria-label={t("Cancel pipeline {id}", { id: p.id })} done={t("Pipeline successfully canceled")} run={async () => { await api.post(`${scope}/pipelines/${p.id}/cancel`); reload(); }}>{small ? null : t("Cancel pipeline")}</Action>}
   </>
 );
 
@@ -52,7 +52,7 @@ export const PipelineTable = ({ pipelines, at, scope, level, reload }) => (
 
 /** Plays, retries or cancels a job, according to its state. */
 export function JobAction({ job, scope, reload, small = true, labels }) {
-  const act = (action, Icon, label, body) => <Action small={small} icon={Icon} title={label} aria-label={`${label}: ${job.name}`} run={async () => reload(await api.post(`${scope}/jobs/${job.id}/${action}`, body))}>{labels ? label : null}</Action>;
+  const act = (action, Icon, label, body) => <Action small={small} icon={Icon} title={label} aria-label={`${label}: ${job.name}`} done={action === "cancel" ? t("Job successfully canceled") : t("Job successfully started")} run={async () => reload(await api.post(`${scope}/jobs/${job.id}/${action}`, body))}>{labels ? label : null}</Action>;
   if (["manual", "scheduled"].includes(job.status)) return act("play", FiPlay, t("Run"));
   if (isActive(job.status)) return act("cancel", FiSlash, t("Cancel"), { force: job.status === "canceling" });
   if (["success", "failed", "canceled"].includes(job.status)) return act("retry", FiRefreshCw, t("Retry"));

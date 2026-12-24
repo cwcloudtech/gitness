@@ -22,7 +22,7 @@ export function Profile() {
     <>
       <PageHead title={t("Profile")} sub={`@${user.username} · ${user.email}`} />
       <Card>
-        <Form submit={t("Update profile settings")} onSubmit={async (form) => { const next = await api.put("/v1/user", form); session.set((s) => ({ ...s, user: next })); toast.ok(t("Saved")); }}
+        <Form submit={t("Update profile settings")} onSubmit={async (form) => { const next = await api.put("/v1/user", form); session.set((s) => ({ ...s, user: next })); toast.ok(t("Changes successfully saved")); }}
           values={Object.fromEntries(["name", "public_email", "job_title", "location", "website_url", "bio"].map((k) => [k, user[k] || ""]))}
           fields={[
             { name: "name", label: t("Full name"), required: true, autoComplete: "name" },
@@ -92,7 +92,7 @@ export function SshKeys() {
       </Card>
       <Card title={t("Your SSH keys")} count={list.data?.length} flush>
         <Loaded from={list} lines={2} empty={<Empty title={t("No SSH key yet")} />}>
-          {(keys) => <ul className="rows">{keys.map((k) => <li className="row" key={k.id}><div className="grow"><strong>{k.title}</strong><p className="muted mono ellipsis">{k.key}</p></div><span className="muted">{k.last_used_at ? <>{t("Last used")} <Time at={k.last_used_at} /></> : t("Never used")}</span><Action small confirm={t("This key can't be used anymore.")} run={async () => { await api.del(`/user/keys/${k.id}`); list.reload(); }}>{t("Remove")}</Action></li>)}</ul>}
+          {(keys) => <ul className="rows">{keys.map((k) => <li className="row" key={k.id}><div className="grow"><strong>{k.title}</strong><p className="muted mono ellipsis">{k.key}</p></div><span className="muted">{k.last_used_at ? <>{t("Last used")} <Time at={k.last_used_at} /></> : t("Never used")}</span><Action small confirm={t("This key can't be used anymore.")} done={t("Key successfully deleted")} run={async () => { await api.del(`/user/keys/${k.id}`); list.reload(); }}>{t("Remove")}</Action></li>)}</ul>}
         </Loaded>
       </Card>
     </>
@@ -112,7 +112,7 @@ export function Sessions() {
     <>
       <PageHead title={t("Active sessions")} sub={t("The devices where your account is signed in. Close the ones you don't know.")} />
       <Loaded from={list}>
-        {(rows) => <ul className="rows">{rows.map((s) => <li className="row" key={s.id}><FiMonitor aria-hidden /><div className="grow"><div className="row-title"><strong>{browser(s.user_agent)}</strong>{s.current && <Badge kind="success">{t("This session")}</Badge>}</div><div className="row-sub muted"><span>{s.ip}</span><span>{t("signed in")} <Time at={s.created_at} /></span><span>{t("last seen")} <Time at={s.last_seen_at} /></span></div></div>{!s.current && <Action small confirm={t("This device is signed out.")} run={async () => { await api.del(`/v1/sessions/${s.id}`); list.reload(); }}>{t("Close")}</Action>}</li>)}</ul>}
+        {(rows) => <ul className="rows">{rows.map((s) => <li className="row" key={s.id}><FiMonitor aria-hidden /><div className="grow"><div className="row-title"><strong>{browser(s.user_agent)}</strong>{s.current && <Badge kind="success">{t("This session")}</Badge>}</div><div className="row-sub muted"><span>{s.ip}</span><span>{t("signed in")} <Time at={s.created_at} /></span><span>{t("last seen")} <Time at={s.last_seen_at} /></span></div></div>{!s.current && <Action small confirm={t("This device is signed out.")} done={t("Session successfully closed")} run={async () => { await api.del(`/v1/sessions/${s.id}`); list.reload(); }}>{t("Close")}</Action>}</li>)}</ul>}
       </Loaded>
     </>
   );
@@ -165,7 +165,7 @@ export function Preferences() {
         </div>
       </Card>
       <Card title={t("Language")}>
-        <Field type="select" icon={FiGlobe} heading={t("Language")} label={t("Language")} value={lang} onChange={async (v) => { api.put("/v1/user", { preferred_language: { zh: "zh_CN" }[v] || v }).catch(() => {}); await setLang(v); toast.ok(t("Saved")); }} options={Object.entries(LANGUAGES)} />
+        <Field type="select" icon={FiGlobe} heading={t("Language")} label={t("Language")} value={lang} onChange={async (v) => { api.put("/v1/user", { preferred_language: { zh: "zh_CN" }[v] || v }).catch(() => {}); await setLang(v); toast.ok(t("Changes successfully saved")); }} options={Object.entries(LANGUAGES)} />
       </Card>
     </>
   );
@@ -189,7 +189,7 @@ export function Account() {
       <Loaded from={list} lines={3}>
         {() => (
           <Card title={t("Authenticators")} flush>
-            {methods.length ? <ul className="rows">{methods.map((m) => <li className="row" key={m.id}><div className="grow"><strong>{m.name || t("Authenticator app")}</strong> {m.confirmed === false && <Badge kind="warning">{t("Not confirmed")}</Badge>}<p className="muted"><Time at={m.created_at} />{m.confirmed && ` · ${tn(m.recovery_codes_left, "{n} recovery code left", "{n} recovery codes left")}`}</p></div><Action small confirm={t("Your password alone signs you in when no authenticator is left.")} run={async () => { await api.del(`/v1/mfa/${m.id}`); await refresh(); }}>{t("Remove")}</Action></li>)}</ul> : <p className="muted pad">{t("Two-factor authentication is off.")}</p>}
+            {methods.length ? <ul className="rows">{methods.map((m) => <li className="row" key={m.id}><div className="grow"><strong>{m.name || t("Authenticator app")}</strong> {m.confirmed === false && <Badge kind="warning">{t("Not confirmed")}</Badge>}<p className="muted"><Time at={m.created_at} />{m.confirmed && ` · ${tn(m.recovery_codes_left, "{n} recovery code left", "{n} recovery codes left")}`}</p></div><Action small confirm={t("Your password alone signs you in when no authenticator is left.")} done={t("Two-factor authentication successfully updated")} run={async () => { await api.del(`/v1/mfa/${m.id}`); await refresh(); }}>{t("Remove")}</Action></li>)}</ul> : <p className="muted pad">{t("Two-factor authentication is off.")}</p>}
           </Card>
         )}
       </Loaded>

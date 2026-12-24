@@ -66,7 +66,7 @@ function View({ skill, path, base, project, at, name, can }) {
     <>
       <PageHead title={skill.name} sub={skill.description}>
         {can && <Button to={`${base}/edit/${enc(skill.name)}`}>{t("Edit")}</Button>}
-        {can && <Action confirm={project ? t("The skill {name} and the links to it are deleted from the repository.", { name: skill.name }) : t("The skill {name} is deleted. The projects which have it keep it until their skills are updated.", { name: skill.name })} run={remove}>{t("Delete")}</Action>}
+        {can && <Action confirm={project ? t("The skill {name} and the links to it are deleted from the repository.", { name: skill.name }) : t("The skill {name} is deleted. The projects which have it keep it until their skills are updated.", { name: skill.name })} done={t("Skill successfully deleted")} run={remove}>{t("Delete")}</Action>}
       </PageHead>
       {skill.error && <Alert kind="warning">{t("The AI agents can't read this skill: {error}", { error: skill.error })}</Alert>}
       <Card title={skill.path ? <Link className="mono" to={`${at}/blob/${encPath(project.default_branch)}/${encPath(skill.path)}`}>{skill.path}</Link> : t("Instructions")} sub={<Origin skill={skill} />}>
@@ -131,7 +131,7 @@ function GroupConfig({ path, can, config, reload, full }) {
   if (!can && !config.content) return null;
   return (
     <Card title={t("Skills from elsewhere")} sub={inherited ? t("From the group {name}", { name: config.group }) : undefined}
-      actions={can && !open && <><Button small onClick={() => setOpen(true)}>{config.content ? t("Edit the sources") : t("Add sources")}</Button>{config.content && !inherited && <Action small confirm={t("The new projects of the group won't get this pollen.yaml anymore.")} run={async () => { await api.del(path); reload(); }}>{t("Delete")}</Action>}</>}>
+      actions={can && !open && <><Button small onClick={() => setOpen(true)}>{config.content ? t("Edit the sources") : t("Add sources")}</Button>{config.content && !inherited && <Action small confirm={t("The new projects of the group won't get this pollen.yaml anymore.")} done={t("File successfully deleted")} run={async () => { await api.del(path); reload(); }}>{t("Delete")}</Action>}</>}>
       {open ? (
         <Form values={{ content: config.content || example() }} submit={t("Save changes")} onCancel={() => setOpen(false)} onSubmit={async (form) => { await api.put(path, form); setOpen(false); reload(); }}
           fields={[{ name: "content", label: "pollen.yaml", type: "textarea", rows: 14, className: "mono", spellCheck: false, dir: "ltr" }]} />

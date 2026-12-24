@@ -35,7 +35,7 @@ export function Variables({ path, environments }) {
                   <td><span className="mono">{v.key}</span> <CopyButton text={v.key} title={t("Copy key")} /><div className="badges">{v.variable_type === "file" && <Badge>{t("File")}</Badge>}{v.protected && <Badge>{t("Protected")}</Badge>}{v.hidden ? <Badge>{t("Hidden")}</Badge> : v.masked && <Badge>{t("Masked")}</Badge>}{!v.raw && <Badge>{t("Expanded")}</Badge>}</div>{v.description && <p className="muted">{v.description}</p>}</td>
                   <td className="mono value">{shown && !v.hidden && v.value != null ? v.value : "•••••"}{v.value != null && !v.hidden && <CopyButton text={v.value} title={t("Copy value")} />}</td>
                   {environments && <td>{v.environment_scope === "*" ? t("All (default)") : v.environment_scope}</td>}
-                  <td className="nowrap"><div className="actions"><Button small onClick={() => setEditing(v)}>{t("Edit")}</Button><Action small confirm={t("The variable {name} is deleted.", { name: v.key })} run={async () => { await api.del(url(v)); list.reload(); }}>{t("Delete")}</Action></div></td>
+                  <td className="nowrap"><div className="actions"><Button small onClick={() => setEditing(v)}>{t("Edit")}</Button><Action small confirm={t("The variable {name} is deleted.", { name: v.key })} done={t("Variable successfully deleted")} run={async () => { await api.del(url(v)); list.reload(); }}>{t("Delete")}</Action></div></td>
                 </tr>
               ))}
             </tbody>

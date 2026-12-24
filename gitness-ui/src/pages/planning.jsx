@@ -128,7 +128,7 @@ export function Milestone({ scope, at, name, iid, level }) {
   return (
     <>
       <PageHead title={m.title} sub={<><Badge kind={m.state === "active" ? "success" : "info"}>{m.state === "active" ? t("Open") : t("Closed")}</Badge>{isLate(m) && <Badge kind="danger">{t("Expired")}</Badge>} <Dates of={m} /></>}>
-        {level >= REPORTER && <><Button onClick={() => setEditing(true)}>{t("Edit")}</Button><Action run={async () => { await api.put(url, { state_event: m.state === "active" ? "close" : "activate" }); found.reload(); }}>{m.state === "active" ? t("Close milestone") : t("Reopen milestone")}</Action><Action confirm={t("The milestone is deleted. Its issues and its merge requests stay.")} run={async () => { await api.del(url); navigate(`${at}/milestones`); }}>{t("Delete")}</Action></>}
+        {level >= REPORTER && <><Button onClick={() => setEditing(true)}>{t("Edit")}</Button><Action run={async () => { await api.put(url, { state_event: m.state === "active" ? "close" : "activate" }); found.reload(); }}>{m.state === "active" ? t("Close milestone") : t("Reopen milestone")}</Action><Action confirm={t("The milestone is deleted. Its issues and its merge requests stay.")} done={t("Milestone successfully deleted")} run={async () => { await api.del(url); navigate(`${at}/milestones`); }}>{t("Delete")}</Action></>}
       </PageHead>
       {m.description && <Card><Markdown text={m.description} context={{ project }} /></Card>}
       {issues.data && <Progress issues={issues.data} />}

@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FiCheck, FiChevronDown, FiCopy, FiSearch, FiX } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
-import { attempt, doneText, leaveDialog, toast } from "./toast";
+import { doneText } from "./done";
+import { attempt, leaveDialog, toast } from "./toast";
 
 /** A button, or a link looking like one when it has `to` or `href`. kind: confirm, danger, default, ghost. */
 export function Button({ kind = "default", small, icon: Icon, to, href, busy, className = "", children, type = "button", ...rest }) {
@@ -239,7 +240,7 @@ export const copy = async (text) => {
     document.execCommand("copy");
     area.remove();
   }
-  toast.ok(t("Copied"));
+  toast.ok(t("Successfully copied"));
 };
 
 export const CopyButton = ({ text, title = t("Copy"), ...rest }) => <Button icon={FiCopy} small kind="ghost" title={title} aria-label={title} onClick={() => copy(text)} {...rest} />;

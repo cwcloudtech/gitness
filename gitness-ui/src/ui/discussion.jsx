@@ -11,7 +11,8 @@ import { Markdown } from "./Markdown";
 import MarkdownEditor from "./MarkdownEditor";
 import { Reactions } from "./reactions";
 import { WithSuggestions } from "./suggestions";
-import { attempt, doneText } from "./toast";
+import { doneText } from "./done";
+import { attempt } from "./toast";
 
 /** The discussions of an issue, a merge request or a commit, read again every 20 seconds. */
 export function useDiscussions(path) {

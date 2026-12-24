@@ -32,7 +32,7 @@ const Person = ({ user, name, title }) =>
 const BanModal = ({ ip, onClose, onDone }) => (
   <Modal title={t("Ban an IP address")} onClose={onClose}>
     <p className="muted">{t("It can't reach the interface, the API nor the repositories anymore.")}</p>
-    <Form danger submit={t("Ban")} values={{ ip, reason: "" }} onCancel={onClose}
+    <Form danger submit={t("Ban")} done={t("Address successfully banned")} values={{ ip, reason: "" }} onCancel={onClose}
       fields={[{ name: "ip", label: t("IP address"), required: true, readOnly: !!ip, autoFocus: !ip, autoCapitalize: "none", spellCheck: false }, { name: "reason", label: t("Reason"), maxLength: 500, autoFocus: !!ip }]}
       onSubmit={async (form) => { await api.post(`/v1/admin/ips/${enc(form.ip.trim())}/ban`, { reason: form.reason }); onDone(); onClose(); }} />
   </Modal>

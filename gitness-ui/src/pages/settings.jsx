@@ -47,7 +47,7 @@ export function General({ project, scope, name, level, reloadProject }) {
   if (level < MAINTAINER) return <Denied />;
   const save = async ({ topics, ...form }) => {
     const p = await api.put(scope, { ...form, ...(topics !== undefined && { topics: topics.split(",").map((x) => x.trim()).filter(Boolean) }) });
-    toast.ok(t("Saved"));
+    toast.ok(t("Changes successfully saved"));
     if (p.path_with_namespace !== name) navigate(`/${p.path_with_namespace}/edit`);
     else reloadProject();
   };
@@ -94,7 +94,7 @@ export function MergeRequests({ project, scope, name, level, reloadProject }) {
     <>
       <PageHead title={t("Merge requests")} />
       <Card>
-        <Form values={Object.fromEntries(keys.map((k) => [k, project[k]]))} onSubmit={async (form) => { await api.put(scope, form); toast.ok(t("Saved")); reloadProject(); }}
+        <Form values={Object.fromEntries(keys.map((k) => [k, project[k]]))} onSubmit={async (form) => { await api.put(scope, form); toast.ok(t("Changes successfully saved")); reloadProject(); }}
           fields={[
             { name: "merge_method", label: t("Merge method"), type: "radio", options: [["merge", t("Merge commit"), t("Every merge creates a merge commit.")], ["rebase_merge", t("Merge commit with semi-linear history"), t("A merge commit, only when the source branch is up to date.")], ["ff", t("Fast-forward merge"), t("No merge commit: the history stays linear.")]] },
             { name: "squash_option", label: t("Squash commits when merging"), type: "radio", options: [["never", t("Do not allow")], ["default_off", t("Allow")], ["default_on", t("Encourage")], ["always", t("Require")]] },
@@ -128,7 +128,7 @@ function Protected({ project, scope, kind }) {
     <Card title={branches ? t("Protected branches") : t("Protected tags")} sub={branches ? t("They can't be deleted, and only the chosen people can push to them.") : t("Only the chosen people can create, change or delete them.")} flush actions={<Button small onClick={() => setAdding(!adding)}>{branches ? t("Add protected branch") : t("Add protected tag")}</Button>}>
       {adding && (
         <div className="card-body">
-          <Form submit={t("Protect")} onCancel={() => setAdding(false)} onSubmit={add} values={branches ? { merge_access_level: 40, push_access_level: 40, allow_force_push: false } : { create_access_level: 40 }}
+          <Form submit={t("Protect")} done={branches ? t("Branch successfully protected") : t("Tag successfully protected")} onCancel={() => setAdding(false)} onSubmit={add} values={branches ? { merge_access_level: 40, push_access_level: 40, allow_force_push: false } : { create_access_level: 40 }}
             fields={[
               { name: "name", label: branches ? t("Branch") : t("Tag"), placeholder: picked || (branches ? "release/*" : "v*"), hint: t("A name, or a pattern with *."), required: !picked },
               ...(branches ? [{ name: "merge_access_level", label: t("Allowed to merge"), type: "select", options: whoOptions() }, { name: "push_access_level", label: t("Allowed to push and merge"), type: "select", options: whoOptions() }, { name: "allow_force_push", label: t("Allowed to force push"), type: "checkbox" }]
@@ -147,7 +147,7 @@ function Protected({ project, scope, kind }) {
                 <tr key={b.name}>
                   <td className="mono">{b.name} {branches && b.name === project.default_branch && <Badge kind="info">{t("default")}</Badge>}</td>
                   {branches ? <><td>{allowed(b.merge_access_levels)}</td><td>{allowed(b.push_access_levels)}</td><td><input type="checkbox" checked={b.allow_force_push} aria-label={t("Allowed to force push to {name}", { name: b.name })} onChange={async (e) => { await attempt(() => api.patch(`${path}/${enc(b.name)}`, { allow_force_push: e.target.checked })); list.reload(); }} /></td></> : <td>{allowed(b.create_access_levels)}</td>}
-                  <td><Action small confirm={t("{name} isn't protected anymore.", { name: b.name })} run={async () => { await api.del(`${path}/${enc(b.name)}`); list.reload(); }}>{t("Unprotect")}</Action></td>
+                  <td><Action small done={t("Protection successfully removed")} confirm={t("{name} isn't protected anymore.", { name: b.name })} run={async () => { await api.del(`${path}/${enc(b.name)}`); list.reload(); }}>{t("Unprotect")}</Action></td>
                 </tr>
               ))}
             </tbody>
@@ -166,7 +166,7 @@ function DeployKeys({ scope }) {
       {adding && <div className="card-body"><Form submit={t("Add key")} onCancel={() => setAdding(false)} onSubmit={async (form) => { await api.post(`${scope}/deploy_keys`, form); setAdding(false); list.reload(); }}
         fields={[{ name: "title", label: t("Title"), required: true, autoFocus: true }, { name: "key", label: t("Key"), type: "textarea", required: true, className: "mono", placeholder: "ssh-ed25519 …" }, { name: "can_push", label: t("Grant write permissions to this key"), type: "checkbox" }, { name: "expires_at", label: t("Expiration date (optional)"), type: "date" }]} /></div>}
       <Loaded from={list} lines={2} empty={<p className="muted pad">{t("No deploy key.")}</p>}>
-        {(rows) => <ul className="rows">{rows.map((k) => <li className="row" key={k.id}><div className="grow"><strong>{k.title}</strong> {k.can_push && <Badge kind="warning">{t("Write access")}</Badge>}<p className="muted mono ellipsis">{k.fingerprint_sha256 || k.key}</p></div><span className="muted desktop-only"><Time at={k.created_at} /></span><Action small confirm={t("What uses this key loses its access.")} run={async () => { await api.del(`${scope}/deploy_keys/${k.id}`); list.reload(); }}>{t("Remove")}</Action></li>)}</ul>}
+        {(rows) => <ul className="rows">{rows.map((k) => <li className="row" key={k.id}><div className="grow"><strong>{k.title}</strong> {k.can_push && <Badge kind="warning">{t("Write access")}</Badge>}<p className="muted mono ellipsis">{k.fingerprint_sha256 || k.key}</p></div><span className="muted desktop-only"><Time at={k.created_at} /></span><Action small confirm={t("What uses this key loses its access.")} done={t("Key successfully deleted")} run={async () => { await api.del(`${scope}/deploy_keys/${k.id}`); list.reload(); }}>{t("Remove")}</Action></li>)}</ul>}
       </Loaded>
     </Card>
   );
@@ -179,7 +179,7 @@ export function Repository({ project, scope, name, level, reloadProject }) {
   return (
     <>
       <PageHead title={t("Repository settings")} />
-      {!project.empty_repo && <Card title={t("Default branch")} sub={t("The branch shown first, and the target of the merge requests.")}><div className="toolbar"><RefPicker project={project} value={branch} tags={false} onPick={setBranch} /><Action kind="confirm" done={t("Saved")} run={async () => { await api.put(scope, { default_branch: branch }); reloadProject(); }}>{t("Save changes")}</Action></div></Card>}
+      {!project.empty_repo && <Card title={t("Default branch")} sub={t("The branch shown first, and the target of the merge requests.")}><div className="toolbar"><RefPicker project={project} value={branch} tags={false} onPick={setBranch} /><Action kind="confirm" done={t("Changes successfully saved")} run={async () => { await api.put(scope, { default_branch: branch }); reloadProject(); }}>{t("Save changes")}</Action></div></Card>}
       <Protected project={project} scope={scope} kind="branches" />
       <Protected project={project} scope={scope} kind="tags" />
       <DeployKeys scope={scope} />
@@ -212,7 +212,7 @@ export function Webhooks({ scope, name, level }) {
             {rows.map((h) => (
               <li className="row" key={h.id}>
                 <div className="grow"><div className="row-title"><strong className="mono ellipsis">{h.name || h.url}</strong>{h.alert_status && h.alert_status !== "executable" && <Badge kind="danger">{t("Disabled after failures")}</Badge>}</div>{h.name && <p className="muted mono">{h.url}</p>}<div className="badges">{events().filter(([k]) => h[k]).map(([k, l]) => <Badge key={k}>{l}</Badge>)}{!h.enable_ssl_verification && <Badge kind="warning">{t("SSL verification off")}</Badge>}</div></div>
-                <div className="actions"><Action small done={t("The webhook was called")} run={() => api.post(`${scope}/hooks/${h.id}/test/push_events`)}>{t("Test")}</Action><Button small onClick={() => setEditing(h)}>{t("Edit")}</Button><Action small confirm={t("The address isn't called anymore.")} run={async () => { await api.del(`${scope}/hooks/${h.id}`); list.reload(); }}>{t("Delete")}</Action></div>
+                <div className="actions"><Action small done={t("The webhook was called")} run={() => api.post(`${scope}/hooks/${h.id}/test/push_events`)}>{t("Test")}</Action><Button small onClick={() => setEditing(h)}>{t("Edit")}</Button><Action small confirm={t("The address isn't called anymore.")} done={t("Webhook successfully deleted")} run={async () => { await api.del(`${scope}/hooks/${h.id}`); list.reload(); }}>{t("Delete")}</Action></div>
               </li>
             ))}
           </ul>
@@ -250,7 +250,7 @@ export function GroupGeneral({ group, scope, name, level, reloadGroup }) {
   if (level < OWNER) return <Denied />;
   const save = async (form) => {
     const g = await api.put(scope, form);
-    toast.ok(t("Saved"));
+    toast.ok(t("Changes successfully saved"));
     if (g.full_path !== name) navigate(`/groups/${g.full_path}/-/edit`);
     else reloadGroup();
   };
