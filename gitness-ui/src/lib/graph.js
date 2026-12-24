@@ -21,3 +21,17 @@ export const byNeeds = (stages) => {
   }
   return { columns, links };
 };
+
+/** The name which the jobs of a matrix or of `parallel` share: "api: [go, linux]" and "test 1/3" give "api" and "test". */
+export const groupName = (name) => name.replace(/([\s:]+(\[.*\]|\d+[\s:/\\]+\d+))+\s*$/, "") || name;
+
+/** The jobs of a column, those of a same stage and of a same group together: [{key, name, jobs}]. Alone, a job keeps its whole name. */
+export const groups = (jobs) => {
+  const all = new Map();
+  for (const j of jobs) {
+    const key = JSON.stringify([j.stage, groupName(j.name)]);
+    if (!all.has(key)) all.set(key, []);
+    all.get(key).push(j);
+  }
+  return [...all].map(([key, list]) => (list.length > 1 ? { key, name: groupName(list[0].name), jobs: list } : { key: list[0].name, name: list[0].name, jobs: list }));
+};

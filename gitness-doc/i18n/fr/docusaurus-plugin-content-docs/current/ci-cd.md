@@ -57,6 +57,8 @@ L'*Éditeur de pipeline* vérifie un fichier avant de le commiter. `POST /projec
 - `id_tokens`, pour se connecter à un cloud sans secret
 - planifications, jetons de déclenchement, variables protégées, masquées et de type fichier, par environnement ; une variable cachée se renomme sans ressaisir sa valeur
 - pipelines de merge requests, et fusion quand le pipeline réussit
+- un nouveau commit annule les pipelines plus anciens de la branche, sauf si le projet le désactive : `interruptible` et `workflow:auto_cancel` décident pour les jobs déjà commencés
+- les jobs de `parallel` et `matrix` forment une seule ligne du graphe, qui se déplie au clic
 
 ## Auto DevOps
 

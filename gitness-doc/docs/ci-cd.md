@@ -57,6 +57,8 @@ deploy:
 - `id_tokens`, to sign in to a cloud without a secret
 - schedules, trigger tokens, protected, masked and file variables, by environment; a hidden one can be renamed without writing its value again
 - pipelines of merge requests, and merging when the pipeline succeeds
+- the older pipelines of a branch are canceled by a new commit, unless the project turns it off: `interruptible` and `workflow:auto_cancel` decide for the jobs which have started
+- the jobs of `parallel` and `matrix` are one line of the graph, which opens with a click
 
 ## Auto DevOps
 

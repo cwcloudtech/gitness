@@ -1,9 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FiExternalLink } from "react-icons/fi";
+import { FiChevronDown, FiExternalLink } from "react-icons/fi";
 import { Link } from "react-router-dom";
-import { t } from "../i18n";
+import { t, tn } from "../i18n";
 import { localPath } from "../lib/format";
-import { byNeeds } from "../lib/graph";
+import { byNeeds, groups } from "../lib/graph";
 import { stored } from "../lib/store";
 import { CiIcon, statusOf } from "./ci";
 import { byStage, JobAction, stageStatus } from "./pipelines";
@@ -36,6 +36,17 @@ function Links({ links, picked }) {
   return <svg ref={svg} className="graph-links" aria-hidden>{paths.map((p) => <path key={`${p.from}\n${p.to}`} d={p.d} className={picked && (p.from === picked || p.to === picked) ? "picked" : ""} />)}</svg>;
 }
 
+function Job({ job: j, label = j.name, at, scope, can, reload, title, pick }) {
+  return (
+    <li className="job-pill" data-job={j.name} title={title} onMouseEnter={() => pick(j.name)} onMouseLeave={() => pick(null)}>
+      <CiIcon status={statusOf(j)} />
+      {j.downstream_pipeline !== undefined ? (j.downstream_pipeline ? <Link className="ellipsis" to={localPath(j.downstream_pipeline.web_url)} title={j.name}>{label} <FiExternalLink aria-hidden /></Link> : <span className="ellipsis" title={j.name}>{label}</span>)
+        : <Link className="ellipsis" to={`${at}/jobs/${j.id}`} title={j.name}>{label}</Link>}
+      {can && j.downstream_pipeline === undefined && <JobAction job={j} scope={scope} reload={reload} />}
+    </li>
+  );
+}
+
 /** The jobs of a pipeline, by stage or by dependency (the `needs` of the jobs, when they have some). */
 export function Graph({ jobs, at, scope, can, reload }) {
   const mode = grouping.use();
@@ -44,6 +55,14 @@ export function Graph({ jobs, at, scope, can, reload }) {
   const hasNeeds = jobs.some((j) => j.needs);
   const linked = hasNeeds && mode === "needs";
   const { columns, links } = useMemo(() => (linked ? byNeeds(stages) : { columns: stages.map((s) => s.jobs), links: [] }), [linked, stages]);
+  const [open, setOpen] = useState(() => new Set());
+  const toggle = (key) => setOpen((old) => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next; });
+  // The line of a job which its closed group hides goes to the group.
+  const shown = useMemo(() => {
+    const at = new Map(columns.flatMap((list) => groups(list).flatMap((g) => g.jobs.map((j) => [j.name, g.jobs.length > 1 && !open.has(g.key) ? g.key : j.name]))));
+    return [...new Map(links.map(([a, b]) => [at.get(a), at.get(b)]).map((l) => [l.join("\n"), l])).values()];
+  }, [columns, links, open]);
+  const of = (job) => ({ job, at, scope, can, reload, pick: setPicked, title: linked && job.needs?.length ? t("Needs {jobs}", { jobs: job.needs.join(", ") }) : undefined });
   return (
     <>
       {hasNeeds && (
@@ -52,19 +71,22 @@ export function Graph({ jobs, at, scope, can, reload }) {
         </div>
       )}
       <div className={`graph${linked ? " by-needs" : ""}`}>
-        {linked && <Links links={links} picked={picked} />}
+        {linked && <Links links={shown} picked={picked} />}
         {columns.map((list, i) => (
           <section key={linked ? i : stages[i].name} className="stage" aria-label={linked ? t("Step {n}", { n: i + 1 }) : undefined}>
             {!linked && <h2><CiIcon status={stageStatus(list)} size={16} /> {stages[i].name}</h2>}
             <ul>
-              {list.map((j) => (
-                <li key={j.id} className="job-pill" data-job={j.name} title={linked && j.needs?.length ? t("Needs {jobs}", { jobs: j.needs.join(", ") }) : undefined} onMouseEnter={() => setPicked(j.name)} onMouseLeave={() => setPicked(null)}>
-                  <CiIcon status={statusOf(j)} />
-                  {j.downstream_pipeline !== undefined ? (j.downstream_pipeline ? <Link className="ellipsis" to={localPath(j.downstream_pipeline.web_url)} title={j.name}>{j.name} <FiExternalLink aria-hidden /></Link> : <span className="ellipsis">{j.name}</span>)
-                    : <Link className="ellipsis" to={`${at}/jobs/${j.id}`} title={j.name}>{j.name}</Link>}
-                  {can && j.downstream_pipeline === undefined && <JobAction job={j} scope={scope} reload={reload} />}
+              {groups(list).map((g) => (g.jobs.length === 1 ? <Job key={g.key} {...of(g.jobs[0])} /> : (
+                <li key={g.key} className="job-group">
+                  <button type="button" className="job-pill" data-job={g.key} aria-expanded={open.has(g.key)} title={g.name} onClick={() => toggle(g.key)} onMouseEnter={() => setPicked(g.key)} onMouseLeave={() => setPicked(null)}>
+                    <CiIcon status={stageStatus(g.jobs)} />
+                    <span className="ellipsis">{g.name}</span>
+                    <span className="count" title={tn(g.jobs.length, "{n} job", "{n} jobs")}>{g.jobs.length}</span>
+                    <FiChevronDown aria-hidden />
+                  </button>
+                  {open.has(g.key) && <ul>{g.jobs.map((j) => <Job key={j.id} {...of(j)} label={j.name.slice(g.name.length).replace(/^[\s:]+/, "")} />)}</ul>}
                 </li>
-              ))}
+              )))}
             </ul>
           </section>
         ))}
