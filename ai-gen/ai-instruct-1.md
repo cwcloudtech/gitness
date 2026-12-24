@@ -102,7 +102,7 @@ Checked on PostgreSQL 13 with the schema of 19.7 and 535 columns in `integer`, n
 
 ### Documentation site (0.0.7)
 
-`gitness-doc` is a Docusaurus site like the wiki of uprodit (English, French in `i18n/fr`, local search), with a contact form which uses the `contactreq` API of cwcloud like cwcloud-website. The home page (`src/pages/index.mdx`, French in `i18n/fr/docusaurus-plugin-content-pages`) has the blocks and the image slider of cwmerch.eu, with screenshots of a demonstration instance in both languages; the documentation is under `/docs`. The `gitness-doc` image (nginx) is delivered with the others: its address and the contact form are environment variables, written in the site when it starts. The `gitness` role of infra-playbook deploys it when `gitness_doc_enabled` is true, on https://www.gitness.eu for cwcloud. Still to do: a benchmark on the home page.
+`gitness-doc` is a Docusaurus site like the wiki of uprodit (English, French in `i18n/fr`, local search), with a contact form which uses the `contactreq` API of cwcloud like cwcloud-website. The home page (`src/pages/index.mdx`, French in `i18n/fr/docusaurus-plugin-content-pages`) has the blocks and the image slider of cwmerch.eu, with screenshots of a demonstration instance in both languages; the documentation is under `/docs`. The `gitness-doc` image (nginx) is delivered with the others: its address and the contact form are environment variables, written in the site when it starts. The `gitness` role of infra-playbook deploys it when `gitness_doc_enabled` is true, on https://www.gitness.eu for cwcloud.
 
 ### Look of GitLab (1.0.0)
 
@@ -156,6 +156,11 @@ The version is in a badge at the bottom of the sidebar, as in cwcloud. The pipel
 * `internal/api/licenses.go`: `GET /projects/:id?license=true` answers `license` and `license_url`, like GitLab. The file is LICENSE, LICENCE, UNLICENSE or COPYING at the root, whatever its case and its extension; its text is recognised by `google/licensecheck`, `other` otherwise. The result is kept for the last commit of each project.
 * `internal/api/commit_authors.go`: each commit has an `author`, the account whose main, secondary (both confirmed) or private address (`12-alice@users.noreply.…`) signed it, null without any.
 * `DELETE /v1/ai/conversations` deletes all the conversations of the assistant.
+
+### Benchmark (1.1.3)
+
+* `benchmark/run.py` fills a GitLab CE, measures it, then gitness takes over its database, its files and its address and is measured in the same way. Results in the documentation (`docs/benchmark.mdx`); the chart (`src/components/Footprint`, with `src/data/benchmark.json`) is also on the home page.
+* It showed that a push was slower than GitLab's: each hook of git starts the binary of the API, which computed a bcrypt hash at each start (`internal/core/users.go`). A push went from 0.61 s to 0.10 s.
 
 ### Reference projects
 

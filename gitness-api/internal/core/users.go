@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -246,7 +247,11 @@ var (
 )
 
 // dummyHash makes an unknown login as slow as a wrong password.
-var dummyHash, _ = crypt.HashPassword("gitness-unknown-account")
+// Computed when it's first needed: this same binary starts twice for each push, for the hooks of git.
+var dummyHash = sync.OnceValue(func() string {
+	h, _ := crypt.HashPassword("gitness-unknown-account")
+	return h
+})
 
 // CheckLogin verifies a password, with GitLab's lock after ten failures.
 func (a *App) CheckLogin(ctx context.Context, login, password string) (*User, error) {
@@ -255,7 +260,7 @@ func (a *App) CheckLogin(ctx context.Context, login, password string) (*User, er
 		return nil, err
 	}
 	if u == nil || u.IsBot() {
-		crypt.CheckPassword(dummyHash, password)
+		crypt.CheckPassword(dummyHash(), password)
 		return nil, ErrCredentials
 	}
 	if u.LockedAt != nil {

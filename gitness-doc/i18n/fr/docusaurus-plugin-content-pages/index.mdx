@@ -7,6 +7,8 @@ wrapperClassName: cwl-page
 
 import {Hero, Section, Grid, Card, Band, Steps, Step} from '@site/src/components/Landing';
 import ImgSlider from '@site/src/components/ImgSlider';
+import Link from '@docusaurus/Link';
+import Footprint from '@site/src/components/Footprint';
 
 <Hero
   pill="Open source, licence MIT"
@@ -48,6 +50,18 @@ Gitness, c'est GitLab Community Edition refait en Go et en React. Il marche sur 
 />
 
 <p className="cwl-note">L'entreprise, ses projets et la réponse de l'assistant sont inventés pour la démonstration. Pour voir un vrai projet, sans compte : <a href="https://gitness.cwcloud.tech/oss/gitness">le dépôt de Gitness</a>, hébergé sur Gitness.</p>
+
+</Section>
+
+<Section
+  id="benchmark"
+  kicker="Benchmark"
+  title="27 fois moins de mémoire"
+  lead={<>Les mêmes données, sur la même machine : Gitness a repris la base du GitLab auquel il est comparé. Il répond aussi à 10 à 40 fois plus de requêtes d'API par seconde. <Link to="/docs/benchmark">Voir tout le benchmark</Link>.</>}
+  narrow
+>
+
+<Footprint />
 
 </Section>
 

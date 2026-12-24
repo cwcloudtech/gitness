@@ -36,3 +36,4 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 ## Connaître ses limites
 
 * [Différences avec GitLab](./differences-with-gitlab.md)
+* [Benchmark](./benchmark.mdx)

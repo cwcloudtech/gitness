@@ -8,3 +8,4 @@ gitness-doc
 gitness-cli
 gitness-runner
 .env*
+benchmark

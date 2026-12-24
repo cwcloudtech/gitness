@@ -36,3 +36,4 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 ## Know its limits
 
 * [Differences with GitLab](./differences-with-gitlab.md)
+* [Benchmark](./benchmark.mdx)

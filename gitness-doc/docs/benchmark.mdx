@@ -1,0 +1,69 @@
+---
+tags:
+  - gitness
+  - GitLab
+---
+
+# Benchmark
+
+import Footprint from '@site/src/components/Footprint';
+
+GitLab CE and Gitness, on the same machine, with the same data, at the same address and with the same runner. GitLab is filled and measured, then Gitness takes over its database and its files, and is measured in the same way.
+
+<Footprint />
+
+## Memory
+
+| | GitLab CE | Gitness, with PostgreSQL | API | Interface | PostgreSQL |
+|---|---|---|---|---|---|
+| At rest, 3 minutes after the start | 4,025 MiB | 144 MiB | 33 MiB | 6 MiB | 105 MiB |
+| After the load of this page | 4,641 MiB | 382 MiB | 69 MiB | 7 MiB | 306 MiB |
+
+Both have their default settings. GitLab's container also runs Puma, Sidekiq, Gitaly, Redis, PostgreSQL and Prometheus. GitLab can be [set to use less memory](https://docs.gitlab.com/omnibus/settings/memory_constrained_envs/); we didn't measure that.
+
+## Images and start
+
+| | GitLab CE | Gitness |
+|---|---|---|
+| Docker images | 3,480 MB | 437 MB: API 68, interface 66, PostgreSQL 303 |
+| Restart, until the first answer | 40.5 s | 0.5 s |
+
+## API
+
+Response time with one client, in milliseconds, and requests per second with 10 clients. Each value is the median of three rounds of 4 seconds.
+
+| `GET /api/v4/…` | GitLab, p50 | Gitness, p50 | GitLab, p95 | Gitness, p95 | GitLab, req/s | Gitness, req/s |
+|---|---|---|---|---|---|---|
+| `projects` (20) | 124.0 | 32.8 | 166.1 | 35.5 | 11.7 | 114.3 |
+| `projects/:id` | 45.2 | 2.7 | 68.1 | 2.9 | 38.5 | 1,266 |
+| `issues` of a project (20) | 71.4 | 3.0 | 106.1 | 3.7 | 25.8 | 1,022 |
+| `merge_requests` of a project (20) | 50.0 | 2.7 | 63.2 | 3.4 | 29.9 | 1,065 |
+| `repository/tree` | 33.6 | 4.4 | 48.5 | 4.8 | 56.8 | 804 |
+| `repository/commits` (20) | 33.6 | 5.2 | 48.9 | 6.0 | 53.4 | 693 |
+| `merge_requests/:iid/diffs` | 26.5 | 2.7 | 33.4 | 3.0 | 69.3 | 1,218 |
+| `pipelines` of a project | 27.2 | 1.2 | 38.0 | 1.4 | 65.1 | 2,090 |
+| `jobs/:id/trace`, 20,000 lines | 33.4 | 1.6 | 46.4 | 1.8 | 56.2 | 1,530 |
+
+The answers have the same objects. Gitness leaves out some fields of a project which it doesn't handle: its answer is about half as big for `projects`.
+
+## Git and CI/CD
+
+| | GitLab CE | Gitness |
+|---|---|---|
+| Clone over HTTP | 0.48 s | 0.33 s |
+| 10 clones at the same time | 1.39 s | 0.98 s |
+| Push of a commit | 0.36 s | 0.10 s |
+| Pipeline of 4 jobs | 14.1 s | 12.7 s |
+
+git does most of the work of a clone, in both. The time of a pipeline is above all the one of the runner, which asks for a job every three seconds: measured once, it only shows that the same runner keeps working, without having been touched between the two.
+
+## How it was measured
+
+- GitLab CE 19.7.0 and Gitness 1.1.3, in Docker on an Apple M1 (arm64). The virtual machine has 8 CPUs and 7.7 GiB of memory: 4 CPUs for the servers, 4 for the client and the runner.
+- 51 projects, 500 issues, 30 merge requests, the repository of [gin](https://github.com/gin-gonic/gin), and GitLab Runner 18.6 with the shell executor.
+- The memory is the one of `docker stats`, without the page cache.
+- No request failed.
+
+It's a small instance on a laptop: with your data, on your machine, the figures will be different. Large repositories, thousands of users at the same time and long periods weren't measured.
+
+The script is in the [`benchmark`](https://gitness.cwcloud.tech/oss/gitness/-/tree/main/benchmark) directory of the repository: `python3 run.py` does all of it again.

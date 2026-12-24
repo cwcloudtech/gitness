@@ -1,0 +1,22 @@
+{
+  "gitlab": "19.7.0",
+  "gitness": "1.1.3",
+  "idle_mib": {
+    "gitlab": 4025,
+    "api": 33,
+    "ui": 6,
+    "postgres": 105
+  },
+  "loaded_mib": {
+    "gitlab": 4641,
+    "api": 69,
+    "ui": 7,
+    "postgres": 306
+  },
+  "images_mb": {
+    "gitlab": 3480,
+    "api": 68,
+    "ui": 66,
+    "postgres": 303
+  }
+}
