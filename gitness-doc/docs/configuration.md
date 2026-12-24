@@ -60,7 +60,7 @@ With Docker Compose, `GITNESS_DATA` is the directory of the **machine** which is
 
 Without any of these variables, all the files are on the disk. With a bucket, the avatars and the attached files, the LFS objects, the artifacts, the logs of the finished jobs and the [backups](./backup.md) go to a storage with an S3 API: AWS, MinIO, Scaleway, OVHcloud, Ceph...
 
-**The git repositories always stay on the disk.** Git needs a real file system: locks, renames which are done at once, and reads anywhere in big files. Don't mount a bucket as a directory (s3fs, Mountpoint...) for `GITNESS_REPOS_PATH`: the repositories would be slow, and could be damaged. The directory of the data also has the log of a job taken over from GitLab while it was running, and the files which are being received.
+**The git repositories always stay on the disk.** The ones of the scion projects may go to a bucket, with [the settings of a group or of a project](./scion.md#storage-in-a-bucket) and not with these variables. Git needs a real file system: locks, renames which are done at once, and reads anywhere in big files. Don't mount a bucket as a directory (s3fs, Mountpoint...) for `GITNESS_REPOS_PATH`: the repositories would be slow, and could be damaged. The directory of the data also has the log of a job taken over from GitLab while it was running, and the files which are being received.
 
 | Variable | Default | |
 |---|---|---|
@@ -110,6 +110,7 @@ For the [scion projects](./scion.md), which work with a scion client instead of 
 | Variable | Default | |
 |---|---|---|
 | `GITNESS_SCION_URL` | scheme and host of `GITNESS_EXTERNAL_URL` | The address of the scion clients: `https://` and a host, without a path |
+| `GITNESS_SCION_S3_ALLOW_PRIVATE_NETWORK` | `true` | `false`: the [buckets which the owners give](./scion.md#storage-in-a-bucket) can't have a private address. To set when the owners aren't people you trust |
 
 The clients speak gRPC over HTTPS. A reverse proxy in front of Gitness must send them with HTTP/2, which nginx does with `grpc_pass`:
 

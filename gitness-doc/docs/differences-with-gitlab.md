@@ -34,7 +34,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 - **Editing a file**: *Edit* opens Monaco, with the coloring of the extension of the file. The change is committed directly, or opens a merge request from a temporary branch, deleted once merged. There is no Web IDE.
 - **Access tokens** can live without an expiry date.
 - **Background jobs** are in PostgreSQL. There is no Redis, no Sidekiq and no Gitaly.
-- **Object storage**: one [S3 storage](./configuration.md#object-storage) for the uploads, the LFS objects, the artifacts, the logs and the backups. The files always go through the API, never by an address of the bucket. The git repositories stay on the disk, as in GitLab.
+- **Object storage**: one [S3 storage](./configuration.md#object-storage) for the uploads, the LFS objects, the artifacts, the logs and the backups. The files always go through the API, never by an address of the bucket. The git repositories stay on the disk, as in GitLab. The scion ones can go [to a bucket](./scion.md#storage-in-a-bucket).
 - **Configuration** is in environment variables. The settings of `/etc/gitlab/gitlab.rb` aren't read, the ones of the administration are.
 
 ## More than GitLab CE for the AI agents
@@ -58,6 +58,7 @@ GitLab only has git repositories. Gitness has them too, and adds a second type o
 | A corrected change | New commits or a forced push | A new revision of the same change |
 | Merge requests, diffs, comments, pipelines | Yes | The same ones |
 | `git clone`, `git fetch` | Yes | Yes, read only |
+| Several servers | A shared disk, or Gitaly with its own disks | [Stateless instances](./scion.md#scale-out-without-any-state), with PostgreSQL and a bucket |
 | Going from one type to the other | | In the settings, [both ways](./scion.md#convert-an-existing-project) |
 
 The figures with git were measured on a git project of Gitness, not on a GitLab server. The refusals come from git itself, so they are the same on any server. [The tutorial](./scion.md) explains how to work with it.

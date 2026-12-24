@@ -50,6 +50,7 @@ Il est dans `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` par défaut), et n'a
 - **Il contient les secrets de l'instance** : gardez-le en lieu sûr, et le bucket privé. L'API ne permet pas de le télécharger.
 - **Les artefacts et les journaux des jobs n'y sont pas.** Pour les garder, copiez aussi les dossiers de [leurs variables](./configuration.md#fichiers), ou leur dossier du bucket.
 - Les fichiers envoyés et les objets LFS qui sont dans un bucket sont aussi dans l'archive, à la place qu'ils ont sur le disque.
+- Les dépôts scion qui sont dans un [bucket](./scion.md#le-stockage-dans-un-bucket) sont aussi dans l'archive, en entier.
 - Les anciennes sauvegardes ne sont pas supprimées : faites-le une fois qu'elles sont copiées ailleurs.
 - Le serveur a besoin de la place du dump et de l'archive en même temps, sur le disque, même quand l'archive va dans un bucket.
 - `pg_dump` 17 est dans l'image : il lit PostgreSQL 13 à 17.
@@ -88,3 +89,14 @@ gitness admin storage move
 Il trouve les fichiers sur le disque et corrige la base. Les artefacts et les journaux, qui ne sont pas dans l'archive, sont comptés dans `missing`. Après cela, vous pouvez configurer un bucket, et y déplacer les fichiers.
 
 Si le bucket de l'instance est toujours là avec ses fichiers, il n'y a rien à faire : démarrez avec les mêmes variables. Ne le donnez jamais à une deuxième instance, pour un essai par exemple : chacune supprimerait les fichiers de l'autre.
+
+### Avec des dépôts scion dans un bucket
+
+Si le bucket est toujours là, il n'y a rien à faire. Les packs remplacés depuis la sauvegarde ont cependant disparu : si un projet ne peut pas être lu, ou si le bucket est perdu ou utilisé par une autre instance, dites à la base de prendre les dépôts de l'archive, avant le premier démarrage :
+
+```sql
+DELETE FROM gitness_scion_places;
+DELETE FROM gitness_scion_storages;
+```
+
+Tous les projets scion sont alors sur le disque. Choisissez à nouveau le bucket dans les paramètres, avec un autre dossier.

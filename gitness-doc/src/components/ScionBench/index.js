@@ -1,16 +1,20 @@
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import data from "@site/src/data/scion-benchmark.json";
 
-// The two benchmarks of the scion tutorial. Every bar is the middle of what was measured, and the lowest is the best.
+// The benchmarks of the scion tutorial. Every bar is the middle of what was measured, and the lowest is the best.
 const texts = {
   en: {
     git: { total_s: "Until all is on main", change_s: "For one change, median", refused: "Refused pushes", names: ["git", "scion"], groups: { 1: "1 agent, 10 changes", 10: "10 agents, 30 changes", 20: "20 agents, 60 changes" } },
     server: { read_ms: "Read all the files", all_s: "50 agents send 400 changes", change_ms: "50 agents on main, one change", names: ["1.9.4", "1.9.5"], groups: { one: "One client", eight: "8 clients at once, each one", main: "All on main", branches: "Each on its own branch", commit: "Commit", land: "Land on main" } },
+    storage: { read_ms: "Read all the files", all_s: "50 agents send 400 changes", change_ms: "One agent, one change", names: ["Disk", "S3"], groups: { one: "One client", eight: "8 clients at once, each one", main: "All on main", branches: "Each on its own branch", commit: "Commit", land: "Land on main", big: "Commit of 1 MB" } },
+    cost: { month_usd: "100 GB for a month, without the requests", names: ["Disk", "S3"], groups: { single: "One machine: EBS gp3 or S3", several: "Several machines: EFS or S3" } },
     note: "The lower the bar, the better.",
   },
   fr: {
     git: { total_s: "Jusqu'à ce que tout soit sur main", change_s: "Pour un changement, médiane", refused: "Push refusés", names: ["git", "scion"], groups: { 1: "1 agent, 10 changements", 10: "10 agents, 30 changements", 20: "20 agents, 60 changements" } },
     server: { read_ms: "Lire tous les fichiers", all_s: "50 agents envoient 400 changements", change_ms: "50 agents sur main, un changement", names: ["1.9.4", "1.9.5"], groups: { one: "Un client", eight: "8 clients à la fois, chacun", main: "Tous sur main", branches: "Chacun sur sa branche", commit: "Commit", land: "Land sur main" } },
+    storage: { read_ms: "Lire tous les fichiers", all_s: "50 agents envoient 400 changements", change_ms: "Un agent, un changement", names: ["Disque", "S3"], groups: { one: "Un client", eight: "8 clients à la fois, chacun", main: "Tous sur main", branches: "Chacun sur sa branche", commit: "Commit", land: "Land sur main", big: "Commit de 1 Mo" } },
+    cost: { month_usd: "100 Go pendant un mois, sans les requêtes", names: ["Disque", "S3"], groups: { single: "Une machine : EBS gp3 ou S3", several: "Plusieurs machines : EFS ou S3" } },
     note: "Plus la barre est basse, mieux c'est.",
   },
 };
@@ -19,7 +23,7 @@ const middle = ([a, b]) => (a + b) / 2;
 
 function Panel({ title, groups, labels, names, unit, lang }) {
   const max = Math.max(...Object.values(groups).flat().map(middle));
-  const show = (v) => `${v.toLocaleString(lang, unit === "s" ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 0 })}${unit && ` ${unit}`}`;
+  const show = (v) => `${v.toLocaleString(lang, unit === "s" || unit === "$" ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 0 })}${unit && ` ${unit}`}`;
   return (
     <div className="bench-panel">
       <h3>{title}</h3>
@@ -52,7 +56,7 @@ export default function ScionBench({ of }) {
       </div>
       <div className="bench-panels">
         {Object.entries(data[of]).map(([key, groups]) => (
-          <Panel key={key} title={t[of][key]} groups={groups} labels={t[of].groups} names={t[of].names} unit={{ s: "s", ms: "ms" }[key.split("_")[1]] || ""} lang={lang} />
+          <Panel key={key} title={t[of][key]} groups={groups} labels={t[of].groups} names={t[of].names} unit={{ s: "s", ms: "ms", usd: "$" }[key.split("_")[1]] || ""} lang={lang} />
         ))}
       </div>
       <figcaption>{t.note}</figcaption>

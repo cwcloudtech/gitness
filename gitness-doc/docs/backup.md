@@ -50,6 +50,7 @@ It's in `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` by default), and only ha
 - **It holds the secrets of the instance**: keep it in a safe place, and the bucket private. It can't be downloaded through the API.
 - **The artifacts and the logs of the jobs aren't in it.** To keep them, copy the directories of [their variables](./configuration.md#files), or their folder of the bucket, too.
 - The uploads and the LFS objects which are in a bucket are in the archive too, at the places they have on the disk.
+- The scion repositories which are in a [bucket](./scion.md#storage-in-a-bucket) are in the archive too, whole.
 - The old backups aren't deleted: do it once they are copied elsewhere.
 - The server needs the room of the dump and of the archive at the same time, on the disk, even when the archive goes to a bucket.
 - `pg_dump` 17 is in the image: it reads PostgreSQL 13 to 17.
@@ -88,3 +89,14 @@ gitness admin storage move
 It finds the files on the disk and corrects the database. The artifacts and the logs, which aren't in the archive, are counted as `missing`. After that, you can configure a bucket, and move the files to it.
 
 If the bucket of the instance is still there with its files, there is nothing to do: start with the same variables. Never give it to a second instance, for a test for instance: they would delete each other's files.
+
+### With scion repositories in a bucket
+
+If the bucket is still there, there is nothing to do. The packs which were replaced after the backup are gone, though: if a project can't be read, or if the bucket is lost or used by another instance, tell the database to use the repositories of the archive, before the first start:
+
+```sql
+DELETE FROM gitness_scion_places;
+DELETE FROM gitness_scion_storages;
+```
+
+All the scion projects are then on the disk. Choose the bucket again in the settings, with another folder.

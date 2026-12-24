@@ -434,6 +434,7 @@
 .cwl-section .cwc-slider { margin: 0; }
 /* Five cards: 3 + 2 full rows instead of 4 + 1 */
 @media (min-width: 997px) {
+  .cwl-grid:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, 1fr); }
   .cwl-grid:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, 1fr); }
   .cwl-grid:has(> :nth-child(5):last-child) > :nth-child(-n + 3) { grid-column: span 2; }
   .cwl-grid:has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; }

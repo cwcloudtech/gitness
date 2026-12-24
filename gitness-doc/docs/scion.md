@@ -67,7 +67,7 @@ flowchart TB
     store["Changesets, changes, merges"]
   end
   db[("PostgreSQL<br/>gitness_scion_*")]
-  repo[("Git repository<br/>of the project")]
+  repo[("Git repository<br/>disk, or copy of a bucket")]
   cli -- "gRPC, HTTP/2, TLS" --> proxy
   rust -- "gRPC, HTTP/2, TLS" --> proxy
   cli -- "REST: merge requests" --> proxy
@@ -113,6 +113,53 @@ sequenceDiagram
   end
 ```
 
+### Where a repository is kept
+
+```mermaid
+flowchart LR
+  subgraph disk["By default: the disk"]
+    direction TB
+    a1["gitness-api"] & a2["gitness-api"] --> d1[("PostgreSQL")]
+    a1 & a2 --> v[("Directory of the data<br/>shared by all")]
+  end
+  subgraph s3["Option: an object storage"]
+    direction TB
+    b1["gitness-api<br/>copy, may be lost"] & b2["gitness-api<br/>copy, may be lost"] --> d2[("PostgreSQL<br/>objects, branches, journal")]
+    b1 & b2 --> o[("S3 bucket<br/>packs of git")]
+  end
+```
+
+A git project is always on the disk. A scion one is there too by default, or in an **object storage** which you choose [for a group or for a project](#storage-in-a-bucket).
+
+In a bucket, a repository is a journal. Each change adds its objects and the references which move, in the same transaction as the tables of scion:
+
+* a small change (128 KB at most, compressed) is only written in PostgreSQL. It doesn't wait for the bucket;
+* a bigger one is first sent to the bucket, as a pack of git;
+* every ten minutes, the long journals become a single pack in the bucket, and leave the database.
+
+Each instance has a git repository on its own disk, which is only a copy. Before it reads or writes, it takes from the journal what it misses. When the copy is lost, the next request builds it again.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W as Agent
+  participant A as Instance A
+  participant P as PostgreSQL
+  participant S as S3 bucket
+  participant B as Instance B
+  W->>A: land main
+  opt More than 128 KB
+    A->>S: pack
+  end
+  A->>P: version 42: objects + main, one transaction
+  A-->>W: new tip
+  W->>B: read main
+  B->>P: anything after version 41?
+  P-->>B: version 42
+  B->>S: its pack, if it has one
+  B-->>W: the files
+```
+
 ## Create the project
 
 In the interface: *New project*, then *Repository type: Scion*. Or with the [command line](./cli.md):
@@ -134,6 +181,36 @@ An owner of the project changes its type, from git to scion or back, in *Setting
 The server converts the repository in the background, which may take several minutes for a long history. Until the end, the repository is locked: everyone can read it, and nobody can change its branches nor its tags. When the conversion fails, the settings tell why, and the project stays as it was.
 
 With the API: `POST /api/v4/projects/:id/conversion` with the `repository_type`, then `GET` on the same address to follow it.
+
+### Storage in a bucket
+
+An owner chooses where the scion repositories are kept, in *Settings > General > Storage of the scion repositories*, of a group or of a project. The closest choice wins: the one of the project, then of its group, then of the groups above. Without any, it's the disk. *Disk of the instance* on a project keeps it there even if its group has a bucket.
+
+Any storage with an S3 API works: give its address, the region, the bucket (which must exist), a folder if you want, and a key which can read, write and delete there. Gitness tries them before it saves them. The secret key is encrypted, and never shown again.
+
+The existing repositories of the group then move in the background, with their wikis. Each one is read-only during its own move. The new projects go to the bucket at once. After a transfer to another group, the settings of the project offer to move it.
+
+With the API, `GET`, `PUT` and `DELETE` (to inherit again) on `/api/v4/groups/:id/scion_storage` or `/api/v4/projects/:id/scion_storage`:
+
+```shell
+curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
+  https://git.example.com/api/v4/groups/acme/scion_storage \
+  -d '{"type": "s3", "endpoint": "https://s3.fr-par.scw.cloud", "region": "fr-par", "bucket": "acme-scion", "access_key": "…", "secret_key": "…"}'
+```
+
+:::warning
+With several instances which don't share a disk, move the repositories which are still on a disk **before** you start the second instance: only the one which has the disk can move them.
+:::
+
+### Scale out, without any state
+
+The speed of the agents isn't the only gain. With its scion projects in a bucket, `gitness-api` is **really stateless**, and scales out as any other web service:
+
+* start as many instances as you want, on any machine, with no NFS nor any other shared disk;
+* each one reads and writes all the scion projects. There is no primary, nor a server which owns a repository;
+* an instance can be stopped, replaced or lose its disk at any time: PostgreSQL and the bucket have everything.
+
+For the whole instance to be stateless, three more things: the other files also go to an [object storage](./configuration.md#object-storage), the [SSH host keys](./scaling.md#the-ssh-host-keys) are given to all the instances, and no project uses git. **The git projects still need a directory which all the instances share.**
 
 ## Work with the CLI
 
@@ -371,10 +448,60 @@ With 50 agents on `main`, a landing alone takes a little longer: the commits har
 
 Each figure is the range of two to four runs, and each bar is the middle of it. After each one, all the changes were on `main`, none lost.
 
+### Disk or object storage
+
+Does an object storage make it faster? **No: it's for scaling out and for the cost, not for the speed.** The same server, with version 1.10.0, once on its local disk and once with a bucket of SeaweedFS on the same computer:
+
+<ScionBench of="storage" />
+
+<details>
+<summary>All the figures</summary>
+
+| | Disk | S3 (SeaweedFS) |
+|---|---|---|
+| Read all the files, one client | 58 to 71 ms | 53 to 81 ms |
+| Read all the files, 8 clients at once, median for each | 160 to 216 ms | 152 to 189 ms |
+| 50 agents, 400 changes on `main` | 2.9 to 3.4 s | 4.3 to 4.8 s |
+| 50 agents, each on its own branch, 400 changes | 1.5 to 1.8 s | 3.3 to 3.6 s |
+| One agent on `main`, median of a commit | 7.1 to 7.7 ms | 8.6 to 9.1 ms |
+| One agent on `main`, median of a landing | 6.0 to 6.4 ms | 6.5 to 7.0 ms |
+| One agent, a commit with a file of 1 MB | 12 to 14 ms | 25 to 26 ms |
+
+Three runs, two for the file of 1 MB.
+
+</details>
+
+* **Reading** costs the same: the files come from the copy or from the memory.
+* **One agent** hardly sees a difference, as the small changes don't wait for the bucket.
+* **Many agents on one project** wait more, since all its changes go through one journal, even on different branches. Two projects don't wait for each other.
+* **An instance with an empty disk** needed 1.4 s for its first read of a repository of 15 MB in one pack, and 4.7 s for one with almost 8,000 changes which weren't packed yet. The next read took 20 to 40 ms.
+
+So a SeaweedFS or a MinIO **on the same machine as Gitness brings nothing**: it's one more program, which writes on the same disk. It's useful when there are several machines, and it must then be on its own ones. We also killed an instance in the middle of the landings: nothing was lost, and both instances had the same branches.
+
+These figures come from one computer. With a bucket further away, the changes of more than 128 KB and the first read take longer. The two instances shared its processor, so the gain of several machines wasn't measured.
+
+### What the storage costs
+
+The public prices of AWS in Paris, in December 2026 without taxes, for 100 GB of repositories during a month:
+
+<ScionBench of="cost" />
+
+| | Price | 100 GB for a month |
+|---|---|---|
+| Disk of one machine (EBS gp3) | $0.0928 per GB | $9.28 |
+| Shared disk, for several machines (EFS Standard) | $0.33 per GB, plus $0.03 per GB read and $0.07 per GB written | $33, plus the traffic |
+| Bucket (S3 Standard) | $0.024 per GB, $0.0053 for 1,000 writes, $0.42 for a million reads | $2.40, plus the requests |
+
+The requests weigh little: a project which never stops sends about one pack every ten minutes, so 4,300 a month, for 2 cents. The changes of more than 128 KB add one write each, and each new instance reads each repository once.
+
+The packs are also smaller than the files which git writes one by one: after 26,900 entries in its journal, our test repository took 15.8 MB in the bucket, and 418 MB in the directory of an instance, before any `git gc`.
+
+What doesn't change: PostgreSQL has the objects of scion in both cases, and the journal too until it's packed. Each instance needs a small local disk for its copies. Other providers have other prices: look at the one of a GB, but also at the ones of the requests and of the outgoing traffic.
+
 ### What it doesn't say
 
 * It's a single computer and a small repository. Anthropic writes about a history of 100 GB and millions of checkouts a day, on a distributed database: Gitness hasn't been measured there, and doesn't claim it.
-* The landings on a same branch go one after the other. More servers don't make a single branch faster.
+* The landings on a same branch go one after the other. More servers don't make a single branch faster. In a bucket, it's the case of all the branches of a project.
 * A clone takes all the files of the branch: there is no partial checkout with `gitness scion`.
 * Changes of the same lines still conflict, and somebody has to choose.
 

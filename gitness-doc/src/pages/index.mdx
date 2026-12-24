@@ -185,6 +185,11 @@ You choose when you create a project, and git stays the default. Same merge requ
 Corrected or moved, it's still the same change: its review goes on. An agent sends its work without creating a branch, and the server does the rebase.
 
 </Card>
+<Card title="Stateless, for real">
+
+It isn't only about the speed of the agents. Keep the scion projects in an S3 bucket, for a group or a single project, and any instance of Gitness serves them all: add some, remove some, lose a disk. No NFS, no server which owns a repository. [How it works](/docs/scion#scale-out-without-any-state).
+
+</Card>
 <Card title="An open protocol">
 
 Anthropic has published neither its code nor its protocol. Gitness speaks the one of [CarterT27/scion](https://github.com/CarterT27/scion), an open source implementation of this architecture, and its command line has a whole client.

@@ -187,6 +187,11 @@ Vous choisissez à la création du projet, et git reste la valeur par défaut. M
 Corrigé ou déplacé, c'est toujours le même changement : sa relecture continue. Un agent envoie son travail sans créer de branche, et le serveur fait le rebase.
 
 </Card>
+<Card title="Stateless, pour de vrai">
+
+Il n'y a pas que la vitesse des agents. Gardez les projets scion dans un bucket S3, pour un groupe ou un seul projet, et n'importe quelle instance de Gitness les sert tous : ajoutez-en, retirez-en, perdez un disque. Pas de NFS, pas de serveur qui possède un dépôt. [Comment ça marche](/docs/scion#passer-à-léchelle-sans-aucun-état).
+
+</Card>
 <Card title="Un protocole ouvert">
 
 Anthropic n'a publié ni son code ni son protocole. Gitness parle celui de [CarterT27/scion](https://github.com/CarterT27/scion), une implémentation open source de cette architecture, et sa ligne de commande a un client complet.

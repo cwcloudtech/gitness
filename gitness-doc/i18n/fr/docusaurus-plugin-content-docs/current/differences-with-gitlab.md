@@ -34,7 +34,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 - **Modifier un fichier** : *Modifier* ouvre Monaco, avec la coloration de l'extension du fichier. Le changement est commité directement, ou ouvre une merge request depuis une branche temporaire, supprimée une fois mergée. Il n'y a pas de Web IDE.
 - **Les jetons d'accès** peuvent vivre sans date d'expiration.
 - **Les tâches de fond** sont dans PostgreSQL. Il n'y a ni Redis, ni Sidekiq, ni Gitaly.
-- **Stockage objet** : un [stockage S3](./configuration.md#stockage-objet) pour les fichiers envoyés, les objets LFS, les artefacts, les journaux et les sauvegardes. Les fichiers passent toujours par l'API, jamais par une adresse du bucket. Les dépôts git restent sur le disque, comme dans GitLab.
+- **Stockage objet** : un [stockage S3](./configuration.md#stockage-objet) pour les fichiers envoyés, les objets LFS, les artefacts, les journaux et les sauvegardes. Les fichiers passent toujours par l'API, jamais par une adresse du bucket. Les dépôts git restent sur le disque, comme dans GitLab. Ceux de scion peuvent aller [dans un bucket](./scion.md#le-stockage-dans-un-bucket).
 - **La configuration** est dans des variables d'environnement. Les réglages de `/etc/gitlab/gitlab.rb` ne sont pas lus, ceux de l'administration le sont.
 
 ## Plus que GitLab CE pour les agents IA
@@ -58,6 +58,7 @@ GitLab n'a que des dépôts git. Gitness les a aussi, et ajoute un deuxième typ
 | Un changement corrigé | De nouveaux commits ou un push forcé | Une nouvelle révision du même changement |
 | Merge requests, diffs, commentaires, pipelines | Oui | Les mêmes |
 | `git clone`, `git fetch` | Oui | Oui, en lecture seule |
+| Plusieurs serveurs | Un disque partagé, ou Gitaly avec ses propres disques | [Des instances stateless](./scion.md#passer-à-léchelle-sans-aucun-état), avec PostgreSQL et un bucket |
 | Passer d'un type à l'autre | | Dans les paramètres, [dans les deux sens](./scion.md#convertir-un-projet-existant) |
 
 Les chiffres avec git ont été mesurés sur un projet git de Gitness, pas sur un serveur GitLab. Les refus viennent de git lui-même : ils sont donc les mêmes sur n'importe quel serveur. [Le tutoriel](./scion.md) explique comment travailler avec.

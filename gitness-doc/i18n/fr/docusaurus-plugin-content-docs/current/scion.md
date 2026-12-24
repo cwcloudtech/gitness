@@ -67,7 +67,7 @@ flowchart TB
     store["Changesets, changements, merges"]
   end
   db[("PostgreSQL<br/>gitness_scion_*")]
-  repo[("Dépôt git<br/>du projet")]
+  repo[("Dépôt git<br/>disque, ou copie d'un bucket")]
   cli -- "gRPC, HTTP/2, TLS" --> proxy
   rust -- "gRPC, HTTP/2, TLS" --> proxy
   cli -- "REST : merge requests" --> proxy
@@ -113,6 +113,53 @@ sequenceDiagram
   end
 ```
 
+### Où est gardé un dépôt
+
+```mermaid
+flowchart LR
+  subgraph disk["Par défaut : le disque"]
+    direction TB
+    a1["gitness-api"] & a2["gitness-api"] --> d1[("PostgreSQL")]
+    a1 & a2 --> v[("Dossier des données<br/>partagé par toutes")]
+  end
+  subgraph s3["En option : un stockage objet"]
+    direction TB
+    b1["gitness-api<br/>copie, peut être perdue"] & b2["gitness-api<br/>copie, peut être perdue"] --> d2[("PostgreSQL<br/>objets, branches, journal")]
+    b1 & b2 --> o[("Bucket S3<br/>packs de git")]
+  end
+```
+
+Un projet git est toujours sur le disque. Un projet scion y est aussi par défaut, ou bien dans un **stockage objet** que vous choisissez [pour un groupe ou pour un projet](#le-stockage-dans-un-bucket).
+
+Dans un bucket, un dépôt est un journal. Chaque changement y ajoute ses objets et les références qui bougent, dans la même transaction que les tables de scion :
+
+* un petit changement (128 Ko au plus, compressé) n'est écrit que dans PostgreSQL. Il n'attend pas le bucket ;
+* un plus gros est d'abord envoyé dans le bucket, sous la forme d'un pack de git ;
+* toutes les dix minutes, les longs journaux deviennent un seul pack dans le bucket, et quittent la base.
+
+Chaque instance a un dépôt git sur son propre disque, qui n'est qu'une copie. Avant de lire ou d'écrire, elle prend dans le journal ce qui lui manque. Si la copie est perdue, la requête suivante la reconstruit.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W as Agent
+  participant A as Instance A
+  participant P as PostgreSQL
+  participant S as Bucket S3
+  participant B as Instance B
+  W->>A: land main
+  opt Plus de 128 Ko
+    A->>S: pack
+  end
+  A->>P: version 42 : objets + main, une transaction
+  A-->>W: nouveau sommet
+  W->>B: lire main
+  B->>P: quelque chose après la version 41 ?
+  P-->>B: version 42
+  B->>S: son pack, s'il en a un
+  B-->>W: les fichiers
+```
+
 ## Créer le projet
 
 Dans l'interface : *Nouveau projet*, puis *Type de dépôt : Scion*. Ou avec la [ligne de commande](./cli.md) :
@@ -134,6 +181,36 @@ Un propriétaire du projet change son type, de git à scion ou l'inverse, dans *
 Le serveur convertit le dépôt en arrière-plan, ce qui peut prendre plusieurs minutes pour un long historique. Jusqu'à la fin, le dépôt est verrouillé : tout le monde peut le lire, et personne ne peut modifier ses branches ni ses tags. Si la conversion échoue, les paramètres disent pourquoi, et le projet reste comme il était.
 
 Avec l'API : `POST /api/v4/projects/:id/conversion` avec le `repository_type`, puis `GET` sur la même adresse pour la suivre.
+
+### Le stockage dans un bucket
+
+Un propriétaire choisit où sont gardés les dépôts scion, dans *Paramètres > Général > Stockage des dépôts scion*, d'un groupe ou d'un projet. Le choix le plus proche l'emporte : celui du projet, puis de son groupe, puis des groupes au-dessus. Sans aucun, c'est le disque. *Disque de l'instance* sur un projet l'y laisse même si son groupe a un bucket.
+
+Tout stockage qui a une API S3 convient : donnez son adresse, la région, le bucket (qui doit exister), un dossier si vous voulez, et une clé qui peut y lire, écrire et supprimer. Gitness les essaie avant de les enregistrer. La clé secrète est chiffrée, et n'est plus jamais montrée.
+
+Les dépôts existants du groupe se déplacent alors en arrière-plan, avec leurs wikis. Chacun est en lecture seule pendant son propre déplacement. Les nouveaux projets vont directement dans le bucket. Après un transfert vers un autre groupe, les paramètres du projet proposent de le déplacer.
+
+Avec l'API, `GET`, `PUT` et `DELETE` (pour hériter à nouveau) sur `/api/v4/groups/:id/scion_storage` ou `/api/v4/projects/:id/scion_storage` :
+
+```shell
+curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
+  https://git.example.com/api/v4/groups/acme/scion_storage \
+  -d '{"type": "s3", "endpoint": "https://s3.fr-par.scw.cloud", "region": "fr-par", "bucket": "acme-scion", "access_key": "…", "secret_key": "…"}'
+```
+
+:::warning
+Avec plusieurs instances qui ne partagent pas de disque, déplacez les dépôts qui sont encore sur un disque **avant** de démarrer la deuxième instance : seule celle qui a le disque peut les déplacer.
+:::
+
+### Passer à l'échelle, sans aucun état
+
+La vitesse des agents n'est pas le seul gain. Avec ses projets scion dans un bucket, `gitness-api` est **pour de vrai stateless**, et se multiplie horizontalement comme n'importe quel autre service web :
+
+* démarrez autant d'instances que vous voulez, sur n'importe quelle machine, sans NFS ni autre disque partagé ;
+* chacune lit et écrit tous les projets scion. Il n'y a pas d'instance principale, ni de serveur qui possède un dépôt ;
+* une instance peut être arrêtée, remplacée ou perdre son disque à tout moment : PostgreSQL et le bucket ont tout.
+
+Pour que toute l'instance soit stateless, il faut trois choses de plus : les autres fichiers vont aussi dans un [stockage objet](./configuration.md#stockage-objet), les [clés d'hôte SSH](./scaling.md#les-clés-dhôte-ssh) sont données à toutes les instances, et aucun projet n'utilise git. **Les projets git ont toujours besoin d'un dossier que toutes les instances partagent.**
 
 ## Travailler avec la CLI
 
@@ -371,10 +448,60 @@ Avec 50 agents sur `main`, un land seul prend un peu plus longtemps : les commit
 
 Chaque chiffre est l'intervalle de deux à quatre mesures, et chaque barre en est le milieu. Après chacune, tous les changements étaient sur `main`, aucun perdu.
 
+### Disque ou stockage objet
+
+Est-ce qu'un stockage objet accélère Gitness ? **Non : il sert à se multiplier horizontalement et à réduire le coût, pas à aller plus vite.** Le même serveur, en version 1.10.0, une fois sur son disque local et une fois avec un bucket de SeaweedFS sur le même ordinateur :
+
+<ScionBench of="storage" />
+
+<details>
+<summary>Tous les chiffres</summary>
+
+| | Disque | S3 (SeaweedFS) |
+|---|---|---|
+| Lire tous les fichiers, un client | 58 à 71 ms | 53 à 81 ms |
+| Lire tous les fichiers, 8 clients à la fois, médiane pour chacun | 160 à 216 ms | 152 à 189 ms |
+| 50 agents, 400 changements sur `main` | 2,9 à 3,4 s | 4,3 à 4,8 s |
+| 50 agents, chacun sur sa branche, 400 changements | 1,5 à 1,8 s | 3,3 à 3,6 s |
+| Un agent sur `main`, médiane d'un commit | 7,1 à 7,7 ms | 8,6 à 9,1 ms |
+| Un agent sur `main`, médiane d'un land | 6,0 à 6,4 ms | 6,5 à 7,0 ms |
+| Un agent, un commit avec un fichier de 1 Mo | 12 à 14 ms | 25 à 26 ms |
+
+Trois mesures, deux pour le fichier de 1 Mo.
+
+</details>
+
+* **Lire** coûte pareil : les fichiers viennent de la copie ou de la mémoire.
+* **Un agent seul** ne voit presque pas de différence, car les petits changements n'attendent pas le bucket.
+* **Beaucoup d'agents sur un projet** attendent plus, car tous ses changements passent par un seul journal, même sur des branches différentes. Deux projets ne s'attendent pas.
+* **Une instance au disque vide** a mis 1,4 s pour sa première lecture d'un dépôt de 15 Mo en un seul pack, et 4,7 s pour un autre avec presque 8 000 changements pas encore regroupés. La lecture suivante a pris 20 à 40 ms.
+
+Un SeaweedFS ou un MinIO **sur la même machine que Gitness n'apporte donc rien** : c'est un programme de plus, qui écrit sur le même disque. Il est utile quand il y a plusieurs machines, et il doit alors être sur les siennes. Nous avons aussi tué une instance au milieu des envois : rien n'a été perdu, et les deux instances avaient les mêmes branches.
+
+Ces chiffres viennent d'un seul ordinateur. Avec un bucket plus loin, les changements de plus de 128 Ko et la première lecture prennent plus de temps. Les deux instances partageaient son processeur : le gain de plusieurs machines n'a donc pas été mesuré.
+
+### Ce que coûte le stockage
+
+Les prix publics d'AWS à Paris, en décembre 2026 et hors taxes, pour 100 Go de dépôts pendant un mois :
+
+<ScionBench of="cost" />
+
+| | Prix | 100 Go pendant un mois |
+|---|---|---|
+| Disque d'une seule machine (EBS gp3) | 0,0928 $ par Go | 9,28 $ |
+| Disque partagé, pour plusieurs machines (EFS Standard) | 0,33 $ par Go, plus 0,03 $ par Go lu et 0,07 $ par Go écrit | 33 $, plus le trafic |
+| Bucket (S3 Standard) | 0,024 $ par Go, 0,0053 $ les 1 000 écritures, 0,42 $ le million de lectures | 2,40 $, plus les requêtes |
+
+Les requêtes pèsent peu : un projet qui ne s'arrête jamais envoie environ un pack toutes les dix minutes, donc 4 300 par mois, pour 2 centimes. Les changements de plus de 128 Ko ajoutent une écriture chacun, et chaque nouvelle instance lit une fois chaque dépôt.
+
+Les packs sont aussi plus petits que les fichiers que git écrit un par un : après 26 900 entrées dans son journal, notre dépôt de test prenait 15,8 Mo dans le bucket, et 418 Mo dans le dossier d'une instance, avant tout `git gc`.
+
+Ce qui ne change pas : PostgreSQL a les objets de scion dans les deux cas, et aussi le journal tant qu'il n'est pas regroupé. Chaque instance a besoin d'un petit disque local pour ses copies. Les autres fournisseurs ont d'autres prix : regardez celui du Go, mais aussi ceux des requêtes et du trafic sortant.
+
 ### Ce que ça ne dit pas
 
 * C'est un seul ordinateur et un petit dépôt. Anthropic parle d'un historique de 100 Go et de millions de checkouts par jour, sur une base de données distribuée : Gitness n'a pas été mesuré à cette échelle, et ne le prétend pas.
-* Les envois sur une même branche passent l'un après l'autre. Plus de serveurs ne rendent pas une seule branche plus rapide.
+* Les envois sur une même branche passent l'un après l'autre. Plus de serveurs ne rendent pas une seule branche plus rapide. Dans un bucket, c'est le cas de toutes les branches d'un projet.
 * Un clone prend tous les fichiers de la branche : `gitness scion` n'a pas de checkout partiel.
 * Les changements des mêmes lignes restent en conflit, et quelqu'un doit choisir.
 

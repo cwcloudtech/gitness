@@ -60,7 +60,7 @@ Avec Docker Compose, `GITNESS_DATA` est le dossier de la **machine** qui est mon
 
 Sans aucune de ces variables, tous les fichiers sont sur le disque. Avec un bucket, les avatars et les fichiers joints, les objets LFS, les artefacts, les journaux des jobs terminés et les [sauvegardes](./backup.md) vont dans un stockage qui a une API S3 : AWS, MinIO, Scaleway, OVHcloud, Ceph...
 
-**Les dépôts git restent toujours sur le disque.** Git a besoin d'un vrai système de fichiers : des verrous, des renommages faits d'un coup, et des lectures n'importe où dans de gros fichiers. Ne montez pas un bucket comme un dossier (s3fs, Mountpoint...) pour `GITNESS_REPOS_PATH` : les dépôts seraient lents, et pourraient être abîmés. Le dossier des données a aussi le journal d'un job repris de GitLab alors qu'il tournait, et les fichiers en cours de réception.
+**Les dépôts git restent toujours sur le disque.** Ceux des projets scion peuvent aller dans un bucket, avec [les paramètres d'un groupe ou d'un projet](./scion.md#le-stockage-dans-un-bucket) et non avec ces variables. Git a besoin d'un vrai système de fichiers : des verrous, des renommages faits d'un coup, et des lectures n'importe où dans de gros fichiers. Ne montez pas un bucket comme un dossier (s3fs, Mountpoint...) pour `GITNESS_REPOS_PATH` : les dépôts seraient lents, et pourraient être abîmés. Le dossier des données a aussi le journal d'un job repris de GitLab alors qu'il tournait, et les fichiers en cours de réception.
 
 | Variable | Défaut | |
 |---|---|---|
@@ -110,6 +110,7 @@ Pour les [projets scion](./scion.md), qui se travaillent avec un client scion à
 | Variable | Défaut | |
 |---|---|---|
 | `GITNESS_SCION_URL` | protocole et hôte de `GITNESS_EXTERNAL_URL` | L'adresse des clients scion : `https://` et un hôte, sans chemin |
+| `GITNESS_SCION_S3_ALLOW_PRIVATE_NETWORK` | `true` | `false` : les [buckets donnés par les propriétaires](./scion.md#le-stockage-dans-un-bucket) ne peuvent pas avoir une adresse privée. À mettre quand les propriétaires ne sont pas des personnes de confiance |
 
 Les clients parlent gRPC sur HTTPS. Un reverse proxy placé devant Gitness doit leur garder HTTP/2, ce que nginx fait avec `grpc_pass` :
 
