@@ -8,7 +8,23 @@ import { Action } from "./controls";
 import { Form } from "./form";
 import { toast } from "./toast";
 
-const where = (s) => (s?.type === "s3" ? [s.bucket, s.folder].filter(Boolean).join("/") + ` (${s.endpoint.replace(/^https?:\/\//, "")})` : t("Disk of the instance"));
+export const where = (s) => (s?.type === "s3" ? [s.bucket, s.folder].filter(Boolean).join("/") + ` (${s.endpoint.replace(/^https?:\/\//, "")})` : t("Disk of the instance"));
+
+export const storageOptions = () => [
+  ["inherited", t("Inherited"), t("The one of the closest group which has chosen, or else the disk of the instance.")],
+  ["disk", t("Disk of the instance"), t("With several instances, they must share it.")],
+  ["s3", t("Object storage (S3)"), t("A bucket of AWS, Scaleway, OVHcloud, SeaweedFS, MinIO…")],
+];
+
+/** The settings of a bucket. own: it already has its secret key. */
+export const bucketFields = (own) => [
+  { name: "endpoint", label: t("Address of the storage"), placeholder: "https://s3.fr-par.scw.cloud", dir: "ltr", hint: t("Empty for AWS.") },
+  { name: "region", label: t("Region"), placeholder: "us-east-1", dir: "ltr" },
+  { name: "bucket", label: t("Bucket"), required: true, dir: "ltr" },
+  { name: "folder", label: t("Folder"), dir: "ltr", hint: t("Optional, when the bucket has something else.") },
+  { name: "access_key", label: t("Access key"), required: true, autoComplete: "off", dir: "ltr" },
+  { name: "secret_key", label: t("Secret key"), type: "password", required: !own, autoComplete: "new-password", dir: "ltr", hint: own && t("Leave it empty to keep the current one.") },
+];
 
 /** Where the scion repositories of a group, or the one of a project, are kept. */
 export function ScionStorage({ scope, project, reload }) {
@@ -47,19 +63,8 @@ export function ScionStorage({ scope, project, reload }) {
       <Form key={`${s.own}-${s.type}-${s.bucket}`} onSubmit={save} done={t("Storage successfully saved")}
         values={{ mode: s.own ? s.type : "inherited", endpoint: s3.endpoint || "", region: s3.region || "", bucket: s3.bucket || "", folder: s3.folder || "", path_style: s3.path_style || "auto", access_key: s3.access_key || "", secret_key: "" }}
         fields={(form) => [
-          { name: "mode", label: t("Storage"), type: "radio", options: [
-            ["inherited", t("Inherited"), t("The one of the closest group which has chosen, or else the disk of the instance.")],
-            ["disk", t("Disk of the instance"), t("With several instances, they must share it.")],
-            ["s3", t("Object storage (S3)"), t("A bucket of AWS, Scaleway, OVHcloud, SeaweedFS, MinIO…")],
-          ] },
-          ...(form.mode === "s3" ? [
-            { name: "endpoint", label: t("Address of the storage"), placeholder: "https://s3.fr-par.scw.cloud", dir: "ltr", hint: t("Empty for AWS.") },
-            { name: "region", label: t("Region"), placeholder: "us-east-1", dir: "ltr" },
-            { name: "bucket", label: t("Bucket"), required: true, dir: "ltr" },
-            { name: "folder", label: t("Folder"), dir: "ltr", hint: t("Optional, when the bucket has something else.") },
-            { name: "access_key", label: t("Access key"), required: true, autoComplete: "off", dir: "ltr" },
-            { name: "secret_key", label: t("Secret key"), type: "password", required: !own, autoComplete: "new-password", dir: "ltr", hint: own && t("Leave it empty to keep the current one.") },
-          ] : []),
+          { name: "mode", label: t("Storage"), type: "radio", options: storageOptions() },
+          ...(form.mode === "s3" ? bucketFields(own) : []),
         ]}>
         <p className="muted">{t("The repositories move in the background, and are read-only meanwhile.")}</p>
       </Form>

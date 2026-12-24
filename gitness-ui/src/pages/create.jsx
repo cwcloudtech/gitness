@@ -9,6 +9,7 @@ import { useApi } from "../lib/useApi";
 import { Alert, Card, PageHead, Skeleton } from "../ui/bits";
 import { Tabs } from "../ui/controls";
 import { Form, repositoryOptions, visibilityOptions } from "../ui/form";
+import { bucketFields, storageOptions, where } from "../ui/scion-storage";
 import { toast } from "../ui/toast";
 
 /** Follows the name in the path until the path is typed. */
@@ -20,12 +21,24 @@ export function NewProject() {
   const [query] = useSearchParams();
   const user = useUser();
   const [mode, setMode] = useState("blank");
+  const [picked, setPicked] = useState();
+  const [scion, setScion] = useState(false);
   const spaces = useApi("/namespaces", { per_page: 100 });
-  if (spaces.loading) return <Skeleton />;
   const wanted = Number(query.get("namespace_id"));
   const list = spaces.data || [];
   const first = list.find((n) => n.id === wanted) || list.find((n) => n.id === user.namespace_id) || list[0];
-  const create = async ({ initialize_with_readme, import_url, skills, ...form }) => {
+  const space = list.find((n) => n.id === picked) || first;
+  // Only the owners of a group choose where its scion repositories are kept: this refuses the others.
+  const group = useApi(scion && space?.kind === "group" ? `/groups/${space.id}/scion_storage` : null);
+  const chooses = scion && (space?.kind !== "group" || !!group.data);
+  const storages = storageOptions().slice(1);
+  if (space?.kind === "group") storages.unshift(["inherited", t("Inherit from the parent group"), group.data && t("Now: {place}", { place: where(group.data) })]);
+  if (spaces.loading) return <Skeleton />;
+  const usual = (n) => (n?.kind === "group" ? "inherited" : "disk");
+  const change = (to) => { setMode(to); setPicked(); setScion(false); };
+  const create = async ({ initialize_with_readme, import_url, skills, storage, endpoint, region, bucket, folder, access_key, secret_key, ...form }) => {
+    if (chooses && storage === "disk") form.scion_storage = { type: "disk" };
+    if (chooses && storage === "s3") form.scion_storage = { type: "s3", endpoint, region, bucket, folder, access_key, secret_key };
     const p = await api.post("/projects", { ...form, namespace_id: Number(form.namespace_id), skills: skills && (mode === "import" || initialize_with_readme), ...(mode === "import" ? { import_url } : { initialize_with_readme }) });
     if (p.skills_error) toast.error(new Error(p.skills_error));
     navigate(`/${p.path_with_namespace}`);
@@ -33,17 +46,21 @@ export function NewProject() {
   return (
     <>
       <PageHead title={t("New project")} sub={t("A project holds a repository, its issues, its merge requests and its pipelines.")} />
-      <Tabs label={t("New project")} items={[["blank", t("Create blank project")], ["import", t("Import a repository by URL")]].map(([k, label]) => ({ label, active: mode === k, onClick: () => setMode(k) }))} />
+      <Tabs label={t("New project")} items={[["blank", t("Create blank project")], ["import", t("Import a repository by URL")]].map(([k, label]) => ({ label, active: mode === k, onClick: () => mode !== k && change(k) }))} />
       <Card>
-        <Form key={mode} submit={t("Create project")} onSubmit={create} onCancel={() => navigate(-1)} values={{ namespace_id: first?.id, visibility: "private", repository_type: "git", initialize_with_readme: true, skills: true }}
+        <Form key={mode} submit={t("Create project")} onSubmit={create} onCancel={() => navigate(-1)} values={{ namespace_id: first?.id, visibility: "private", repository_type: "git", storage: usual(first), initialize_with_readme: true, skills: true }}
           fields={(form) => [
             mode === "import" && { name: "import_url", label: t("Git repository URL"), type: "url", required: true, placeholder: "https://example.com/group/project.git", hint: t("Its branches, its tags and its commits are copied.") },
             { name: "name", label: t("Project name"), required: true, autoFocus: true, onChange: withPath },
-            { name: "namespace_id", label: t("Group or namespace"), type: "select", required: true, options: list.map((n) => [n.id, n.full_path]) },
+            { name: "namespace_id", label: t("Group or namespace"), type: "select", required: true, options: list.map((n) => [n.id, n.full_path]), onChange: (v, set) => { setPicked(Number(v)); set("storage", usual(list.find((n) => n.id === Number(v)))); } },
             { name: "path", label: t("Project slug"), required: true, pattern: "[a-zA-Z0-9_][a-zA-Z0-9_.\\-]*", autoCapitalize: "none" },
             { name: "description", label: t("Description"), type: "textarea", rows: 2 },
             { name: "visibility", label: t("Visibility level"), type: "radio", options: visibilityOptions() },
-            { name: "repository_type", label: t("Repository type"), type: "radio", options: repositoryOptions(), hint: t("It can't be changed later.") },
+            { name: "repository_type", label: t("Repository type"), type: "radio", options: repositoryOptions(), hint: t("An owner can change it later, in the settings."), onChange: (v) => setScion(v === "scion") },
+            ...(chooses ? [
+              { name: "storage", label: t("Storage"), type: "radio", options: storages },
+              ...(form.storage === "s3" ? bucketFields() : []),
+            ] : []),
             mode === "blank" && { name: "initialize_with_readme", label: t("Initialize repository with a README"), type: "checkbox", hint: form.repository_type === "scion" ? t("The project begins with a first changeset.") : t("The project can be cloned right away. Leave it out to push an existing repository.") },
             (mode === "import" || form.initialize_with_readme) && list.find((n) => n.id === Number(form.namespace_id))?.kind === "group" && { name: "skills", label: t("Add the AI skills of the group"), type: "checkbox", hint: t("They are written in the repository, with AGENTS.md, CLAUDE.md and the other files which the AI agents read. Nothing is added when the group has none.") },
           ]} />

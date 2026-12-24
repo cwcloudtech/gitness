@@ -384,6 +384,8 @@ type NewProject struct {
 	CIConfigPath            string
 	// Scion makes a repository of the scion type. A fork has the type of its origin.
 	Scion bool
+	// ScionStorage writes the storage which was chosen for this project. nil: the one of its groups.
+	ScionStorage func(ctx context.Context, project int64) error
 }
 
 // LinkFork writes that a project is a fork of another, and gives it the LFS objects which its commits need.
@@ -498,6 +500,9 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 	}
 	if err == nil && n.Scion {
 		err = a.Scion.Create(ctx, p, u, n.DefaultBranch)
+		if err == nil && n.ScionStorage != nil {
+			err = n.ScionStorage(ctx, p.ID)
+		}
 		if err == nil {
 			p, err = a.Scion.Settle(ctx, p)
 			repo = a.Repo(p)

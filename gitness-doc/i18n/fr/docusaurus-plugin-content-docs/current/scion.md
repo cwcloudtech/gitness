@@ -174,6 +174,8 @@ gitness project create shop --repository-type scion
 
 Avec l'API, c'est le `repository_type` optionnel de `POST /api/v4/projects` : `git` (par défaut) ou `scion`. Un projet importé par URL peut être de type scion : il garde ses commits.
 
+Avec *Scion*, un propriétaire du groupe choisit aussi le *Stockage* du nouveau projet : *Hériter du groupe parent* (le plus proche qui a choisi), le disque, ou [un bucket](#le-stockage-dans-un-bucket) à lui. Avec l'API, c'est `scion_storage`, avec les mêmes champs que plus bas.
+
 ### Convertir un projet existant
 
 Un propriétaire du projet change son type, de git à scion ou l'inverse, dans *Paramètres > Général*, sous la visibilité. Les commits gardent leur sha, et les tickets, les merge requests, les commentaires et les pipelines restent. C'est quand même risqué pour les contributeurs : prévenez-les d'abord.

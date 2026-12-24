@@ -79,17 +79,17 @@ func (s *API) projectScionStorage(ctx context.Context, p *core.Project) (M, erro
 }
 
 // readBucket reads the settings of a request. old is the bucket they replace: its secret may stay.
-func (s *API) readBucket(c *C, old *scionserver.Bucket) (*scionserver.Bucket, error) {
-	switch c.P.Str("type") {
+func (s *API) readBucket(ctx context.Context, in httpx.Params, old *scionserver.Bucket) (*scionserver.Bucket, error) {
+	switch in.Str("type") {
 	case onDisk:
 		return nil, nil
 	case onS3:
 	default:
 		return nil, httpx.Invalid("type: disk or s3")
 	}
-	b := &scionserver.Bucket{Endpoint: strings.TrimRight(first(strings.TrimSpace(c.P.Str("endpoint")), "https://s3.amazonaws.com"), "/"), Region: first(strings.TrimSpace(c.P.Str("region")), "us-east-1"),
-		Bucket: strings.Trim(strings.TrimSpace(c.P.Str("bucket")), "/"), Folder: strings.Trim(strings.TrimSpace(c.P.Str("folder")), "/"),
-		PathStyle: first(c.P.Str("path_style"), "auto"), AccessKey: strings.TrimSpace(c.P.Str("access_key"))}
+	b := &scionserver.Bucket{Endpoint: strings.TrimRight(first(strings.TrimSpace(in.Str("endpoint")), "https://s3.amazonaws.com"), "/"), Region: first(strings.TrimSpace(in.Str("region")), "us-east-1"),
+		Bucket: strings.Trim(strings.TrimSpace(in.Str("bucket")), "/"), Folder: strings.Trim(strings.TrimSpace(in.Str("folder")), "/"),
+		PathStyle: first(in.Str("path_style"), "auto"), AccessKey: strings.TrimSpace(in.Str("access_key"))}
 	if b.Bucket == "" || strings.Contains(b.Bucket, "/") {
 		return nil, httpx.Invalid("bucket: the name of a bucket")
 	}
@@ -102,19 +102,38 @@ func (s *API) readBucket(c *C, old *scionserver.Bucket) (*scionserver.Bucket, er
 	if b.AccessKey == "" {
 		return nil, httpx.Missing("access_key")
 	}
-	if secret := c.P.Str("secret_key"); secret != "" {
+	if secret := in.Str("secret_key"); secret != "" {
 		b.SecretKey = s.Box.EncryptToken(secret)
 	} else if old != nil && old.AccessKey == b.AccessKey && old.Endpoint == b.Endpoint { // never sent to another address
 		b.SecretKey = old.SecretKey
 	} else {
 		return nil, httpx.Missing("secret_key")
 	}
-	err := s.Changesets.CheckBucket(c.R.Context(), b)
+	err := s.Changesets.CheckBucket(ctx, b)
 	var refused core.InputError
 	if errors.As(err, &refused) {
 		err = httpx.Invalid(refused.Error())
 	}
 	return b, err
+}
+
+// firstStorage is the storage which was asked for a new scion project, nil when it follows its groups.
+// As in the settings, it takes an owner to choose it.
+func (s *API) firstStorage(ctx context.Context, u *core.User, n *core.Namespace, in httpx.Params) (func(context.Context, int64) error, error) {
+	if n.Type == "Group" && !u.Admin {
+		if level, err := s.GroupAccess(ctx, u, n.ID); err != nil {
+			return nil, err
+		} else if level < core.Owner {
+			return nil, httpx.Forbidden("scion_storage: only an owner of the group can choose the storage of a project")
+		}
+	}
+	b, err := s.readBucket(ctx, in, nil)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, project int64) error {
+		return s.Changesets.SetStorage(ctx, u, nil, &project, b)
+	}, nil
 }
 
 // setScionStorage writes the setting, then moves what has to.
@@ -123,7 +142,7 @@ func (s *API) setScionStorage(c *C, u *core.User, group, project *int64, old *sc
 	if own && old != nil {
 		now = old.Bucket
 	}
-	b, err := s.readBucket(c, now)
+	b, err := s.readBucket(c.R.Context(), c.P, now)
 	if err != nil {
 		return 0, err
 	}

@@ -78,7 +78,7 @@ They are numbered by project: `:iid` is the number shown in the interface.
 
 ### Scion projects
 
-`"repository_type": "scion"` in `POST /api/v4/projects` makes a project whose changes keep their identity through their revisions (`git` is the default, and it can't be changed later). `GET /api/v4/projects?repository_type=scion` lists them. Everything above works with them: files, commits, merge requests, comments, pipelines. Git can clone them, but not push to them: the changes are sent with `gitness scion commit`.
+`"repository_type": "scion"` in `POST /api/v4/projects` makes a project whose changes keep their identity through their revisions (`git` is the default, and an owner can convert it later). `GET /api/v4/projects?repository_type=scion` lists them. Everything above works with them: files, commits, merge requests, comments, pipelines. Git can clone them, but not push to them: the changes are sent with `gitness scion commit`.
 
 | To do | Call |
 |---|---|

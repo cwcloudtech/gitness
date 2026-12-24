@@ -242,7 +242,7 @@ func (s *API) ProjectRoutes() {
 		w.Add("n.type <> 'Group' AND n.owner_id = ?", u.ID)
 		return s.listProjects(c, w)
 	})
-	s.Add("POST", "/projects", "Projects", "Create a project", "name string Name (or path)\npath string Path (or name)\nnamespace_id integer Group or user's namespace\ninitialize_with_readme boolean Create a README\nimport_url string Repository to copy\nrepository_type git|scion Type of the repository, which can't be changed later (default: git)\nskills boolean Write the skills of the groups in the repository (default: when it starts with a README)\n"+projectParams, "Project", s.signedIn(func(c *C, u *core.User) error {
+	s.Add("POST", "/projects", "Projects", "Create a project", "name string Name (or path)\npath string Path (or name)\nnamespace_id integer Group or user's namespace\ninitialize_with_readme boolean Create a README\nimport_url string Repository to copy\nrepository_type git|scion Type of the repository (default: git)\nscion_storage object Where a scion repository is kept, with the fields of PUT /projects/:id/scion_storage. Only an owner of the group can choose it (default: as its groups)\nskills boolean Write the skills of the groups in the repository (default: when it starts with a README)\n"+projectParams, "Project", s.signedIn(func(c *C, u *core.User) error {
 		n, err := s.namespaceFor(c, u, c.P.Str("namespace_id"))
 		if err != nil {
 			return err
@@ -260,7 +260,16 @@ func (s *API) ProjectRoutes() {
 		if kind != "" && kind != core.GitRepository && kind != core.ScionRepository {
 			return httpx.Invalid("repository_type: git or scion")
 		}
-		p, err := s.CreateProject(c.R.Context(), u, core.NewProject{Scion: kind == core.ScionRepository, Name: c.P.Str("name"), Path: c.P.Str("path"), Description: c.P.Str("description"), Namespace: n, Visibility: core.VisibilityLevel(c.P.Str("visibility"), core.Private),
+		var storage func(context.Context, int64) error
+		if in := c.P.Map("scion_storage"); in != nil {
+			if kind != core.ScionRepository {
+				return httpx.Invalid("scion_storage: only for a scion repository")
+			}
+			if storage, err = s.firstStorage(c.R.Context(), u, n, in); err != nil {
+				return err
+			}
+		}
+		p, err := s.CreateProject(c.R.Context(), u, core.NewProject{Scion: kind == core.ScionRepository, ScionStorage: storage, Name: c.P.Str("name"), Path: c.P.Str("path"), Description: c.P.Str("description"), Namespace: n, Visibility: core.VisibilityLevel(c.P.Str("visibility"), core.Private),
 			DefaultBranch: c.P.Str("default_branch"), Readme: c.P.Bool("initialize_with_readme", false), ImportURL: url, CIConfigPath: c.P.Str("ci_config_path")})
 		if err != nil {
 			return asHTTP(err)

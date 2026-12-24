@@ -174,6 +174,8 @@ gitness project create shop --repository-type scion
 
 With the API it's the optional `repository_type` of `POST /api/v4/projects`: `git` (by default) or `scion`. A project imported by URL can be a scion one: it keeps its commits.
 
+With *Scion*, an owner of the group also chooses the *Storage* of the new project: *Inherit from the parent group* (the closest one which has chosen), the disk, or [a bucket](#storage-in-a-bucket) of its own. With the API, it's `scion_storage`, with the same fields as below.
+
 ### Convert an existing project
 
 An owner of the project changes its type, from git to scion or back, in *Settings > General*, under the visibility. The commits keep their sha, and the issues, the merge requests, the comments and the pipelines stay. It's still risky for the contributors: warn them first.
