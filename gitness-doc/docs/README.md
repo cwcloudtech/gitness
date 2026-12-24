@@ -36,6 +36,11 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 * [Skills of the AI agents](./skills.md)
 * [Search and keyboard shortcuts](./shortcuts.md)
 
+## Tutorials
+
+* [Work with git](./git.md)
+* [Work with scion](./scion.md): the other type of repository, and its protocol
+
 ## Know its limits
 
 * [Differences with GitLab](./differences-with-gitlab.md)

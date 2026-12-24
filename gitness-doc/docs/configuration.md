@@ -103,6 +103,29 @@ The attached files of the groups and of the snippets, which GitLab has and Gitne
 | `GITNESS_SSH_HOST` | host of `GITNESS_EXTERNAL_URL` | The host they see |
 | `GITNESS_SSH_HOST_KEY_DIR` | `…/gitness/ssh` | The host keys, created when there is none |
 
+## Scion
+
+For the [scion projects](./scion.md), which work with a scion client instead of `git push`.
+
+| Variable | Default | |
+|---|---|---|
+| `GITNESS_SCION_URL` | scheme and host of `GITNESS_EXTERNAL_URL` | The address of the scion clients: `https://` and a host, without a path |
+
+The clients speak gRPC over HTTPS. A reverse proxy in front of Gitness must send them with HTTP/2, which nginx does with `grpc_pass`:
+
+```nginx
+location /scion.v1. {
+    grpc_pass grpc://127.0.0.1:3000;
+    grpc_set_header Host $host;
+    grpc_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    grpc_set_header X-Forwarded-Proto https;
+    grpc_read_timeout 1h;
+    grpc_send_timeout 1h;
+}
+```
+
+`http2 on;` is needed in this `server`, and `client_max_body_size 0;` as for git. The rest of Gitness and the git projects work without it.
+
 ## Interface
 
 For the `ui` image.

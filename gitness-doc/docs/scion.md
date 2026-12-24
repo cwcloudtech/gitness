@@ -1,0 +1,287 @@
+---
+tags:
+  - gitness
+  - scion
+  - CLI
+---
+
+# Work with scion
+
+A project of Gitness is a **git** one or a **scion** one. You choose when you create it, and git is the default. Both have the same files, merge requests, comments and pipelines: what differs is how the code gets there.
+
+## What scion is
+
+Anthropic described in [Redesigning source control](https://www.anthropic.com/research/redesigning-source-control) a source control where the history stays on the server and where the clients, people or agents, are always online. The article gives the architecture, but neither the code nor the format of the messages.
+
+[CarterT27/scion](https://github.com/CarterT27/scion) is an independent implementation in Rust, under the Apache 2.0 licence, with a written specification. **Gitness speaks its protocol, `scion.v1`**, and its client works with Gitness. Thanks to its author: the protocol, its rules and the reference vectors of our tests come from there. Neither project is affiliated with Anthropic.
+
+## The words
+
+| | |
+|---|---|
+| **Changeset** | A state of all the files, with its parent, its author and its message. Its id comes from its content: `c1ee58…`. It's the commit of git |
+| **Change** | What you are working on. It keeps the same id when you amend it or move it: `822ae3a2dbb8…` |
+| **Revision** | One of the successive changesets of a change |
+| **Land** | Put changes on a branch. The server rebases them itself |
+
+There is no local commit, no staging area and no `push`: `commit` sends the change right away, and it waits there, on no branch, until it lands or gets a merge request.
+
+```mermaid
+flowchart BT
+  subgraph main["main"]
+    m1["Add the prices"]
+    m2["Set two prices"]
+  end
+  subgraph change["change 822ae3a2dbb8"]
+    r1["c1ee58…<br/>revision 1"]
+    r2["c1fe9c…<br/>revision 2"]
+    r3["c1ca00…<br/>revision 3"]
+  end
+  m2 --> m1
+  r1 --> m1
+  r2 --> m1
+  r3 --> m2
+  r1 -. amend .-> r2
+  r2 -. rebase .-> r3
+```
+
+Three revisions, one change: the comments of the merge request stay on the same thing.
+
+## The architecture of the protocol
+
+```mermaid
+flowchart TB
+  subgraph clients["Clients"]
+    cli["gitness scion"]
+    rust["scion (Rust)"]
+    git["git"]
+    web["Browser"]
+  end
+  proxy["Reverse proxy"]
+  subgraph api["gitness-api"]
+    rpc["scion.v1 (gRPC)"]
+    rest["REST API"]
+    http["git HTTP / SSH"]
+    store["Changesets, changes, merges"]
+  end
+  db[("PostgreSQL<br/>gitness_scion_*")]
+  repo[("Git repository<br/>of the project")]
+  cli -- "gRPC, HTTP/2, TLS" --> proxy
+  rust -- "gRPC, HTTP/2, TLS" --> proxy
+  cli -- "REST: merge requests" --> proxy
+  web --> proxy
+  git -- "clone, fetch" --> proxy
+  proxy -- "/scion.v1.*" --> rpc
+  proxy -- "/api/v4" --> rest
+  proxy --> http
+  rpc --> store
+  rest --> store
+  store -- "ids, changesets, branches" --> db
+  store -- "files, commits" --> repo
+  http --> repo
+```
+
+* The ids are BLAKE3 hashes of the content. The same content has the same id everywhere, so that a client checks what it receives and only sends what is missing.
+* Each changeset is also a commit in the git repository of the project. That's how the merge requests, the search and the pipelines work as usual, and how `git clone` still works.
+* The tables of scion are beside the ones of GitLab, which don't change.
+
+From a change to `main`:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W as Working copy
+  participant S as gitness (scion.v1)
+  participant D as PostgreSQL + git
+  W->>S: clone: Resolve main, GetObjects
+  S-->>W: trees and files
+  Note over W: You change files
+  W->>S: commit: HasObjects, UploadObjects
+  Note right of S: Only what the server doesn't have
+  W->>S: CreateChangeset (parent, delta, message, change)
+  S->>D: changeset + its git commit
+  S-->>W: the id of the changeset
+  W->>S: land main
+  S->>D: rebase on the tip, new version of main
+  alt The same lines have changed on main
+    S-->>W: MERGE_CONFLICT
+    Note over W: rebase, resolve, commit, land
+  else
+    S-->>W: new tip, version 3
+  end
+```
+
+## Create the project
+
+In the interface: *New project*, then *Repository type: Scion*. Or with the [command line](./cli.md):
+
+```shell
+gitness configure      # once: the address of the server and an access token
+gitness project create shop --repository-type scion
+```
+
+With the API it's the optional `repository_type` of `POST /api/v4/projects`: `git` (by default) or `scion`. It can't be changed later. A project imported by URL can be a scion one: it keeps its commits.
+
+## Work with the CLI
+
+### Get the files
+
+```shell
+gitness scion clone team/shop
+cd shop
+```
+
+```
+shop: c12597b62a1634 of main, 0 files
+```
+
+The working copy follows `main`, or the branch given with `--ref`. It has no history: the server does. The `.gitignore` files count, as with git.
+
+### Send a change
+
+```shell
+gitness scion status
+gitness scion diff
+gitness scion commit -m "Set the price of the apple"
+```
+
+```
+Committed c166ca72155715: 1 file
+```
+
+There's nothing to add before: all the files count, or only the ones you name (`gitness scion commit -m "…" prices.txt`). `gitness scion restore prices.txt` gives up a modification.
+
+A second `commit` makes a second change on top of the first one: a stack.
+
+### Correct it
+
+```shell
+gitness scion amend                      # with the changes of the files
+gitness scion amend -m "A better title"  # with another message
+```
+
+```
+Amended as c1fe9c74d0714c: 1 file. The change is still 822ae3a2dbb837d21e3c94675604827f
+```
+
+### Have it reviewed
+
+```shell
+gitness scion mr
+```
+
+It opens the merge request of your stack, whose title is the one of your last change. You then discuss, comment on lines, approve and merge as with git. Each `amend` updates it, and *Changes* compares the versions.
+
+What was sent without a merge request is in *Merge requests > Changes to review*, where a button opens one, and here:
+
+```shell
+gitness scion changes
+gitness scion branch 822ae3a2dbb8   # its branch, changes/822ae3a2dbb8, for a merge request
+```
+
+To try the merge request of someone else: `gitness scion goto changes/822ae3a2dbb8`.
+
+### Land it without a review
+
+```shell
+gitness scion land
+```
+
+```
+c11d96e3c9a5fd is on main (version 2): 1 changeset landed
+```
+
+It's the `git push` of someone who may push to the branch: a protected one refuses the others. You don't have to be up to date, since the server rebases your changes. `--ref` lands on another branch, and creates it when needed.
+
+### Follow the branch, solve a conflict
+
+```shell
+gitness scion rebase
+```
+
+```
+Conflict: prices.txt
+Error: the rebase waits: solve the conflicts, run gitness scion resolve <path> for each file, then gitness scion commit (or gitness scion rebase --abort)
+```
+
+The file has both sides. `ours` is the branch, `theirs` is your change:
+
+```
+<<<<<<< ours
+apple 2
+||||||| base
+apple
+=======
+apple 1
+>>>>>>> theirs
+```
+
+Keep what is right, remove the markers, then:
+
+```shell
+gitness scion resolve prices.txt
+gitness scion commit
+```
+
+The other changes of the stack follow. `gitness scion rebase --abort` goes back to where you were.
+
+### Read the history
+
+```shell
+gitness scion log -n 5
+gitness scion log --path prices.txt
+gitness scion show c166ca72
+gitness scion blame prices.txt
+gitness scion cat prices.txt main
+gitness scion goto c166ca72       # then "goto main" to come back
+```
+
+A revision is the name of a branch, the beginning of an id, `main~1` for the one before, `main@2` for the version 2 of the branch, or `git:<sha>` for a commit.
+
+### From git to scion
+
+| git | scion |
+|---|---|
+| `git clone` | `gitness scion clone` |
+| `git add` + `git commit` + `git push` on a branch | `gitness scion commit` |
+| `git commit --amend` + `git push --force` | `gitness scion amend` |
+| `git pull --rebase` | `gitness scion rebase` |
+| `git add` + `git rebase --continue` | `gitness scion resolve` + `gitness scion commit` |
+| `git push origin HEAD:main` | `gitness scion land` |
+| `git switch`, `git checkout <sha>` | `gitness scion goto` |
+| `git restore` | `gitness scion restore` |
+
+New to git too? There's [a tutorial](./git.md).
+
+## With the Rust client
+
+Install [CarterT27/scion](https://github.com/CarterT27/scion), then give it the address of the server and a session of 12 hours:
+
+```shell
+eval "$(gitness scion token -p team/shop)"
+scion checkout main shop
+cd shop && scion status
+```
+
+Without the CLI of Gitness, `scion login` shows a code to enter in the interface, where you choose the project. For a script, an access token with the scope `api` or `write_repository` is the secret, and the project is the name of the service:
+
+```shell
+export SCION_ENDPOINT=https://gitness.example.com
+SCION_SERVICE_SECRET=glpat-... scion login --service team/shop
+```
+
+A session is for one project, with your rights on it. The working copies of the two clients aren't interchangeable, but they can follow the same project.
+
+## With git
+
+`git clone` and `git fetch` work, so the pipelines do too. `git push` is refused, since git doesn't know the changes: its message says so.
+
+## Limits
+
+* The compatibility is the one with CarterT27/scion. As Anthropic hasn't published its protocol, nobody can promise more.
+* The names of the branches only have lowercase letters, digits, `.`, `_`, `-` and `/`.
+* A changeset doesn't carry the signature of a git commit. A project imported by Gitness keeps its signed commits. With `scion-import`, they get another sha.
+* A scion project can't be [synchronised](./synchronize.md) from another instance.
+* The administration of the protocol (`scion redact`) isn't available.
+
+The server needs HTTP/2 up to the API: see [the configuration](./configuration.md#scion).

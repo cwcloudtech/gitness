@@ -16,7 +16,7 @@ export default {
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'throw',
   // The .md files are plain Markdown, only the .mdx ones have components.
-  markdown: {format: 'detect', hooks: {onBrokenMarkdownLinks: 'throw', onBrokenMarkdownImages: 'throw'}},
+  markdown: {format: 'detect', mermaid: true, hooks: {onBrokenMarkdownLinks: 'throw', onBrokenMarkdownImages: 'throw'}},
   // The settings of the container
   scripts: ['/config.js'],
 
@@ -25,6 +25,8 @@ export default {
     locales: ['en', 'fr'],
     localeConfigs: {en: {label: 'English'}, fr: {label: 'Français'}},
   },
+
+  themes: ['@docusaurus/theme-mermaid'],
 
   plugins: [
     [

@@ -36,6 +36,11 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 * [Skills des agents IA](./skills.md)
 * [Recherche et raccourcis clavier](./shortcuts.md)
 
+## Tutoriels
+
+* [Travailler avec git](./git.md)
+* [Travailler avec scion](./scion.md) : l'autre type de dépôt, et son protocole
+
 ## Connaître ses limites
 
 * [Différences avec GitLab](./differences-with-gitlab.md)
