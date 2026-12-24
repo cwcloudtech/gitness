@@ -520,8 +520,8 @@ func (k *copier) protectedTags(ctx context.Context, p *source) error {
 			continue
 		}
 		if _, err := k.Pool.Exec(ctx, `WITH t AS (INSERT INTO protected_tags (project_id, name, created_at, updated_at)
-			SELECT $1, $2, now(), now() WHERE NOT EXISTS (SELECT 1 FROM protected_tags WHERE project_id = $1 AND name = $2) RETURNING id)
-			INSERT INTO protected_tag_create_access_levels (protected_tag_id, access_level, project_id, created_at, updated_at) SELECT t.id, l, $1, now(), now() FROM t, unnest($3::int[]) l`, p.here.ID, t.Name, create); err != nil {
+			SELECT $1::bigint, $2::text, now(), now() WHERE NOT EXISTS (SELECT 1 FROM protected_tags WHERE project_id = $1::bigint AND name = $2::text) RETURNING id)
+			INSERT INTO protected_tag_create_access_levels (protected_tag_id, access_level, project_id, created_at, updated_at) SELECT t.id, l, $1::bigint, now(), now() FROM t, unnest($3::int[]) l`, p.here.ID, t.Name, create); err != nil {
 			return err
 		}
 	}
@@ -1084,6 +1084,9 @@ func (k *copier) versions(ctx context.Context, p *source, x *remote.MergeRequest
 	}
 	if head != x.Refs.Head || core.Deref(m.StartSHA) != start {
 		if err := k.saveDiff(ctx, p.here, m, x.Refs.Base, start, x.Refs.Head); err != nil {
+			return err
+		}
+		if _, err := k.Pool.Exec(ctx, `UPDATE merge_requests SET updated_at = $2 WHERE id = $1`, m.ID, m.UpdatedAt); err != nil {
 			return err
 		}
 	}

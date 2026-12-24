@@ -158,6 +158,10 @@ func (k *copier) refs(ctx context.Context, p *source, repo gitx.Repo, path strin
 			if _, err := k.refreshDiff(ctx, p.here, &list[n]); err != nil {
 				return err
 			}
+			// It isn't a change made here: what its description became there must still win.
+			if _, err := k.Pool.Exec(ctx, `UPDATE merge_requests SET updated_at = $2 WHERE id = $1 AND EXISTS (SELECT 1 FROM gitness_remote_items WHERE remote_id = $3 AND kind = $4 AND local_id = $1)`, list[n].ID, list[n].UpdatedAt, k.from.ID, itemMerge); err != nil {
+				return err
+			}
 		}
 	}
 	return failed

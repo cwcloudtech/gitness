@@ -503,13 +503,13 @@ func (k *copier) newUser(ctx context.Context, u *remote.User, email string) (*co
 }
 
 // userOr gives the account of an author, or the ghost when it can't be created.
-// addressed gives its address to an account which an import made without knowing it, once an administrator's token tells it.
+// addressed opens an account which an import made without being sure of its address, once an administrator's token tells it.
 func (k *copier) addressed(ctx context.Context, u *remote.User, here *core.User) error {
-	if !k.admin || !strings.Contains(u.Email, "@") || u.State != "active" || !strings.HasSuffix(here.Email, unknownEmail) || here.State != "blocked_pending_approval" {
+	if !k.admin || !strings.Contains(u.Email, "@") || u.State != "active" || !strings.HasSuffix(here.Email, unknownEmail) && !strings.EqualFold(here.Email, u.Email) || here.State != "blocked_pending_approval" {
 		return nil
 	}
-	tag, err := k.Pool.Exec(ctx, `UPDATE users SET email = lower($2), state = 'active', confirmed_at = now(), updated_at = now() WHERE id = $1
-		AND NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($2)) AND NOT EXISTS (SELECT 1 FROM emails WHERE lower(email) = lower($2))`, here.ID, u.Email)
+	tag, err := k.Pool.Exec(ctx, `UPDATE users SET email = lower($2), state = 'active', confirmed_at = now(), updated_at = now() WHERE id = $1 AND password_automatically_set
+		AND NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($2) AND id <> $1) AND NOT EXISTS (SELECT 1 FROM emails WHERE lower(email) = lower($2) AND user_id <> $1)`, here.ID, u.Email)
 	if err == nil && tag.RowsAffected() > 0 && k.mails {
 		k.accountMail(ctx, here.ID, mailWelcome, "")
 	}
