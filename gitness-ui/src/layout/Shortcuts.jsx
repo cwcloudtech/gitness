@@ -40,6 +40,7 @@ const shortcuts = ({ navigate, menu, project, user }) => {
       inside(["g f"], t("Repository"), `/-/tree/${branch}`),
       [["t"], t("Find a file"), project && (() => opened.set("~"))],
       inside(["g c"], t("Commits"), `/-/commits/${branch}`),
+      inside(["g n"], t("Repository graph"), "/-/network"),
       inside(["shift+c"], t("Compare revisions"), "/-/compare"),
       inside(["g i"], t("Issues"), "/-/issues"),
       [["i"], t("New issue"), user && pages.has(`${at}/-/issues`) && (() => navigate(`${at}/-/issues/new`))],

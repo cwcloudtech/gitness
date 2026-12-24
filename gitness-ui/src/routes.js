@@ -11,6 +11,7 @@ const project = from(() => import("./pages/project"));
 const files = from(() => import("./pages/files"));
 const editor = from(() => import("./pages/editor"));
 const commits = from(() => import("./pages/commits"));
+const graphs = from(() => import("./pages/graphs"));
 const refs = from(() => import("./pages/refs"));
 const issues = from(() => import("./pages/issues"));
 const board = from(() => import("./pages/board"));
@@ -106,6 +107,10 @@ export const projectRoutes = [
   ["/tags/new", refs("NewTag")],
   ["/tags", refs("Tags")],
   ["/tags/*", refs("Tag")],
+  ["/network", graphs("Network")],
+  ["/network/*", graphs("Network")],
+  ["/graphs", graphs("Contributors")],
+  ["/graphs/*", graphs("Contributors")],
   ["/compare", commits("Compare")],
   ["/compare/*", commits("Compare")],
   ["/issues", issues("Issues")],

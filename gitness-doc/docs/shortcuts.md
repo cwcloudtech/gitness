@@ -40,6 +40,7 @@ In a project:
 |---|---|
 | `t` | Find a file |
 | `g` then `o`, `v`, `f`, `c` | Overview, activity, repository, commits |
+| `g` then `n` | Repository graph |
 | `Shift` + `c` | Compare revisions |
 | `i` | New issue |
 | `g` then `i`, `b`, `w` | Issues, issue boards, wiki |

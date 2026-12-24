@@ -42,6 +42,8 @@ Access levels: 10 guest, 15 planner, 20 reporter, 30 developer, 40 maintainer, 5
 | Their commits in one project | `GET /api/v4/projects/:id/repository/commits?all=true&author=Hédi&per_page=10` |
 | The contributors of a project, the biggest first | `GET /api/v4/projects/:id/repository/contributors?order_by=commits&sort=desc` |
 | The same for a period | `…/repository/contributors?order_by=commits&sort=desc&since=2026-01-01&until=2026-12-31` |
+| The commits of each contributor by day, their addresses put together, for a trend | `GET /v1/projects/:id/contributors?ref=main` |
+| The graph of the branches: each commit with its parents and its references | `GET /v1/projects/:id/network?per_page=50` |
 | What someone did (pushes, issues, merge requests, comments) | `GET /api/v4/users/:id/events?per_page=50`, `…/events?action=pushed&after=2026-01-01` |
 | The merge requests of someone | `GET /api/v4/merge_requests?scope=all&author_username=…&state=merged` |
 

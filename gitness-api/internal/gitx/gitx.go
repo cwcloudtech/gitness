@@ -243,12 +243,14 @@ type LogOptions struct {
 	Skip, Limit          int
 	FirstParent, Stats   bool
 	All                  bool
+	Heads                bool     // of all the branches and tags
+	DateOrder            bool     // the latest first, but never a parent before its children
 	Authors              []string // extended regular expressions, one of which has to match
 }
 
 // Log lists the commits of a revision or a range.
 func (r Repo) Log(ctx context.Context, rev string, o LogOptions) ([]Commit, error) {
-	if !o.All && (rev == "" || strings.HasPrefix(rev, "-")) {
+	if !o.All && !o.Heads && (rev == "" || strings.HasPrefix(rev, "-")) {
 		return nil, ErrNotFound
 	}
 	args := []string{"log", "--format=" + commitFormat}
@@ -273,8 +275,11 @@ func (r Repo) Log(ctx context.Context, rev string, o LogOptions) ([]Commit, erro
 	add(o.FirstParent, "--first-parent")
 	add(o.Stats, "--numstat")
 	add(o.All, "--all")
+	add(o.DateOrder, "--date-order")
+	add(o.Heads, "--branches")
+	add(o.Heads, "--tags")
 	args = append(args, "--end-of-options")
-	if !o.All {
+	if !o.All && !o.Heads {
 		args = append(args, rev)
 	}
 	args = append(args, "--")

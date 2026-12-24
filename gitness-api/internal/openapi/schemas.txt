@@ -252,6 +252,47 @@ Commit
   trailers object
   web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/commit/fdc9a8299c16e36b632e02ac93a83b75d2c6ae0f
 
+ContributorGraph
+  ref string = main
+  commits integer Commits, without the merges = 420
+  days DayCommits[] Those of everyone
+  contributors_count integer = 12
+  contributors Contributor[] The 100 biggest
+
+Contributor
+  name string = Ann
+  email string = ann@example.com
+  author UserSummary? Their account
+  commits integer = 210
+  days DayCommits[]
+
+DayCommits
+  date date Day of the commit = 2026-12-23
+  commits integer = 3
+
+NetworkCommit
+  id string Identifier = fdc9a8299c16e36b632e02ac93a83b75d2c6ae0f
+  short_id string Short identifier = fdc9a829
+  title string Title = Merge branch 'feat2' into 'main'
+  message string
+  parent_ids string[] The first one is the branch it was made on
+  refs NetworkRef[] The branches and tags which are at this commit
+  author UserSummary? Account of the author
+  author_name string
+  author_email string
+  authored_date datetime
+  committer_name string
+  committer_email string
+  committed_date datetime
+  created_at datetime
+  trailers object
+  extended_trailers object
+  web_url string Page of the interface
+
+NetworkRef
+  type branch|tag
+  name string = main
+
 TreeEntry
   id string Identifier = 6318399a1dec80b1381675c8aa5be462a6f5d3cd
   name string Name = README.md

@@ -82,6 +82,8 @@ export const projectMenu = (project, user) => {
           [t("Branches"), `${at}/-/branches`],
           [t("Commits"), `${at}/-/commits/${ref}`, "commits?"],
           [t("Tags"), `${at}/-/tags`],
+          [t("Repository graph"), `${at}/-/network`],
+          [t("Contributor analytics"), `${at}/-/graphs/${ref}`, "graphs"],
           [t("Compare revisions"), `${at}/-/compare`],
         ],
       },

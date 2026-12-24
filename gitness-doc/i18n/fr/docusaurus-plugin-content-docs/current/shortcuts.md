@@ -40,6 +40,7 @@ Dans un projet :
 |---|---|
 | `t` | Trouver un fichier |
 | `g` puis `o`, `v`, `f`, `c` | Accueil du projet, activité, dépôt, commits |
+| `g` puis `n` | Graphe du dépôt |
 | `Maj` + `c` | Comparer des révisions |
 | `i` | Nouveau ticket |
 | `g` puis `i`, `b`, `w` | Tickets, tableaux des tickets, wiki |
