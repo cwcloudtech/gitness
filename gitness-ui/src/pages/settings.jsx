@@ -8,6 +8,7 @@ import { useApi, usePaged } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Failure, Loaded, PageHead, Pager, Time } from "../ui/bits";
 import { Action, Button, Modal } from "../ui/controls";
 import { Form, repositoryOptions, visibilityOptions } from "../ui/form";
+import { ScionStorage } from "../ui/scion-storage";
 import { RefPicker } from "../ui/pickers";
 import { Tokens } from "../ui/tokens";
 import { attempt, toast } from "../ui/toast";
@@ -132,6 +133,7 @@ export function General({ project, scope, name, level, reloadProject }) {
             { name: "request_access_enabled", label: t("Users can request access"), type: "checkbox" },
           ]} />
       </Card>
+      {level >= OWNER && project.repository_type === "scion" && <ScionStorage project scope={scope} reload={reloadProject} />}
       {level >= OWNER && (
         <Card title={t("Advanced")}>
           <Form submit={t("Change path")} onSubmit={save} values={{ path: project.path }} fields={[{ name: "path", label: t("Change path"), required: true, hint: t("The addresses of the project change: update the remotes of the clones.") }]} />
@@ -330,6 +332,7 @@ export function GroupGeneral({ group, scope, name, level, reloadGroup }) {
             { name: "subgroup_creation_level", label: t("Roles allowed to create subgroups"), type: "select", options: [["owner", t("Owners")], ["maintainer", t("Maintainers")]] },
           ]} />
       </Card>
+      <ScionStorage scope={scope} />
       <Card title={t("Advanced")}>
         <Alert kind="warning">{t("The addresses of every project of the group change with its URL.")}</Alert>
         <Form submit={t("Change group URL")} onSubmit={save} values={{ path: group.path }} fields={[{ name: "path", label: t("Group URL"), required: true }]} />
