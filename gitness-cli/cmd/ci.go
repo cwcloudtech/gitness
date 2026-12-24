@@ -291,6 +291,39 @@ func variableCmd() *cobra.Command {
 	return cmd
 }
 
+func skillCmd() *cobra.Command {
+	const (
+		base    = "/v1/projects/{project}/skills"
+		groups  = "/v1/groups/{group}/skills"
+		name    = "name The name: lowercase letters, digits and hyphens"
+		about   = "description When the agents should use it"
+		content = "content The text, in Markdown. A whole SKILL.md gives the name and the description too"
+		config  = "config A new pollen.yaml, the one of the repository by default"
+	)
+	commit := []string{"branch The branch of the commit (default: the default one). A new one starts from there", "message=commit_message The message of the commit"}
+	cols := []string{"Name:name", "Description:description", "Path:path", "Source:source", "Error:error"}
+	groupCols := []string{"Name:name", "Description:description", "Group:group", "Updated:updated_at"}
+	cmd := ops("skill", "Manage the skills which a project gives to the AI agents",
+		op{use: "ls", short: "List the skills of the repository", path: base, list: true, cols: cols, fields: []string{"ref The branch, the tag or the commit"}},
+		op{use: "get <name>", short: "Show a skill and its text", path: base + "/{name}", cols: append(cols[:5:5], "Text:content"), fields: []string{"ref The branch, the tag or the commit"}},
+		op{use: "create", short: "Write a skill in the repository, with the links to it for every agent", method: "POST", path: base, cols: cols, fields: append([]string{name, about, content}, commit...)},
+		op{use: "update <name>", short: "Change a skill", method: "PUT", path: base + "/{name}", cols: cols, fields: append([]string{"new-name=name The new name", about, content}, commit...)},
+		op{use: "delete <name>", short: "Delete a skill and the links to it", method: "DELETE", path: base + "/{name}", done: "Skill deleted", fields: commit},
+		op{use: "sync", short: "Install or update the skills of pollen.yaml and of the groups of the project", method: "POST", path: "/v1/projects/{project}/skills-sync", cols: []string{"Commit:commit_id", "Skills:skills"}, fields: append([]string{config}, commit...)},
+		op{use: "config", short: "Show the pollen.yaml of the repository", path: "/v1/projects/{project}/skills-config", cols: []string{"Path:path", "Text:content"}, fields: []string{"ref The branch, the tag or the commit"}},
+	)
+	cmd.AddCommand(ops("group", "Manage the skills which a group gives to its new projects",
+		op{use: "ls", short: "List the skills of the group and of those above", path: groups, list: true, cols: groupCols},
+		op{use: "get <name>", short: "Show a skill and its text", path: groups + "/{name}", cols: append(groupCols[:4:4], "Text:content")},
+		op{use: "create", short: "Create a skill", method: "POST", path: groups, cols: groupCols, fields: []string{name, about, content}},
+		op{use: "update <name>", short: "Change a skill", method: "PUT", path: groups + "/{name}", cols: groupCols, fields: []string{"new-name=name The new name", about, content}},
+		op{use: "delete <name>", short: "Delete a skill", method: "DELETE", path: groups + "/{name}", done: "Skill deleted"},
+		op{use: "config", short: "Show the pollen.yaml of the new projects", path: "/v1/groups/{group}/skills-config", cols: []string{"Group:group", "Text:content"}},
+		op{use: "configure", short: "Change the pollen.yaml of the new projects", method: "PUT", path: "/v1/groups/{group}/skills-config", cols: []string{"Group:group", "Text:content"}, fields: []string{"content string* The text"}},
+	))
+	return cmd
+}
+
 var (
 	runnerCols    = []string{"ID:id", "Description:description", "Type:runner_type", "Status:status", "Paused:paused", "Online:online", "Tags:tag_list", "Untagged:run_untagged", "Token:token"}
 	runnerFilters = []string{"type instance_type, group_type or project_type", "status online, offline, stale or never_contacted", "paused bool The paused ones or not", "tags=tag_list list Only with these tags"}
