@@ -798,10 +798,12 @@ Manifest
   version string = 1.0.0
 
 Integration
-  id integer Identifier = 3
-  title string = Discord Notifications
-  slug string = discord
+  id integer? Identifier = 3
+  title string = Slack
+  slug string = slack
   active boolean
+  inherited boolean From a group or from the instance
+  default_exists boolean A group or the instance has these notifications
   push_events boolean
   tag_push_events boolean
   issues_events boolean
@@ -811,8 +813,8 @@ Integration
   confidential_note_events boolean
   pipeline_events boolean
   properties object Empty: the address of the webhook is a secret
-  created_at datetime Creation
-  updated_at datetime
+  created_at datetime? Creation
+  updated_at datetime?
 
 AIProvider
   name string Value of provider = openai

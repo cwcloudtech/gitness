@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -21,8 +22,17 @@ func TestSplit(t *testing.T) {
 	}
 }
 
+// local sends the messages to a server of the test. Slack's address can be anywhere.
+func local(srv *httptest.Server) *Notifier {
+	d := New()
+	d.Addresses = func(context.Context, int64) (map[string]string, error) {
+		return map[string]string{"slack": srv.URL + "/secret-token"}, nil
+	}
+	return d
+}
+
 func TestSendRetriesOnce(t *testing.T) {
-	calls, body := 0, map[string][]map[string]string{}
+	calls, body := 0, map[string][]map[string]any{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls++; calls == 1 {
 			w.Header().Set("Retry-After", "0")
@@ -33,9 +43,7 @@ func TestSendRetriesOnce(t *testing.T) {
 		_ = json.Unmarshal(raw, &body)
 	}))
 	defer srv.Close()
-	d := New("token")
-	d.base = srv.URL + "/"
-	if err := d.Deliver(t.Context(), json.RawMessage(`{"title":"ERROR :fire:","text":"500"}`)); err != nil {
+	if err := local(srv).Deliver(t.Context(), json.RawMessage(`{"chat":"slack","title":"ERROR :fire:","text":"500"}`)); err != nil {
 		t.Fatal(err)
 	}
 	if a := body["attachments"]; calls != 2 || len(a) != 1 || a[0]["title"] != "ERROR :fire:" || a[0]["text"] != "500" || a[0]["color"] != blue {
@@ -47,31 +55,77 @@ func TestDeliver(t *testing.T) {
 	status := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
 	defer srv.Close()
-	d := New("secret-token")
-	d.base = srv.URL + "/"
+	d := local(srv)
 	for s, retried := range map[int]bool{204: false, 404: false, 500: true} {
 		status = s
-		if err := d.Deliver(t.Context(), json.RawMessage(`{"text":"x"}`)); (err != nil) != retried {
+		if err := d.Deliver(t.Context(), json.RawMessage(`{"chat":"slack","text":"x"}`)); (err != nil) != retried {
 			t.Errorf("%d: %v", s, err)
 		}
 	}
+	status = 404
+	if d.Try(t.Context(), Message{Chat: "slack"}) == nil || d.Try(t.Context(), Message{Chat: "discord"}) == nil {
+		t.Error("the test of a chat hides what's wrong")
+	}
 	srv.Close()
-	if err := d.Deliver(t.Context(), json.RawMessage(`{"text":"x"}`)); err == nil || strings.Contains(err.Error(), "secret-token") {
+	if err := d.Deliver(t.Context(), json.RawMessage(`{"chat":"slack","text":"x"}`)); err == nil || strings.Contains(err.Error(), "secret-token") {
 		t.Errorf("unreachable: %v", err)
 	}
 }
 
-func TestSendFallsBack(t *testing.T) {
-	d, stored := New("token"), []Message{}
-	d.Enqueue = func(m Message) error { stored = append(stored, m); return nil }
+func TestNotify(t *testing.T) {
+	d, stored := New(), []Message{}
+	addresses, down := map[string]string{"slack": "https://x", "discord": "https://y"}, error(nil)
+	d.Addresses = func(_ context.Context, projectID int64) (map[string]string, error) {
+		if projectID != 0 {
+			t.Errorf("a notice for the project %d", projectID)
+		}
+		return addresses, down
+	}
+	d.Enqueue = func(m Message) error { stored = append(stored, m); return down }
 	d.Notify("[AI] :robot: hello")
-	if len(stored) != 1 || len(d.queue) != 0 || stored[0] != (Message{Title: "AI :robot:", Text: "hello"}) {
+	if len(stored) != 2 || len(d.queue) != 0 || stored[0] != (Message{Chat: "discord", Title: "AI :robot:", Text: "hello"}) || stored[1].Chat != "slack" {
 		t.Errorf("%v, %d here", stored, len(d.queue))
 	}
-	d.Enqueue = func(Message) error { return errors.New("no database") }
+	// The alert about the database goes to the last known chats.
+	addresses, down = nil, errors.New("no database")
 	d.Notify("[ERROR] :fire: 500")
-	if len(d.queue) != 1 {
+	if len(d.queue) != 2 {
 		t.Error("the alert is lost")
+	}
+	down = nil
+	d.Notify("[AI] :robot: nobody listens")
+	if len(stored) != 2 || len(d.queue) != 2 {
+		t.Error("a notice without a chat")
+	}
+}
+
+func TestChats(t *testing.T) {
+	x := Message{Title: "a/b", Text: ":x: Ann & co: [#9](http://x/9)\n@here <!channel>"}
+	for slug, want := range map[string]string{
+		"discord":         `{"attachments":[{"color":"#95C8F3","text":":x: Ann & co: [#9](http://x/9)\n@here <!channel>","title":"a/b"}]}`,
+		"slack":           `{"attachments":[{"color":"#95C8F3","fallback":":x: Ann &amp; co: <http://x/9|#9>\n@here &lt;!channel&gt;","mrkdwn_in":["text"],"text":":x: Ann &amp; co: <http://x/9|#9>\n@here &lt;!channel&gt;","title":"a/b"}]}`,
+		"microsoft-teams": `{"attachments":[{"content":{"body":[{"size":"medium","text":"a/b","type":"TextBlock","weight":"bolder","wrap":true},{"text":"❌ Ann & co: [#9](http://x/9)\n\n@here <!channel>","type":"TextBlock","wrap":true}],"msteams":{"width":"Full"},"type":"AdaptiveCard","version":"1.0"},"contentType":"application/vnd.microsoft.card.adaptive"}],"type":"message"}`,
+		"hangouts-chat":   `{"text":"*a/b*\n❌ Ann &amp; co: <http://x/9|#9>\n@here &lt;!channel&gt;"}`,
+		"webex-teams":     `{"markdown":"**a/b**  \n❌ Ann & co: [#9](http://x/9)  \n@` + "\u200b" + `here <!channel>"}`,
+	} {
+		var b strings.Builder
+		e := json.NewEncoder(&b)
+		e.SetEscapeHTML(false)
+		_ = e.Encode(ChatOf(slug).body(x))
+		if got := strings.TrimSpace(b.String()); got != want {
+			t.Errorf("%s:\n%s\nwant\n%s", slug, got, want)
+		}
+	}
+	for address, want := range map[string]bool{"https://hooks.slack.com/services/x": true, "ftp://x/y": false, "https://u:p@x/y": false, "https://": false, "javascript:alert(1)": false} {
+		if ChatOf("slack").Valid(address) != want {
+			t.Errorf("%q", address)
+		}
+	}
+	// A notice without a picture would show the name of its emoji.
+	for name, picture := range pictures {
+		if !short.MatchString(name) || picture == "" {
+			t.Errorf("%q", name)
+		}
 	}
 }
 

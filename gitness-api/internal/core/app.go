@@ -43,7 +43,7 @@ type App struct {
 	OnPush []func(ctx context.Context, p *Project, u *User, change RefChange)
 	// Hook sends an event to the webhooks: kind is a column of web_hooks (push_events...).
 	Hook func(ctx context.Context, p *Project, kind string, payload map[string]any)
-	// Notify writes to Discord.
+	// Notify writes in the chats of the instance (Discord, Slack...).
 	Notify func(text string)
 
 	jobs  shared

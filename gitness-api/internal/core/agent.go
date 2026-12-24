@@ -41,7 +41,7 @@ var (
 	agentHidden = []string{"ai", "mfa", "session", "sessions", "signup", "oidc", "mail", "confirmation"}
 	// ... and the credentials: reading or making one would hand it to the provider. The address of a webhook is often one.
 	agentSecrets = []string{"mfa", "password", "email", "keys", "gpg_keys", "personal_access_tokens", "impersonation_tokens", "access_tokens",
-		"deploy_tokens", "deploy_keys", "application", "triggers", "variables", "secure_files", "applications", "feed_token", "hooks"}
+		"deploy_tokens", "deploy_keys", "application", "triggers", "variables", "secure_files", "applications", "feed_token", "hooks", "integrations"}
 	agentReset = regexp.MustCompile(`^reset_.*token$`)
 )
 

@@ -10,7 +10,7 @@ func TestAgentMayCall(t *testing.T) {
 		"/api/v4/projects/1/variables": false, "/api/v4/projects/1/variables/A": false, "/api/v4/groups/1/access_tokens": false,
 		"/api/v4/user/personal_access_tokens": false, "/api/v4/personal_access_tokens/self": false, "/api/v4/users/1/impersonation_tokens": false,
 		"/api/v4/application/settings": false, "/api/v4/user/keys": false, "/api/v4/user/runners": false, "/api/v4/runners/3/reset_authentication_token": false,
-		"/api/v4/projects/1/pipelines/2/variables": false, "/api/v4/admin/ci/variables": false, "/api/v4/projects/1/hooks/2": false, "/api/v4/projects/1/%76ariables": false,
+		"/api/v4/projects/1/pipelines/2/variables": false, "/api/v4/admin/ci/variables": false, "/api/v4/projects/1/hooks/2": false, "/api/v4/projects/1/integrations/slack": false, "/v1/admin/integrations/discord": false, "/api/v4/projects/1/%76ariables": false,
 		"/v1/ai/chat": false, "/v1/%61i/chat": false, "/v1/AI/chat": false, "/v1/mfa": false, "/v1/session": false, "/v1/user/password": false,
 		"/v1/admin/users/2/mfa": false, "/v1/oidc/google/login": false, "/v1/x/../ai/chat": false, "/v1//ai/chat": false, "/v1/x/%2e%2e/ai": false,
 		"/metrics": false, "/a/b.git/info/refs": false, "/v1": false, "/": false,

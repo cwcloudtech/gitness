@@ -44,7 +44,6 @@ type Config struct {
 	AllowLocalHooks       bool
 	SessionTTL            time.Duration
 	Version, ManifestPath string
-	DiscordToken          string
 	// Registry is the address of a container registry, given to the jobs as CI_REGISTRY.
 	Registry                string
 	OTELEndpoint, OTELProto string
@@ -164,7 +163,6 @@ func Load() (Config, error) {
 		SessionTTL:      time.Duration(EnvInt("GITNESS_SESSION_TTL_HOURS", 24*14)) * time.Hour,
 		Version:         version(),
 		ManifestPath:    Env("GITNESS_MANIFEST_PATH", "/manifest.json"),
-		DiscordToken:    Env("DISCORD_TOKEN", ""),
 		Registry:        Env("GITNESS_REGISTRY", ""),
 		OTELEndpoint:    Env("GITNESS_OTEL_ENDPOINT", ""),
 		OTELProto:       Env("GITNESS_OTEL_PROTO", "otlp/grpc"),

@@ -39,8 +39,8 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	}
 	go stored.Check(ctx)
 	app := core.New(cfg, pool, stored)
-	discord := notify.New(cfg.DiscordToken)
-	app.Notify = discord.Notify
+	chats := notify.New()
+	app.Notify = chats.Notify
 	// The instances which start together would create the same things.
 	if err := app.WithLock(ctx, "start", 5*time.Minute, func(ctx context.Context) error {
 		if err := db.EnsurePartitions(ctx, pool); err != nil {
@@ -72,7 +72,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.SignInRoutes()
 	a.OIDCRoutes()
 	a.AIRoutes(ai.New(cfg.AIAllowPrivate), tel.Tokens)
-	a.IntegrationRoutes()
+	a.IntegrationRoutes(chats)
 	a.SystemRoutes(tel.Metrics)
 	a.Observe, a.Wrap = tel.Observe, tel.Wrap
 	a.UserRoutes()
@@ -99,12 +99,11 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	app.Hook = a.SendHooks
 	a.Jobs()
 
-	app.Hook = a.DiscordHook(discord, app.Hook) // after the webhooks
-	discord.Address = a.DiscordAddress
+	app.Hook = a.ChatHook(chats, app.Hook) // after the webhooks
 	app.Handle("discord", func(ctx context.Context, t core.Task, _ *core.Project, _ *core.User) error {
-		return discord.Deliver(ctx, t.Data)
+		return chats.Deliver(ctx, t.Data)
 	})
-	discord.Enqueue = func(m notify.Message) error {
+	chats.Enqueue = func(m notify.Message) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		return app.Enqueue(ctx, app.Pool, "discord", core.Task{Project: m.ProjectID}.With(m), core.Options{})
@@ -114,7 +113,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	done, sent, followed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	quiet, stop := context.WithCancel(context.Background())
 	go func() { app.Work(ctx, 8); close(done) }()
-	go func() { discord.Run(quiet); close(sent) }()
+	go func() { chats.Run(quiet); close(sent) }()
 	go func() { app.Follow(quiet); close(followed) }()
 	return a.Handler(), func() {
 		<-done
