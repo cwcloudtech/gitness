@@ -3,12 +3,13 @@ import { FiGlobe, FiMonitor } from "react-icons/fi";
 import { LANGUAGES, lang, t, tn } from "../i18n";
 import { api } from "../lib/api";
 import { usePage } from "../lib/page";
-import { look, setLang, setLook, setTheme } from "../lib/preferences";
+import { chosen, look, resetLook, setLang, setLook, setTheme } from "../lib/preferences";
 import { session, setUser, useUser } from "../lib/session";
 import { useApi } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Loaded, PageHead, Time } from "../ui/bits";
 import { Action, Button, CopyField } from "../ui/controls";
 import { Field, Form } from "../ui/form";
+import { CodePreview, Looks, ThemePreview, accents, codes } from "../ui/looks";
 import { toast } from "../ui/toast";
 import { Tokens } from "../ui/tokens";
 
@@ -118,40 +119,13 @@ export function Sessions() {
   );
 }
 
-const accents = () => ({ default: t("Default"), indigo: t("Indigo"), blue: t("Blue"), green: t("Green"), red: t("Red"), gray: t("Gray") });
-const codes = () => ({ white: t("Light"), dark: t("Dark"), "solarized-light": "Solarized Light", "solarized-dark": "Solarized Dark", monokai: "Monokai", dracula: "Dracula", none: t("None") });
-
-/** Choices shown with what they look like. */
-const Looks = ({ label, name, names, value, onChange, preview }) => (
-  <fieldset className="field">
-    <legend>{label}</legend>
-    <div className="looks">
-      {Object.entries(names).map(([key, text]) => (
-        <label key={key}>
-          {preview(key)}
-          <span><input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} /> {text}</span>
-        </label>
-      ))}
-    </div>
-  </fieldset>
-);
-
-const ThemePreview = (accent) => <span className="look-theme" data-accent={accent} aria-hidden><i /><b /></span>;
-const CodePreview = (code) => (
-  <span className="look-code" data-code={code} aria-hidden>
-    <span className="hljs-comment"># hello.rb</span>{"\n"}
-    <span className="hljs-keyword">def</span> <span className="hljs-title">hello</span>(<span className="hljs-params">name</span>){"\n"}
-    {"  puts "}<span className="hljs-string">"Hi"</span> * <span className="hljs-number">3</span>{"\n"}
-    <span className="hljs-keyword">end</span>
-  </span>
-);
-
 export function Preferences() {
   useTitle(t("Preferences"));
   const { mode, accent, code, codeDark } = look.use();
+  const own = chosen.use().length > 0;
   return (
     <>
-      <PageHead title={t("Preferences")} />
+      <PageHead title={t("Preferences")}>{own && <Action done={t("Changes successfully saved")} run={resetLook}>{t("Use the look of the instance")}</Action>}</PageHead>
       <Card title={t("Appearance")}>
         <div className="form">
           <Field type="radio" label={t("Color mode")} value={mode} onChange={setTheme} options={[["light", t("Light")], ["dark", t("Dark")], ["auto", t("Auto"), t("The one of your system.")]]} />

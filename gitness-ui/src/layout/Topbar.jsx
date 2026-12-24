@@ -1,6 +1,7 @@
 import { FiCheckSquare, FiGitMerge, FiGlobe, FiHelpCircle, FiInbox, FiMenu, FiMoon, FiPlus, FiSearch, FiSun } from "react-icons/fi";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LANGUAGES, lang, t } from "../i18n";
+import { brandOf } from "../lib/instance";
 import { setLang, setTheme, theme } from "../lib/preferences";
 import { session, signOut } from "../lib/session";
 import { enabled, opened } from "../lib/shortcuts";
@@ -15,6 +16,7 @@ const Count = ({ to, icon: Icon, title, n }) => (
 
 export default function Topbar({ onMenu, project, group }) {
   const { user, config } = session.use();
+  const brand = brandOf(config);
   const mode = theme.use();
   const keys = enabled.use();
   const navigate = useNavigate();
@@ -30,7 +32,7 @@ export default function Topbar({ onMenu, project, group }) {
   return (
     <header className="topbar">
       <Button kind="ghost" icon={FiMenu} className="mobile-only" onClick={onMenu} aria-label={t("Menu")} />
-      <Link to="/" className="brand" title="gitness"><img src="/icon-192.png" width="28" height="28" alt="" /><span>gitness</span></Link>
+      <Link to="/" className="brand" title={brand.name} aria-label={brand.name}><img src={brand.small} height="28" alt="" />{brand.text && <span>{brand.text}</span>}</Link>
       <button type="button" className="top-search" onClick={() => opened.set("")} aria-haspopup="dialog" aria-keyshortcuts={keys ? "/ s" : undefined}>
         <FiSearch aria-hidden /><span className="ellipsis">{project ? t("Search in {name}, or everywhere", { name: project.name }) : t("Search or go to…")}</span>{keys && <kbd aria-hidden>/</kbd>}
       </button>

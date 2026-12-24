@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { showInstance } from "./instance";
 import { applyAccount } from "./preferences";
 import { store } from "./store";
 import { clearCache } from "./useApi";
@@ -17,7 +18,9 @@ export async function loadSession() {
   let banned = false;
   const nothing = (e) => ((banned ||= e.data?.code === "ip_banned"), null);
   const [me, config] = await Promise.all([api.get("/v1/session").catch(nothing), api.get("/v1/config").catch(nothing)]);
+  const styled = showInstance(config?.appearance);
   applyAccount(me?.user);
+  await styled;
   session.set({ banned, user: me?.user || null, pending: !!me?.mfa_required, config: { signup_enabled: false, oidc: [], ...config } });
 }
 

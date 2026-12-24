@@ -1,7 +1,8 @@
 import { useEffect } from "react";
+import { brandOf } from "./instance";
+import { session } from "./session";
 import { store } from "./store";
 
-const SITE = "gitness";
 const HOME = "Git repositories, issues, merge requests and CI/CD";
 
 /** What the current page gives to the layout: the breadcrumbs. */
@@ -14,6 +15,7 @@ const meta = (selector, attribute, value) => document.head.querySelector(selecto
  * and the social networks. `title` goes from the page to the project: ["Issues", "group/project"].
  */
 export function usePage(title, { crumbs = [], description, index = false } = {}) {
+  const SITE = brandOf(session.use().config).name;
   const text = [title].flat().filter(Boolean).join(" · ");
   const trail = JSON.stringify(crumbs);
   useEffect(() => page.set({ crumbs: JSON.parse(trail) }), [trail]);
@@ -31,5 +33,5 @@ export function usePage(title, { crumbs = [], description, index = false } = {})
       meta(`meta[${kind}description"]`, "content", about);
       meta(`meta[${kind}image"]`, "content", `${window.location.origin}/og-image.png`);
     }
-  }, [text, description, index]);
+  }, [text, description, index, SITE]);
 }

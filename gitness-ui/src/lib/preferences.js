@@ -31,6 +31,18 @@ export const theme = store(document.documentElement.dataset.theme || "light");
 /** What was chosen: {mode: light|dark|auto, accent, code, codeDark}. */
 export const look = store({ mode: kept("theme", "auto"), accent: kept("accent", "default"), code: kept("code", "white"), codeDark: kept("codeDark", "dark") });
 
+// Each part of the look: gitness's own choice, the field of the account and the one of the instance.
+const parts = {
+  mode: { initial: "auto", column: "color_mode_id", name: "color_mode", key: "theme" },
+  accent: { initial: "default", column: "theme_id", name: "theme", key: "accent" },
+  code: { initial: "white", column: "color_scheme_id", name: "code_theme", key: "code" },
+  codeDark: { initial: "dark", column: "dark_color_scheme_id", name: "dark_code_theme", key: "codeDark" },
+};
+const every = Object.keys(parts);
+/** The parts which the user chose. Before gitness 1.8.2, all that the browser kept was a choice. */
+export const chosen = store(kept("chosen", every.filter((k) => kept(parts[k].key, "")).join() || "-").split(",").filter((k) => parts[k]));
+let instance = {};
+
 const dark = window.matchMedia("(prefers-color-scheme: dark)");
 const paint = () => {
   const { mode, accent, code, codeDark } = look.get();
@@ -44,14 +56,24 @@ const show = (change) => {
   look.set((l) => ({ ...l, ...change }));
   const { mode, ...rest } = look.get();
   Object.entries({ theme: mode, ...rest }).forEach(([key, value]) => keep(key, value));
+  keep("chosen", chosen.get().join() || "-");
   paint();
 };
 
 let signedIn = false;
+const others = () => Object.fromEntries(every.filter((k) => !chosen.get().includes(k)).map((k) => [k, instance[parts[k].name] || parts[k].initial]));
+
+/** The look of the instance, for what the user didn't choose. The API already gives it with an account. */
+export function applyInstance(appearance) {
+  instance = appearance || {};
+  if (!signedIn) show(others());
+}
+
 /** The choices of the account, on every browser. Without an account they stay in this one. */
 export function applyAccount(user) {
   signedIn = !!user;
   if (!user?.color_mode_id) return;
+  chosen.set(every.filter((k) => user.chosen_appearance?.includes(parts[k].column)));
   show({
     mode: user.theme_id === 11 ? "dark" : modes[user.color_mode_id] || "auto",
     accent: themes[oldThemes[user.theme_id] || user.theme_id] || "default",
@@ -60,11 +82,18 @@ export function applyAccount(user) {
   });
 }
 
+const names = { mode: modes, accent: themes, code: schemes, codeDark: schemes };
 export const setLook = (change) => {
+  chosen.set((list) => [...new Set([...list, ...Object.keys(change)])]);
   show(change);
   if (!signedIn) return;
-  const { mode, accent, code, codeDark } = look.get();
-  api.put("/v1/user", { color_mode_id: idOf(modes, mode), theme_id: idOf(themes, accent), color_scheme_id: idOf(schemes, code), dark_color_scheme_id: idOf(schemes, codeDark) }).then(() => toast.ok(t("Saved")), toast.error);
+  api.put("/v1/user", Object.fromEntries(Object.entries(change).map(([k, v]) => [parts[k].column, idOf(names[k], v)]))).then(() => toast.ok(t("Saved")), toast.error);
+};
+/** Back to the look of the instance. */
+export const resetLook = async () => {
+  if (signedIn) return applyAccount(await api.put("/v1/user", Object.fromEntries(every.map((k) => [parts[k].column, ""]))));
+  chosen.set([]);
+  return show(others());
 };
 export const setTheme = (mode) => setLook({ mode });
 

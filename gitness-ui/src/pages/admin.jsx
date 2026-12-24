@@ -1,16 +1,16 @@
-import { useState } from "react";
-import { FiBox, FiFolder, FiServer, FiUsers } from "react-icons/fi";
+import { Fragment, useState } from "react";
+import { FiBox, FiFolder, FiRefreshCw, FiServer, FiUsers, FiX } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
-import { locale, t } from "../i18n";
+import { locale, t, tn } from "../i18n";
 import { api } from "../lib/api";
-import { day } from "../lib/format";
+import { bytes, day } from "../lib/format";
 import { usePage } from "../lib/page";
 import { session, useUser } from "../lib/session";
 import { useApi, usePaged, useQuery } from "../lib/useApi";
 import { Alert, Avatar, Badge, Card, Empty, Loaded, PageHead, Pager, Time } from "../ui/bits";
 import { Action, Button, Modal, Tabs } from "../ui/controls";
 import { Form } from "../ui/form";
-import { FilterBox } from "../ui/pickers";
+import { FilterBox, Picker } from "../ui/pickers";
 import { Runners as RunnerList } from "../ui/runners";
 import { Variables } from "../ui/variables";
 import { UserIps } from "./audit";
@@ -19,6 +19,47 @@ import { GroupList, ProjectList } from "./home";
 const useTitle = (title) => usePage([title, t("Admin area")], { crumbs: [[t("Admin area"), "/admin"], [title]] });
 
 const useCount = (path, params) => useApi(path, { per_page: 1, ...params }).page?.total;
+
+const amount = (name, n) => (n == null ? "—" : /_bytes(_total)?$/.test(name) ? bytes(n) : /_seconds(_total)?$/.test(name) && n < 1e6 ? `${n.toLocaleString(locale, { maximumSignificantDigits: 4 })} s` : n.toLocaleString(locale, { maximumFractionDigits: 3 }));
+
+/** The metrics which Prometheus reads, with a filter by label. */
+function Metrics() {
+  const [query, setQuery] = useQuery();
+  const labels = query.getAll("labels");
+  const search = query.get("search") || "";
+  const list = usePaged("/v1/admin/metrics", { search, labels });
+  const toggle = (label) => setQuery({ labels: labels.includes(label) ? labels.filter((x) => x !== label) : [...labels, label] });
+  return (
+    <Card title={t("Prometheus metrics")} sub={t("Those of the server which answers, since it started.")} count={list.page?.total} flush actions={<Button small icon={FiRefreshCw} onClick={list.reload}>{t("Refresh")}</Button>}>
+      <div className="filters pad">
+        <FilterBox value={search} onChange={(text) => setQuery({ search: text })} placeholder={t("Name or description")} />
+        <Picker align="right" path="/v1/admin/metrics/labels" label={t("Labels")} many keyOf={(x) => `${x.name}=${x.value}`} value={labels} render={(x) => <><span className="mono pre">{x.name}={x.value}</span> <span className="count">{x.series}</span></>} onPick={(x) => toggle(`${x.name}=${x.value}`)} />
+      </div>
+      {labels.length > 0 && <div className="badges picked-filters pad">
+        {labels.map((x) => <Badge kind="info" key={x}>{x} <button type="button" className="icon-btn" onClick={() => toggle(x)} aria-label={t("Remove {name}", { name: x })}><FiX /></button></Badge>)}
+        <Button small kind="ghost" onClick={() => setQuery({ labels: [] })}>{t("Clear")}</Button>
+      </div>}
+      <Loaded from={list} empty={<Empty title={t("Nothing found")} />}>
+        {(rows) => (
+          <div className="table-scroll"><table className="table">
+            <thead><tr><th>{t("Metric")}</th><th>{t("Labels")}</th><th>{t("Type")}</th><th>{t("Value")}</th></tr></thead>
+            <tbody>
+              {rows.map((m) => (
+                <tr key={m.name + JSON.stringify(m.labels)}>
+                  <td className="metric-name"><span className="mono">{m.name.split("_").map((x, i) => <Fragment key={i}>{i > 0 && <>_<wbr /></>}{x}</Fragment>)}</span><small>{m.help}</small></td>
+                  <td><div className="badges">{Object.entries(m.labels).map(([k, v]) => <Badge kind={labels.includes(`${k}=${v}`) ? "info" : "neutral"} key={k}><button type="button" className="icon-btn" aria-pressed={labels.includes(`${k}=${v}`)} title={t("Filter by this label")} onClick={() => toggle(`${k}=${v}`)}>{k}={v}</button></Badge>)}</div></td>
+                  <td className="muted">{m.type}</td>
+                  <td className="nowrap">{m.count == null ? amount(m.name, m.value) : <>{tn(m.count, "{n} measure", "{n} measures")}{m.count > 0 && <small className="muted"> · {t("average {value}", { value: amount(m.name, m.sum / m.count) })}</small>}</>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+      </Loaded>
+      <Pager page={list.page} />
+    </Card>
+  );
+}
 
 export function Overview() {
   useTitle(t("Overview"));
@@ -33,6 +74,7 @@ export function Overview() {
     <>
       <PageHead title={t("Admin area")} sub={config.version && `gitness ${config.version}`} />
       <div className="tiles">{tiles.map(([label, Icon, to, n]) => <Link key={to} to={to} className="tile"><Icon aria-hidden /><span>{label}</span><strong>{n?.toLocaleString(locale) ?? "—"}</strong></Link>)}</div>
+      <Metrics />
     </>
   );
 }

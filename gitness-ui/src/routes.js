@@ -32,6 +32,7 @@ const account = from(() => import("./pages/account"));
 const mail = from(() => import("./pages/mail"));
 const notifications = from(() => import("./pages/notifications"));
 const admin = from(() => import("./pages/admin"));
+const appearance = from(() => import("./pages/appearance"));
 const audit = from(() => import("./pages/audit"));
 const subscriptions = from(() => import("./pages/ai-subscriptions"));
 const assistant = from(() => import("./pages/assistant"));
@@ -90,6 +91,7 @@ export const rootRoutes = [
   ["/admin/synchronization", remotes("Remotes"), { menu: "admin" }],
   ["/admin/mail", mail("Mail"), { menu: "admin" }],
   ["/admin/application_settings/integrations/*", integrations("InstanceIntegrations"), { menu: "admin" }],
+  ["/admin/application_settings/appearance", appearance("Appearance"), { menu: "admin" }],
   ["/admin/application_settings/*", admin("InstanceCi"), { menu: "admin" }],
 ];
 

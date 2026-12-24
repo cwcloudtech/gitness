@@ -4,6 +4,7 @@ import { FiCompass, FiGlobe, FiKey } from "react-icons/fi";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { LANGUAGES, lang, t } from "../i18n";
 import { api } from "../lib/api";
+import { brandOf } from "../lib/instance";
 import { usePage } from "../lib/page";
 import { setLang } from "../lib/preferences";
 import { session, setUser } from "../lib/session";
@@ -22,10 +23,12 @@ const useNext = () => {
   return /^\/(?![/\\])/.test(next) && !/^\/(users\/sign_|login)/.test(next) ? next : "/";
 };
 
-const Shell = ({ title, children }) => (
+const Shell = ({ title, children }) => {
+  const { large, name } = brandOf(session.use().config);
+  return (
   <main className="auth">
     <div className="auth-box">
-      <img src="/logo.png" alt="gitness" width="240" height="128" />
+      <img src={large} alt={name} />
       <h1>{title}</h1>
       {children}
       <footer className="auth-foot">
@@ -34,7 +37,8 @@ const Shell = ({ title, children }) => (
       </footer>
     </div>
   </main>
-);
+  );
+};
 
 const Providers = ({ list, next }) =>
   list?.length > 0 && (
@@ -156,7 +160,7 @@ export function SignIn() {
       </Shell>
     );
   return (
-    <Shell title={t("Sign in to gitness")}>
+    <Shell title={t("Sign in to {name}", { name: brandOf(config).name })}>
       <Form quiet submit={t("Sign in")} onSubmit={signIn}
         fields={[
           { name: "login", label: t("Username or email"), required: true, autoComplete: "username", autoFocus: true, autoCapitalize: "none" },
