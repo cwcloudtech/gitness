@@ -19,9 +19,6 @@ func sha256Hex(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToStri
 
 var oidRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// lfsKey is GitLab's storage of the LFS objects: aa/bb/<the rest>.
-func lfsKey(oid string) string { return oid[:2] + "/" + oid[2:4] + "/" + oid[4:] }
-
 // lfsProject authenticates like git over HTTP.
 func (s *API) lfsProject(c *C, repo string, write bool) (*Project, error) {
 	challenge := func() error {
@@ -116,7 +113,7 @@ func (s *API) lfsObject(c *C, repo, rest string) error {
 		if store == 0 {
 			return httpx.NotFound("")
 		}
-		f, err := area.In(store).Open(ctx, lfsKey(oid))
+		f, err := area.In(store).Open(ctx, files.LFSKey(oid))
 		if errors.Is(err, fs.ErrNotExist) {
 			return httpx.NotFound("")
 		}
@@ -140,23 +137,12 @@ func (s *API) lfsObject(c *C, repo, rest string) error {
 	if in.Size != want || hex.EncodeToString(in.SHA256) != oid {
 		return httpx.Unprocessable("the object doesn't match its id")
 	}
-	// Another project may have sent the same object: it stays where it is, unless its bucket is gone.
-	was, err := core.One[int](ctx, s.Pool, `SELECT file_store FROM lfs_objects WHERE oid = $1`, oid)
+	ok, err := s.SaveLFS(ctx, p.ID, oid, in)
 	if err != nil {
 		return err
 	}
-	store, lost := area.Target(), was == files.Bucket && !area.HasBucket()
-	if was != 0 && !lost {
-		store = was
-	}
-	if err := area.In(store).Put(ctx, lfsKey(oid), in.Path); err != nil {
-		return err
-	}
-	if _, err := s.Pool.Exec(ctx, `WITH o AS (INSERT INTO lfs_objects (oid, size, file, file_store, created_at, updated_at) VALUES ($1, $2, $3, $5, now(), now())
-		ON CONFLICT (oid) DO UPDATE SET updated_at = now(), file_store = CASE WHEN $6 THEN excluded.file_store ELSE lfs_objects.file_store END RETURNING id)
-		INSERT INTO lfs_objects_projects (lfs_object_id, project_id, oid, created_at, updated_at) SELECT id, $4::bigint, $1, now(), now() FROM o
-		WHERE NOT EXISTS (SELECT 1 FROM lfs_objects_projects lp, o WHERE lp.lfs_object_id = o.id AND lp.project_id = $4)`, oid, want, oid[4:], p.ID, store, lost); err != nil {
-		return err
+	if !ok {
+		return httpx.NotFound("Project")
 	}
 	c.W.WriteHeader(200)
 	return nil

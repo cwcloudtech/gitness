@@ -485,6 +485,10 @@ func (a *App) DestroyProject(ctx context.Context, p *Project) error {
 	if _, err := a.Pool.Exec(ctx, `UPDATE projects SET pending_delete = true WHERE id = $1`, p.ID); err != nil {
 		return err
 	}
+	// First what may fail with the object storage: the next attempt needs the project.
+	if err := errors.Join(a.eraseUploads(ctx, p), a.eraseLFS(ctx, p.ID)); err != nil {
+		return err
+	}
 	// What GitLab deletes from its models, for the tables without a foreign key.
 	err := a.Tx(ctx, func(tx pgx.Tx) error {
 		for _, sql := range []string{

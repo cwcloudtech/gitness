@@ -135,8 +135,16 @@ func (a *App) Enqueue(ctx context.Context, q db.Q, kind string, t Task, o Option
 
 // Later adds a job once the work of a request is done: a failure is only logged, and the
 // end of the request doesn't cancel it.
-func (a *App) Later(ctx context.Context, kind string, t Task) {
-	if err := a.Enqueue(context.WithoutCancel(ctx), a.Pool, kind, t, Options{}); err != nil {
+func (a *App) Later(ctx context.Context, kind string, t Task) { a.later(ctx, kind, t, Options{}) }
+
+// LaterDelete is Later for a deletion. Nobody sees what is being deleted, to ask for it again: it goes on for
+// hours when the object storage doesn't answer.
+func (a *App) LaterDelete(ctx context.Context, kind string, t Task) {
+	a.later(ctx, kind, t, Options{Attempts: 50})
+}
+
+func (a *App) later(ctx context.Context, kind string, t Task, o Options) {
+	if err := a.Enqueue(context.WithoutCancel(ctx), a.Pool, kind, t, o); err != nil {
 		a.warn("job "+kind, err)
 	}
 }

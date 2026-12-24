@@ -99,7 +99,7 @@ func (s *API) movables() []movable {
 				if err != nil || !oidRe.MatchString(oid) {
 					return keys, false, err
 				}
-				return same(lfsKey(oid)), true, nil
+				return same(files.LFSKey(oid)), true, nil
 			}, mark: mark("lfs_objects", "file_store")},
 		{name: "artifacts", area: &s.Files.Artifacts, table: "p_ci_job_artifacts", column: "file_store", size: "size", where: `true`,
 			names: func(ctx context.Context, tx pgx.Tx, id int64, from int) (keys [3]string, ok bool, err error) {

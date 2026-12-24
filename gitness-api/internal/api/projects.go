@@ -293,7 +293,7 @@ func (s *API) ProjectRoutes() {
 		if _, err := s.Pool.Exec(c.R.Context(), `UPDATE projects SET pending_delete = true WHERE id = $1`, p.ID); err != nil {
 			return err
 		}
-		s.Later(c.R.Context(), "project_delete", core.Task{Project: p.ID})
+		s.LaterDelete(c.R.Context(), "project_delete", core.Task{Project: p.ID})
 		s.Notify(fmt.Sprintf(":wastebasket: project deleted, id = %d, user = %s", p.ID, p.User.Username))
 		return c.JSON(202, M{"message": "202 Accepted"})
 	}))

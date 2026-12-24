@@ -196,7 +196,7 @@ func (s *API) GroupRoutes() {
 		if _, err := s.Pool.Exec(ctx, `UPDATE projects SET pending_delete = true WHERE namespace_id IN (SELECT id FROM namespaces WHERE traversal_ids @> $1)`, []int64{g.ID}); err != nil {
 			return err
 		}
-		s.Later(ctx, "group_delete", core.Task{ID: g.ID})
+		s.LaterDelete(ctx, "group_delete", core.Task{ID: g.ID})
 		return c.JSON(202, M{"message": "202 Accepted"})
 	}))
 	s.Add("GET", "/groups/:id/projects", "Groups", "The projects of a group", "include_subgroups boolean With the ones of the sub-groups\n"+listParams, "Project[]", s.group(0, func(c *C, g *Group) error {

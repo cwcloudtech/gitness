@@ -142,6 +142,9 @@ func OnDisk(key string) string {
 	return Avatars + key
 }
 
+// LFSKey is where GitLab has an LFS object: aa/bb/<the rest>.
+func LFSKey(oid string) string { return oid[:2] + "/" + oid[2:4] + "/" + oid[4:] }
+
 // ErrCut means that a file wasn't received to its end.
 var ErrCut = errors.New("the file was not received")
 

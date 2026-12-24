@@ -41,6 +41,8 @@ docker compose -f docker-compose-linter.yml run --rm gosec
 
 The same in `gitness-cli` and `gitness-runner`. For the interface: `cd gitness-ui && node tools/check-i18n.mjs && npx vite build`.
 
+The tests of `internal/core` which need a database are skipped without `GITNESS_TEST_DATABASE_URL`, a PostgreSQL where the migrations have run: they work in a schema of their own.
+
 * No "renders without crashing" test: a test checks a behaviour, a format or an algorithm.
 * A migration or a query is tried on a real PostgreSQL 13. The interface is looked at in a browser, light and dark, wide and narrow.
 
