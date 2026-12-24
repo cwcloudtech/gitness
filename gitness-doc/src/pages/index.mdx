@@ -166,7 +166,41 @@ GitLab's assistant and its agents need a paid edition. Here everything is open s
 
 </Section>
 
-<Section id="migrate" soft>
+<Section
+  id="scion"
+  kicker="Source control"
+  title="Ready for the agentic era"
+  lead={<>Agents write more and more code, and git wasn't designed for that pace. Anthropic described <a href="https://www.anthropic.com/research/redesigning-source-control">Scion, the source control it built for its own agents</a>. Gitness has projects which work in this way, beside the git ones.</>}
+  soft
+>
+
+<Grid>
+<Card title="Git or Scion, for each project">
+
+You choose when you create a project, and git stays the default. Same merge requests, same comments, same pipelines.
+
+</Card>
+<Card title="A change keeps its identity">
+
+Corrected or moved, it's still the same change: its review goes on. An agent sends its work without creating a branch, and the server does the rebase.
+
+</Card>
+<Card title="An open protocol">
+
+Anthropic has published neither its code nor its protocol. Gitness speaks the one of [CarterT27/scion](https://github.com/CarterT27/scion), an open source implementation of this architecture, and its command line has a whole client.
+
+</Card>
+</Grid>
+
+<div className="cwl-links">
+
+[The Scion tutorial](/docs/scion) [Anthropic's article](https://www.anthropic.com/research/redesigning-source-control)
+
+</div>
+
+</Section>
+
+<Section id="migrate">
 
 <Band title="Take over your GitLab">
 

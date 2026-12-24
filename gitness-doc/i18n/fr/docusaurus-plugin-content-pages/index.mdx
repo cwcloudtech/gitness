@@ -168,7 +168,41 @@ L'assistant de GitLab et ses agents demandent une édition payante. Ici, tout es
 
 </Section>
 
-<Section id="migrate" soft>
+<Section
+  id="scion"
+  kicker="Gestion de sources"
+  title="Prêt pour l'ère agentique"
+  lead={<>Les agents écrivent de plus en plus de code, et git n'a pas été conçu pour ce rythme. Anthropic a décrit <a href="https://www.anthropic.com/research/redesigning-source-control">Scion, le gestionnaire de sources construit pour ses propres agents</a>. Gitness propose des projets qui fonctionnent de cette façon, à côté de ceux en git.</>}
+  soft
+>
+
+<Grid>
+<Card title="Git ou Scion, projet par projet">
+
+Vous choisissez à la création du projet, et git reste la valeur par défaut. Mêmes merge requests, mêmes commentaires, mêmes pipelines.
+
+</Card>
+<Card title="Un changement garde son identité">
+
+Corrigé ou déplacé, c'est toujours le même changement : sa relecture continue. Un agent envoie son travail sans créer de branche, et le serveur fait le rebase.
+
+</Card>
+<Card title="Un protocole ouvert">
+
+Anthropic n'a publié ni son code ni son protocole. Gitness parle celui de [CarterT27/scion](https://github.com/CarterT27/scion), une implémentation open source de cette architecture, et sa ligne de commande a un client complet.
+
+</Card>
+</Grid>
+
+<div className="cwl-links">
+
+[Le tutoriel Scion](/docs/scion) [L'article d'Anthropic](https://www.anthropic.com/research/redesigning-source-control)
+
+</div>
+
+</Section>
+
+<Section id="migrate">
 
 <Band title="Reprenez votre GitLab">
 
