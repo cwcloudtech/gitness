@@ -79,6 +79,11 @@ export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit
   );
 }
 
+export const repositoryOptions = () => [
+  ["git", "Git", t("The usual one: clone, commit, push, from any git client.")],
+  ["scion", "Scion", t("Each change keeps its identity through its revisions, and is sent without a branch, with the scion client of the gitness CLI. Git can clone it, but not push to it.")],
+];
+
 export const visibilityOptions = () => [
   ["private", t("Private"), t("Only its members can see it.")],
   ["internal", t("Internal"), t("Any signed-in user can see it.")],

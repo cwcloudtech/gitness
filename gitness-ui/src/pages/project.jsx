@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FiBell, FiCode, FiDownload, FiGitBranch, FiGitCommit, FiPlus, FiStar, FiTag } from "react-icons/fi";
+import { FiBell, FiEye, FiCode, FiDownload, FiGitBranch, FiGitCommit, FiPlus, FiStar, FiTag } from "react-icons/fi";
 import { LuScale } from "react-icons/lu";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { t, tn } from "../i18n";
@@ -28,8 +28,8 @@ const CloneMenu = ({ project, gitRef }) => (
   <Dropdown kind="confirm" label={t("Code")} icon={FiCode} align="right" panelClass="panel-clone">
     {() => (
       <>
-        <CopyField label={t("Clone with SSH")} value={project.ssh_url_to_repo} />
-        <CopyField label={t("Clone with HTTP")} value={project.http_url_to_repo} />
+        {project.repository_type === "scion" ? <CopyField label={t("Clone with the gitness CLI")} value={`gitness scion clone ${project.path_with_namespace}`} /> : <CopyField label={t("Clone with SSH")} value={project.ssh_url_to_repo} />}
+        <CopyField label={project.repository_type === "scion" ? t("Clone with git, read-only") : t("Clone with HTTP")} value={project.http_url_to_repo} />
         {gitRef && <p className="muted">{t("Download source code")}</p>}
         {gitRef && <div className="actions">{["zip", "tar.gz", "tar"].map((f) => <Button key={f} small icon={FiDownload} href={`/${project.path_with_namespace}/-/archive/${encPath(gitRef)}/${project.path}-${gitRef.replaceAll("/", "-")}.${f}`} download>{f}</Button>)}</div>}
       </>
@@ -63,6 +63,19 @@ const EmptyRepository = ({ project, at, level }) => (
   </Card>
 );
 
+/** What to do first in a scion project, until it has a file. */
+const FirstChangeset = ({ project, at, level }) => (
+  <Card title={t("The repository for this project is empty")}>
+    {level >= DEVELOPER ? (
+      <>
+        <p>{t("Create a file here, or send a first changeset from your computer with the gitness CLI.")}</p>
+        <div className="actions"><Button kind="confirm" icon={FiPlus} to={`${at}/new/${encPath(project.default_branch)}`}>{t("New file")}</Button></div>
+        <pre className="commands">{`gitness scion clone ${project.path_with_namespace}\ncd ${project.path}\necho "# ${project.name}" > README.md\ngitness scion commit -m "Add README"\ngitness scion land`}</pre>
+      </>
+    ) : <p>{t("Nothing was pushed yet.")}</p>}
+  </Card>
+);
+
 export function Overview({ project, scope, at, name, level, user, setProject }) {
   usePage([project.name, name], { index: project.visibility === "public", description: project.description });
   const navigate = useNavigate();
@@ -72,6 +85,9 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
   const isStarred = star ?? !!starred.data?.some((p) => p.id === project.id);
   const branches = useApi(!project.empty_repo && `${scope}/repository/branches`, { per_page: 1 }).page?.total;
   const tags = useApi(!project.empty_repo && `${scope}/repository/tags`, { per_page: 1 }).page?.total;
+  const scion = project.repository_type === "scion";
+  const waiting = useApi(scion && level >= DEVELOPER && `${scope}/scion/changes`).data?.length;
+  const files = useApi(scion && `${scope}/repository/tree`, { ref, per_page: 1 });
   const toggleStar = async () => {
     // 304: it was already so in another tab.
     const p = await api.post(`${scope}/${isStarred ? "unstar" : "star"}`).catch((e) => {
@@ -84,7 +100,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
     <>
       <div className="project-head">
         <Avatar of={project} square size={48} />
-        <h1>{project.name} <Visibility level={project.visibility} /></h1>
+        <h1>{project.name} <Visibility level={project.visibility} />{scion && <> <Badge kind="info">Scion</Badge></>}</h1>
         <div className="actions">
           {user && <NotificationPicker path={`/projects/${project.id}`} />}
           {user && <Action small icon={FiStar} run={toggleStar} done={doneText(isStarred ? t("Unstar") : t("Star"))} aria-pressed={isStarred}>{`${isStarred ? t("Unstar") : t("Star")} · ${project.star_count}`}</Action>}
@@ -101,6 +117,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
             <li><Link to={`${at}/commits/${encPath(ref)}`}><FiGitCommit aria-hidden /> {t("Commits")}</Link></li>
             <li><Link to={`${at}/branches`}><FiGitBranch aria-hidden /> {branches == null ? t("Branches") : tn(branches, "{n} branch", "{n} branches")}</Link></li>
             <li><Link to={`${at}/tags`}><FiTag aria-hidden /> {tags == null ? t("Tags") : tn(tags, "{n} tag", "{n} tags")}</Link></li>
+            {waiting > 0 && <li><Link to={`${at}/changes`}><FiEye aria-hidden /> {tn(waiting, "{n} change to review", "{n} changes to review")}</Link></li>}
             {project.license && <li><Link to={`${at}/blob/${project.license_url.split("/-/blob/")[1]}`} title={t("License")}><LuScale aria-hidden /> {project.license.key === "other" ? t("License") : project.license.nickname || project.license.name}</Link></li>}
             <li className="muted">{t("Created")} <Time at={project.created_at} /></li>
           </ul>
@@ -119,9 +136,13 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
             <Button to={`${at}/commits/${encPath(ref)}`} className="desktop-only">{t("History")}</Button>
             <CloneMenu project={project} gitRef={ref} />
           </div>
-          <LastCommit project={project} gitRef={ref} at={at} />
-          <FileTable project={project} gitRef={ref} path="" at={at} />
-          <Readme project={project} gitRef={ref} path="" />
+          {files.data?.length === 0 ? <FirstChangeset project={project} at={at} level={level} /> : (
+            <>
+              <LastCommit project={project} gitRef={ref} at={at} />
+              <FileTable project={project} gitRef={ref} path="" at={at} />
+              <Readme project={project} gitRef={ref} path="" />
+            </>
+          )}
         </>
       )}
       {level >= MAINTAINER && project.auto_devops_enabled && <Alert><FiBell aria-hidden /> {t("Auto DevOps builds, tests and deploys this project when it has no CI/CD configuration file.")} <Link to={`${at}/settings/ci_cd`}>{t("Settings")}</Link></Alert>}

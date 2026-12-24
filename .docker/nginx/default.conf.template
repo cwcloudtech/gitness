@@ -3,6 +3,12 @@ upstream gitness_api {
     keepalive 32;
 }
 
+# The scion clients speak gRPC: these connections can't be shared with the ones of HTTP/1.1.
+upstream gitness_scion {
+    server ${GITNESS_API_UPSTREAM};
+    keepalive 8;
+}
+
 # Behind another proxy, its X-Forwarded-Proto is the right one.
 map $http_x_forwarded_proto $gitness_proto {
     default $http_x_forwarded_proto;
@@ -36,6 +42,8 @@ map $upstream_addr $gitness_nosniff {
 
 server {
     listen 80;
+    # Without TLS, for the proxy in front: HTTP/1.1 goes on working on the same port.
+    http2 on;
     server_name _;
     server_tokens off;
     absolute_redirect off;
@@ -72,6 +80,17 @@ server {
         proxy_buffering off;
         gzip off;
         proxy_pass http://gitness_api;
+    }
+
+    # The scion clients
+    location /scion.v1. {
+        grpc_set_header Host $http_host;
+        grpc_set_header X-Real-Ip $remote_addr;
+        grpc_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        grpc_set_header X-Forwarded-Proto $gitness_proto;
+        grpc_send_timeout 3600s;
+        grpc_read_timeout 3600s;
+        grpc_pass grpc://gitness_scion;
     }
 
     # The log of a job, written by its runner and read while it runs

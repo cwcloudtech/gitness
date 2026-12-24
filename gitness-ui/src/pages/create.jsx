@@ -8,7 +8,7 @@ import { useUser } from "../lib/session";
 import { useApi } from "../lib/useApi";
 import { Alert, Card, PageHead, Skeleton } from "../ui/bits";
 import { Tabs } from "../ui/controls";
-import { Form, visibilityOptions } from "../ui/form";
+import { Form, repositoryOptions, visibilityOptions } from "../ui/form";
 import { toast } from "../ui/toast";
 
 /** Follows the name in the path until the path is typed. */
@@ -35,7 +35,7 @@ export function NewProject() {
       <PageHead title={t("New project")} sub={t("A project holds a repository, its issues, its merge requests and its pipelines.")} />
       <Tabs label={t("New project")} items={[["blank", t("Create blank project")], ["import", t("Import a repository by URL")]].map(([k, label]) => ({ label, active: mode === k, onClick: () => setMode(k) }))} />
       <Card>
-        <Form key={mode} submit={t("Create project")} onSubmit={create} onCancel={() => navigate(-1)} values={{ namespace_id: first?.id, visibility: "private", initialize_with_readme: true, skills: true }}
+        <Form key={mode} submit={t("Create project")} onSubmit={create} onCancel={() => navigate(-1)} values={{ namespace_id: first?.id, visibility: "private", repository_type: "git", initialize_with_readme: true, skills: true }}
           fields={(form) => [
             mode === "import" && { name: "import_url", label: t("Git repository URL"), type: "url", required: true, placeholder: "https://example.com/group/project.git", hint: t("Its branches, its tags and its commits are copied.") },
             { name: "name", label: t("Project name"), required: true, autoFocus: true, onChange: withPath },
@@ -43,7 +43,8 @@ export function NewProject() {
             { name: "path", label: t("Project slug"), required: true, pattern: "[a-zA-Z0-9_][a-zA-Z0-9_.\\-]*", autoCapitalize: "none" },
             { name: "description", label: t("Description"), type: "textarea", rows: 2 },
             { name: "visibility", label: t("Visibility level"), type: "radio", options: visibilityOptions() },
-            mode === "blank" && { name: "initialize_with_readme", label: t("Initialize repository with a README"), type: "checkbox", hint: t("The project can be cloned right away. Leave it out to push an existing repository.") },
+            { name: "repository_type", label: t("Repository type"), type: "radio", options: repositoryOptions(), hint: t("It can't be changed later.") },
+            mode === "blank" && { name: "initialize_with_readme", label: t("Initialize repository with a README"), type: "checkbox", hint: form.repository_type === "scion" ? t("The project begins with a first changeset.") : t("The project can be cloned right away. Leave it out to push an existing repository.") },
             (mode === "import" || form.initialize_with_readme) && list.find((n) => n.id === Number(form.namespace_id))?.kind === "group" && { name: "skills", label: t("Add the AI skills of the group"), type: "checkbox", hint: t("They are written in the repository, with AGENTS.md, CLAUDE.md and the other files which the AI agents read. Nothing is added when the group has none.") },
           ]} />
       </Card>

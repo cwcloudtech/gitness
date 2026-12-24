@@ -18,6 +18,7 @@ const issues = from(() => import("./pages/issues"));
 const board = from(() => import("./pages/board"));
 const planning = from(() => import("./pages/planning"));
 const merges = from(() => import("./pages/merges"));
+const scion = from(() => import("./pages/scion"));
 const pipelines = from(() => import("./pages/pipelines"));
 const job = from(() => import("./pages/job"));
 const deploy = from(() => import("./pages/deploy"));
@@ -65,6 +66,7 @@ export const rootRoutes = [
   ["/groups", home("ExploreGroups"), { open: true, menu: "explore" }],
   ["/-/assistant", assistant("Assistant"), { menu: "work" }],
   ["/-/ai_prompt", assistant("ExternalPrompt"), { menu: "work" }],
+  ["/-/scion/device", scion("Device"), { menu: "work" }],
   ["/-/profile", account("Profile"), { menu: "settings" }],
   ["/-/user_settings/profile", account("Profile"), { menu: "settings" }],
   ["/-/profile/account", account("Account"), { menu: "settings" }],
@@ -131,6 +133,7 @@ export const projectRoutes = [
   ["/milestones", planning("Milestones")],
   ["/milestones/:iid", planning("Milestone")],
   ["/wikis/*", wiki("Wiki")],
+  ["/changes", scion("Changes")],
   ["/merge_requests", merges("MergeRequests")],
   ["/merge_requests/new", merges("NewMergeRequest")],
   ["/merge_requests/creations/new", merges("NewMergeRequest")],

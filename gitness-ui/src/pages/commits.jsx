@@ -82,6 +82,8 @@ export function Commit({ project, scope, at, name, sha, level, user }) {
             {c.message.trim() !== c.title && <pre className="message">{c.message.slice(c.title.length).trim()}</pre>}
             <dl className="facts">
               <dt>{t("Commit")}</dt><dd className="mono">{c.id} <CopyButton text={c.id} /></dd>
+              {c.changeset_id && <><dt>{t("Changeset")}</dt><dd className="mono">{c.changeset_id} <CopyButton text={c.changeset_id} /></dd></>}
+              {c.change_id && <><dt>{t("Change")}</dt><dd className="mono">{c.change_id} <CopyButton text={c.change_id} /></dd></>}
               {c.parent_ids.length > 0 && <><dt>{tn(c.parent_ids.length, "Parent", "Parents")}</dt><dd className="mono">{c.parent_ids.map((p) => <Link key={p} to={`${at}/commit/${p}`}>{p.slice(0, 8)} </Link>)}</dd></>}
               {refs.length > 0 && <><dt>{t("Branches and tags")}</dt><dd className="badges">{refs.slice(0, 12).map((r) => <Link key={r.type + r.name} to={`${at}/${r.type === "tag" ? "tags" : "commits"}/${encPath(r.name)}`}><Badge>{r.name}</Badge></Link>)}{refs.length > 12 && ` +${refs.length - 12}`}</dd></>}
               {requests.length > 0 && <><dt>{t("Merge requests")}</dt><dd>{requests.map((m) => <Link key={m.id} to={`${at}/merge_requests/${m.iid}`}>!{m.iid} {m.title} </Link>)}</dd></>}

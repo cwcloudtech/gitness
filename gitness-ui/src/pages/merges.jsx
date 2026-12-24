@@ -29,7 +29,7 @@ export function MergeRequests({ project, scope, at, name, level }) {
   const create = level >= DEVELOPER && <Button kind="confirm" to={`${at}/merge_requests/new`}>{t("New merge request")}</Button>;
   return (
     <>
-      <PageHead title={t("Merge requests")}>{create}</PageHead>
+      <PageHead title={t("Merge requests")}>{project.repository_type === "scion" && level >= DEVELOPER && <Button to={`${at}/changes`}>{t("Changes to review")}</Button>}{create}</PageHead>
       <ItemList scope={scope} kind="merge_requests" project={name} empty={<Empty title={t("No open merge request")} action={create}>{t("A merge request proposes the changes of a branch, to discuss, test and merge them.")}</Empty>} />
     </>
   );
@@ -124,7 +124,7 @@ const blockers = () => ({
   preparing: t("Checking if it can be merged…"),
 });
 
-function MergeBox({ mr, scope, at, level, user, save, reload, talk }) {
+function MergeBox({ mr, project, scope, at, level, user, save, reload, talk }) {
   const [editing, setEditing] = useState(false);
   const [options, setOptions] = useState({});
   const approvals = useApi(`${scope}/merge_requests/${mr.iid}/approvals`, {}, { poll: 30000 });
@@ -178,9 +178,9 @@ function MergeBox({ mr, scope, at, level, user, save, reload, talk }) {
                 <div className="merge-options">
                   <Field type="checkbox" label={t("Delete source branch")} value={remove} onChange={(v) => setOptions({ ...options, remove: v })} />
                   <Field type="checkbox" label={t("Squash commits")} value={squash} onChange={(v) => setOptions({ ...options, squash: v })} />
-                  <Field type="checkbox" label={t("Edit commit message")} value={editing} onChange={setEditing} />
+                  {(squash || project.repository_type !== "scion") && <Field type="checkbox" label={t("Edit commit message")} value={editing} onChange={setEditing} />}
                 </div>
-                {editing && <Field type="textarea" label={squash ? t("Squash commit message") : t("Merge commit message")} value={options.message ?? (squash ? mr.title : `Merge branch '${mr.source_branch}' into '${mr.target_branch}'\n\n${mr.title}\n\nSee merge request ${mr.references?.full}`)} rows={5} onChange={(message) => setOptions({ ...options, message })} />}
+                {editing && (squash || project.repository_type !== "scion") && <Field type="textarea" label={squash ? t("Squash commit message") : t("Merge commit message")} value={options.message ?? (squash ? mr.title : `Merge branch '${mr.source_branch}' into '${mr.target_branch}'\n\n${mr.title}\n\nSee merge request ${mr.references?.full}`)} rows={5} onChange={(message) => setOptions({ ...options, message })} />}
               </>
             )}
           </div>
@@ -242,8 +242,9 @@ function Changes({ mr, scope, at, user, talk, project, name, level }) {
 }
 
 function CheckOut({ mr, project, onClose }) {
+  const scion = project.repository_type === "scion" && mr.source_project_id === mr.target_project_id;
   const fork = mr.source_project_id !== mr.target_project_id;
-  const commands = fork ? `git fetch ${project.http_url_to_repo} refs/merge-requests/${mr.iid}/head\ngit checkout -b "mr-${mr.iid}" FETCH_HEAD` : `git fetch origin\ngit checkout -b "${mr.source_branch}" "origin/${mr.source_branch}"`;
+  const commands = scion ? `gitness scion clone ${project.path_with_namespace} --ref ${mr.target_branch}\ncd ${project.path}\ngitness scion goto ${mr.source_branch}` : fork ? `git fetch ${project.http_url_to_repo} refs/merge-requests/${mr.iid}/head\ngit checkout -b "mr-${mr.iid}" FETCH_HEAD` : `git fetch origin\ngit checkout -b "${mr.source_branch}" "origin/${mr.source_branch}"`;
   return <Modal title={t("Check out branch")} onClose={onClose}><pre className="commands">{commands}</pre><CopyButton text={commands} /></Modal>;
 }
 
@@ -304,7 +305,7 @@ export function MergeRequest({ project, scope, at, name, iid, tab = "", level, u
           <div>
             <Description item={mr} project={project} name={name} can={can} save={save} editing={editing} setEditing={setEditing} />
             <ItemReactions path={url} user={user} />
-            <MergeBox mr={mr} scope={scope} at={at} level={level} user={user} save={save} reload={reload} talk={talk} />
+            <MergeBox mr={mr} project={project} scope={scope} at={at} level={level} user={user} save={save} reload={reload} talk={talk} />
             <DiscussionList talk={talk} project={project} name={name} user={user} level={level}
               where={(d) => d.notes[0].position && <Link className="mono" to={`${base}/diffs`}>{d.notes[0].position.new_path}:{d.notes[0].position.new_line || d.notes[0].position.old_line}</Link>}
               extra={(run, busy, text, send) => can && mr.state !== "merged" && <Action run={async () => { if (text.trim()) await run(send); await toggle(); }}>{text.trim() ? (open ? t("Comment and close") : t("Comment and reopen")) : open ? t("Close merge request") : t("Reopen merge request")}</Action>} />
