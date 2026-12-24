@@ -467,7 +467,7 @@ func (t *Tree) Get(name string) *Info {
 	return &t.Entries[i].Info
 }
 
-func u32(n int) uint32 { return uint32(min(max(n, 0), math.MaxUint32)) } // #nosec G115 -- bounded
+func u32(n int) uint32 { return uint32(min(uint64(max(n, 0)), math.MaxUint32)) } // #nosec G115 -- bounded
 
 // AppendUvarint adds a length to a value made by hand.
 func AppendUvarint(b []byte, n int) []byte {

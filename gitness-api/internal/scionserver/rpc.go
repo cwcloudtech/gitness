@@ -593,7 +593,7 @@ func (x *rpc) Blame(ctx context.Context, in *pb.BlameRequest) (*pb.BlameResponse
 		if strings.HasPrefix(line, "\t") || len(f) != 4 || len(f[0]) != 40 || !scion.IsHex(f[0]) {
 			continue // only the first line of each group has its length
 		}
-		n := func(i int) uint32 { return uint32(max(min(number(f[i]), math.MaxUint32), 0)) } // #nosec G115 -- bounded
+		n := func(i int) uint32 { return uint32(min(uint64(max(number(f[i]), 0)), math.MaxUint32)) } // #nosec G115 -- bounded
 		if n(1) == 0 || n(2) == 0 {
 			continue
 		}
