@@ -25,6 +25,12 @@ tags:
 | `gitness_http_request_duration_seconds` | Time to answer |
 | `gitness_ai_tokens_total` | Tokens consumed by the AI assistant |
 
+An administrator also sees them in *Admin area > Overview*, one line per series, with a search and a filter by label (`method=GET`, `status=500`…). Two values of the same label show both; two different labels, only the series which have both. A histogram shows its number of measures and their average.
+
+This table is the one of the instance of the API which answers, since it started. With [several instances](./scaling.md), only Prometheus has them all, and the past.
+
+The same list is at `GET /v1/admin/metrics`, and in the command line: `gitness admin metrics ls --search http --label status=500`.
+
 The runner has its own metrics, on the port 9252.
 
 ## OpenTelemetry

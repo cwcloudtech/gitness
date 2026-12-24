@@ -57,7 +57,7 @@ Une réponse peut prendre plus d'une minute : un reverse proxy placé devant Git
 }
 ```
 
-Il a deux outils : `gitness_api` appelle n'importe quelle route de l'API, et `gitness_skill` lit les guides écrits pour les modèles d'IA, et les [skills](./skills.md) d'un projet ou d'un groupe. Un jeton avec la portée `read_api` ne peut que lire.
+Il a deux outils : `gitness_api` appelle n'importe quelle route de l'API, et `gitness_skill` lit les guides écrits pour les modèles d'IA, et les [skills](./skills.md) d'un projet ou d'un groupe. Un administrateur en a un troisième, `gitness_appearance`, pour changer le [thème, les logos et le CSS](./appearance.md#avec-une-ia) de l'instance. Un jeton avec la portée `read_api` ne peut que lire.
 
 Sans aucune configuration, *Prompt IA* dans l'interface donne le début d'un prompt à coller dans n'importe quel chat, avec un jeton qui s'arrête au bout de 24 heures.
 

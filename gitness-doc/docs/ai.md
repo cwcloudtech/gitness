@@ -57,7 +57,7 @@ An answer can take more than a minute: a reverse proxy in front of Gitness has t
 }
 ```
 
-It has two tools: `gitness_api` calls any route of the API, and `gitness_skill` reads the guides written for the AI models, and the [skills](./skills.md) of a project or of a group. A token with the `read_api` scope can only read.
+It has two tools: `gitness_api` calls any route of the API, and `gitness_skill` reads the guides written for the AI models, and the [skills](./skills.md) of a project or of a group. An administrator has a third one, `gitness_appearance`, to change the [theme, the logos and the CSS](./appearance.md#with-an-ai) of the instance. A token with the `read_api` scope can only read.
 
 Without any configuration, *AI prompt* in the interface gives the beginning of a prompt to paste in any chat, with a token which stops after 24 hours.
 

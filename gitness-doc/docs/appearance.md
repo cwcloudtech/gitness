@@ -1,0 +1,78 @@
+---
+tags:
+  - gitness
+  - appearance
+---
+
+# Appearance
+
+*Admin area > Appearance* gives the instance your colors, your logo and your name.
+
+## What wins
+
+1. The custom CSS, over everything else.
+2. The theme which the user chose in *Preferences*.
+3. The default theme of the instance, for the visitors and for who chose nothing.
+
+In their preferences, *Use the look of the instance* takes a user back to the default theme.
+
+## Default theme
+
+The color mode (light, dark, or the one of the system), one of the six themes, and the colors of the code in light and in dark mode.
+
+A user who had another theme than the default one in GitLab keeps it: it counts as their choice.
+
+## Logos and name
+
+| | Where |
+|---|---|
+| Top bar | On every page, 28 pixels high |
+| Sign-in page | 240 pixels wide at most |
+| Icon of the tab | In the browser |
+| Name beside the logo | In the top bar, and in the title of the tabs |
+
+PNG, JPEG, GIF, WebP, ICO or SVG, 1 MiB at most. With only one of the first two logos, it is used in both places. After a [migration from GitLab](./migrate-from-gitlab.md), the title and the logos of its *Appearance* page are taken over.
+
+## Custom CSS
+
+The editor colors the CSS, and *Preview* shows it on your page only, before you save it. A CSS with an unclosed brace, quote or comment is refused, with its line.
+
+Change the variables rather than the classes: a few lines are enough for the whole interface.
+
+```css
+/* Colors of Acme */
+:root { --accent: #0f766e; --accent-hover: #0b5f59; --on-accent: #fff; --accent-text: #0b5f59; --nav: #e8f3f2; }
+[data-theme="dark"] { --accent-hover: #14918a; --accent-text: #5eead4; --nav: #0b1f1e; }
+```
+
+| Variable | |
+|---|---|
+| `--accent`, `--accent-hover`, `--on-accent` | The buttons: background, on hover, text |
+| `--accent-text` | The accent used as a text |
+| `--nav` | The top bar and the side menu |
+| `--panel`, `--soft`, `--raised` | The page, the headers of the blocks, the menus |
+| `--text`, `--muted`, `--link`, `--line` | The texts, the links, the lines |
+
+Set the dark mode apart, with `[data-theme="dark"]`: a light `--nav` makes the texts of the dark mode unreadable. `@import` and the fonts of another site are blocked.
+
+If a CSS hides the interface, remove it with the [command line](./cli.md):
+
+```shell
+gitness admin appearance update --custom-css ""
+```
+
+## With an AI
+
+The [assistant](./ai.md), and any client of the MCP server, can do it for an administrator: “give the instance the colors of this site, with this SVG as a logo”. They have a tool, `gitness_appearance`, and a guide, the `appearance` skill, with the variables, the classes and the rules to keep the interface readable. The assistant asks before each change.
+
+## API
+
+`GET` and `PUT /v1/appearance`: only what is sent is changed, and an empty value goes back to Gitness's own.
+
+```shell
+curl --request PUT --header "PRIVATE-TOKEN: <token>" \
+  --form "theme=blue" --form "header_logo=@logo.svg" \
+  "https://gitness.example.com/v1/appearance"
+```
+
+GitLab's route, `/api/v4/application/appearance`, works for the title, the description and the logos.
