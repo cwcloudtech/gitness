@@ -164,6 +164,8 @@ There's nothing to add before: all the files count, or only the ones you name (`
 
 A second `commit` makes a second change on top of the first one: a stack.
 
+If a command can't reach the server through a proxy, it says so after 15 seconds at most. The CLI uses the one of `HTTPS_PROXY`: unset it when it isn't needed, or add your server to `NO_PROXY`.
+
 ### Correct it
 
 ```shell

@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -21,6 +23,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
@@ -98,6 +101,44 @@ func (b bearer) GetRequestMetadata(context.Context, ...string) (map[string]strin
 }
 func (b bearer) RequireTransportSecurity() bool { return !b.local }
 
+// patience is how long a server, or a proxy, has to answer.
+const patience = 15 * time.Second
+
+// reach waits for the connection before a call: by itself, gRPC goes on trying without an end when
+// the name of a proxy is unknown.
+func reach(ctx context.Context, c *grpc.ClientConn, server *url.URL) error {
+	if c.GetState() == connectivity.Ready {
+		return nil
+	}
+	through := ""
+	if proxy, err := http.ProxyFromEnvironment(&http.Request{URL: server}); err == nil && proxy != nil {
+		through = fmt.Sprintf(". It goes through the proxy %s of the environment: if it isn't needed, unset HTTPS_PROXY or add %s to NO_PROXY", proxy.Host, server.Hostname())
+		look, end := context.WithTimeout(ctx, patience)
+		defer end()
+		if _, err := net.DefaultResolver.LookupHost(look, proxy.Hostname()); err != nil && ctx.Err() == nil {
+			return fmt.Errorf("can't reach %s, the name of the proxy is unknown%s", server.Host, through)
+		}
+	}
+	wait, end := context.WithTimeout(ctx, patience)
+	defer end()
+	c.Connect()
+	for {
+		switch state := c.GetState(); state {
+		case connectivity.Ready:
+			return nil
+		case connectivity.TransientFailure:
+			return nil // the call says why
+		default:
+			if !c.WaitForStateChange(wait, state) {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				return fmt.Errorf("can't reach %s in %s%s", server.Host, patience, through)
+			}
+		}
+	}
+}
+
 // Dial opens a connection. The address is https://host[:port], or http:// on this machine.
 func Dial(endpoint, token string) (*Remote, error) {
 	u, err := url.Parse(endpoint)
@@ -127,10 +168,16 @@ func Dial(endpoint, token string) (*Remote, error) {
 		port = map[bool]string{true: "80", false: "443"}[local]
 	}
 	unary := func(ctx context.Context, method string, in, out any, c *grpc.ClientConn, next grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+		if err := reach(ctx, c, u); err != nil {
+			return err
+		}
 		var trailer metadata.MD
 		return failure(next(ctx, method, in, out, c, append(opts, grpc.Trailer(&trailer))...), trailer)
 	}
 	stream := func(ctx context.Context, desc *grpc.StreamDesc, c *grpc.ClientConn, method string, next grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+		if err := reach(ctx, c, u); err != nil {
+			return nil, err
+		}
 		s, err := next(ctx, desc, c, method, opts...)
 		if err != nil {
 			return nil, failure(err, nil)

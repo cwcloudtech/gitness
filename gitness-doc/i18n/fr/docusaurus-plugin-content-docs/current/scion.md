@@ -164,6 +164,8 @@ Il n'y a rien à ajouter avant : tous les fichiers comptent, ou seulement ceux q
 
 Un deuxième `commit` fait un deuxième changement par-dessus le premier : une pile.
 
+Si une commande ne peut pas joindre le serveur à travers un proxy, elle le dit au bout de 15 secondes au plus. La CLI utilise celui de `HTTPS_PROXY` : supprimez cette variable si le proxy n'est pas nécessaire, ou ajoutez votre serveur à `NO_PROXY`.
+
 ### Le corriger
 
 ```shell
