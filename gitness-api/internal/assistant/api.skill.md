@@ -76,6 +76,15 @@ They are numbered by project: `:iid` is the number shown in the interface.
 
 `Closes #12` in the description of a merge request closes the issue when it is merged.
 
+### Scion projects
+
+`"repository_type": "scion"` in `POST /api/v4/projects` makes a project whose changes keep their identity through their revisions (`git` is the default, and it can't be changed later). `GET /api/v4/projects?repository_type=scion` lists them. Everything above works with them: files, commits, merge requests, comments, pipelines. Git can clone them, but not push to them: the changes are sent with `gitness scion commit`.
+
+| To do | Call |
+|---|---|
+| The changes which were sent and aren't on a branch yet | `GET /api/v4/projects/:id/scion/changes` |
+| Open the merge request of a change | `POST /api/v4/projects/:id/scion/changes/:change_id/branch`, then a merge request from the `branch` it answers |
+
 ## CI/CD
 
 | To do | Call |

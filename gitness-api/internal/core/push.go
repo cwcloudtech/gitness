@@ -254,7 +254,9 @@ func (a *App) CanUpdateRef(ctx context.Context, p *Project, u *User, level int, 
 func (a *App) WriteRef(ctx context.Context, p *Project, u *User, ref, old, sha string) error {
 	repo := a.Repo(p)
 	var err error
-	if strings.Trim(sha, "0") == "" {
+	if p.Scion && strings.HasPrefix(ref, "refs/heads/") {
+		err = a.Scion.Move(ctx, p, u, RefChange{Old: old, New: sha, Ref: ref})
+	} else if strings.Trim(sha, "0") == "" {
 		err = repo.DeleteRef(ctx, ref)
 	} else {
 		err = repo.UpdateRef(ctx, ref, sha, old)

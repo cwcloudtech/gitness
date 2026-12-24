@@ -45,6 +45,8 @@ type App struct {
 	Hook func(ctx context.Context, p *Project, kind string, payload map[string]any)
 	// Notify writes in the chats of the instance (Discord, Slack...).
 	Notify func(text string)
+	// Scion keeps the projects of the scion type.
+	Scion ScionStore
 
 	jobs  shared
 	watch *watch

@@ -15,6 +15,7 @@ import (
 	"gitness-api/internal/db"
 	"gitness-api/internal/files"
 	"gitness-api/internal/gitx"
+	"gitness-api/internal/scion"
 )
 
 // Visibility levels.
@@ -162,6 +163,8 @@ type Project struct {
 	MergeCommitTemplate       *string
 	SquashCommitTemplate      *string
 	OrganizationID            *int64
+	// Scion is a project whose repository follows the scion protocol.
+	Scion bool
 }
 
 const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '') path, p.description, r.path full_path, coalesce(r.name, p.name) full_name, p.namespace_id, p.project_namespace_id,
@@ -176,7 +179,8 @@ const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '')
 	cs.default_git_depth, coalesce(cs.group_runners_enabled, true) group_runners_enabled, coalesce(cs.keep_latest_artifact, true) keep_latest_artifact,
 	(SELECT forked_from_project_id FROM fork_network_members WHERE project_id = p.id LIMIT 1) forked_from_id,
 	ps.squash_option, ps.merge_commit_template, ps.squash_commit_template, ad.enabled auto_devops, ad.deploy_strategy auto_devops_strategy,
-	ARRAY(SELECT t.name FROM project_topics pt JOIN topics t ON t.id = pt.topic_id WHERE pt.project_id = p.id ORDER BY pt.id) topics, p.organization_id`
+	ARRAY(SELECT t.name FROM project_topics pt JOIN topics t ON t.id = pt.topic_id WHERE pt.project_id = p.id ORDER BY pt.id) topics, p.organization_id,
+	EXISTS (SELECT 1 FROM gitness_scion_repositories sr WHERE sr.project_id = p.id) scion`
 
 const projectFrom = ` FROM projects p JOIN routes r ON r.source_id = p.id AND r.source_type = 'Project'
 	JOIN namespaces n ON n.id = p.namespace_id JOIN routes nr ON nr.source_id = n.id AND nr.source_type = 'Namespace'
@@ -369,6 +373,8 @@ type NewProject struct {
 	ImportURL               string
 	ForkedFrom              *Project
 	CIConfigPath            string
+	// Scion makes a repository of the scion type. A fork has the type of its origin.
+	Scion bool
 }
 
 // LinkFork writes that a project is a fork of another, and gives it the LFS objects which its commits need.
@@ -399,6 +405,12 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 	if n.Namespace.Type == "Group" && n.Visibility > n.Namespace.VisibilityLevel {
 		return nil, InputError("visibility_level: " + VisibilityName(n.Visibility) + " is not allowed in a " + VisibilityName(n.Namespace.VisibilityLevel) + " group")
 	}
+	if n.ForkedFrom != nil {
+		n.Scion = n.ForkedFrom.Scion
+	}
+	if n.Scion && !scion.ValidRef(n.DefaultBranch) {
+		return nil, InputError("default_branch: a branch of a scion project has lowercase letters, digits, '.', '_', '-' and '/' only")
+	}
 	var id int64
 	full := n.Namespace.FullPath + "/" + n.Path
 	err := a.Tx(ctx, func(tx pgx.Tx) error {
@@ -426,6 +438,11 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		batch.Queue(`INSERT INTO project_statistics (project_id, namespace_id, created_at, updated_at) VALUES ($1, $2, $3, $3) ON CONFLICT DO NOTHING`, id, n.Namespace.ID, now)
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err
+		}
+		if n.Scion {
+			if err := SetScion(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		if n.ForkedFrom != nil {
 			if err := LinkFork(ctx, tx, id, n.ForkedFrom.ID); err != nil {
@@ -467,6 +484,9 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 	default:
 		_, err = gitx.Init(ctx, repo.Dir, n.DefaultBranch)
 	}
+	if err == nil && n.Scion {
+		err = a.Scion.Create(ctx, p, u, n.DefaultBranch)
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -476,14 +496,19 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		if n.Description != "" {
 			text += "\n" + n.Description + "\n"
 		}
-		sha, err := repo.CommitActions(ctx, "", "Initial commit", sig, sig, []gitx.Action{{Action: "create", FilePath: "README.md", Content: text}})
+		parent, old := "", gitx.ZeroSHA
+		if n.Scion { // it already has its first, empty changeset
+			parent = repo.Ref(ctx, "refs/heads/"+n.DefaultBranch)
+			old = parent
+		}
+		sha, err := repo.CommitActions(ctx, parent, "Initial commit", sig, sig, []gitx.Action{{Action: "create", FilePath: "README.md", Content: text}})
 		if err != nil {
 			return fail(err)
 		}
-		if err := a.WriteRef(ctx, p, u, "refs/heads/"+n.DefaultBranch, gitx.ZeroSHA, sha); err != nil {
+		if err := a.WriteRef(ctx, p, u, "refs/heads/"+n.DefaultBranch, old, sha); err != nil {
 			return fail(err)
 		}
-	} else if n.ForkedFrom != nil || n.ImportURL != "" {
+	} else if n.ForkedFrom != nil || n.ImportURL != "" || n.Scion {
 		a.protectDefault(ctx, p)
 	}
 	_ = a.Event(ctx, a.Pool, Event{Project: &p.ID, Author: u.ID, Action: ActionCreated})

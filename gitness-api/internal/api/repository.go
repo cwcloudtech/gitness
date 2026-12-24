@@ -67,7 +67,7 @@ func (s *API) updateRef(c *C, p *Project, ref, old, sha string) error {
 		}
 		return err
 	}
-	return s.WriteRef(ctx, p.Project, p.User, ref, old, sha)
+	return asHTTP(s.WriteRef(ctx, p.Project, p.User, ref, old, sha))
 }
 
 func (s *API) branchView(ctx context.Context, p *Project, b gitx.RefInfo, prot []core.Protection, merged map[string]bool, head string) M {

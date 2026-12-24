@@ -81,7 +81,10 @@ func (s *API) projectView(ctx context.Context, p *Project) M {
 		"ci_config_path": core.Deref(p.CiConfigPath), "ci_default_git_depth": depth, "keep_latest_artifact": p.KeepLatestArtifact, "only_allow_merge_if_pipeline_succeeds": p.OnlyIfPipelineSucceeds,
 		"only_allow_merge_if_all_discussions_are_resolved": p.OnlyIfDiscussionsResolved, "remove_source_branch_after_merge": p.RemoveSourceBranch, "request_access_enabled": p.RequestAccessEnabled, "merge_method": method, "squash_option": squash,
 		"auto_devops_enabled": p.AutoDevops != nil && *p.AutoDevops, "auto_devops_deploy_strategy": strategy, "merge_commit_template": p.MergeCommitTemplate, "squash_commit_template": p.SquashCommitTemplate, "import_status": "none",
-		"_links": M{"self": api, "issues": api + "/issues", "merge_requests": api + "/merge_requests", "repo_branches": api + "/repository/branches", "labels": api + "/labels", "events": api + "/events", "members": api + "/members"}})
+		"repository_type": p.RepositoryType(), "_links": M{"self": api, "issues": api + "/issues", "merge_requests": api + "/merge_requests", "repo_branches": api + "/repository/branches", "labels": api + "/labels", "events": api + "/events", "members": api + "/members"}})
+	if p.Scion {
+		m["scion_url"] = s.Cfg.ScionURL
+	}
 	var own any
 	if p.Level > 0 {
 		own = M{"access_level": p.Level, "notification_level": 3}
@@ -139,6 +142,12 @@ func (s *API) listProjects(c *C, w *core.Where) error {
 		if c.P.Bool("starred", false) {
 			w.Add("p.id IN (SELECT project_id FROM users_star_projects WHERE user_id = ?)", u.ID)
 		}
+	}
+	switch c.P.Str("repository_type") {
+	case core.ScionRepository:
+		w.Add("p.id IN (SELECT project_id FROM gitness_scion_repositories)")
+	case core.GitRepository:
+		w.Add("p.id NOT IN (SELECT project_id FROM gitness_scion_repositories)")
 	}
 	if v := c.P.Int64("id_after", 0); v > 0 {
 		w.Add("p.id > ?", v)
@@ -212,7 +221,7 @@ func (s *API) namespaceFor(c *C, u *core.User, ref string) (*core.Namespace, err
 	return n, nil
 }
 
-const listParams = "search string Name, path or description\nvisibility public|internal|private Visibility\nmembership boolean Only my projects\nowned boolean Only the ones I own\nstarred boolean Only my stars\narchived boolean Archived or not\nmin_access_level integer Lowest role\nsimple boolean Short form\ntopic string[] Topics\norder_by id|name|path|created_at|updated_at|last_activity_at|star_count Order\nsort asc|desc Direction"
+const listParams = "search string Name, path or description\nvisibility public|internal|private Visibility\nmembership boolean Only my projects\nowned boolean Only the ones I own\nstarred boolean Only my stars\narchived boolean Archived or not\nmin_access_level integer Lowest role\nsimple boolean Short form\nrepository_type git|scion Type of the repository\ntopic string[] Topics\norder_by id|name|path|created_at|updated_at|last_activity_at|star_count Order\nsort asc|desc Direction"
 
 const projectParams = "description string Description\nvisibility public|internal|private Visibility\ndefault_branch string Default branch\nissues_access_level disabled|private|enabled Issues\nmerge_requests_access_level disabled|private|enabled Merge requests\nbuilds_access_level disabled|private|enabled CI/CD\nwiki_access_level disabled|private|enabled Wiki\nrepository_access_level disabled|private|enabled Repository\nreleases_access_level disabled|private|enabled Releases\nsnippets_access_level disabled|private|enabled Snippets\nshared_runners_enabled boolean Instance runners\ngroup_runners_enabled boolean Group runners\nci_config_path string CI/CD file\nci_default_git_depth integer Clone depth\nbuild_timeout integer Job timeout in seconds\nbuild_git_strategy fetch|clone How the jobs get the sources\npublic_jobs boolean Pipelines visible by those who see the project\nauto_cancel_pending_pipelines enabled|disabled Cancel the outdated pipelines\nauto_devops_enabled boolean Auto DevOps\nauto_devops_deploy_strategy continuous|manual|timed_incremental Auto DevOps strategy\nmerge_method merge|rebase_merge|ff How the merge requests are merged\nsquash_option never|always|default_on|default_off Squash\nonly_allow_merge_if_pipeline_succeeds boolean Merge only with a green pipeline\nonly_allow_merge_if_all_discussions_are_resolved boolean Merge only without open threads\nremove_source_branch_after_merge boolean Delete the merged branches\nrequest_access_enabled boolean Access requests\nlfs_enabled boolean Git LFS\nkeep_latest_artifact boolean Keep the last artifacts\nmerge_commit_template string Merge commit message\nsquash_commit_template string Squash commit message\ntopics string[] Topics"
 
@@ -232,7 +241,7 @@ func (s *API) ProjectRoutes() {
 		w.Add("n.type <> 'Group' AND n.owner_id = ?", u.ID)
 		return s.listProjects(c, w)
 	})
-	s.Add("POST", "/projects", "Projects", "Create a project", "name string Name (or path)\npath string Path (or name)\nnamespace_id integer Group or user's namespace\ninitialize_with_readme boolean Create a README\nimport_url string Repository to copy\nskills boolean Write the skills of the groups in the repository (default: when it starts with a README)\n"+projectParams, "Project", s.signedIn(func(c *C, u *core.User) error {
+	s.Add("POST", "/projects", "Projects", "Create a project", "name string Name (or path)\npath string Path (or name)\nnamespace_id integer Group or user's namespace\ninitialize_with_readme boolean Create a README\nimport_url string Repository to copy\nrepository_type git|scion Type of the repository, which can't be changed later (default: git)\nskills boolean Write the skills of the groups in the repository (default: when it starts with a README)\n"+projectParams, "Project", s.signedIn(func(c *C, u *core.User) error {
 		n, err := s.namespaceFor(c, u, c.P.Str("namespace_id"))
 		if err != nil {
 			return err
@@ -246,7 +255,11 @@ func (s *API) ProjectRoutes() {
 				return err
 			}
 		}
-		p, err := s.CreateProject(c.R.Context(), u, core.NewProject{Name: c.P.Str("name"), Path: c.P.Str("path"), Description: c.P.Str("description"), Namespace: n, Visibility: core.VisibilityLevel(c.P.Str("visibility"), core.Private),
+		kind := c.P.Str("repository_type")
+		if kind != "" && kind != core.GitRepository && kind != core.ScionRepository {
+			return httpx.Invalid("repository_type: git or scion")
+		}
+		p, err := s.CreateProject(c.R.Context(), u, core.NewProject{Scion: kind == core.ScionRepository, Name: c.P.Str("name"), Path: c.P.Str("path"), Description: c.P.Str("description"), Namespace: n, Visibility: core.VisibilityLevel(c.P.Str("visibility"), core.Private),
 			DefaultBranch: c.P.Str("default_branch"), Readme: c.P.Bool("initialize_with_readme", false), ImportURL: url, CIConfigPath: c.P.Str("ci_config_path")})
 		if err != nil {
 			return asHTTP(err)

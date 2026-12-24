@@ -18,6 +18,7 @@ import (
 	"gitness-api/internal/gitserver"
 	"gitness-api/internal/httpx"
 	"gitness-api/internal/notify"
+	"gitness-api/internal/scionserver"
 	"gitness-api/internal/telemetry"
 )
 
@@ -67,7 +68,10 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	if err := git.ListenSSH(ctx, ":"+cfg.SSHPort); err != nil {
 		return nil, nil, fmt.Errorf("SSH: %w", err)
 	}
-	a := api.New(app, git)
+	changesets := &scionserver.Store{App: app, Access: git.Access}
+	app.Scion = changesets
+	app.Every("scion_sessions", time.Hour, changesets.CleanSessions)
+	a := api.New(app, git, changesets)
 	a.MFARoutes()
 	a.SignInRoutes()
 	a.OIDCRoutes()
@@ -97,6 +101,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.BackupRoutes()
 	a.StorageRoutes()
 	a.RemoteRoutes()
+	a.ScionRoutes()
 	app.OnPush = append(app.OnPush, a.MergesAfterPush)
 	app.Hook = a.SendHooks
 	a.Jobs()

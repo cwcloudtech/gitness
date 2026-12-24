@@ -18,6 +18,9 @@ var noReply = regexp.MustCompile(`^(\d+)-(.+)@users\.noreply\.`)
 func (s *API) commitViews(ctx context.Context, p *core.Project, list []gitx.Commit, stats bool) []M {
 	out := views(list, func(x gitx.Commit) M { return s.commitView(p, x, stats) })
 	s.addAuthors(ctx, out)
+	if p.Scion {
+		s.addChangesets(ctx, p, out)
+	}
 	return out
 }
 

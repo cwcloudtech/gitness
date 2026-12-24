@@ -33,3 +33,18 @@ They are distributed under the MIT License:
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+
+## scion
+
+The scion projects follow the protocol of [CarterT27/scion](https://github.com/CarterT27/scion), an independent
+implementation in Rust of the source control which Anthropic describes in
+[Redesigning source control](https://www.anthropic.com/research/redesigning-source-control). Neither that project nor
+gitness is affiliated with, endorsed by or sponsored by Anthropic.
+
+These files come from it, in `gitness-api/internal/scion` and in its copy `gitness-cli/scion`:
+
+* `scionpb/scion.proto`, unchanged, and the Go code made from it.
+* `testdata/golden.json`: its reference vectors.
+* `id.go`, `object.go` and `merge.go`: its formats and its merge algorithms, rewritten in Go.
+
+They are under the Apache License 2.0, a copy of which is in the `LICENSE` file of these directories.

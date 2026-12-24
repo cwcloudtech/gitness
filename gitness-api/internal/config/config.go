@@ -24,7 +24,9 @@ type Config struct {
 	DBKeyBase string
 	// ExternalURL is the public address of the interface, the API and git over HTTP.
 	ExternalURL string
-	SSHHost     string
+	// ScionURL is the public address of the scion clients: HTTPS, without a path.
+	ScionURL string
+	SSHHost  string
 	// SSHPublicPort is the port shown in the SSH clone addresses.
 	SSHPublicPort string
 	SSHHostKeyDir string
@@ -183,6 +185,7 @@ func Load() (Config, error) {
 	if err != nil || ext.Host == "" {
 		return c, fmt.Errorf("GITNESS_EXTERNAL_URL must be an absolute address, got %q", c.ExternalURL)
 	}
+	c.ScionURL = strings.TrimRight(Env("GITNESS_SCION_URL", ext.Scheme+"://"+ext.Host), "/")
 	for _, v := range EnvList("GITNESS_TRUSTED_PROXY") {
 		p, err := netip.ParsePrefix(v)
 		if err != nil {

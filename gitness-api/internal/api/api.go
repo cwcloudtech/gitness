@@ -18,6 +18,7 @@ import (
 	"gitness-api/internal/core"
 	"gitness-api/internal/gitserver"
 	"gitness-api/internal/httpx"
+	"gitness-api/internal/scionserver"
 )
 
 type (
@@ -31,6 +32,8 @@ type (
 type API struct {
 	*core.App
 	Git *gitserver.Server
+	// Changesets are the repositories of the scion projects.
+	Changesets *scionserver.Store
 	// Observe is told about each answered request (metrics).
 	Observe func(ctx context.Context, route, method string, status int, took time.Duration)
 	// Wrap is put around the whole router (traces).
@@ -52,8 +55,8 @@ type API struct {
 func (s *API) Docs() []Doc { return s.docs }
 
 // New prepares the router. The routes are added by the Routes functions.
-func New(app *core.App, git *gitserver.Server) *API {
-	return &API{App: app, Git: git, r: chi.NewRouter(), Observe: func(context.Context, string, string, int, time.Duration) {}, Wrap: func(h http.Handler) http.Handler { return h }}
+func New(app *core.App, git *gitserver.Server, changesets *scionserver.Store) *API {
+	return &API{App: app, Git: git, Changesets: changesets, r: chi.NewRouter(), Observe: func(context.Context, string, string, int, time.Duration) {}, Wrap: func(h http.Handler) http.Handler { return h }}
 }
 
 // Doc describes a route: the OpenAPI document is made from it.

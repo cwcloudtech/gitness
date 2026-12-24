@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -29,6 +30,9 @@ type refConflict struct {
 const conflictColumns = `id, remote_id, project_id, wiki, ref, local_sha, remote_sha, created_at`
 
 func (k *copier) repository(ctx context.Context, p *source, repo gitx.Repo) error {
+	if p.here.Scion {
+		return errors.New("the project is a scion project here: the commits of another instance can't be copied to it")
+	}
 	if err := k.refs(ctx, p, repo, p.FullPath, false); err != nil {
 		return err
 	}

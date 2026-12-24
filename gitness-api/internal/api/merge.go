@@ -17,6 +17,7 @@ import (
 	"gitness-api/internal/db"
 	"gitness-api/internal/gitx"
 	"gitness-api/internal/httpx"
+	"gitness-api/internal/scionserver"
 )
 
 type mergeRequest struct {
@@ -259,7 +260,13 @@ func (s *API) checkMergeable(ctx context.Context, p *core.Project, m *mergeReque
 	repo := s.Repo(p)
 	status, target := "cannot_be_merged", repo.Ref(ctx, "refs/heads/"+m.TargetBranch)
 	if target != "" && core.Deref(m.FilesCount) > 0 {
-		if _, _, err := repo.MergeTree(ctx, target, *m.HeadSHA, ""); err == nil {
+		var err error
+		if p.Scion {
+			err = s.Changesets.Conflicts(ctx, p, target, *m.HeadSHA, m.TargetBranch)
+		} else {
+			_, _, err = repo.MergeTree(ctx, target, *m.HeadSHA, "")
+		}
+		if err == nil {
 			status = "can_be_merged"
 		} else if !errors.Is(err, gitx.ErrConflict) {
 			s.Warn("merge check", err)
@@ -292,7 +299,7 @@ func (s *API) detailedStatus(ctx context.Context, p *core.Project, m *mergeReque
 			return "discussions_not_resolved", err
 		}
 	}
-	if p.FfOnly || p.RebaseMerge {
+	if (p.FfOnly || p.RebaseMerge) && !p.Scion { // scion rebases by itself
 		repo := s.Repo(p)
 		if !squashFor(p, m.Squash) && !repo.IsAncestor(ctx, "refs/heads/"+m.TargetBranch, *m.HeadSHA) {
 			return "need_rebase", nil
@@ -453,6 +460,14 @@ func (s *API) pushedMerges(ctx context.Context, p *core.Project, u *core.User, c
 				return err
 			}
 			continue
+		}
+		if target.Scion && m.ProjectID == p.ID && m.TargetBranch == change.Name() && m.HeadSHA != nil {
+			if done, err := s.landed(ctx, target, u, m); err != nil || done {
+				if err != nil {
+					return err
+				}
+				continue
+			}
 		}
 		old := core.Deref(m.HeadSHA)
 		fresh, err := s.refreshDiff(ctx, target, m)
@@ -625,7 +640,14 @@ func (s *API) mergeNow(ctx context.Context, p *core.Project, u *core.User, m *me
 	by := signature(u)
 	source, squashSHA, mergeSHA, result := head, "", "", ""
 	var err error
-	if squash && repo.Count(ctx, target+".."+head) > 1 {
+	if p.Scion {
+		done, err := s.mergeChangesets(ctx, p, u, m, o, squash, target, head)
+		if err != nil {
+			return err
+		}
+		mergeSHA, squashSHA, result = done.MergeSHA, done.SquashSHA, done.SHA
+		ctx = done.With(ctx)
+	} else if squash && repo.Count(ctx, target+".."+head) > 1 {
 		msg := o.SquashMessage
 		if msg == "" {
 			msg = s.commitMessage(ctx, p, m, u, true)
@@ -646,6 +668,7 @@ func (s *API) mergeNow(ctx context.Context, p *core.Project, u *core.User, m *me
 		source, squashSHA = sha, sha
 	}
 	switch {
+	case p.Scion:
 	case p.FfOnly:
 		if !repo.IsAncestor(ctx, target, source) {
 			return httpx.Fail(405, "405 Method Not Allowed")
@@ -683,6 +706,23 @@ func (s *API) mergeNow(ctx context.Context, p *core.Project, u *core.User, m *me
 		}
 	}
 	return nil
+}
+
+// mergeChangesets lands the changes of a merge request on its target, as scion land does.
+func (s *API) mergeChangesets(ctx context.Context, p *core.Project, u *core.User, m *mergeRequest, o mergeOptions, squash bool, target, head string) (*scionserver.Merged, error) {
+	message, squashed := o.Message, o.SquashMessage
+	if message == "" {
+		message = s.commitMessage(ctx, p, m, u, false)
+	}
+	if squashed == "" {
+		squashed = s.commitMessage(ctx, p, m, u, true)
+	}
+	author := signature(u)
+	if a, _ := s.UserByID(ctx, core.Deref(m.AuthorID)); a != nil {
+		author = signature(a)
+	}
+	done, err := s.Changesets.MergeRequest(ctx, p, u, scionserver.MergeOptions{Target: target, Head: head, Branch: m.TargetBranch, Squash: squash, SquashMessage: squashed, Author: author, Message: message, By: signature(u)})
+	return done, asHTTP(conflictErr(err))
 }
 
 func conflictErr(err error) error {
@@ -1259,13 +1299,18 @@ func (s *API) MergeRoutes() {
 		}
 		repo := s.Repo(p.Project)
 		head := core.Deref(m.HeadSHA)
-		sha, err := repo.Rebase(ctx, repo.Ref(ctx, "refs/heads/"+m.TargetBranch), head, signature(p.User))
+		var sha string
+		if onto := repo.Ref(ctx, "refs/heads/"+m.TargetBranch); p.Scion {
+			sha, err = s.Changesets.RebaseBranch(ctx, p.Project, p.User, onto, head)
+		} else {
+			sha, err = repo.Rebase(ctx, onto, head, signature(p.User))
+		}
 		if errors.Is(err, gitx.ErrConflict) {
 			_, _ = s.Pool.Exec(ctx, `UPDATE merge_requests SET merge_error = $2 WHERE id = $1`, m.ID, "Rebase failed: Rebase locally, resolve all conflicts, then push the branch.")
 			return httpx.Conflict("Rebase failed: Rebase locally, resolve all conflicts, then push the branch.")
 		}
 		if err != nil {
-			return err
+			return asHTTP(err)
 		}
 		change := core.RefChange{Old: head, New: sha, Ref: "refs/heads/" + m.SourceBranch}
 		if err := s.CanUpdateRef(ctx, src, p.User, level, change, false, func() bool { return true }); err != nil {

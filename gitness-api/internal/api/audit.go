@@ -16,8 +16,8 @@ import (
 )
 
 // notAudited are the writes which aren't an action of someone: the runners' requests, the
-// protocol of MCP (its calls to the API are audited) and the check of a configuration.
-var notAudited = regexp.MustCompile(`^(/api/v4/jobs/|/api/v4/runners/(verify|router/)|/v1/ai/mcp$|/api/v4/projects/\{id\}/ci/lint$)`)
+// protocols of MCP and scion (their writes are audited) and the check of a configuration.
+var notAudited = regexp.MustCompile(`^(/api/v4/jobs/|/api/v4/runners/(verify|router/)|/v1/ai/mcp$|/scion\.v1\.|/api/v4/projects/\{id\}/ci/lint$)`)
 
 // actionProvider is the end of a sign-in with a provider: the only read which is audited.
 const actionProvider = "GET /v1/oidc/{provider}/callback"

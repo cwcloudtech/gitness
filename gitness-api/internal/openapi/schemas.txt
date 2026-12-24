@@ -141,6 +141,8 @@ Project
   default_branch string Default branch = main
   description string? Description, in Markdown
   empty_repo boolean
+  repository_type git|scion Type of the repository = git
+  scion_url string? Address for the scion clients, for a scion project
   environments_access_level string
   forking_access_level string
   forks_count integer
@@ -239,6 +241,8 @@ Commit
   author_email string
   author_name string
   authored_date datetime
+  change_id string? Change, the same for all its revisions (scion projects)
+  changeset_id string? Changeset (scion projects)
   committed_date datetime
   committer_email string
   committer_name string
@@ -1279,3 +1283,33 @@ FileMove
   user_id integer? Who asked for it
   created_at datetime
   finished_at datetime?
+
+ScionChange
+  change_id string The same for all the revisions of the change = 3f0a9c1d2e4b5a69788796a5b4c3d2e1
+  changeset_id string Last revision
+  commit_id string Its commit in the git repository
+  title string
+  message string
+  author_name string
+  revisions integer How many times it was sent
+  files_count integer
+  created_at datetime
+  web_url string
+
+ScionBranch
+  branch string = changes/3f0a9c1d2e4b
+  commit_id string
+
+ScionToken
+  token string
+  endpoint string = https://gitness.example.com
+  principal string = service:alice
+  can_write boolean
+  expires_at datetime
+
+ScionDevice
+  device_code string
+  user_code string = BCDF-GHJK
+  verification_uri string
+  expires_in integer
+  interval integer

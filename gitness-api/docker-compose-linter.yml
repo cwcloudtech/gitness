@@ -14,4 +14,4 @@ services:
       dockerfile: Dockerfile.linter
     volumes:
       - .:/app
-    command: ["gosec", "-exclude=G104,G204,G301,G302,G304,G401,G501,G505", "./..."]
+    command: ["gosec", "-exclude-generated", "-exclude=G104,G204,G301,G302,G304,G401,G501,G505", "./..."]

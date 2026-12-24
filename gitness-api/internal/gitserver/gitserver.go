@@ -181,6 +181,23 @@ type target struct {
 // open finds the repository and checks the rights. The missing and the forbidden ones are
 // answered the same way.
 func (s *Server) open(ctx context.Context, x *core.Auth, path string, write bool) (*target, error) {
+	t, err := s.find(ctx, x, path, write)
+	if err == nil && write && t.project.Scion && !t.wiki {
+		return nil, errScion
+	}
+	return t, err
+}
+
+// Access finds a project for another protocol than git, with the same rights.
+func (s *Server) Access(ctx context.Context, x *core.Auth, project string, write bool) (*core.Project, int, error) {
+	t, err := s.find(ctx, x, project, write)
+	if err != nil {
+		return nil, 0, err
+	}
+	return t.project, t.level, nil
+}
+
+func (s *Server) find(ctx context.Context, x *core.Auth, path string, write bool) (*target, error) {
 	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
 	wiki := strings.HasSuffix(path, ".wiki")
 	p, err := s.App.ProjectByRef(ctx, strings.TrimSuffix(path, ".wiki"))
@@ -247,6 +264,14 @@ func (s *Server) open(ctx context.Context, x *core.Auth, path string, write bool
 }
 
 var errForbidden = errors.New("You are not allowed to push code to this project.") //revive:disable-line:error-strings GitLab's text
+
+// errScion refuses a git push: git can only read these projects.
+const errScion = forbidden("This is a scion project: git can clone and fetch it, but the changes are sent with a scion client.")
+
+type forbidden string
+
+func (f forbidden) Error() string        { return string(f) }
+func (f forbidden) Is(target error) bool { return target == errForbidden }
 
 // begin registers a push, for its hooks. The returned function ends it.
 func (s *Server) begin(t *target, u *core.User) (env []string, end func()) {
