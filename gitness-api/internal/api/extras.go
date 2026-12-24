@@ -205,7 +205,7 @@ func (s *API) web(c *C) error {
 	if c.R.Method != http.MethodGet && c.R.Method != http.MethodHead {
 		return httpx.NotFound("")
 	}
-	at := c.R.URL.Path
+	at := "/" + strings.TrimLeft(c.R.URL.Path, "/") // GitLab's release links begin with two slashes when external_url ends with one
 	if rest, ok := strings.CutPrefix(at, "/uploads/-/system/"); ok {
 		part := strings.Split(rest, "/")
 		if len(part) != 4 || part[1] != "avatar" || avatarTables[part[0]] == "" || fileName(part[3]) != part[3] {
@@ -277,6 +277,12 @@ func (s *API) web(c *C) error {
 			return httpx.NotFound("")
 		}
 		return s.webJob(c, p, rest)
+	case "releases":
+		tag, file, ok := strings.Cut(rest, "/downloads/")
+		if !ok || !p.Can(ReadReleases) {
+			return httpx.NotFound("")
+		}
+		return s.releaseFile(c, p, tag, file)
 	}
 	return httpx.NotFound("")
 }

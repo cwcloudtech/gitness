@@ -65,7 +65,7 @@ sudo systemctl disable --now gitlab-runsvdir
 ## 3. Configure Gitness
 
 ```shell
-git clone https://gitlab.cwcloud.tech/oss/gitness.git
+git clone https://gitness.cwcloud.tech/oss/gitness.git
 cd gitness
 ```
 

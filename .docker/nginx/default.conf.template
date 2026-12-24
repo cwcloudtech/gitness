@@ -99,6 +99,9 @@ server {
         proxy_buffering off;
         proxy_pass http://gitness_api;
     }
+    location ~ /-/releases/.+/downloads/ {
+        proxy_pass http://gitness_api;
+    }
     location ~ /-/jobs/(\d+|artifacts/.+)/(raw$|artifacts/(download|raw|file)|download$|raw/|file/) {
         proxy_buffering off;
         proxy_pass http://gitness_api;

@@ -243,6 +243,7 @@ type LogOptions struct {
 	Skip, Limit          int
 	FirstParent, Stats   bool
 	All                  bool
+	Authors              []string // extended regular expressions, one of which has to match
 }
 
 // Log lists the commits of a revision or a range.
@@ -261,6 +262,12 @@ func (r Repo) Log(ctx context.Context, rev string, o LogOptions) ([]Commit, erro
 	add(o.Since != "", "--since="+o.Since)
 	add(o.Until != "", "--until="+o.Until)
 	add(o.Author != "", "--author="+o.Author)
+	for _, a := range o.Authors {
+		args = append(args, "--author="+a)
+	}
+	if len(o.Authors) > 0 {
+		args = append(args, "--extended-regexp", "--regexp-ignore-case")
+	}
 	add(o.Search != "", "--grep="+o.Search)
 	add(o.Search != "", "--regexp-ignore-case")
 	add(o.FirstParent, "--first-parent")

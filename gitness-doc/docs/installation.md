@@ -14,7 +14,7 @@ You already have a GitLab? Follow [the migration tutorial](./migrate-from-gitlab
 ## With Docker Compose
 
 ```shell
-git clone https://gitlab.cwcloud.tech/oss/gitness.git
+git clone https://gitness.cwcloud.tech/oss/gitness.git
 cd gitness
 ```
 

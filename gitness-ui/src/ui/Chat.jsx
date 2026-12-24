@@ -94,7 +94,7 @@ export function Chat({ chat, empty }) {
         {sending && <div className="message assistant" role="status" aria-label={t("Loading")}><div className="log-live"><i /><i /><i /></div></div>}
       </div>
       <form className="composer" onSubmit={send}>
-        <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("Ask anything about your projects…")} aria-label={t("Your question")} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />
+        <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("Ask anything about your projects…")} aria-label={t("Your question")} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />
         {connections.data?.length > 1 && <Select aria-label={t("AI subscription")} value={connection} onChange={setConnection} options={connections.data.map((c, i) => [i ? c.id : "", c.name || c.provider])} />}
         <Button kind="confirm" type="submit" icon={FiSend} disabled={sending || !text.trim()} title={t("Send")} aria-label={t("Send")} />
       </form>

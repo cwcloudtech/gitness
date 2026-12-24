@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { FiChevronLeft, FiChevronRight, FiMessageSquare, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiPlus, FiSearch, FiTrash2 } from "react-icons/fi";
 import { Link } from "react-router-dom";
-import { lang, t } from "../i18n";
+import { lang, locale, t } from "../i18n";
 import { api } from "../lib/api";
-import { dateTime } from "../lib/format";
+import { dateTime, timeAgo } from "../lib/format";
 import { usePage } from "../lib/page";
 import { stored } from "../lib/store";
 import { useApi, useQuery } from "../lib/useApi";
@@ -12,6 +12,49 @@ import { Chat, useChat } from "../ui/Chat";
 import { Action, Button, CopyButton } from "../ui/controls";
 
 const collapsed = stored("assistant.collapsed", false);
+
+/** The conversations by period, like the chat of cwcloud: [title, conversations]. */
+function periods(list) {
+  const start = (days) => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.setDate(d.getDate() - days); };
+  const day = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const groups = [[day.format(0, "day"), start(0)], [day.format(-1, "day"), start(1)], [t("Last 7 days"), start(7)], [t("Last 30 days"), start(30)], [t("Older"), -Infinity]].map(([title, since]) => ({ title, since, items: [] }));
+  for (const c of list) groups.find((g) => new Date(c.updated_at) >= g.since)?.items.push(c);
+  return groups.filter((g) => g.items.length);
+}
+
+function Conversations({ chat, list, small, remove }) {
+  const [search, setSearch] = useState("");
+  const found = list?.filter((c) => c.title.toLowerCase().includes(search.trim().toLowerCase()));
+  const toggle = small ? t("Show conversations") : t("Hide conversations");
+  return (
+    <aside aria-label={t("Conversations")}>
+      <header>
+        <Button small icon={small ? FiChevronRight : FiChevronLeft} title={toggle} aria-label={toggle} aria-expanded={!small} onClick={() => collapsed.set(!small)} />
+        {!small && <h2>{t("Conversations")}</h2>}
+      </header>
+      <Button small icon={FiPlus} onClick={chat.start} title={t("New chat")} aria-label={t("New chat")}>{small ? null : t("New chat")}</Button>
+      {!small && list?.length > 0 && <label className="find"><FiSearch aria-hidden /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Search")} aria-label={t("Search")} /></label>}
+      {!small && (
+        <nav>
+          {found?.length === 0 && <p className="muted">{list.length ? t("Nothing found") : t("No conversations yet.")}</p>}
+          {found && periods(found).map((g) => (
+            <section key={g.title}>
+              <h3>{g.title}</h3>
+              <ul className="plain">
+                {g.items.map((c) => (
+                  <li key={c.id} className={c.id === chat.current ? "active" : ""}>
+                    <button type="button" title={c.title} aria-current={c.id === chat.current || undefined} onClick={() => chat.open(c.id)}><span className="ellipsis">{c.title}</span><small>{timeAgo(c.updated_at)}</small></button>
+                    <Action small kind="ghost" icon={FiTrash2} title={t("Delete conversation")} aria-label={t("Delete {name}", { name: c.title })} confirm={t("This conversation is deleted for good.")} confirmLabel={t("Delete conversation")} run={() => remove(c.id)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </nav>
+      )}
+    </aside>
+  );
+}
 
 export function Assistant() {
   usePage(t("AI assistant"), { crumbs: [[t("AI assistant")]] });
@@ -33,15 +76,7 @@ export function Assistant() {
   };
   return (
     <div className={`assistant${small ? " narrow" : ""}`}>
-      <aside aria-label={t("Conversations")}>
-        <div className="actions"><Button small kind="ghost" icon={small ? FiChevronRight : FiChevronLeft} title={small ? t("Show conversations") : t("Hide conversations")} aria-label={small ? t("Show conversations") : t("Hide conversations")} aria-expanded={!small} onClick={() => collapsed.set(!small)} /><Button small icon={FiPlus} onClick={chat.start} title={t("New chat")} aria-label={t("New chat")}>{small ? null : t("New chat")}</Button></div>
-        {!small && (
-          <ul className="plain">
-            {conversations.data?.length === 0 && <li className="muted pad">{t("No conversations yet.")}</li>}
-            {conversations.data?.map((c) => <li key={c.id} className={c.id === chat.current ? "active" : ""}><button type="button" className="menu-item" title={c.title} onClick={() => chat.open(c.id)}><FiMessageSquare aria-hidden /><span className="ellipsis">{c.title}</span></button><Action small kind="ghost" icon={FiTrash2} title={t("Delete conversation")} aria-label={t("Delete {name}", { name: c.title })} confirm={t("This conversation is deleted for good.")} confirmLabel={t("Delete conversation")} run={() => remove(c.id)} /></li>)}
-          </ul>
-        )}
-      </aside>
+      <Conversations chat={chat} list={conversations.data} small={small} remove={remove} />
       <section className="chat">
         <Chat chat={chat} empty={<div className="empty"><img src="/icon-192.png" alt="" width="96" height="96" /><h1>{t("Ask the gitness assistant")}</h1><p>{t("It reads your projects, your issues, your merge requests and your pipelines, and asks before changing anything. For example: \"Why did the last pipeline fail?\"")}</p><p><Link to="/-/ai_prompt">{t("Use gitness from another AI chat")}</Link></p></div>} />
       </section>

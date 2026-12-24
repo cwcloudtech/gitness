@@ -9,9 +9,9 @@ Gitness est une réécriture open source et plus légère de GitLab Community Ed
 
 L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans Redis et sans autre service que PostgreSQL.
 
-## Instance de CWCloud
+## Dépôt de Gitness
 
-[gitness.cwcloud.tech](https://gitness.cwcloud.tech/explore) est l'instance de CWCloud. Ses projets publics se consultent sans compte, à commencer par [celui de Gitness](https://gitness.cwcloud.tech/oss/gitness) : son code, ses tickets et ses pipelines.
+[gitness.cwcloud.tech/oss/gitness](https://gitness.cwcloud.tech/oss/gitness) : le code, les tickets et les pipelines de Gitness, hébergés sur Gitness. Ils se consultent sans compte.
 
 ## Installer et exploiter
 

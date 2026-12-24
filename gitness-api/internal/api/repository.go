@@ -627,12 +627,18 @@ func (s *API) RepositoryRoutes() {
 		}
 		return c.OK(s.commitView(p.Project, commit, false))
 	}))
-	s.Add("GET", base+"/contributors", "Repository", "The authors of a branch", "ref string Branch", "object[]", s.project(ReadCode, func(c *C, p *Project) error {
+	s.Add("GET", base+"/contributors", "Repository", "The authors of a branch, by number of commits", "ref string Branch\nsince datetime After this date\nuntil datetime Before this date\norder_by name|email|commits Order\nsort asc|desc Direction, asc by default as in GitLab", "object[]", s.project(ReadCode, func(c *C, p *Project) error {
 		sha, err := s.Repo(p.Project).Resolve(c.R.Context(), s.ref(c, p, "ref"))
 		if err != nil {
 			return httpx.NotFound("Ref")
 		}
-		out, err := s.Repo(p.Project).Git(c.R.Context(), "shortlog", "-s", "-n", "-e", "--no-merges", sha)
+		args := []string{"shortlog", "-s", "-n", "-e", "--no-merges"}
+		for _, k := range []string{"since", "until"} {
+			if v := c.P.Str(k); v != "" {
+				args = append(args, "--"+k+"="+v)
+			}
+		}
+		out, err := s.Repo(p.Project).Git(c.R.Context(), append(args, sha)...)
 		if err != nil {
 			return err
 		}
@@ -644,6 +650,16 @@ func (s *API) RepositoryRoutes() {
 				count, _ := strconv.Atoi(n)
 				list = append(list, M{"name": name, "email": strings.TrimSuffix(email, ">"), "commits": count, "additions": 0, "deletions": 0})
 			}
+		}
+		slices.SortStableFunc(list, func(a, b M) int {
+			switch by := c.P.Str("order_by"); by {
+			case "name", "email":
+				return strings.Compare(a[by].(string), b[by].(string))
+			}
+			return a["commits"].(int) - b["commits"].(int)
+		})
+		if c.P.Str("sort") == "desc" {
+			slices.Reverse(list)
 		}
 		return httpx.Slice(c, list)
 	}))

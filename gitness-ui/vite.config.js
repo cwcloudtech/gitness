@@ -9,6 +9,7 @@ const toApi = [
   "^/(.*/)?uploads/([0-9a-f]{32}/|-/)",
   "^/.*\\.git/(info|git-upload-pack|git-receive-pack|gitlab-lfs)",
   "^/.*/-/(raw|archive)/",
+  "^/.*/-/releases/.+/downloads/",
   "^/.*/-/jobs/\\d+/(artifacts/(download|raw|file)|raw)",
   "^/-/(health|liveness|readiness)$",
   "^/openapi.json$",

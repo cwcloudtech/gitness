@@ -73,6 +73,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.GroupRoutes()
 	a.ProjectRoutes()
 	a.RepositoryRoutes()
+	a.CommitSearchRoutes()
 	a.IssueRoutes()
 	a.PlanningRoutes()
 	a.MergeRoutes()

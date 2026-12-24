@@ -227,6 +227,23 @@ func addReleaseLink(ctx context.Context, q db.Q, projectID, id int64, l httpx.Pa
 	return err
 }
 
+// releaseFile goes to the file of a link. The tag permalink/latest is the latest release.
+func (s *API) releaseFile(c *C, p *Project, tag, file string) error {
+	of, args := `tag = $3`, []any{p.ID, "/" + strings.TrimPrefix(file, "/"), tag}
+	if tag == "permalink/latest" {
+		of, args = `released_at <= now() ORDER BY released_at DESC LIMIT 1`, args[:2]
+	}
+	to, err := core.Rows[struct{ URL string }](c.R.Context(), s.Pool, `SELECT url FROM release_links WHERE filepath = $2 AND release_id = (SELECT id FROM releases WHERE project_id = $1 AND `+of+`)`, args...)
+	if err != nil {
+		return err
+	}
+	if len(to) == 0 {
+		return httpx.NotFound("")
+	}
+	http.Redirect(c.W, c.R, to[0].URL, http.StatusFound)
+	return nil
+}
+
 // ReleaseRoutes adds the releases and their links.
 func (s *API) ReleaseRoutes() {
 	const base, one = "/projects/:id/releases", "/projects/:id/releases/:tag_name"
@@ -429,21 +446,7 @@ func (s *API) ReleaseRoutes() {
 		return c.OK(s.releaseLinkView(p.Project, r.Tag, l))
 	}))
 	s.Add("GET", one+"/downloads/:filepath", "Releases", "Go to the file of a link, by its permanent path", "", "", s.project(ReadReleases, func(c *C, p *Project) error {
-		r, err := find(c, p)
-		if err != nil {
-			return err
-		}
-		l, err := links(c, p, r, 0)
-		if err != nil {
-			return err
-		}
-		for _, x := range l {
-			if strings.TrimPrefix(core.Deref(x.Filepath), "/") == strings.TrimPrefix(c.Param("filepath"), "/") {
-				http.Redirect(c.W, c.R, x.LinkURL, http.StatusFound)
-				return nil
-			}
-		}
-		return httpx.NotFound("")
+		return s.releaseFile(c, p, c.Param("tag_name"), c.Param("filepath"))
 	}))
 	s.Add("GET", base[:len(base)-len("/releases")]+"/repository/changelog", "Releases", "The changelog of a version, from the Changelog: trailers of the commits", "version* string Version\nfrom string First commit, excluded\nto string Last commit\ntrailer string Trailer (default: Changelog)", "object", s.project(ReadCode, func(c *C, p *Project) error {
 		version, err := need(c, "version")

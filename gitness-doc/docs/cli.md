@@ -34,6 +34,8 @@ gitness project clone team/demo && cd demo
 
 gitness issue create --title "It's broken" --labels bug --assignees ada
 gitness mr create --draft                 # from the current branch
+gitness commit ls --author Alice --every-branch   # in the project
+gitness commit contributors               # the biggest first
 gitness mr checkout 12
 gitness mr merge 12 --squash
 
@@ -47,7 +49,7 @@ gitness issue ls --all -o json | jq '.[].title'
 gitness api /projects/{project}/languages # any other route
 ```
 
-In a clone, the project is the one of `origin`; elsewhere, `--project group/name`. The commands: `project`, `group`, `issue`, `label`, `milestone`, `mr`, `branch`, `tag`, `release`, `pipeline`, `job`, `variable`, `runner`, `schedule`, `webhook`, `user`, `token` and `api`. `--help` has the rest.
+In a clone, the project is the one of `origin`; elsewhere, `--project group/name`. The commands: `project`, `group`, `issue`, `label`, `milestone`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `runner`, `schedule`, `webhook`, `user`, `token` and `api`. `--help` has the rest.
 
 What needs an administrator is apart, under `gitness admin`: `user`, `token`, `runner`, `variable`, `webhook`, `settings`, `ip` and `audit`.
 

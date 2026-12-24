@@ -1,6 +1,10 @@
 package cmd
 
-import "github.com/spf13/cobra"
+import (
+	"gitness-cli/client"
+
+	"github.com/spf13/cobra"
+)
 
 var commitCols = []string{"SHA:short_id", "Title:title", "Author:author_name", "Date:created_at"}
 
@@ -36,5 +40,15 @@ func releaseCmd() *cobra.Command {
 		op{use: "create", short: "Create a release", method: "POST", path: base, cols: cols, fields: append([]string{"tag=tag_name string* The tag, created if it doesn't exist", "ref The branch or the commit of a new tag", "tag-message The message of a new tag"}, fields...)},
 		op{use: "update <tag>", short: "Change a release", method: "PUT", path: base + "/{tag}", cols: cols, fields: fields},
 		op{use: "delete <tag>", short: "Delete a release, not its tag", method: "DELETE", path: base + "/{tag}", done: "Release deleted"},
+	)
+}
+
+func commitCmd() *cobra.Command {
+	const base = "/projects/{project}/repository"
+	period := []string{"since The first date, as 2030-01-31", "until The last date"}
+	return ops("commit", "Read the commits and their authors",
+		op{use: "ls", short: "List the commits of a project", path: base + "/commits", list: true, cols: commitCols, fields: append([]string{"ref=ref_name The branch, the tag or a range", "author The author", "search The text to find in the messages", "path The file or the folder", "every-branch=all bool The commits of every branch"}, period...)},
+		op{use: "get <sha>", short: "Show a commit", path: base + "/commits/{sha}", cols: append([]string{"Message:message", "URL:web_url"}, commitCols...)},
+		op{use: "contributors", short: "List the authors of a project with their number of commits, the biggest first", path: base + "/contributors", list: true, fixed: client.Object{"order_by": "commits", "sort": "desc"}, cols: []string{"Name:name", "E-mail:email", "Commits:commits"}, fields: append([]string{"ref The branch or the tag"}, period...)},
 	)
 }

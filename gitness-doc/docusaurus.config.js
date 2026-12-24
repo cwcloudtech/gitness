@@ -70,7 +70,7 @@ export default {
           {to: '/docs', activeBaseRegex: '/docs(?!/contact)', label: 'Documentation', position: 'left', className: 'cwc-nav-ic cwc-nav-ic-docs'},
           {to: '/docs/contact', label: 'Contact', position: 'left', className: 'cwc-nav-ic cwc-nav-ic-contact'},
           {type: 'localeDropdown', position: 'right'},
-          {label: 'CWCloud instance', href: 'https://gitness.cwcloud.tech/explore', position: 'right', className: 'cwc-nav-ic cwc-nav-ic-console cwc-nav-cta'},
+          {label: 'Sources', href: 'https://gitness.cwcloud.tech/oss/gitness', position: 'right', className: 'cwc-nav-ic cwc-nav-ic-sources cwc-nav-cta'},
         ],
       },
       footer: {

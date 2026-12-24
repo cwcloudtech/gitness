@@ -34,6 +34,23 @@ Access levels: 10 guest, 15 planner, 20 reporter, 30 developer, 40 maintainer, 5
 | The difference of two references | `GET /api/v4/projects/:id/repository/compare?from=main&to=branch` |
 | A search in the code | `GET /api/v4/projects/:id/search?scope=blobs&search=…` |
 
+## Who did what
+
+| To get | Path |
+|---|---|
+| The latest commits of someone, in every project | `GET /v1/commits?author=hedi&per_page=10` |
+| Their commits in one project | `GET /api/v4/projects/:id/repository/commits?all=true&author=Hédi&per_page=10` |
+| The contributors of a project, the biggest first | `GET /api/v4/projects/:id/repository/contributors?order_by=commits&sort=desc` |
+| The same for a period | `…/repository/contributors?order_by=commits&sort=desc&since=2026-01-01&until=2026-12-31` |
+| What someone did (pushes, issues, merge requests, comments) | `GET /api/v4/users/:id/events?per_page=50`, `…/events?action=pushed&after=2026-01-01` |
+| The merge requests of someone | `GET /api/v4/merge_requests?scope=all&author_username=…&state=merged` |
+
+- "The last 10 commits of Hédi" is one call to `/v1/commits`. `author` is a name or a part of it, a username or an e-mail, whatever the case and the accents. Each commit has its `project`. Give a table: date, project, title, link.
+- `users` holds the accounts which have this name. When they are several different people, and the authors of the commits too, say so and ask which one.
+- `complete: false` means that only the most recently active projects were read (`projects_searched`): say it.
+- For "the biggest contributor of a project", find the project first, then read its contributors. The same person can be there several times, with other addresses or another spelling of their name: add their commits together before you answer. It counts the commits of the default branch without the merges, not the lines: say it.
+- To rank by lines or for a list of commits with their size, add `with_stats=true` to the commits.
+
 To change files, make one commit with every file:
 
 `POST /api/v4/projects/:id/repository/commits` with `{"branch": "fix-login", "start_branch": "main", "commit_message": "…", "actions": [{"action": "create|update|delete|move", "file_path": "…", "content": "…"}]}`. Prefer a new branch and a merge request to a commit on the default branch.

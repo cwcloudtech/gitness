@@ -19,6 +19,8 @@ A subscription can be shared with a user or a whole group, its sub-groups includ
 
 It answers from what you can see in Gitness, since it calls the API with your own rights. It asks you before it changes anything.
 
+Ask it for example “the last 10 commits of Alice”, whatever the project, or “who is the biggest contributor of group/project?”.
+
 It has its own page, *Your work > AI assistant*, and a round button at the bottom of every page as soon as you have a subscription, yours or a shared one. A conversation started there goes on in the page.
 
 | Variable | Default | |

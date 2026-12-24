@@ -145,6 +145,12 @@ The round button of cwmerch (`VisitorChat.jsx`), for the users who have an AI su
 
 The version is in a badge at the bottom of the sidebar, as in cwcloud. The pipelines of this repository are in `.gitness-ci.yml`.
 
+### Downloads, chat and authors of the commits (1.1.1)
+
+* `/-/releases/<tag>/downloads/<path>` and `permalink/latest` answer the file (`releaseFile` in `internal/api/releases.go`), through a location of nginx. The addresses which GitLab stored with two slashes (`https://host//-/project/…`) are accepted.
+* The page of the assistant follows `CwaiChat` and `SecondarySidebar` of cwcloud-ui: a narrow column of conversations, grouped by date, with a search, which can be closed.
+* `GET /v1/commits?author=` (`internal/api/commits.go`): the latest commits of someone in every project that the caller may read, whatever the case and the accents, and with all the confirmed addresses of the account. It reads the 60 most recently active projects at most, `complete` tells it. `repository/contributors` has `order_by`, `sort`, `since` and `until`. The skill has a section “Who did what”, the CLI `gitness commit ls|get|contributors`.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.
