@@ -1,5 +1,5 @@
-// Package backup writes the archive of an instance: the repositories, a dump of the database
-// and the secrets, in the format and at the places GitLab has them.
+// Package backup writes the archive of an instance: the repositories, the uploads, the LFS objects,
+// a dump of the database and the secrets, in the format and at the places GitLab has them.
 package backup
 
 import (
@@ -30,6 +30,8 @@ const (
 	secretsName = "gitlab-secrets.json"
 	dumpName    = "database.dump"
 	reposName   = "git-data/repositories"
+	uploadsName = "gitlab-rails/uploads"
+	lfsName     = "gitlab-rails/shared/lfs-objects"
 
 	// workPrefix starts the names of what isn't finished: a dot hides it from ls.
 	workPrefix = ".gitness-backup-"
@@ -71,7 +73,7 @@ func Create(ctx context.Context, cfg config.Config, name string) (size int64, er
 		return 0, err
 	}
 	partial := filepath.Join(work, name)
-	if err := write(ctx, partial, secrets, dumpFile, cfg.ReposPath); err != nil {
+	if err := write(ctx, partial, secrets, dumpFile, []tree{{cfg.ReposPath, reposName}, {cfg.UploadsPath, uploadsName}, {cfg.LFSPath, lfsName}}); err != nil {
 		return 0, err
 	}
 	fi, err := os.Stat(partial)
@@ -111,7 +113,10 @@ func dump(ctx context.Context, address, file string) error {
 	return nil
 }
 
-func write(ctx context.Context, file string, secrets []byte, dumpFile, repos string) (err error) {
+// tree is a directory, and its name in the archive.
+type tree struct{ dir, name string }
+
+func write(ctx context.Context, file string, secrets []byte, dumpFile string, trees []tree) (err error) {
 	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -129,14 +134,18 @@ func write(ctx context.Context, file string, secrets []byte, dumpFile, repos str
 	if err := a.add(dumpFile, dumpName); err != nil {
 		return err
 	}
-	if repos, err = filepath.EvalSymlinks(repos); err != nil {
-		return err
-	}
-	if err := a.directory(filepath.Dir(repos), path.Dir(reposName)); err != nil {
-		return err
-	}
-	if err := a.add(repos, reposName); err != nil {
-		return err
+	parents := map[string]bool{}
+	for _, t := range trees {
+		dir, err := filepath.EvalSymlinks(t.dir)
+		if err != nil {
+			return err
+		}
+		if err := a.parents(filepath.Dir(dir), path.Dir(t.name), parents); err != nil {
+			return err
+		}
+		if err := a.add(dir, t.name); err != nil {
+			return err
+		}
 	}
 	if err := a.tw.Close(); err != nil {
 		return err
@@ -191,6 +200,18 @@ func (a *archive) add(file, name string) error {
 		return a.regular(file, name)
 	}
 	return nil // a socket or a pipe
+}
+
+// parents writes the directories above a tree, once each: tar needs them to extract a part by its name.
+func (a *archive) parents(dir, name string, done map[string]bool) error {
+	if name == "." || done[name] {
+		return nil
+	}
+	done[name] = true
+	if err := a.parents(filepath.Dir(dir), path.Dir(name), done); err != nil {
+		return err
+	}
+	return a.directory(dir, name)
 }
 
 // directory writes a directory, without what it holds.
@@ -254,7 +275,7 @@ func (a *archive) children(dir, name string) error {
 		slices.SortStableFunc(list, func(x, y fs.DirEntry) int { return rank(x.Name()) - rank(y.Name()) })
 		again := false
 		for _, e := range list {
-			if done[e.Name()] || temporary(e.Name()) {
+			if done[e.Name()] || temporary(name, e) {
 				continue
 			}
 			err := a.add(filepath.Join(dir, e.Name()), path.Join(name, e.Name()))
@@ -284,7 +305,14 @@ func rank(name string) int {
 	return 1
 }
 
-// temporary reports what git is still writing.
-func temporary(name string) bool {
-	return strings.HasPrefix(name, "tmp_") || strings.HasPrefix(name, "incoming-") || strings.HasSuffix(name, ".lock")
+// temporary reports what git is still writing in a repository. Elsewhere, and in the names of the
+// branches, these names are the ones of the users.
+func temporary(dir string, e fs.DirEntry) bool {
+	if !strings.HasPrefix(dir, reposName+"/") {
+		return false
+	}
+	if strings.Contains(dir+"/", ".git/objects/") {
+		return strings.HasPrefix(e.Name(), "tmp_") || strings.HasPrefix(e.Name(), "incoming-") || strings.HasSuffix(e.Name(), ".lock")
+	}
+	return strings.HasSuffix(e.Name(), ".lock") && !e.IsDir() // never the end of a reference
 }

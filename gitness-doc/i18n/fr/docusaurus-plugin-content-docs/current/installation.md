@@ -135,4 +135,4 @@ docker compose up -d --build
 
 ## Sauvegarder
 
-L'API écrit une sauvegarde des dépôts, de la base et des secrets : voir [Sauvegarder et restaurer](./backup.md).
+L'API écrit une sauvegarde des dépôts, des fichiers joints, des objets LFS, de la base et des secrets : voir [Sauvegarder et restaurer](./backup.md).

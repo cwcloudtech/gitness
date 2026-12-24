@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -93,7 +94,7 @@ func TestLiveRepository(t *testing.T) {
 	for i := range 15 {
 		out := t.TempDir()
 		file := filepath.Join(out, "x.tar.gz")
-		if err := write(context.Background(), file, []byte("{}"), dump, repos); err != nil {
+		if err := write(context.Background(), file, []byte("{}"), dump, []tree{{repos, reposName}}); err != nil {
 			t.Fatal(err)
 		}
 		extract(t, file, out)
@@ -104,6 +105,46 @@ func TestLiveRepository(t *testing.T) {
 	stop()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The names git uses for its temporary files are also ones the users may choose.
+func TestNames(t *testing.T) {
+	root := t.TempDir()
+	const repo = "git-data/repositories/tmp_group/a.git/"
+	kept := []string{repo + "refs/heads/tmp_x", repo + "refs/heads/incoming-mail", repo + "objects/pack/pack-1.pack", "git-data/repositories/x.lock/b.git/HEAD",
+		"gitlab-rails/uploads/@hashed/1/yarn.lock", "gitlab-rails/uploads/-/system/user/avatar/1/tmp_me.png", "gitlab-rails/shared/lfs-objects/ab/cd/ef"}
+	left := []string{repo + "refs/heads/main.lock", repo + "packed-refs.lock", repo + "objects/pack/tmp_pack_1", repo + "objects/incoming-1/ab"}
+	for _, name := range append(slices.Clone(kept), left...) {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dump, out := filepath.Join(t.TempDir(), "dump"), t.TempDir()
+	if err := os.WriteFile(dump, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var trees []tree
+	for _, name := range []string{reposName, uploadsName, lfsName} {
+		trees = append(trees, tree{filepath.Join(root, name), name})
+	}
+	file := filepath.Join(out, "x.tar.gz")
+	if err := write(context.Background(), file, nil, dump, trees); err != nil {
+		t.Fatal(err)
+	}
+	extract(t, file, out)
+	for _, name := range kept {
+		if raw, _ := os.ReadFile(filepath.Join(out, name)); string(raw) != name {
+			t.Errorf("%s is missing", name)
+		}
+	}
+	for _, name := range left {
+		if _, err := os.Stat(filepath.Join(out, name)); err == nil {
+			t.Errorf("%s is there", name)
+		}
 	}
 }
 

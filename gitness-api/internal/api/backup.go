@@ -12,7 +12,7 @@ import (
 // secret: it's only on the disk, never in an answer.
 func (s *API) BackupRoutes() {
 	const tag = "Backup"
-	s.Add("POST", "/v1/backup", tag, "Start a backup of the instance (repositories, database, secrets), without waiting for its end: 409 when one is already running", "", "Backup",
+	s.Add("POST", "/v1/backup", tag, "Start a backup of the instance (repositories, uploads, LFS objects, database, secrets), without waiting for its end: 409 when one is already running", "", "Backup",
 		s.admin(func(c *C, u *core.User) error {
 			b, err := s.StartBackup(c.R.Context(), u, c.CID)
 			if errors.Is(err, core.ErrBackupRunning) {

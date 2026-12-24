@@ -135,4 +135,4 @@ docker compose up -d --build
 
 ## Back up
 
-The API writes a backup of the repositories, the database and the secrets: see [Back up and restore](./backup.md).
+The API writes a backup of the repositories, the uploads, the LFS objects, the database and the secrets: see [Back up and restore](./backup.md).

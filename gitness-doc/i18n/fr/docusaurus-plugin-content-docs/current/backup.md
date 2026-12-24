@@ -42,11 +42,13 @@ Il est dans `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` par défaut), et n'a
 | Dans l'archive | |
 |---|---|
 | `git-data/repositories/` | Les dépôts et les wikis |
+| `gitlab-rails/uploads/` | Les avatars et les fichiers joints |
+| `gitlab-rails/shared/lfs-objects/` | Les objets LFS |
 | `database.dump` | La base de données, au format de `pg_restore` |
 | `gitlab-secrets.json` | Les clés que Gitness connaît : `db_key_base`, et `otp_key_base` quand elle est définie |
 
 - **Il contient les secrets de l'instance** : gardez-le en lieu sûr. L'API ne permet pas de le télécharger.
-- **Les avatars et les fichiers joints, les objets LFS, les artefacts et les journaux des jobs n'y sont pas.** Copiez aussi les dossiers de [leurs variables](./configuration.md#fichiers).
+- **Les artefacts et les journaux des jobs n'y sont pas.** Pour les garder, copiez aussi les dossiers de [leurs variables](./configuration.md#fichiers).
 - Les anciennes sauvegardes ne sont pas supprimées : faites-le une fois qu'elles sont copiées ailleurs.
 - Le serveur a besoin de la place du dump et de l'archive en même temps.
 - `pg_dump` 17 est dans l'image : il lit PostgreSQL 13 à 17.
@@ -55,10 +57,10 @@ Il est dans `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` par défaut), et n'a
 
 Il n'y a pas encore de commande pour cela. Sur une installation vide, dont l'API est arrêtée :
 
-1. Remettez les dépôts dans le dossier des données, avec leur propriétaire :
+1. Remettez les fichiers dans le dossier des données, avec leur propriétaire :
 
    ```shell
-   sudo tar -xpzf gitness-k3v7q2mz-20261224T030000Z.tar.gz -C /var/opt/gitlab git-data
+   sudo tar -xpzf gitness-k3v7q2mz-20261224T030000Z.tar.gz -C /var/opt/gitlab git-data gitlab-rails
    ```
 
 2. Restaurez le dump dans une nouvelle base, avant toute migration. Avec un `pg_restore` 17 :

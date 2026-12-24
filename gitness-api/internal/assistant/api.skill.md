@@ -102,7 +102,7 @@ For the administrators only: the others get a 403.
 
 - A backup runs on the server and goes on after the answer (202): give its `id` and its `path`, then read it again when the user asks. `status` is `running`, `success` or `failed`; never say that it's done while it's `running`.
 - 409 means that one is already running: find it in the list.
-- The archive has the repositories, the database and the secrets. It can't be downloaded through the API, and there is no route to restore it.
+- The archive has the repositories, the avatars and the attached files, the LFS objects, the database and the secrets, but neither the artifacts nor the logs of the jobs. It can't be downloaded through the API, and there is no route to restore it.
 
 ## Out of reach
 
