@@ -317,6 +317,45 @@ A session is for one project, with your rights on it. The working copies of the 
 
 `git clone` and `git fetch` work, so the pipelines do too. `git push` is refused, since git doesn't know the changes: its message says so.
 
+## Benchmark
+
+Does it hold when many agents land on the same branch? We measured it on one computer: Apple M1, containers with 8 CPUs and 8 GB for the clients, the server and PostgreSQL 13 together. The project is the source code of Gitness, 768 files and 11.5 MB. Its pipelines are off.
+
+### Against git
+
+The same server, a git project and a scion one, and the real clients: `git` and `gitness scion`. Each agent has its own copy, changes its own files, so there is never a conflict, and sends them to `main` at the same time as the others. When git refuses a push, the agent does `git pull --rebase` and pushes again.
+
+| Agents × changes | | Until all is on `main` | Median for a change | 95 % of the changes under | Refused pushes |
+|---|---|---|---|---|---|
+| 1 × 10 | git | 1.5 s | 0.13 s | 0.22 s | 0 |
+| | scion | 1.2 to 1.3 s | 0.13 to 0.14 s | 0.16 s | 0 |
+| 10 × 3 | git | 7.5 to 8.5 s | 1.4 to 1.8 s | 5.2 to 6.4 s | 172 to 201 |
+| | **scion** | **1.2 to 1.3 s** | **0.4 s** | **0.6 s** | **0** |
+| 20 × 3 | git | 23 to 29 s | 3.7 to 4.4 s | 19 to 22 s | 777 to 790 |
+| | **scion** | **2.4 to 2.6 s** | **0.7 to 0.8 s** | **1.2 s** | **0** |
+
+A single agent goes as fast with both. Together, the agents with git spend their time starting again, as only one push wins each time. With scion, the server does the rebase: each change is sent once.
+
+### The server alone
+
+A small program sends the messages of the protocol without a working copy, to load the server more. Version 1.9.5 keeps the objects which don't change in memory, starts fewer git processes and only locks the branch which moves, instead of the whole project:
+
+| | 1.9.4 | 1.9.5 |
+|---|---|---|
+| Read all the files, one client | 223 to 231 ms | 54 to 67 ms |
+| Read all the files, 8 clients at once | 13 to 14 per second | 29 to 51 per second |
+| 50 agents, 400 changes on `main` | 62 to 64 per second | 105 to 144 per second |
+| 50 agents, each on its own branch, 400 changes | 98 to 104 per second | 241 to 267 per second |
+
+Each figure is the range of two to four runs. After each one, all the changes were on `main`, none lost.
+
+### What it doesn't say
+
+* It's a single computer and a small repository. Anthropic writes about a history of 100 GB and millions of checkouts a day, on a distributed database: Gitness hasn't been measured there, and doesn't claim it.
+* The landings on a same branch go one after the other. More servers don't make a single branch faster.
+* A clone takes all the files of the branch: there is no partial checkout with `gitness scion`.
+* Changes of the same lines still conflict, and somebody has to choose.
+
 ## Limits
 
 * The compatibility is the one with CarterT27/scion. As Anthropic hasn't published its protocol, nobody can promise more.
