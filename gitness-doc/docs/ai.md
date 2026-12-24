@@ -1,4 +1,7 @@
 ---
+title: "AI assistant and MCP server for GitLab projects"
+sidebar_label: "AI assistant and MCP server"
+description: "An AI assistant which asks before it changes anything, an MCP server for your own AI client, skills for the coding agents and an agent on the command line."
 tags:
   - gitness
   - AI

@@ -1,4 +1,7 @@
 ---
+title: "Sign-in: 2FA, Google, GitHub and Keycloak"
+sidebar_label: "Sign-in"
+description: "Protect the accounts of Gitness with two-factor authentication, let people sign in with Google, GitHub or Keycloak, and create personal access tokens."
 tags:
   - gitness
   - OIDC

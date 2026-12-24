@@ -1,4 +1,7 @@
 ---
+title: "Assistant IA et serveur MCP pour vos projets"
+sidebar_label: "Assistant IA et serveur MCP"
+description: "Un assistant IA qui demande avant de modifier, un serveur MCP pour votre client IA, des skills pour les agents de code et un agent en ligne de commande."
 tags:
   - gitness
   - AI

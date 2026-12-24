@@ -28,6 +28,7 @@ A 5xx never tells its cause: the answer has a `cid`, the logs have the rest.
 * `gitness-doc/docs/*.md` in English, `gitness-doc/i18n/fr/docusaurus-plugin-content-docs/current/*.md` in French: same files, same sections.
 * The home page: `gitness-doc/src/pages/index.mdx` and `gitness-doc/i18n/fr/docusaurus-plugin-content-pages/index.mdx`.
 * A new page goes in `gitness-doc/sidebars.js` and in the index of both `README.md`. With a React component, it has to be a `.mdx`.
+* Each page begins with its own `title` (56 characters at most) and `description` (110 to 165) for the search engines, in both languages, and with a `sidebar_label`: the short name of the menu.
 * `cd gitness-doc && npx docusaurus build` fails on a broken link or anchor: run it.
 * Only write what was checked, and say what wasn't.
 

@@ -1,4 +1,7 @@
 ---
+title: "REST API v4 and webhooks, compatible with GitLab"
+sidebar_label: "API and webhooks"
+description: "Gitness answers to the REST API v4 of GitLab: same routes, same parameters, same tokens. How to call it, receive its webhooks, and what GraphQL covers."
 tags:
   - gitness
   - API

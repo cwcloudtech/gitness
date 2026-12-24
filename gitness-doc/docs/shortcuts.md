@@ -1,4 +1,5 @@
 ---
+description: "Find a project, an issue or a page with the search of Gitness, and move faster with its keyboard shortcuts, the same habits as on GitLab."
 tags:
   - gitness
 ---

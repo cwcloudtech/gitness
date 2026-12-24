@@ -1,4 +1,7 @@
 ---
+title: "Fournisseur d'e-mails et notifications"
+sidebar_label: "E-mails"
+description: "Choisissez le fournisseur d'e-mails de votre instance Gitness dans l'administration, et voyez quelles notifications, confirmations et alertes elle envoie."
 tags:
   - gitness
   - email

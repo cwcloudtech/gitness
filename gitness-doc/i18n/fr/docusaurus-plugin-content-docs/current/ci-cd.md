@@ -1,4 +1,7 @@
 ---
+title: "Pipelines CI/CD avec votre .gitlab-ci.yml"
+sidebar_label: "CI/CD"
+description: "Votre .gitlab-ci.yml existant marche tel quel sur Gitness : mêmes mots-clés, mêmes variables dans les jobs, mêmes runners que GitLab CI. Ce qui est géré, et comment."
 tags:
   - gitness
   - CI/CD

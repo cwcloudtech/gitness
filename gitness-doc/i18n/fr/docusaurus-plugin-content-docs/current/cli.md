@@ -1,4 +1,7 @@
 ---
+title: "Ligne de commande pour Gitness et GitLab"
+sidebar_label: "Ligne de commande"
+description: "Installez et utilisez gitness, une ligne de commande pour Gitness et GitLab : projets, merge requests et pipelines au terminal, serveur MCP et agent IA."
 tags:
   - gitness
   - CLI

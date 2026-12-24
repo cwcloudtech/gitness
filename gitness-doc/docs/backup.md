@@ -1,4 +1,7 @@
 ---
+title: "Back up and restore a self-hosted instance"
+sidebar_label: "Back up and restore"
+description: "Back up a whole Gitness instance in one file through the API, database, repositories and uploads included, then restore it on another machine."
 tags:
   - gitness
 ---

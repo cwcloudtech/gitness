@@ -1,4 +1,7 @@
 ---
+title: "Scion tutorial: source control for AI agents"
+sidebar_label: "Work with scion"
+description: "Work with Scion on Gitness, a source control made for AI agents: changesets, merge requests, command line, storage in an S3 bucket and benchmark against git."
 mdx:
   format: mdx
 tags:

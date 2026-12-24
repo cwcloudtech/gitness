@@ -1,4 +1,7 @@
 ---
+title: "Documentation de Gitness, le GitLab plus léger"
+sidebar_label: "Gitness"
+description: "Installer, configurer et utiliser Gitness, une version open source et plus légère de GitLab CE en Go et React : même base, même API, même CI/CD, mêmes runners."
 tags:
   - gitness
 ---

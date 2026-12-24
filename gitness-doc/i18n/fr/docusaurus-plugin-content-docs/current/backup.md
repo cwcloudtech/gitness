@@ -1,4 +1,7 @@
 ---
+title: "Sauvegarder et restaurer une instance"
+sidebar_label: "Sauvegarder et restaurer"
+description: "Sauvegardez toute une instance Gitness dans un seul fichier par l'API, avec la base, les dépôts et les fichiers envoyés, puis restaurez-la ailleurs."
 tags:
   - gitness
 ---

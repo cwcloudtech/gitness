@@ -1,4 +1,7 @@
 ---
+title: "Gitness ou GitLab CE : les différences"
+sidebar_label: "Différences avec GitLab"
+description: "Ce que Gitness ne fait pas encore, ce qu'il fait autrement et ce qu'il ajoute à GitLab Community Edition : agents IA, projets scion, CI/CD et PostgreSQL."
 tags:
   - gitness
   - GitLab

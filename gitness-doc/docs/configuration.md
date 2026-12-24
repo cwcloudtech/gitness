@@ -1,4 +1,7 @@
 ---
+title: "Configuration: the environment variables"
+sidebar_label: "Configuration"
+description: "Every environment variable of Gitness with its default value: database, addresses, storage, S3, security, AI and more. There is no configuration file."
 tags:
   - gitness
 ---

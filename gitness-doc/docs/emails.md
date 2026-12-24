@@ -1,4 +1,7 @@
 ---
+title: "E-mail provider and notifications"
+sidebar_label: "E-mails"
+description: "Choose the e-mail provider of your Gitness instance in the admin area, and see which notifications, confirmations and security notices it sends."
 tags:
   - gitness
   - email

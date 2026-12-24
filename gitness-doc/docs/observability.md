@@ -1,4 +1,7 @@
 ---
+title: "Observability: metrics, logs, traces and chats"
+sidebar_label: "Metrics, logs, traces and chats"
+description: "Watch a Gitness instance: health checks, Prometheus metrics, OpenTelemetry traces, structured logs, and notices on Discord, Slack and other chats."
 tags:
   - gitness
   - observability

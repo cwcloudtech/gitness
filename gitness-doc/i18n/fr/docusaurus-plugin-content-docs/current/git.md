@@ -1,4 +1,7 @@
 ---
+title: "Tutoriel git : les commandes de tous les jours"
+sidebar_label: "Travailler avec git"
+description: "Les commandes git de tous les jours, du premier clone à un historique propre : branches, commits, stash, rebase, conflits, merge et retour en arrière."
 tags:
   - gitness
   - git

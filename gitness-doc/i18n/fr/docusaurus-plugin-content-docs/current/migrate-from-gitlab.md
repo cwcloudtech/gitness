@@ -1,4 +1,5 @@
 ---
+description: "Remplacez un GitLab Omnibus par Gitness sans export ni import : restaurez un dump de sa base PostgreSQL, montez son dossier dans le conteneur et démarrez."
 tags:
   - gitness
   - GitLab

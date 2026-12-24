@@ -1,4 +1,7 @@
 ---
+title: "Observabilité : métriques, logs, traces et messageries"
+sidebar_label: "Métriques, logs, traces et messageries"
+description: "Surveillez une instance Gitness : état de santé, métriques Prometheus, traces OpenTelemetry, logs structurés et messages sur Discord, Slack et d'autres."
 tags:
   - gitness
   - observability

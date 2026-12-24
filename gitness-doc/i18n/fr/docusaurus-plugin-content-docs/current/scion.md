@@ -1,4 +1,7 @@
 ---
+title: "Tutoriel Scion : gestion de sources pour agents IA"
+sidebar_label: "Travailler avec scion"
+description: "Travaillez avec Scion sur Gitness, une gestion de sources faite pour les agents IA : changesets, merge requests, CLI, stockage S3 et benchmark face à git."
 mdx:
   format: mdx
 tags:

@@ -1,4 +1,7 @@
 ---
+title: "Skills pour les agents de code IA"
+sidebar_label: "Skills des agents IA"
+description: "Écrivez une fois comment votre équipe travaille dans un fichier SKILL.md, et partagez-le avec les projets d'un groupe : les agents de code IA le trouvent."
 tags:
   - gitness
   - AI

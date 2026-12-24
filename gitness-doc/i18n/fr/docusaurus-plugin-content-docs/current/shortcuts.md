@@ -1,4 +1,5 @@
 ---
+description: "Trouvez un projet, un ticket ou une page avec la recherche de Gitness, et allez plus vite avec ses raccourcis clavier, comme sur GitLab."
 tags:
   - gitness
 ---

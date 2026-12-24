@@ -1,4 +1,7 @@
 ---
+title: "Importer et synchroniser un autre GitLab"
+sidebar_label: "Copier d'autres instances"
+description: "Copiez les groupes, projets, tickets et utilisateurs d'un autre GitLab ou Gitness par son API, puis récupérez ses changements et résolvez les conflits."
 tags:
   - gitness
   - GitLab

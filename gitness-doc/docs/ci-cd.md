@@ -1,4 +1,7 @@
 ---
+title: "CI/CD pipelines with your .gitlab-ci.yml"
+sidebar_label: "CI/CD"
+description: "Your existing .gitlab-ci.yml works as it is on Gitness: same keywords, same variables in the jobs, same runners as GitLab CI. What is supported, and how."
 tags:
   - gitness
   - CI/CD

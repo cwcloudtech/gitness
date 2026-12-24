@@ -1,4 +1,7 @@
 ---
+title: "Passer à l'échelle : plusieurs instances de l'API"
+sidebar_label: "Lancer plusieurs instances de l'API"
+description: "Lancez plusieurs instances de l'API de Gitness derrière un répartiteur de charge, avec PostgreSQL et un dossier partagé ou un stockage objet S3, sans Redis."
 tags:
   - gitness
 ---

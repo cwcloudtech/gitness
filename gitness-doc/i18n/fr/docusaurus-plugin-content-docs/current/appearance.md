@@ -1,4 +1,7 @@
 ---
+title: "Thèmes, logos et CSS personnalisé"
+sidebar_label: "Apparence"
+description: "Donnez à votre instance Gitness vos couleurs, votre logo, votre nom et votre CSS depuis l'administration, à la main, par l'API ou avec l'aide d'une IA."
 tags:
   - gitness
   - appearance

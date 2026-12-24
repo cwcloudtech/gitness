@@ -1,4 +1,7 @@
 ---
+title: "Git tutorial: the everyday commands"
+sidebar_label: "Work with git"
+description: "The git commands of every day, from the first clone to a clean history: branches, commits, stash, rebase, conflicts, merge, and how to undo a mistake."
 tags:
   - gitness
   - git

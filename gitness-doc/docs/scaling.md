@@ -1,4 +1,7 @@
 ---
+title: "Scale out: run several instances of the API"
+sidebar_label: "Run several instances of the API"
+description: "Run several instances of the Gitness API behind a load balancer, with PostgreSQL and a shared directory or an S3 object storage, and without Redis."
 tags:
   - gitness
 ---

@@ -5,6 +5,17 @@ import {themes} from 'prism-react-renderer';
 const url = 'https://gitness-doc.invalid';
 const description = 'Documentation of gitness, a lighter, open source remake of GitLab CE';
 
+// The search and the tags only repeat the other pages. nginx/default.conf asks the search engines
+// not to index them either.
+const notIndexed = ['/search', '/docs/tags', '/docs/tags/**', '/fr/search', '/fr/docs/tags', '/fr/docs/tags/**'];
+
+// /sitemap.xml lists the pages of every language: they have the same addresses, after /fr.
+async function createSitemapItems({defaultCreateSitemapItems, ...params}) {
+  const items = await defaultCreateSitemapItems(params);
+  if (params.siteConfig.baseUrl !== '/') return items;
+  return items.flatMap((item) => [item, {...item, url: item.url.replace(url, `${url}/fr`)}]);
+}
+
 /** @type {import('@docusaurus/types').Config} */
 export default {
   title: 'gitness',
@@ -51,6 +62,7 @@ export default {
       ({
         docs: {routeBasePath: 'docs', sidebarPath: './sidebars.js'},
         blog: false,
+        sitemap: {changefreq: null, priority: null, ignorePatterns: notIndexed, createSitemapItems},
         theme: {customCss: './src/css/custom.css'},
       }),
     ],
@@ -62,7 +74,11 @@ export default {
       image: 'img/og-image.png',
       metadata: [
         {name: 'description', content: description},
-        {name: 'keywords', content: 'gitness, git, gitlab, ci/cd, runner, self-hosted'},
+        {property: 'og:site_name', content: 'Gitness'},
+        {property: 'og:type', content: 'website'},
+        {property: 'og:image:width', content: '1200'},
+        {property: 'og:image:height', content: '630'},
+        {property: 'og:image:alt', content: 'Gitness, a lighter GitLab in Go and React'},
       ],
       colorMode: {respectPrefersColorScheme: true},
       // The icons are CSS masks, by className (src/css/custom.css, "Navbar").

@@ -1,4 +1,7 @@
 ---
+title: "Configuration : les variables d'environnement"
+sidebar_label: "Configuration"
+description: "Toutes les variables d'environnement de Gitness et leur valeur par défaut : base, adresses, stockage, S3, sécurité, IA. Il n'y a pas de fichier de configuration."
 tags:
   - gitness
 ---

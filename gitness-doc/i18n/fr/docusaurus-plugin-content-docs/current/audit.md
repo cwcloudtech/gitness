@@ -1,4 +1,5 @@
 ---
+description: "Retrouvez qui a modifié quoi, quand et depuis quelle adresse IP sur votre instance Gitness, avec les pages Audit trail et Adresses IP de l'administration."
 tags:
   - gitness
   - security

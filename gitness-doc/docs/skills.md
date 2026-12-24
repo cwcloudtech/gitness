@@ -1,4 +1,7 @@
 ---
+title: "Skills for AI coding agents"
+sidebar_label: "Skills of the AI agents"
+description: "Write once how your team works in a SKILL.md file, and share it with every project of a group: the AI coding agents find it in the repositories."
 tags:
   - gitness
   - AI

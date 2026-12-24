@@ -1,4 +1,7 @@
 ---
+title: "Connexion : 2FA, Google, GitHub et Keycloak"
+sidebar_label: "Connexion"
+description: "Protégez les comptes de Gitness avec la double authentification, ouvrez la connexion par Google, GitHub ou Keycloak, et créez des jetons d'accès personnels."
 tags:
   - gitness
   - OIDC

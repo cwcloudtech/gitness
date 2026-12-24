@@ -1,4 +1,7 @@
 ---
+title: "Runners CI/CD : Docker, Kubernetes, shell et plus"
+sidebar_label: "Runners"
+description: "Installez le runner de CI léger de Gitness, écrit en Go, ou gardez votre gitlab-runner. Exécuteurs Docker, Kubernetes, shell, SSH, autoscaling et plus."
 tags:
   - gitness
   - CI/CD

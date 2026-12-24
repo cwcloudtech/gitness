@@ -1,4 +1,7 @@
 ---
+title: "Installer Gitness avec Docker Compose ou Kubernetes"
+sidebar_label: "Installer Gitness"
+description: "Installez Gitness, un GitLab auto-hébergé et plus léger, avec Docker Compose, sur Kubernetes avec Helm ou sur CWCloud. Ajoutez un runner, puis mettez à jour."
 tags:
   - gitness
   - docker
