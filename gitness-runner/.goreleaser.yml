@@ -69,6 +69,8 @@ changelog:
       - '^test:'
       - '^ci:'
       - Merge branch
+      - '^Bump version'
+      - '^Brew formula update'
 
 # The other program of the repository is published in the same release.
 release:

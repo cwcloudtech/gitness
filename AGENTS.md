@@ -57,7 +57,7 @@ Always raise the last number of the version (1.9.1 to 1.9.2), for a feature too,
 
 The bump is a commit of its own, the last one of the push: `Bump version to x.y.z`. The CI only delivers the images when `VERSION` changes in a push to `main`, and only those whose sources changed.
 
-A tag releases the CLI and the runner: only when a maintainer asks for it.
+A tag `vx.y.z` releases the CLI and the runner: only when a maintainer asks for it. It also commits the Homebrew formula, `Formula/gitness.rb`, on `main`: never change it by hand, and fetch before the next commit.
 
 ## Commits
 

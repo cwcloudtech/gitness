@@ -41,6 +41,8 @@ changelog:
       - '^test:'
       - '^ci:'
       - Merge branch
+      - '^Bump version'
+      - '^Brew formula update'
 
 # The other program of the repository is published in the same release.
 release:
@@ -56,3 +58,22 @@ gitlab_urls:
   api: '{{ envOrDefault "RELEASE_URL" "https://gitlab.cwcloud.tech" }}/api/v4'
   download: '{{ envOrDefault "RELEASE_URL" "https://gitlab.cwcloud.tech" }}'
   use_package_registry: false
+
+# The formula is committed in the repository itself, which is the tap: brew tap gitness/gitness <address>
+brews:
+  - name: gitness
+    description: Command line of gitness and GitLab, with an MCP server and an AI agent
+    homepage: https://www.gitness.eu
+    license: MIT
+    directory: Formula
+    skip_upload: auto # not for a pre-release
+    repository:
+      owner: '{{ envOrDefault "RELEASE_OWNER" "oss" }}'
+      name: '{{ envOrDefault "RELEASE_PROJECT" "gitness" }}'
+      branch: main
+    commit_author:
+      name: cwcloud
+      email: contact@cwcloud.tech
+    url_template: '{{ envOrDefault "RELEASE_URL" "https://gitness.cwcloud.tech" }}/{{ envOrDefault "RELEASE_OWNER" "oss" }}/{{ envOrDefault "RELEASE_PROJECT" "gitness" }}/-/releases/{{ .Tag }}/downloads/{{ .ArtifactName }}'
+    test: |
+      assert_match version.to_s, shell_output("#{bin}/gitness --version")
