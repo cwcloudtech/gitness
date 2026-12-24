@@ -9,8 +9,9 @@ import scala from "highlight.js/lib/languages/scala";
 
 Object.entries({ dart, dockerfile, groovy, nginx, powershell, properties, scala }).forEach(([name, language]) => hljs.registerLanguage(name, language));
 
-const names = { dockerfile: "dockerfile", makefile: "makefile", "nginx.conf": "nginx", jenkinsfile: "groovy", gemfile: "ruby", rakefile: "ruby", "go.mod": "go", ".env": "properties" };
-const extensions = { tf: "ini", hcl: "ini", vue: "xml", svelte: "xml", mjs: "javascript", cjs: "javascript", mts: "typescript", env: "properties", conf: "nginx", ps1: "powershell", lock: "yaml", gradle: "groovy" };
+// Without a prototype: a file can be called "constructor".
+const names = { __proto__: null, dockerfile: "dockerfile", makefile: "makefile", "nginx.conf": "nginx", jenkinsfile: "groovy", gemfile: "ruby", rakefile: "ruby", "go.mod": "go", ".env": "properties" };
+const extensions = { __proto__: null, tf: "ini", hcl: "ini", vue: "xml", svelte: "xml", mjs: "javascript", cjs: "javascript", mts: "typescript", env: "properties", conf: "nginx", ps1: "powershell", lock: "yaml", gradle: "groovy" };
 
 export const languageOf = (path) => {
   const name = path.split("/").pop().toLowerCase();

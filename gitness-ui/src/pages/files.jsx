@@ -92,7 +92,7 @@ function Code({ text, path }) {
   );
 }
 
-const images = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif", svg: "image/svg+xml" };
+const images = { __proto__: null, png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif", svg: "image/svg+xml" };
 
 function DeleteFile({ project, gitRef, path, at, onClose }) {
   const navigate = useNavigate();
