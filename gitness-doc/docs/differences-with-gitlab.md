@@ -47,6 +47,21 @@ GitLab's assistant, its agents and the skills which they read need a paid editio
 - [skills](./skills.md) in the repositories, which all the coding agents find, and which the groups give to their new projects;
 - an [agent and an MCP server on the command line](./cli.md#ai).
 
+## More than GitLab: the scion projects
+
+GitLab only has git repositories. Gitness has them too, and adds a second type of project, **scion**, made for many people or agents who work on the same branch. It's the architecture which [Anthropic described](https://www.anthropic.com/research/redesigning-source-control) for its own agents, with the open protocol of [CarterT27/scion](https://github.com/CarterT27/scion).
+
+| | GitLab | Gitness, scion project |
+|---|---|---|
+| `main` moved since your last fetch | The push is refused: fetch, rebase, push again | The server rebases the change and lands it |
+| 20 agents landing 60 changes on `main` at once | [23 to 29 s with git, almost 800 refused pushes](./scion.md#benchmark) | 2.4 to 2.6 s, no refusal |
+| A corrected change | New commits or a forced push | A new revision of the same change |
+| Merge requests, diffs, comments, pipelines | Yes | The same ones |
+| `git clone`, `git fetch` | Yes | Yes, read only |
+| Going from one type to the other | | In the settings, [both ways](./scion.md#convert-an-existing-project) |
+
+The figures with git were measured on a git project of Gitness, not on a GitLab server. The refusals come from git itself, so they are the same on any server. [The tutorial](./scion.md) explains how to work with it.
+
 ## CI/CD
 
 - `run` (steps) and `secrets` (vaults) make the configuration invalid, as an unknown keyword would.

@@ -47,6 +47,21 @@ L'assistant de GitLab, ses agents et les skills qu'ils lisent demandent une édi
 - des [skills](./skills.md) dans les dépôts, que tous les agents de code trouvent, et que les groupes donnent à leurs nouveaux projets ;
 - un [agent et un serveur MCP en ligne de commande](./cli.md#ia).
 
+## Plus que GitLab : les projets scion
+
+GitLab n'a que des dépôts git. Gitness les a aussi, et ajoute un deuxième type de projet, **scion**, fait pour que beaucoup de personnes ou d'agents travaillent sur la même branche. C'est l'architecture qu'[Anthropic a décrite](https://www.anthropic.com/research/redesigning-source-control) pour ses propres agents, avec le protocole ouvert de [CarterT27/scion](https://github.com/CarterT27/scion).
+
+| | GitLab | Gitness, projet scion |
+|---|---|---|
+| `main` a bougé depuis votre dernier fetch | Le push est refusé : fetch, rebase, puis nouveau push | Le serveur rebase le changement et le met sur la branche |
+| 20 agents qui envoient 60 changements sur `main` en même temps | [23 à 29 s avec git, presque 800 push refusés](./scion.md#benchmark) | 2,4 à 2,6 s, aucun refus |
+| Un changement corrigé | De nouveaux commits ou un push forcé | Une nouvelle révision du même changement |
+| Merge requests, diffs, commentaires, pipelines | Oui | Les mêmes |
+| `git clone`, `git fetch` | Oui | Oui, en lecture seule |
+| Passer d'un type à l'autre | | Dans les paramètres, [dans les deux sens](./scion.md#convertir-un-projet-existant) |
+
+Les chiffres avec git ont été mesurés sur un projet git de Gitness, pas sur un serveur GitLab. Les refus viennent de git lui-même : ils sont donc les mêmes sur n'importe quel serveur. [Le tutoriel](./scion.md) explique comment travailler avec.
+
 ## CI/CD
 
 - `run` (steps) et `secrets` (coffres-forts) rendent la configuration invalide, comme un mot-clé inconnu.
