@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var projectCols = []string{"ID:id", "Path:path_with_namespace", "Visibility:visibility", "Default branch:default_branch", "URL:web_url", "Description:description"}
+var projectCols = []string{"ID:id", "Path:path_with_namespace", "Visibility:visibility", "Default branch:default_branch", "URL:web_url", "Description:description", "Repository:repository_type"}
 
 func projectCmd() *cobra.Command {
 	cmd := ops("project", "Manage the projects",
@@ -54,7 +54,7 @@ func projectCmd() *cobra.Command {
 			return call(cmd, "POST", "/projects", in, projectCols, "")
 		}}
 	for _, f := range []string{"path The path (default: made from the name)", "description The description", "visibility public, internal or private",
-		"default-branch The default branch", "topics list The topics", "readme=initialize_with_readme bool Start with a README", "skills bool Write the skills of the group (default: with a README)"} {
+		"default-branch The default branch", "topics list The topics", "readme=initialize_with_readme bool Start with a README", "repository-type git or scion (default: git)", "skills bool Write the skills of the group (default: with a README)"} {
 		addField(create, f)
 	}
 	create.Flags().StringP("group", "g", "", "The id or the path of the group (default: your own space)")

@@ -15,6 +15,7 @@ import (
 	"gitness-cli/cmd/ai/mcp"
 	"gitness-cli/config"
 	"gitness-cli/output"
+	"gitness-cli/workcopy"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -99,7 +100,7 @@ func markWrite(cmd *cobra.Command, method string) {
 }
 
 func projectFlag(cmd *cobra.Command) {
-	cmd.Flags().StringP("project", "p", "", "The id or the path of the project (default: the one of the current git repository)")
+	cmd.Flags().StringP("project", "p", "", "The id or the path of the project (default: the one of the current repository)")
 }
 
 // addField adds a flag from "flag[=parameter] [kind] help". The parameter is the flag with underscores by default,
@@ -287,6 +288,12 @@ func projectOf(cmd *cobra.Command) (string, error) {
 	}
 	if p := config.Get("project", ""); p != "" {
 		return p, nil
+	}
+	if c, err := workcopy.Open(); err == nil { // a scion working copy
+		defer c.Close()
+		if c.Project != "" {
+			return c.Project, nil
+		}
 	}
 	remote, err := git("remote", "get-url", "origin")
 	if err == nil {
