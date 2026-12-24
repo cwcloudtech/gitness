@@ -14,7 +14,7 @@ import (
 var mcpVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 const mcpInstructions = "gitness is a git forge compatible with GitLab: projects, repositories, issues, merge requests and CI/CD pipelines. Call " + toolSkill + " first: it gives the assistant's " +
-	"instructions and the useful paths of the API (also available as resources and as the gitness_assistant prompt). Then use " + toolAPI + " to read and to change what the user may. " +
+	"instructions and the useful paths of the API (also available as resources and as the gitness_assistant prompt). Before you work on a project, list its own skills with the same tool and its project argument, then read and follow the one which describes the task. Use " + toolAPI + " to read and to change what the user may. " +
 	"Every call runs with the user's own permissions: when one is forbidden, say so and don't retry. Never create, change or delete anything before describing the exact change to the user and " +
 	"getting their explicit agreement. Never repeat nor keep a token, a password or any other credential."
 
@@ -117,21 +117,27 @@ func (s *assistantAPI) mcpAnswer(c *C, u *core.User, message any) M {
 	case "ping":
 		return ok(M{})
 	case "tools/list":
-		t := apiTool(false)
+		t, k := apiTool(false), skillTool(true)
 		return ok(M{"tools": []M{
-			{"name": toolSkill, "title": "gitness skills", "description": "The skills of gitness's assistant: its instructions and the guide of the API. Read it once, before the other tool.",
-				"inputSchema": M{"type": "object", "properties": M{}}, "annotations": M{"readOnlyHint": true, "openWorldHint": false}},
+			{"name": k.Name, "title": "gitness skills", "description": k.Description, "inputSchema": k.Parameters, "annotations": M{"readOnlyHint": true, "openWorldHint": false}},
 			{"name": t.Name, "title": "gitness API", "description": t.Description + " Describe a change to the user and get their agreement before making it.", "inputSchema": t.Parameters,
 				"annotations": M{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}}}})
 	case "tools/call":
 		var text string
 		switch p.Name {
-		case toolSkill:
-			text = assistant.Skill
-		case toolAPI:
+		case toolSkill, toolAPI:
+			run := s.runTool
+			if p.Name == toolSkill {
+				var asked map[string]any
+				if _ = json.Unmarshal(p.Arguments, &asked); asked["project"] == nil && asked["group"] == nil {
+					text = assistant.Skill
+					break
+				}
+				run = s.runSkill
+			}
 			ctx := c.R.Context()
 			s.WithAgentToken(ctx, core.AuthOf(c), func(token string) {
-				text = s.runTool(ctx, toolCaller{user: u, token: token, prompt: c.CID, direct: true}, p.Arguments)
+				text = run(ctx, toolCaller{user: u, token: token, prompt: c.CID, direct: true}, p.Arguments)
 			})
 		default:
 			return mcpFail(req.ID, -32602, "Unknown tool: "+p.Name)

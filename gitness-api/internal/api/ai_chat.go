@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"gitness-api/internal/assistant"
 	"gitness-api/internal/core"
 	"gitness-api/internal/httpx"
+	"gitness-api/internal/skills"
 )
 
 const (
@@ -281,7 +283,7 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 	if p := s.pending(ctx, u.ID, q.conversation); p != "" {
 		system += "\n\n" + p
 	}
-	request := ai.Request{System: system, Messages: q.turns, Tools: []ai.Tool{apiTool(true)}, MaxTokens: q.maxTokens}
+	request := ai.Request{System: system, Messages: q.turns, Tools: []ai.Tool{apiTool(true), skillTool(false)}, MaxTokens: q.maxTokens}
 	var out *answer
 	s.WithAgentToken(ctx, core.AuthOf(c), func(token string) {
 		who := toolCaller{user: u, token: token, prompt: c.CID}
@@ -315,8 +317,11 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 			request.Messages = append(request.Messages, ai.Turn{Role: ai.AIChatRoleAssistant, Text: r.Message, ToolCalls: r.ToolCalls})
 			for _, call := range r.ToolCalls {
 				result := toolError("unknown tool", "")
-				if call.Name == toolAPI {
+				switch call.Name {
+				case toolAPI:
 					result = s.runTool(ctx, who, call.Args)
+				case toolSkill:
+					result = s.runSkill(ctx, who, call.Args)
 				}
 				request.Messages = append(request.Messages, ai.Turn{Role: ai.RoleTool, ToolCallID: call.ID, ToolName: call.Name, Text: result})
 			}
@@ -358,6 +363,7 @@ func (s *assistantAPI) context(c *C, u *core.User, project, group string) string
 	if project != "" {
 		if p, err := s.load(c, project); err == nil {
 			fmt.Fprintf(out, "- They are looking at the project %s (id: %d, their access level: %d).\n", p.FullPath, p.ID, p.Level)
+			s.tellSkills(c, out, p)
 		}
 	}
 	if group != "" {
@@ -366,6 +372,31 @@ func (s *assistantAPI) context(c *C, u *core.User, project, group string) string
 		}
 	}
 	return out.String()
+}
+
+// tellSkills names the skills of a project to the model, which reads them when it needs them. Only
+// the members of a project trust its instructions: a stranger can write some in a public one.
+func (s *assistantAPI) tellSkills(c *C, out *strings.Builder, p *Project) {
+	ctx, repo := c.R.Context(), s.Repo(p.Project)
+	if p.Level < core.Reporter || repo.IsEmpty(ctx) {
+		return
+	}
+	sha, err := repo.Resolve(ctx, repo.DefaultBranch(ctx))
+	if err != nil {
+		return
+	}
+	w, err := skills.Open(ctx, repo, sha)
+	if err != nil {
+		slog.Warn("the skills of a project aren't given to the assistant", "cid", c.CID, "project", p.FullPath, "error", err)
+		return
+	}
+	title := "\n# The skills of " + p.FullPath + "\n\nBefore a task which one of them describes, read it with " + toolSkill + " (project: " + p.FullPath + ") and follow it.\n\n"
+	for _, k := range w.Skills {
+		if k.Broken == "" {
+			out.WriteString(title + "- `" + k.Name + "`: " + strings.Join(strings.Fields(k.Description), " ") + "\n")
+			title = ""
+		}
+	}
 }
 
 func languageRule(lng string) string {

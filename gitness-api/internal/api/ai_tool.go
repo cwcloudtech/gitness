@@ -56,6 +56,39 @@ func apiTool(confirm bool) ai.Tool {
 	return ai.Tool{Name: toolAPI, Description: description, Parameters: M{"type": "object", "properties": properties}}
 }
 
+// skillTool reads the skills of a project or of a group. own gives those of gitness itself too.
+func skillTool(own bool) ai.Tool {
+	description := "Read a skill: the instructions which a project or a group wrote for the AI agents. With only a project or a group, it lists them with what each one is for."
+	if own {
+		description = "Without any argument, the skills of gitness's assistant: its instructions and the guide of the API. Read them once, before the other tool. With a project or a group, the skills written there for the AI agents: " +
+			"list them before you work on a project, then read by its name the one which describes your task."
+	}
+	return ai.Tool{Name: toolSkill, Description: description, Parameters: M{"type": "object", "properties": M{
+		"project": M{"type": "string", "description": "Id or path of the project, such as 'group/project'."},
+		"group":   M{"type": "string", "description": "Id or path of the group, instead of a project."},
+		"name":    M{"type": "string", "description": "Name of the skill to read. Without it, the list."},
+	}}}
+}
+
+// runSkill reads the skills of a project or of a group, with the rights of the caller.
+func (s *assistantAPI) runSkill(ctx context.Context, who toolCaller, raw json.RawMessage) string {
+	var in struct{ Project, Group, Name string }
+	if len(raw) > 0 && json.Unmarshal(raw, &in) != nil {
+		return toolError("invalid arguments", "")
+	}
+	target := "/v1/projects/" + url.PathEscape(in.Project) + "/skills"
+	switch {
+	case in.Project == "" && in.Group == "":
+		return toolError("give a project or a group", "")
+	case in.Project == "":
+		target = "/v1/groups/" + url.PathEscape(in.Group) + "/skills"
+	}
+	if in.Name != "" {
+		target += "/" + url.PathEscape(in.Name)
+	}
+	return s.callAPI(ctx, who, http.MethodGet, target, nil)
+}
+
 func toolJSON(v any) string {
 	raw, err := json.Marshal(v)
 	if err != nil {

@@ -50,7 +50,7 @@ type Client struct {
 
 // New builds the client. allowPrivate lets the connections reach the private networks.
 func New(allowPrivate bool) *Client {
-	return &Client{http: &http.Client{Timeout: requestTimeout, Transport: transport(allowPrivate)}}
+	return &Client{http: &http.Client{Timeout: requestTimeout, Transport: Transport(allowPrivate)}}
 }
 
 // Tool is a function the model may call to help itself answer: a name, a sentence telling the

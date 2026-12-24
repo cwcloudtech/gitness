@@ -184,6 +184,7 @@ Project
   web_url string Page of the interface = https://gitness.example.com/demo/my-app
   wiki_access_level string
   wiki_enabled boolean
+  skills_error string? Only after a creation: why the skills of the groups could not be installed
 
 Namespace
   id integer Identifier = 1
@@ -292,6 +293,63 @@ NetworkCommit
 NetworkRef
   type branch|tag
   name string = main
+
+Skill
+  name string = code-review
+  description string When the agents should use it = Review a merge request the way of the team
+  path string Its file = .agents/skills/code-review/SKILL.md
+  source string? Where it was installed from, null for the project's own = https://github.com/acme/skills
+  revision string? Commit, or digest of the index = fdc9a8299c16e36b632e02ac93a83b75d2c6ae0f
+  error string? Why the agents can't read it
+
+SkillText
+  name string = code-review
+  description string When the agents should use it = Review a merge request the way of the team
+  path string Its file = .agents/skills/code-review/SKILL.md
+  source string? Where it was installed from, null for the project's own = https://github.com/acme/skills
+  revision string? Commit, or digest of the index = fdc9a8299c16e36b632e02ac93a83b75d2c6ae0f
+  error string? Why the agents can't read it
+  content string Text, in Markdown
+
+SkillCommit
+  name string = code-review
+  description string When the agents should use it = Review a merge request the way of the team
+  path string Its file = .agents/skills/code-review/SKILL.md
+  source string? Where it was installed from, null for the project's own = https://github.com/acme/skills
+  revision string? Commit, or digest of the index = fdc9a8299c16e36b632e02ac93a83b75d2c6ae0f
+  error string? Why the agents can't read it
+  commit_id string? null when nothing has changed
+
+SkillConfig
+  path string? Name of the file, null without any = pollen.yaml
+  content string
+  group_skills integer Skills of the groups of the project = 2
+
+SkillSync
+  commit_id string? null when nothing has changed
+  skills SkillChange[]
+
+SkillChange
+  name string = code-review
+  source string = group acme
+  status added|updated|unchanged|removed|kept kept: the project has its own version
+
+GroupSkill
+  name string = code-review
+  description string When the agents should use it = Review a merge request the way of the team
+  group string The group which has it = acme
+  updated_at datetime
+
+GroupSkillText
+  name string = code-review
+  description string When the agents should use it = Review a merge request the way of the team
+  group string The group which has it = acme
+  updated_at datetime
+  content string Text, in Markdown
+
+GroupSkillConfig
+  content string
+  group string? The group which has it, null without any = acme
 
 TreeEntry
   id string Identifier = 6318399a1dec80b1381675c8aa5be462a6f5d3cd

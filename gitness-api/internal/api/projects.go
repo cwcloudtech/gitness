@@ -232,7 +232,7 @@ func (s *API) ProjectRoutes() {
 		w.Add("n.type <> 'Group' AND n.owner_id = ?", u.ID)
 		return s.listProjects(c, w)
 	})
-	s.Add("POST", "/projects", "Projects", "Create a project", "name string Name (or path)\npath string Path (or name)\nnamespace_id integer Group or user's namespace\ninitialize_with_readme boolean Create a README\nimport_url string Repository to copy\n"+projectParams, "Project", s.signedIn(func(c *C, u *core.User) error {
+	s.Add("POST", "/projects", "Projects", "Create a project", "name string Name (or path)\npath string Path (or name)\nnamespace_id integer Group or user's namespace\ninitialize_with_readme boolean Create a README\nimport_url string Repository to copy\nskills boolean Write the skills of the groups in the repository (default: when it starts with a README)\n"+projectParams, "Project", s.signedIn(func(c *C, u *core.User) error {
 		n, err := s.namespaceFor(c, u, c.P.Str("namespace_id"))
 		if err != nil {
 			return err
@@ -262,7 +262,12 @@ func (s *API) ProjectRoutes() {
 			return err
 		}
 		s.Notify(fmt.Sprintf(":package: project created, id = %d, user = %s", p.ID, u.Username))
-		return c.Created(s.projectDetail(c.R.Context(), pr))
+		refused := s.firstSkills(c, pr)
+		view := s.projectDetail(c.R.Context(), pr)
+		if refused != "" {
+			view["skills_error"] = refused
+		}
+		return c.Created(view)
 	}))
 	s.Add("GET", "/projects/:id", "Projects", "A project, by id or by path (group%2Fproject)", "license boolean With the license, read from the LICENSE file", "Project", s.project(ReadProject, func(c *C, p *Project) error {
 		m := s.projectDetail(c.R.Context(), p)

@@ -92,6 +92,42 @@ They are numbered by project: `:iid` is the number shown in the interface.
 
 To diagnose a failure: the latest failed pipeline, its jobs with `status: failed`, then the log of the first one that failed. The next ones often only follow.
 
+## Skills of the AI agents
+
+A skill is a `SKILL.md`: a name, a description which tells **when** to use it, and instructions in Markdown. The ones of a project are files of its repository, in `.agents/skills/<name>/`; every change is a commit, which also writes the links to them in `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` and `.claude/skills`. Those of a group are written in its new projects.
+
+| To do | Call |
+|---|---|
+| List them, read one | the `gitness_skill` tool, or `GET /v1/projects/:id/skills`, `GET /v1/projects/:id/skills/:name` |
+| Write one | `POST /v1/projects/:id/skills` `{"name", "description", "content", "branch"}` |
+| Change or delete one | `PUT` or `DELETE /v1/projects/:id/skills/:name` |
+| Those of a group | the same with `/v1/groups/:id/skills`, without a branch |
+| Where the installed ones come from | `GET /v1/projects/:id/skills-config` |
+| Install or update them | `POST /v1/projects/:id/skills-sync` `{"config"}`: without `config`, the `pollen.yaml` of the repository is used |
+| The `pollen.yaml` of the new projects of a group | `GET` or `PUT /v1/groups/:id/skills-config` `{"content"}` |
+
+- `name` has lowercase letters, digits and hyphens. `branch` is the default branch without it; a new one is created from there, for a merge request.
+- Use these routes rather than a commit of your own: they keep the links right. Never write between the `gitness:skills` lines of `AGENTS.md`.
+- A skill with a `source` was installed: a change makes it the project's own, and the updates leave it alone. With an `error`, the agents can't read it: say why, and propose to correct it.
+- To write a good one: a description with the words of the task, then short steps, the commands to run and what done looks like. Start from what the repository really does: read its files first.
+
+`pollen.yaml` is the file of [pollen](https://github.com/groupbees/pollen), in its version 2:
+
+```yaml
+version: 2
+repos:
+  - repo: https://github.com/acme/skills   # or the address of a project of this instance
+    revision: v1.2.0                       # a tag, a branch or a commit
+    skills:
+      - path: skills                       # a skill, or a directory of skills
+        recurse: false
+        exclude: ^draft
+discovery:
+  - url: https://skills.example.com        # publishes /.well-known/agent-skills/index.json
+    skills:                                # all of them without this list
+      - name: pdf
+```
+
 ## Administration
 
 For the administrators only: the others get a 403.
