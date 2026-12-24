@@ -141,6 +141,19 @@ func webhookCmd() *cobra.Command {
 	)
 }
 
+// chatCmd sets the notifications in Discord, Slack...: list has all the chats, write has the changes.
+func chatCmd(of, list, write string) *cobra.Command {
+	cols := []string{"Chat:slug", "Title:title", "Active:active", "Inherited:inherited", "Push:push_events", "Tags:tag_push_events", "Issues:issues_events", "MRs:merge_requests_events", "Pipelines:pipeline_events"}
+	fields := []string{"webhook The address of the webhook, required the first time", "push=push_events bool Pushes", "tag=tag_push_events bool Tags", "issues=issues_events bool Issues", "confidential-issues=confidential_issues_events bool Confidential issues",
+		"merge-requests=merge_requests_events bool Merge requests", "notes=note_events bool Comments", "confidential-notes=confidential_note_events bool Internal notes", "pipelines=pipeline_events bool Pipelines"}
+	return ops("integration", "Manage the notifications of "+of+" in the chats: discord, slack, mattermost, microsoft-teams, hangouts-chat, webex-teams, pumble",
+		op{use: "ls", short: "List the chats", path: list, list: true, cols: cols},
+		op{use: "set <chat>", short: "Turn on a chat, or change its events", method: "PUT", path: write + "/{chat}", cols: cols, fields: fields},
+		op{use: "test <chat>", short: "Send a test message", method: "POST", path: list + "/{chat}/test", done: "Message sent"},
+		op{use: "delete <chat>", short: "Turn off a chat, and forget its webhook", method: "DELETE", path: write + "/{chat}", done: "Notifications turned off"},
+	)
+}
+
 var userCols = []string{"ID:id", "Username:username", "Name:name", "State:state", "Admin:is_admin", "Email:email", "URL:web_url"}
 
 func userCmd() *cobra.Command {

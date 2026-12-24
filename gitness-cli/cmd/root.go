@@ -35,7 +35,7 @@ func New(version string) *cobra.Command {
 		projectCmd(), groupCmd(), issueCmd(), labelCmd(), milestoneCmd(), mrCmd(),
 		branchCmd(), commitCmd(), tagCmd(), releaseCmd(),
 		pipelineCmd(), jobCmd(), variableCmd(), skillCmd(), runnerCmd(), scheduleCmd(),
-		webhookCmd(), userCmd(), tokenCmd(), apiCmd(), adminCmd())
+		webhookCmd(), chatCmd("a project", "/v1/projects/{project}/integrations", "/projects/{project}/integrations"), userCmd(), tokenCmd(), apiCmd(), adminCmd())
 	root.AddCommand(ai.New(func() *cobra.Command { return New(version) }, version))
 	return root
 }

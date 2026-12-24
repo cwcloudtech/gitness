@@ -18,6 +18,7 @@ func adminCmd() *cobra.Command {
 				cols: []string{"ID:id", "Token:token"}, fields: runnerNew, fixed: client.Object{"runner_type": "instance_type"}},
 		}, runnerOps()...)...),
 		ops("variable", "Manage the CI/CD variables of the instance", variableOps("/admin/ci/variables")...),
+		chatCmd("the instance", "/v1/admin/integrations", "/v1/admin/integrations"),
 		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd(), adminStorageCmd())
 	cmd.Long = "Administrate the instance: these commands need the token of an administrator."
 	return cmd
