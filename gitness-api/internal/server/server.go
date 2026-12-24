@@ -73,7 +73,8 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.OIDCRoutes()
 	a.AIRoutes(ai.New(cfg.AIAllowPrivate), tel.Tokens)
 	a.IntegrationRoutes(chats)
-	a.SystemRoutes(tel.Metrics)
+	a.SystemRoutes(tel.Metrics, tel.Samples)
+	a.AppearanceRoutes()
 	a.Observe, a.Wrap = tel.Observe, tel.Wrap
 	a.UserRoutes()
 	a.GroupRoutes()

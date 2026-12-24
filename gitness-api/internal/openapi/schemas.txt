@@ -63,6 +63,7 @@ User
   public_email string
   state active|blocked State = active
   theme_id integer
+  chosen_appearance string[] For one's own account, what they chose: the others are the ones of the instance = theme_id
   twitter string
   two_factor_enabled boolean A second factor protects the account
   web_url string Page of the interface = https://gitness.example.com/ann
@@ -731,6 +732,50 @@ MFARequired
   groups string[] The groups which ask for it
   deadline datetime End of the delay
 
+Metric
+  name string = gitness_http_requests_total
+  type counter|gauge|histogram|summary|untyped
+  help string What it is = Answered HTTP requests
+  labels object
+  value number? None for a histogram or a summary = 42
+  count integer? How many measures a histogram or a summary has = 12
+  sum number? Their sum = 0.8
+
+MetricLabel
+  name string = method
+  value string = GET
+  series integer How many series have it = 31
+
+PublicAppearance
+  title string Name shown beside the logo = Acme
+  logo string? Logo of the sign-in page = /uploads/-/system/appearance/logo/1/logo.svg
+  header_logo string? Logo of the top bar
+  favicon string? Icon of the tab
+  theme string Theme of who didn't choose one: default, indigo, blue, green, red, gray, or empty = green
+  color_mode string light, dark, auto, or empty = auto
+  code_theme string Colors of the code in light mode: white, dark, solarized-light, solarized-dark, monokai, dracula, none, or empty = white
+  dark_code_theme string The same in dark mode = dracula
+  css string Address of the custom CSS, empty without any = /v1/appearance.css?v=1f0c2ab3
+
+Appearance
+  title string Name shown beside the logo = Acme
+  logo string? Logo of the sign-in page = /uploads/-/system/appearance/logo/1/logo.svg
+  header_logo string? Logo of the top bar
+  favicon string? Icon of the tab
+  theme string Theme of who didn't choose one, empty for none = green
+  color_mode string = auto
+  code_theme string = white
+  dark_code_theme string = dracula
+  custom_css string Comes last: it wins over every theme
+  updated_at datetime?
+
+GitLabAppearance
+  title string = Acme
+  description string
+  logo string? = /uploads/-/system/appearance/logo/1/logo.svg
+  header_logo string?
+  favicon string?
+
 ApplicationSettings
   signup_enabled boolean = false
   email_confirmation_setting off|soft|hard = off
@@ -787,6 +832,7 @@ Config
   mail_enabled boolean The instance sends e-mails = true
   password_reset boolean A forgotten password can be changed by e-mail = true
   oidc OIDCProvider[]
+  appearance PublicAppearance
 
 OIDCProvider
   id google|github|keycloak

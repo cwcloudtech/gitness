@@ -6,7 +6,7 @@ func TestAgentMayCall(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/api/v4/projects": true, "/api/v4/projects/a%2Fb/issues": true, "/api/v4/projects/a%2Fvariables/issues": true,
 		"/api/v4/projects/keys": true, "/api/v4/projects/1/repository/files/ci%2Fvariables/raw": true, "/api/v4/projects/1/repository/tags/password": true,
-		"/api/v4/user": true, "/api/v4/groups/3/members": true, "/v1/user": true,
+		"/api/v4/user": true, "/api/v4/groups/3/members": true, "/v1/user": true, "/v1/appearance": true, "/v1/admin/metrics": true,
 		"/api/v4/projects/1/variables": false, "/api/v4/projects/1/variables/A": false, "/api/v4/groups/1/access_tokens": false,
 		"/api/v4/user/personal_access_tokens": false, "/api/v4/personal_access_tokens/self": false, "/api/v4/users/1/impersonation_tokens": false,
 		"/api/v4/application/settings": false, "/api/v4/user/keys": false, "/api/v4/user/runners": false, "/api/v4/runners/3/reset_authentication_token": false,

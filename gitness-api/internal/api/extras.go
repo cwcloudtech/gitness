@@ -139,7 +139,10 @@ func (s *API) sendUpload(c *C, store int, key string) error {
 	name := path.Base(key)
 	ext := strings.ToLower(path.Ext(name))
 	kind := mime.TypeByExtension(ext)
-	if !slices.Contains(inlineExt, ext) || kind == "" {
+	policy := "default-src 'none'; sandbox"
+	if ext == ".svg" && strings.Contains(key, pictureDir) { // a logo, whose scripts never run
+		kind, policy = "image/svg+xml", "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+	} else if !slices.Contains(inlineExt, ext) || kind == "" {
 		return s.sendFile(c, s.Files.Uploads.In(store), key, name, "application/octet-stream")
 	}
 	f, err := s.Files.Uploads.In(store).Open(c.R.Context(), key)
@@ -151,7 +154,7 @@ func (s *API) sendUpload(c *C, store int, key string) error {
 	}
 	defer f.Close()
 	c.W.Header().Set("Content-Type", kind)
-	c.W.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	c.W.Header().Set("Content-Security-Policy", policy)
 	c.W.Header().Set("Cache-Control", "private, max-age=3600")
 	http.ServeContent(c.W, c.R, name, f.ModTime(), f)
 	return nil
@@ -260,6 +263,9 @@ func (s *API) web(c *C) error {
 	at := "/" + strings.TrimLeft(c.R.URL.Path, "/") // GitLab's release links begin with two slashes when external_url ends with one
 	if rest, ok := strings.CutPrefix(at, "/uploads/-/system/"); ok {
 		part := strings.Split(rest, "/")
+		if len(part) == 4 && part[0]+"/" == pictureDir {
+			return s.sendPicture(c, part[1], part[2], part[3])
+		}
 		if len(part) != 4 || part[1] != "avatar" || avatarTables[part[0]] == "" || fileName(part[3]) != part[3] {
 			return httpx.NotFound("")
 		}

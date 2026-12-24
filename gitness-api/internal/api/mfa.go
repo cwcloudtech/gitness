@@ -56,7 +56,11 @@ func mfaView(m core.MFA) M {
 func (s *API) MFARoutes() {
 	s.Add("GET", "/v1/session", "Session", "Who is signed in", "", "SessionState", func(c *C) error {
 		if x := core.AuthOf(c); x.User != nil {
-			return c.OK(M{"mfa_required": false, "user": s.fullUser(x.User, true), "mfa_setup": setupView(x.Setup)})
+			me, err := s.ownView(c.R.Context(), x.User)
+			if err != nil {
+				return err
+			}
+			return c.OK(M{"mfa_required": false, "user": me, "mfa_setup": setupView(x.Setup)})
 		}
 		x, err := s.pendingSession(c)
 		if err != nil {

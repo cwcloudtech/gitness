@@ -79,7 +79,7 @@ func (s *API) movables() []movable {
 	same := func(key string) [3]string { return [3]string{files.Disk: key, files.Bucket: key} }
 	return []movable{
 		{name: "uploads", area: &s.Files.Uploads, table: "uploads", column: "store", size: "size",
-			where: `(uploader = 'FileUploader' AND model_type = 'Project' OR uploader = 'AvatarUploader' AND model_type IN ('User', 'Project', 'Namespace'))`,
+			where: `(uploader = 'FileUploader' AND model_type = 'Project' OR uploader = 'AvatarUploader' AND model_type IN ('User', 'Project', 'Namespace') OR model_type = 'Appearance')`,
 			names: s.uploadNames,
 			mark: func(ctx context.Context, tx pgx.Tx, id int64, to int, key string) error {
 				row := key
@@ -122,12 +122,17 @@ func attachment(p string) string { return path.Join(path.Base(path.Dir(p)), path
 
 func (s *API) uploadNames(ctx context.Context, tx pgx.Tx, id int64, from int) (keys [3]string, ok bool, err error) {
 	type row struct {
-		Path, Uploader string
-		ModelID        int64
+		Path, Uploader, ModelType string
+		ModelID                   int64
 	}
-	u, err := core.Row[row](ctx, tx, `SELECT path, uploader, model_id FROM uploads WHERE id = $1 AND store = $2 FOR UPDATE`, id, from)
+	u, err := core.Row[row](ctx, tx, `SELECT path, uploader, model_type, model_id FROM uploads WHERE id = $1 AND store = $2 FOR UPDATE`, id, from)
 	if err != nil || u == nil {
 		return keys, false, err
+	}
+	if u.ModelType == "Appearance" {
+		key := pictureDir + strings.TrimPrefix(strings.TrimPrefix(u.Path, "uploads/"+files.Avatars), pictureDir)
+		keys[files.Disk], keys[files.Bucket] = files.Avatars+key, key
+		return keys, true, nil
 	}
 	if u.Uploader == "AvatarUploader" {
 		name := strings.TrimPrefix(u.Path, "uploads/"+files.Avatars)

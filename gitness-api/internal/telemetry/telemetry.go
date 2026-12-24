@@ -38,6 +38,7 @@ const service = "gitness-api"
 type Telemetry struct {
 	// Metrics is the Prometheus page.
 	Metrics  http.Handler
+	registry *prometheus.Registry
 	shutdown []func(context.Context) error
 	requests metric.Int64Counter
 	duration metric.Float64Histogram
@@ -60,7 +61,7 @@ func Start(ctx context.Context, endpoint, proto, version string) (*Telemetry, er
 	if err != nil {
 		return nil, err
 	}
-	t := &Telemetry{Metrics: promhttp.HandlerFor(registry, promhttp.HandlerOpts{})}
+	t := &Telemetry{registry: registry, Metrics: promhttp.HandlerFor(registry, promhttp.HandlerOpts{})}
 	meters := []sdkmetric.Option{sdkmetric.WithResource(res), sdkmetric.WithReader(reader)}
 	spans := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
 	if endpoint != "" {

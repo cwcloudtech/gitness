@@ -141,7 +141,7 @@ func (s *API) UserRoutes() {
 		}
 		return s.openSession(c, u, false)
 	})
-	s.Add("GET", "/user", "Users", "The caller's account", "", "User", s.signedIn(func(c *C, u *core.User) error { return c.OK(s.fullUser(u, true)) }))
+	s.Add("GET", "/user", "Users", "The caller's account", "", "User", s.signedIn(func(c *C, u *core.User) error { return s.account(c, u) }))
 	s.Add("PUT", "/v1/user", "Users", "Change my profile", "name string Full name\nbio string Biography\nlocation string Location\njob_title string Job\nwebsite_url string Website\npublic_email string Public e-mail\npreferred_language en|fr|es|it|de|ar|zh_CN|ru Language of the interface\n"+appearance, "User", s.signedIn(func(c *C, u *core.User) error {
 		ctx := c.R.Context()
 		if err := s.setAppearance(c, u.ID); err != nil {
@@ -159,7 +159,7 @@ func (s *API) UserRoutes() {
 		if err != nil {
 			return err
 		}
-		return c.OK(s.fullUser(u, true))
+		return s.account(c, u)
 	}))
 	s.Add("PUT", "/v1/user/password", "Users", "Change my password: the other sessions are closed", "current_password* string Current password\npassword* string New password", "", s.signedIn(func(c *C, u *core.User) error {
 		x := core.AuthOf(c)
@@ -341,7 +341,11 @@ func (s *API) openSession(c *C, u *core.User, mfa bool) error {
 	if err != nil {
 		return err
 	}
-	return c.OK(M{"mfa_required": false, "user": s.fullUser(u, true), "mfa_setup": setupView(setup)})
+	me, err := s.ownView(c.R.Context(), u)
+	if err != nil {
+		return err
+	}
+	return c.OK(M{"mfa_required": false, "user": me, "mfa_setup": setupView(setup)})
 }
 
 func (s *API) setPassword(ctx context.Context, userID int64, password string, keep int64) error {

@@ -53,6 +53,7 @@ type User struct {
 	ColorSchemeID      int64
 	ColorModeID        int64
 	DarkColorSchemeID  *int64
+	ChosenLook         []string
 	NamespaceID        *int64
 }
 
@@ -63,6 +64,7 @@ const userColumns = `u.id, u.username, u.name, u.email, u.state, u.admin, u.exte
 		OR EXISTS (SELECT 1 FROM webauthn_registrations k WHERE k.user_id = u.id AND k.authentication_mode = 2)
 		OR EXISTS (SELECT 1 FROM gitness_mfa f WHERE f.user_id = u.id AND f.confirmed_at IS NOT NULL)) otp_required,
 	u.theme_id, u.color_scheme_id, u.color_mode_id, (SELECT dark_color_scheme_id FROM user_preferences p WHERE p.user_id = u.id) dark_color_scheme_id,
+	(SELECT chosen FROM gitness_user_appearance l WHERE l.user_id = u.id) chosen_look,
 	d.bio, d.location, d.job_title job, d.website_url,
 	(SELECT id FROM namespaces n WHERE n.owner_id = u.id AND n.type = 'User' LIMIT 1) namespace_id`
 
