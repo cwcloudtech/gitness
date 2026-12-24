@@ -165,6 +165,13 @@ func (s *API) showJob(c *C, p *Project, b *build, status int) error {
 	if len(v) == 0 {
 		return httpx.NotFound("")
 	}
+	if r, ok := v[0]["runner"].(M); ok && b.RunnerID != nil {
+		owned, err := s.ownedRunners(c.R.Context(), p.User, *b.RunnerID)
+		if err != nil {
+			return err
+		}
+		r["user_is_owner"] = owned[*b.RunnerID]
+	}
 	return c.JSON(status, v[0])
 }
 

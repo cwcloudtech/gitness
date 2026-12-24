@@ -97,6 +97,28 @@ func (s *API) runnerLevel(ctx context.Context, r *runner, u *core.User) (int, er
 	return best, nil
 }
 
+// ownedRunners are the runners, among some of them, that someone owns: the administrators own all of them, and
+// the owners of a group or of a project own the ones which belong to it.
+func (s *API) ownedRunners(ctx context.Context, u *core.User, ids ...int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if u == nil {
+		return out, nil
+	}
+	if u.Admin {
+		for _, id := range ids {
+			out[id] = true
+		}
+		return out, nil
+	}
+	list, err := core.Col[int64](ctx, s.Pool, `SELECT x.runner_id::bigint FROM ci_runner_namespaces x WHERE x.runner_id = ANY($1) AND gitness_group_level($2::bigint, x.namespace_id::bigint) >= $3
+		UNION SELECT x.runner_id::bigint FROM ci_runner_projects x JOIN gitness_member_projects($2::bigint) m ON m.id = x.project_id WHERE x.runner_id = ANY($1) AND m.level >= $3
+		UNION SELECT x.runner_id::bigint FROM ci_runner_projects x JOIN projects p ON p.id = x.project_id JOIN namespaces n ON n.id = p.namespace_id WHERE x.runner_id = ANY($1) AND n.type <> 'Group' AND n.owner_id = $2`, ids, u.ID, core.Owner)
+	for _, id := range list {
+		out[id] = true
+	}
+	return out, err
+}
+
 // runningJobs are the jobs that runners do now, by runner. Someone only sees the ones of the
 // projects they are a member of: a runner of the instance works for everyone.
 func (s *API) runningJobs(ctx context.Context, u *core.User, list []runner) (map[int64][]M, error) {
@@ -181,9 +203,18 @@ func (s *API) runnerAdminRoutes() {
 		if err != nil {
 			return err
 		}
+		ids := []int64{}
+		for i := range found {
+			ids = append(ids, found[i].ID)
+		}
+		owned, err := s.ownedRunners(ctx, core.AuthOf(c).User, ids...)
+		if err != nil {
+			return err
+		}
 		out := []M{}
 		for i := range found {
 			v := s.runnerView(&found[i])
+			v["user_is_owner"] = owned[found[i].ID]
 			v["running_jobs"] = append([]M{}, busy[found[i].ID]...)
 			v["tag_list"], v["contacted_at"], v["version"] = found[i].TagList, found[i].ContactedAt, found[i].Version
 			out = append(out, v)
@@ -222,6 +253,11 @@ func (s *API) runnerAdminRoutes() {
 		if err != nil {
 			return err
 		}
+		owned, err := s.ownedRunners(c.R.Context(), core.AuthOf(c).User, id)
+		if err != nil {
+			return err
+		}
+		v["user_is_owner"] = owned[id]
 		return c.JSON(status, v)
 	}
 	s.Add("GET", "/runners", tag, "List the runners one can manage", filters, "Runner[]", s.signedIn(func(c *C, u *core.User) error {
@@ -261,10 +297,13 @@ func (s *API) runnerAdminRoutes() {
 		}
 		return c.OK(v["projects"])
 	}))
-	s.Add("GET", "/runners/:id/jobs", tag, "List the jobs of a runner", "status string Status\nsystem_id string Machine\nsort asc|desc Direction", "Job[]", one(core.Maintainer, func(c *C, _ *core.User, r *runner) error {
+	s.Add("GET", "/runners/:id/jobs", tag, "List the jobs of a runner", "status string Status\nsystem_id string Machine\nsort asc|desc Direction", "Job[]", one(core.Maintainer, func(c *C, u *core.User, r *runner) error {
 		ctx, page := c.R.Context(), c.Page()
 		w := &core.Where{}
 		w.Add("b.runner_id = ?", r.ID)
+		if !u.Admin { // the runner may also work for projects that they don't see
+			w.Add("b.project_id IN (SELECT id FROM gitness_member_projects(?) WHERE level >= ?) OR b.project_id IN (SELECT p.id FROM projects p JOIN namespaces n ON n.id = p.namespace_id WHERE n.type <> 'Group' AND n.owner_id = ?)", u.ID, core.Reporter, u.ID)
+		}
 		if v := c.P.Str("status"); v != "" {
 			w.Add("b.status = ?", v)
 		}
