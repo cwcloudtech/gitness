@@ -152,6 +152,24 @@ func (c *Copy) Head() scion.ID {
 	return id
 }
 
+// Explain says how to go on when a command failed because the server doesn't know the changeset of the
+// working copy anymore: the ones of a project which was converted to git and back have other ids.
+func (c *Copy) Explain(ctx context.Context, err error) error {
+	var refused *Error
+	if !errors.As(err, &refused) && !errors.Is(err, ErrDirty) && !errors.Is(err, ErrConflicts) {
+		return err
+	}
+	if _, lost := c.Remote.Resolve(ctx, c.Base); !code(lost, scion.NotFound) {
+		return err
+	}
+	how := "To go on: gitness scion goto " + c.Ref
+	if c.clean() != nil {
+		how = "Your files have changes: clone the project again in another directory, and copy them there"
+	}
+	return fmt.Errorf("the server doesn't know the changeset %s of this working copy anymore: the project was converted to git and back, or restored. "+
+		"The changes which were on no branch may be in the branches changes/<id>. %s", c.Head().Short(), how)
+}
+
 // Path makes a path of the repository from an argument.
 func (c *Copy) Path(arg string) (string, error) {
 	abs, err := filepath.Abs(arg)

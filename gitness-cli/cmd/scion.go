@@ -55,17 +55,34 @@ func scionLogin(ctx context.Context, project, endpoint string) (string, string, 
 // onCopy runs a command in the working copy of the current directory, with a connection when it needs one.
 func onCopy(online bool, run func(cmd *cobra.Command, c *workcopy.Copy, args []string) error) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		c, err := workcopy.Open()
-		if err != nil {
-			return err
-		}
-		defer c.Close()
-		if online {
-			if err := connect(cmd.Context(), c); err != nil {
-				return err
+		try := func(again bool) (over bool, err error) {
+			c, err := workcopy.Open()
+			if err != nil {
+				return false, err
 			}
+			defer c.Close()
+			if !online {
+				return false, run(cmd, c, args)
+			}
+			if again {
+				c.Expires = time.Time{}
+			}
+			if err := connect(cmd.Context(), c); err != nil {
+				return false, err
+			}
+			err = run(cmd, c, args)
+			over = c.Remote.SessionOver(err)
+			if err != nil && !over {
+				err = c.Explain(cmd.Context(), err)
+			}
+			return over, err
 		}
-		return run(cmd, c, args)
+		over, err := try(false)
+		// The server can end a session before its date: the project was converted to git and back, for example.
+		if over && os.Getenv("SCION_TOKEN") == "" {
+			_, err = try(true)
+		}
+		return err
 	}
 }
 

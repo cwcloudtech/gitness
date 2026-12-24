@@ -16,6 +16,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gitness-cli/scion"
@@ -37,6 +38,14 @@ type Remote struct {
 	objects pb.ObjectServiceClient
 	query   pb.QueryServiceClient
 	write   pb.WriteServiceClient
+	// answered is set once the server has accepted a call.
+	answered atomic.Bool
+}
+
+// SessionOver reports an error of a session which the server doesn't know anymore, before it did anything:
+// the command can be run again with a new one.
+func (r *Remote) SessionOver(err error) bool {
+	return code(err, scion.Unauthenticated) && !r.answered.Load()
 }
 
 // Error is a refusal of the server, with its details.
@@ -80,10 +89,14 @@ func failure(err error, trailer metadata.MD) error {
 
 type watched struct {
 	grpc.ClientStream
+	answered *atomic.Bool
 }
 
 func (w watched) RecvMsg(m any) error {
 	err := w.ClientStream.RecvMsg(m)
+	if err == nil {
+		w.answered.Store(true)
+	}
 	if err == nil || errors.Is(err, io.EOF) {
 		return err
 	}
@@ -167,12 +180,17 @@ func Dial(endpoint, token string) (*Remote, error) {
 	if port == "" {
 		port = map[bool]string{true: "80", false: "443"}[local]
 	}
+	r := &Remote{}
 	unary := func(ctx context.Context, method string, in, out any, c *grpc.ClientConn, next grpc.UnaryInvoker, opts ...grpc.CallOption) error {
 		if err := reach(ctx, c, u); err != nil {
 			return err
 		}
 		var trailer metadata.MD
-		return failure(next(ctx, method, in, out, c, append(opts, grpc.Trailer(&trailer))...), trailer)
+		err := next(ctx, method, in, out, c, append(opts, grpc.Trailer(&trailer))...)
+		if err == nil {
+			r.answered.Store(true)
+		}
+		return failure(err, trailer)
 	}
 	stream := func(ctx context.Context, desc *grpc.StreamDesc, c *grpc.ClientConn, method string, next grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
 		if err := reach(ctx, c, u); err != nil {
@@ -182,7 +200,7 @@ func Dial(endpoint, token string) (*Remote, error) {
 		if err != nil {
 			return nil, failure(err, nil)
 		}
-		return watched{s}, nil
+		return watched{s, &r.answered}, nil
 	}
 	opts := []grpc.DialOption{grpc.WithTransportCredentials(how), grpc.WithUnaryInterceptor(unary), grpc.WithStreamInterceptor(stream),
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(math.MaxInt32), grpc.MaxCallSendMsgSize(math.MaxInt32))}
@@ -196,7 +214,8 @@ func Dial(endpoint, token string) (*Remote, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Remote{conn, pb.NewObjectServiceClient(conn), pb.NewQueryServiceClient(conn), pb.NewWriteServiceClient(conn)}, nil
+	r.conn, r.objects, r.query, r.write = conn, pb.NewObjectServiceClient(conn), pb.NewQueryServiceClient(conn), pb.NewWriteServiceClient(conn)
+	return r, nil
 }
 
 // Close ends the connection.

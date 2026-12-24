@@ -181,6 +181,14 @@ An owner of the project changes its type, from git to scion or back, in *Setting
 * **From git to scion**: `git push` is refused from then on, so the contributors push what they have before, then work with a scion client. The scripts and the jobs which push stop working. A branch whose name scion doesn't have, `Feature/A` for example, can only be read: rename it before. The default branch must have a valid name.
 * **From scion to git**: the scion clients stop working on the project, and their working copies are of no more use: the contributors send what they have before, then clone again with git. A change which is on no branch gets its own, `changes/<id>`. The identity of the changes, their revisions and the history of the branches in scion are lost: converting the project back doesn't bring them back.
 
+If the project becomes a scion one again, `gitness scion` signs in by itself, but the changesets have new ids. In a working copy without any modification, go on with the current version of the branch:
+
+```shell
+gitness scion goto main
+```
+
+If it has modifications, clone the project again in another directory, and copy your files there. Another scion client needs a new token, with `gitness scion token`.
+
 The server converts the repository in the background, which may take several minutes for a long history. Until the end, the repository is locked: everyone can read it, and nobody can change its branches nor its tags. When the conversion fails, the settings tell why, and the project stays as it was.
 
 With the API: `POST /api/v4/projects/:id/conversion` with the `repository_type`, then `GET` on the same address to follow it.
