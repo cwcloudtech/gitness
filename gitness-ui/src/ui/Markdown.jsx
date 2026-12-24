@@ -10,3 +10,10 @@ export const Markdown = ({ text, context }) =>
       <Rendered text={text} context={context} />
     </Suspense>
   ) : null;
+
+/** The first line of a Markdown text, for a list. The text itself is shown while the parser loads. */
+export const MarkdownLine = ({ text, project }) => (
+  <Suspense fallback={text}>
+    <Rendered text={text} context={{ project, line: true }} />
+  </Suspense>
+);

@@ -57,7 +57,7 @@ export function General({ project, scope, name, level, reloadProject }) {
       <PageHead title={t("General settings")} />
       <Card title={t("Naming, description, topics")}>
         <Form onSubmit={save} values={{ name: project.name, description: project.description || "", topics: (project.topics || []).join(", "), default_branch: project.default_branch }}
-          fields={[{ name: "name", label: t("Project name"), required: true }, { name: "description", label: t("Project description"), type: "textarea", rows: 3 }, { name: "topics", label: t("Topics"), hint: t("Separated by commas.") }]} />
+          fields={[{ name: "name", label: t("Project name"), required: true }, { name: "description", label: t("Project description"), type: "textarea", rows: 3, hint: t("Markdown is supported.") }, { name: "topics", label: t("Topics"), hint: t("Separated by commas.") }]} />
       </Card>
       <Card title={t("Visibility, project features, permissions")}>
         <Form onSubmit={save} values={Object.fromEntries([["visibility", project.visibility], ["lfs_enabled", project.lfs_enabled], ["request_access_enabled", project.request_access_enabled], ...features().map(([k]) => [`${k}_access_level`, project[`${k}_access_level`]])])}
@@ -257,7 +257,7 @@ export function GroupGeneral({ group, scope, name, level, reloadGroup }) {
   return (
     <>
       <PageHead title={t("General settings")} />
-      <Card title={t("Naming, visibility")}><Form onSubmit={save} values={{ name: group.name, description: group.description || "", visibility: group.visibility }} fields={[{ name: "name", label: t("Group name"), required: true }, { name: "description", label: t("Group description"), type: "textarea", rows: 3 }, { name: "visibility", label: t("Visibility level"), type: "radio", options: visibilityOptions() }]} /></Card>
+      <Card title={t("Naming, visibility")}><Form onSubmit={save} values={{ name: group.name, description: group.description || "", visibility: group.visibility }} fields={[{ name: "name", label: t("Group name"), required: true }, { name: "description", label: t("Group description"), type: "textarea", rows: 3, hint: t("Markdown is supported.") }, { name: "visibility", label: t("Visibility level"), type: "radio", options: visibilityOptions() }]} /></Card>
       <Card title={t("Permissions and group features")}>
         <Form onSubmit={save} values={{ request_access_enabled: group.request_access_enabled, project_creation_level: group.project_creation_level, subgroup_creation_level: group.subgroup_creation_level }}
           fields={[

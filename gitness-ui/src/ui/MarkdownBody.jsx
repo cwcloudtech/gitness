@@ -53,5 +53,6 @@ export default function MarkdownBody({ text, context }) {
     e.preventDefault();
     navigate(url.pathname + url.search + url.hash);
   };
+  if (context?.line) return <span dir="auto" ref={ref} onClick={click} dangerouslySetInnerHTML={html} />;
   return <div className="markdown" dir="auto" ref={ref} onClick={click} dangerouslySetInnerHTML={html} />;
 }

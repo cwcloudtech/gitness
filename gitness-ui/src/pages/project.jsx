@@ -12,6 +12,7 @@ import { useApi } from "../lib/useApi";
 import { Alert, Avatar, Badge, Card, Failure, PageHead, Skeleton, Time, Visibility } from "../ui/bits";
 import { Action, Button, CopyField, Dropdown, MenuItem } from "../ui/controls";
 import { Events } from "../ui/events";
+import { Markdown } from "../ui/Markdown";
 import { NotificationPicker } from "../ui/notifications";
 import { RefPicker } from "../ui/pickers";
 import { FileTable, LastCommit, Readme } from "../ui/repository";
@@ -92,7 +93,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
       </div>
       {project.archived && <Alert kind="warning">{t("This project is archived: it's read-only.")}</Alert>}
       {project.forked_from_project && <p className="muted">{t("Forked from")} <Link to={`/${project.forked_from_project.path_with_namespace}`}>{project.forked_from_project.name_with_namespace}</Link></p>}
-      {project.description && <p>{project.description}</p>}
+      {project.description && <Markdown text={project.description} context={{ project: name, projectId: project.id, ref }} />}
       {project.topics?.length > 0 && <p className="badges">{project.topics.map((x) => <Badge key={x}>{x}</Badge>)}</p>}
       {project.empty_repo ? <EmptyRepository project={project} at={at} level={level} /> : (
         <>

@@ -57,8 +57,9 @@ const wikiLinks = (text) => text.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g
 /**
  * Safe HTML of a Markdown text. `context`: {project, projectId, ref, dir} resolves the relative links
  * and images, and the references. With `wiki`, the relative links go to the pages of the wiki.
+ * With `line`, only the first paragraph, title or item is kept, without its blocks nor its images.
  */
-export function renderMarkdown(text, { project: path = "", projectId, ref, dir = "", wiki } = {}) {
+export function renderMarkdown(text, { project: path = "", projectId, ref, dir = "", wiki, line } = {}) {
   project = path;
   const source = (wiki ? wikiLinks(text || "") : text || "").replace(/(^|\s):([a-z0-9_+-]+):(?=\s|$|[.,!?])/g, (all, before, name) => (emojis[name] ? before + emojis[name] : all));
   const body = DOMPurify.sanitize(marked.parse(source), {
@@ -86,6 +87,12 @@ export function renderMarkdown(text, { project: path = "", projectId, ref, dir =
       const hash = href.includes("#") ? href.slice(href.indexOf("#")) : "";
       a.setAttribute("href", `/${path}/-/blob/${encPath(ref)}/${encPath(join(dir, local(href)))}${hash}`);
     }
+  }
+  if (line) {
+    for (const e of body.querySelectorAll("img, input, pre, .anchor")) e.remove();
+    const first = [...body.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, td, th")].find((e) => e.textContent.trim());
+    for (const e of first?.querySelectorAll("p, ul, ol, blockquote, table") || []) e.replaceWith(...(e.tagName === "P" ? e.childNodes : []));
+    return first?.innerHTML || "";
   }
   for (const img of body.querySelectorAll("img[src]")) {
     const src = img.getAttribute("src");

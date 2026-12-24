@@ -5,6 +5,7 @@ import { day } from "../lib/format";
 import { roleName } from "../lib/access";
 import { Avatar, Badge, Label, Members, Time, Visibility } from "./bits";
 import { CiIcon } from "./ci";
+import { MarkdownLine } from "./Markdown";
 
 export const ProjectRow = ({ project: p, relative }) => (
   <li className="row">
@@ -17,7 +18,7 @@ export const ProjectRow = ({ project: p, relative }) => (
         {p.archived && <Badge kind="warning">{t("Archived")}</Badge>}
         {p.topics?.map((x) => <Badge key={x}>{x}</Badge>)}
       </div>
-      {p.description && <p className="muted ellipsis">{p.description}</p>}
+      {p.description && <p className="muted ellipsis"><MarkdownLine text={p.description} project={p.path_with_namespace} /></p>}
     </div>
     <div className="row-end muted">
       <span className="icon-line" title={t("Stars")}><FiStar aria-hidden /> {p.star_count}</span>
@@ -32,7 +33,7 @@ export const GroupRow = ({ group: g }) => (
     <Avatar of={g} square size={40} />
     <div className="grow">
       <div className="row-title"><Link to={`/groups/${g.full_path}`}><strong>{g.full_name}</strong></Link><Visibility level={g.visibility} /></div>
-      {g.description && <p className="muted ellipsis">{g.description}</p>}
+      {g.description && <p className="muted ellipsis"><MarkdownLine text={g.description} /></p>}
     </div>
   </li>
 );

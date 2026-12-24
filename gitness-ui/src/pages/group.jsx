@@ -6,6 +6,7 @@ import { useQuery } from "../lib/useApi";
 import { Avatar, Empty, PageHead, Visibility } from "../ui/bits";
 import { Button, Tabs } from "../ui/controls";
 import { ItemList } from "../ui/items";
+import { Markdown } from "../ui/Markdown";
 import { NotificationPicker } from "../ui/notifications";
 import { GroupList, ProjectList } from "./home";
 
@@ -19,7 +20,7 @@ export function Overview({ group, scope, name, level }) {
   return (
     <>
       <div className="project-head"><Avatar of={group} square size={48} /><h1>{group.name} <Visibility level={group.visibility} /></h1><div className="actions">{user && <NotificationPicker path={`/groups/${group.id}`} />}{newGroup}{newProject}</div></div>
-      {group.description && <p>{group.description}</p>}
+      {group.description && <Markdown text={group.description} />}
       <Tabs label={group.name} items={[["projects", t("Projects")], ["subgroups", t("Subgroups")], ["all", t("All projects")]].map(([k, label]) => ({ label, active: tab === k, onClick: () => setQuery({ tab: k, name: "" }) }))} />
       {tab === "subgroups" ? <GroupList path={`${scope}/subgroups`} empty={<Empty title={t("No subgroup yet")} action={newGroup} />} />
         : <ProjectList key={tab} path={`${scope}/projects`} params={{ include_subgroups: tab === "all" }} relative={tab === "projects"} empty={<Empty title={t("No project in this group")} action={newProject} />} />}
