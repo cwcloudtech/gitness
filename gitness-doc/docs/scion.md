@@ -255,7 +255,35 @@ New to git too? There's [a tutorial](./git.md).
 
 ## With the Rust client
 
-Install [CarterT27/scion](https://github.com/CarterT27/scion), then give it the address of the server and a session of 12 hours:
+### Install it
+
+[CarterT27/scion](https://github.com/CarterT27/scion) publishes no binary: you build its client, `scion`, on your computer. It needs Rust and the compiler of Protocol Buffers, `protoc`:
+
+```shell
+# macOS
+brew install rustup protobuf
+export PATH="$(brew --prefix rustup)/bin:$PATH"   # to keep in your ~/.zshrc
+
+# Debian, Ubuntu
+sudo apt install build-essential curl git protobuf-compiler
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+. "$HOME/.cargo/env"
+```
+
+Then the client itself. The build takes a few minutes, and puts `scion` in `~/.cargo/bin`:
+
+```shell
+rustup toolchain install 1.98.0 --profile minimal
+cargo +1.98.0 install --locked --git https://github.com/CarterT27/scion scion-cli
+export PATH="$HOME/.cargo/bin:$PATH"   # to keep in your ~/.zshrc or ~/.bashrc
+scion --help
+```
+
+The same `cargo` command with `--force` updates it, and `cargo uninstall scion-cli` removes it. You only need the client: the server is Gitness.
+
+### Use it
+
+Give it the address of the server and a session of 12 hours:
 
 ```shell
 eval "$(gitness scion token -p team/shop)"
