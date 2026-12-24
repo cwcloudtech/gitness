@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { t } from "../i18n";
 import { Button, Select } from "./controls";
 import { doneText } from "./done";
@@ -50,7 +50,7 @@ export function Field({ name, label, type = "text", value, onChange, options = [
 
 /**
  * A whole form from its description: fields = [{name, label, type, …}], a function of the values when
- * some depend on others. onSubmit may throw: a toast shows its message.
+ * some depend on others. {name, render} puts something else between two fields. onSubmit may throw: a toast shows its message.
  * submit, the label of the button, may be a function of the values too.
  * A green toast tells what was done, unless quiet: `done`, or a sentence from the label of the button.
  */
@@ -69,7 +69,7 @@ export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit
   };
   return (
     <form onSubmit={go} className={inline ? "form-inline" : "form"}>
-      {list.map(({ onChange, ...f }) => <Field key={f.name} {...f} value={form[f.name]} onChange={(v) => { set(f.name, v); onChange?.(v, set, form); }} />)}
+      {list.map(({ onChange, render, ...f }) => render ? <Fragment key={f.name}>{render()}</Fragment> : <Field key={f.name} {...f} value={form[f.name]} onChange={(v) => { set(f.name, v); onChange?.(v, set, form); }} />)}
       {children}
       <div className="actions">
         <Button type="submit" kind={danger ? "danger" : "confirm"} busy={busy}>{label}</Button>

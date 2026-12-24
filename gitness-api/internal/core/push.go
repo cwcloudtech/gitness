@@ -187,6 +187,9 @@ func (a *App) CanUpdateRef(ctx context.Context, p *Project, u *User, level int, 
 	if level < Developer {
 		return InputError("You are not allowed to push code to this project.")
 	}
+	if err := a.Writable(ctx, p.ID); err != nil {
+		return err
+	}
 	switch {
 	case c.IsTag():
 		if !c.Created() && level < Maintainer {
@@ -253,7 +256,10 @@ func (a *App) CanUpdateRef(ctx context.Context, p *Project, u *User, level int, 
 // The rights were checked before.
 func (a *App) WriteRef(ctx context.Context, p *Project, u *User, ref, old, sha string) error {
 	repo := a.Repo(p)
-	var err error
+	err := a.Writable(ctx, p.ID)
+	if err != nil {
+		return err
+	}
 	if p.Scion && strings.HasPrefix(ref, "refs/heads/") {
 		err = a.Scion.Move(ctx, p, u, RefChange{Old: old, New: sha, Ref: ref})
 	} else if strings.Trim(sha, "0") == "" {

@@ -120,7 +120,18 @@ gitness configure      # once: the address of the server and an access token
 gitness project create shop --repository-type scion
 ```
 
-With the API it's the optional `repository_type` of `POST /api/v4/projects`: `git` (by default) or `scion`. It can't be changed later. A project imported by URL can be a scion one: it keeps its commits.
+With the API it's the optional `repository_type` of `POST /api/v4/projects`: `git` (by default) or `scion`. A project imported by URL can be a scion one: it keeps its commits.
+
+### Convert an existing project
+
+An owner of the project changes its type, from git to scion or back, in *Settings > General*, under the visibility. The commits keep their sha, and the issues, the merge requests, the comments and the pipelines stay. It's still risky for the contributors: warn them first.
+
+* **From git to scion**: `git push` is refused from then on, so the contributors push what they have before, then work with a scion client. The scripts and the jobs which push stop working. A branch whose name scion doesn't have, `Feature/A` for example, can only be read: rename it before. The default branch must have a valid name.
+* **From scion to git**: the scion clients stop working on the project, and their working copies are of no more use: the contributors send what they have before, then clone again with git. A change which is on no branch gets its own, `changes/<id>`. The identity of the changes, their revisions and the history of the branches in scion are lost: converting the project back doesn't bring them back.
+
+The server converts the repository in the background, which may take several minutes for a long history. Until the end, the repository is locked: everyone can read it, and nobody can change its branches nor its tags. When the conversion fails, the settings tell why, and the project stays as it was.
+
+With the API: `POST /api/v4/projects/:id/conversion` with the `repository_type`, then `GET` on the same address to follow it.
 
 ## Work with the CLI
 

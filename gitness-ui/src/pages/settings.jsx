@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { t } from "../i18n";
+import { t, tn } from "../i18n";
 import { MAINTAINER, OWNER } from "../lib/access";
 import { api, enc } from "../lib/api";
 import { usePage } from "../lib/page";
 import { useApi, usePaged } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Failure, Loaded, PageHead, Pager, Time } from "../ui/bits";
 import { Action, Button, Modal } from "../ui/controls";
-import { Form, visibilityOptions } from "../ui/form";
+import { Form, repositoryOptions, visibilityOptions } from "../ui/form";
 import { RefPicker } from "../ui/pickers";
 import { Tokens } from "../ui/tokens";
 import { attempt, toast } from "../ui/toast";
@@ -30,6 +30,69 @@ function Dangerous({ title, children, name, submit, onSubmit }) {
               if (form.name !== name) throw new Error(t("It isn't the same name."));
               await onSubmit();
             }} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/** Git or scion, and the conversion from one to the other: a task of the server, which locks the repository. */
+function RepositoryType({ project, scope, reloadProject }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(!!project.repository_converting);
+  const { data: c, setData, error } = useApi(`${scope}/conversion`, undefined, { poll: running && 2000 });
+  const status = c?.status;
+  const was = useRef(status);
+  useEffect(() => {
+    if (!status) return;
+    if (was.current === "running" && status !== "running") {
+      if (status === "success") toast.ok(t("Repository successfully converted"));
+      reloadProject();
+    }
+    was.current = status;
+    setRunning(status === "running");
+  }, [status, reloadProject]);
+  if (error) return <Failure error={error} />;
+  if (!c) return null;
+  const scion = c.target === "scion";
+  const names = { git: "Git", scion: "Scion" };
+  const start = async () => {
+    setBusy(true);
+    await attempt(async () => setData(await api.post(`${scope}/conversion`, { repository_type: c.target })), t("Conversion successfully started"));
+    setBusy(false);
+    setAsking(false);
+  };
+  const frozen = c.read_only_branches;
+  const risks = scion ? [
+    t("git push is refused from then on, for everyone, and for the scripts and the jobs which push. The contributors need a scion client, such as the gitness CLI. Git can still clone and fetch."),
+    t("What the contributors haven't pushed yet must be pushed before."),
+    t("The project can't be synchronized from another instance anymore."),
+    frozen.length > 0 && t("These branches have a name that scion doesn't have, and can only be read: {names}. Rename them before.", { names: frozen.slice(0, 10).join(", ") + (frozen.length > 10 ? "…" : "") }),
+  ] : [
+    t("The scion clients stop working on this project: the contributors must clone it again with git, and what they haven't sent yet must be sent before."),
+    t("The identity of the changes, their revisions and the history of the branches in scion are lost. Converting the project back doesn't bring them back."),
+    c.waiting_changes > 0 && tn(c.waiting_changes, "{n} change which is on no branch gets its own.", "{n} changes which are on no branch get their own."),
+  ];
+  return (
+    <div className="field">
+      <strong>{t("Repository type")}</strong>
+      <div className="danger-line">
+        <div><Badge kind="info">{names[c.repository_type]}</Badge><p className="muted">{running ? t("The conversion to {type} is running. The repository is read-only until the end.", { type: names[c.target] }) : repositoryOptions().find(([k]) => k === c.repository_type)[2]}</p></div>
+        <Button busy={running} disabled={!!c.blocked || project.archived} onClick={() => setAsking(true)}>{scion ? t("Convert to Scion") : t("Convert to Git")}</Button>
+      </div>
+      {running && c.total > 0 && <div className="progress"><div role="progressbar" aria-valuenow={c.done} aria-valuemin={0} aria-valuemax={c.total} aria-label={t("Repository type")}><span style={{ width: `${(100 * c.done) / c.total}%` }} /></div></div>}
+      {c.blocked && <Alert kind="warning">{c.blocked}</Alert>}
+      {status === "failed" && <Alert kind="danger">{t("The conversion to {type} failed: {error}", { type: names[c.target], error: c.error })}</Alert>}
+      {asking && (
+        <Modal title={scion ? t("Convert to Scion") : t("Convert to Git")} onClose={() => setAsking(false)}
+          footer={<><Button onClick={() => setAsking(false)}>{t("Cancel")}</Button><Button kind="danger" busy={busy} onClick={start}>{scion ? t("Convert to Scion") : t("Convert to Git")}</Button></>}>
+          <Alert kind="warning">{t("This is risky for the contributors of the project: warn them first.")}</Alert>
+          <ul>
+            {risks.filter(Boolean).map((x) => <li key={x}>{x}</li>)}
+            <li>{t("Nobody can change the branches nor the tags during the conversion, which may take several minutes for a long history.")}</li>
+          </ul>
+          <p>{t("The commits, the issues, the merge requests, the comments and the pipelines stay.")}</p>
         </Modal>
       )}
     </div>
@@ -63,6 +126,7 @@ export function General({ project, scope, name, level, reloadProject }) {
         <Form onSubmit={save} values={Object.fromEntries([["visibility", project.visibility], ["lfs_enabled", project.lfs_enabled], ["request_access_enabled", project.request_access_enabled], ...features().map(([k]) => [`${k}_access_level`, project[`${k}_access_level`]])])}
           fields={[
             { name: "visibility", label: t("Project visibility"), type: "radio", options: visibilityOptions() },
+            level >= OWNER && { name: "repository_type", render: () => <RepositoryType project={project} scope={scope} reloadProject={reloadProject} /> },
             ...features().map(([k, label]) => ({ name: `${k}_access_level`, label, type: "select", options: access })),
             { name: "lfs_enabled", label: t("Git Large File Storage (LFS)"), type: "checkbox" },
             { name: "request_access_enabled", label: t("Users can request access"), type: "checkbox" },

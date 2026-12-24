@@ -10,6 +10,7 @@ import (
 	"gitness-api/internal/core"
 	"gitness-api/internal/db"
 	"gitness-api/internal/httpx"
+	"gitness-api/internal/scion"
 )
 
 func levelName(n int) string {
@@ -81,7 +82,7 @@ func (s *API) projectView(ctx context.Context, p *Project) M {
 		"ci_config_path": core.Deref(p.CiConfigPath), "ci_default_git_depth": depth, "keep_latest_artifact": p.KeepLatestArtifact, "only_allow_merge_if_pipeline_succeeds": p.OnlyIfPipelineSucceeds,
 		"only_allow_merge_if_all_discussions_are_resolved": p.OnlyIfDiscussionsResolved, "remove_source_branch_after_merge": p.RemoveSourceBranch, "request_access_enabled": p.RequestAccessEnabled, "merge_method": method, "squash_option": squash,
 		"auto_devops_enabled": p.AutoDevops != nil && *p.AutoDevops, "auto_devops_deploy_strategy": strategy, "merge_commit_template": p.MergeCommitTemplate, "squash_commit_template": p.SquashCommitTemplate, "import_status": "none",
-		"repository_type": p.RepositoryType(), "_links": M{"self": api, "issues": api + "/issues", "merge_requests": api + "/merge_requests", "repo_branches": api + "/repository/branches", "labels": api + "/labels", "events": api + "/events", "members": api + "/members"}})
+		"repository_type": p.RepositoryType(), "repository_converting": p.Converting, "_links": M{"self": api, "issues": api + "/issues", "merge_requests": api + "/merge_requests", "repo_branches": api + "/repository/branches", "labels": api + "/labels", "events": api + "/events", "members": api + "/members"}})
 	if p.Scion {
 		m["scion_url"] = s.Cfg.ScionURL
 	}
@@ -583,6 +584,12 @@ func (s *API) updateProject(c *C, p *Project, created bool) error {
 		repo := s.Repo(p.Project)
 		if repo.Ref(ctx, "refs/heads/"+v) == "" {
 			return httpx.Invalid(M{"base": []string{"Could not change HEAD: branch '" + v + "' does not exist"}})
+		}
+		if p.Scion && !scion.ValidRef(v) {
+			return httpx.Invalid(M{"base": []string{"Could not change HEAD: a branch of a scion project has lowercase letters, digits, '.', '_', '-' and '/' only"}})
+		}
+		if err := s.Writable(ctx, p.ID); err != nil {
+			return asHTTP(err)
 		}
 		if err := repo.SetDefaultBranch(ctx, v); err != nil {
 			return err

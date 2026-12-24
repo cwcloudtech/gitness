@@ -33,6 +33,9 @@ func (k *copier) repository(ctx context.Context, p *source, repo gitx.Repo) erro
 	if p.here.Scion {
 		return errors.New("the project is a scion project here: the commits of another instance can't be copied to it")
 	}
+	if err := k.Writable(ctx, p.here.ID); err != nil {
+		return err
+	}
 	if err := k.refs(ctx, p, repo, p.FullPath, false); err != nil {
 		return err
 	}

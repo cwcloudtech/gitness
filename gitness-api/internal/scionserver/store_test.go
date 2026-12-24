@@ -42,7 +42,11 @@ func store(t *testing.T) (*Store, *core.Project) {
 	})
 	for _, table := range []string{"repositories", "objects", "changesets", "refs", "ref_log", "landed"} {
 		exec(`CREATE TABLE ` + schema + `.gitness_scion_` + table + ` (LIKE public.gitness_scion_` + table + ` INCLUDING ALL)`)
+		if table != "repositories" { // a copy doesn't have the foreign keys
+			exec(`ALTER TABLE ` + schema + `.gitness_scion_` + table + ` ADD FOREIGN KEY (project_id) REFERENCES ` + schema + `.gitness_scion_repositories (project_id) ON DELETE CASCADE`)
+		}
 	}
+	exec(`CREATE TABLE ` + schema + `.gitness_conversions (LIKE public.gitness_conversions INCLUDING ALL)`)
 	sep := "?"
 	if strings.Contains(url, "?") {
 		sep = "&"

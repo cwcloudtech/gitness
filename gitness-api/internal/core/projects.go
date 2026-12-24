@@ -165,6 +165,8 @@ type Project struct {
 	OrganizationID            *int64
 	// Scion is a project whose repository follows the scion protocol.
 	Scion bool
+	// Converting: its type is changing, its branches and its tags can't.
+	Converting bool
 }
 
 const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '') path, p.description, r.path full_path, coalesce(r.name, p.name) full_name, p.namespace_id, p.project_namespace_id,
@@ -180,12 +182,13 @@ const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '')
 	(SELECT forked_from_project_id FROM fork_network_members WHERE project_id = p.id LIMIT 1) forked_from_id,
 	ps.squash_option, ps.merge_commit_template, ps.squash_commit_template, ad.enabled auto_devops, ad.deploy_strategy auto_devops_strategy,
 	ARRAY(SELECT t.name FROM project_topics pt JOIN topics t ON t.id = pt.topic_id WHERE pt.project_id = p.id ORDER BY pt.id) topics, p.organization_id,
-	EXISTS (SELECT 1 FROM gitness_scion_repositories sr WHERE sr.project_id = p.id) scion`
+	EXISTS (SELECT 1 FROM gitness_scion_repositories sr WHERE sr.project_id = p.id) AND coalesce(cv.target, '') <> 'scion' scion, cv.target IS NOT NULL converting`
 
 const projectFrom = ` FROM projects p JOIN routes r ON r.source_id = p.id AND r.source_type = 'Project'
 	JOIN namespaces n ON n.id = p.namespace_id JOIN routes nr ON nr.source_id = n.id AND nr.source_type = 'Namespace'
 	LEFT JOIN project_features f ON f.project_id = p.id LEFT JOIN project_ci_cd_settings cs ON cs.project_id = p.id
-	LEFT JOIN project_settings ps ON ps.project_id = p.id LEFT JOIN project_auto_devops ad ON ad.project_id = p.id `
+	LEFT JOIN project_settings ps ON ps.project_id = p.id LEFT JOIN project_auto_devops ad ON ad.project_id = p.id
+	LEFT JOIN gitness_conversions cv ON cv.project_id = p.id AND cv.status = 'running' `
 
 // Projects lists projects.
 func (a *App) Projects(ctx context.Context, w *Where, tail string) ([]Project, error) {

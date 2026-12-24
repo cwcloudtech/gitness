@@ -1127,6 +1127,9 @@ func first(l ...string) string {
 
 func (s *API) acceptMerge(c *C, p *Project, m *mergeRequest) error {
 	ctx := c.R.Context()
+	if p.User != nil && p.Converting {
+		return httpx.Forbidden(string(core.ErrConverting))
+	}
 	if p.User == nil || !s.canMerge(ctx, p, m) {
 		return httpx.Unauthorized()
 	}

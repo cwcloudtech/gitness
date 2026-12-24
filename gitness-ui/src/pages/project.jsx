@@ -108,6 +108,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
         </div>
       </div>
       {project.archived && <Alert kind="warning">{t("This project is archived: it's read-only.")}</Alert>}
+      {project.repository_converting && <Alert kind="info">{t("The repository is being converted: it's read-only until the end.")}</Alert>}
       {project.forked_from_project && <p className="muted">{t("Forked from")} <Link to={`/${project.forked_from_project.path_with_namespace}`}>{project.forked_from_project.name_with_namespace}</Link></p>}
       {project.description && <Markdown text={project.description} context={{ project: name, projectId: project.id, ref }} />}
       {project.topics?.length > 0 && <p className="badges">{project.topics.map((x) => <Badge key={x}>{x}</Badge>)}</p>}

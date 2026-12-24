@@ -250,6 +250,11 @@ func (x *rpc) writer(ctx context.Context) (*Session, *Repo, error) {
 	if c.Project.Archived {
 		return nil, nil, scion.Errorf(scion.PermissionDenied, "the project is archived: it's read-only")
 	}
+	if err := x.s.Writable(ctx, c.Project.ID); err == core.ErrConverting {
+		return nil, nil, scion.Errorf(scion.PermissionDenied, "the repository is being converted: it's read-only until the end")
+	} else if err != nil {
+		return nil, nil, err
+	}
 	return c, r, nil
 }
 

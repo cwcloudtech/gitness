@@ -120,7 +120,18 @@ gitness configure      # une fois : l'adresse du serveur et un token d'accès
 gitness project create shop --repository-type scion
 ```
 
-Avec l'API, c'est le `repository_type` optionnel de `POST /api/v4/projects` : `git` (par défaut) ou `scion`. Il ne peut plus être changé ensuite. Un projet importé par URL peut être de type scion : il garde ses commits.
+Avec l'API, c'est le `repository_type` optionnel de `POST /api/v4/projects` : `git` (par défaut) ou `scion`. Un projet importé par URL peut être de type scion : il garde ses commits.
+
+### Convertir un projet existant
+
+Un propriétaire du projet change son type, de git à scion ou l'inverse, dans *Paramètres > Général*, sous la visibilité. Les commits gardent leur sha, et les tickets, les merge requests, les commentaires et les pipelines restent. C'est quand même risqué pour les contributeurs : prévenez-les d'abord.
+
+* **De git à scion** : `git push` est ensuite refusé, donc les contributeurs poussent avant ce qu'ils ont, puis travaillent avec un client scion. Les scripts et les jobs qui poussent ne marchent plus. Une branche dont scion n'accepte pas le nom, `Feature/A` par exemple, ne peut plus qu'être lue : renommez-la avant. La branche par défaut doit avoir un nom valide.
+* **De scion à git** : les clients scion ne marchent plus sur le projet, et leurs copies de travail ne servent plus : les contributeurs envoient avant ce qu'ils ont, puis clonent à nouveau avec git. Un changement qui n'est sur aucune branche reçoit la sienne, `changes/<id>`. L'identité des changements, leurs révisions et l'historique des branches dans scion sont perdus : reconvertir le projet ne les ramène pas.
+
+Le serveur convertit le dépôt en arrière-plan, ce qui peut prendre plusieurs minutes pour un long historique. Jusqu'à la fin, le dépôt est verrouillé : tout le monde peut le lire, et personne ne peut modifier ses branches ni ses tags. Si la conversion échoue, les paramètres disent pourquoi, et le projet reste comme il était.
+
+Avec l'API : `POST /api/v4/projects/:id/conversion` avec le `repository_type`, puis `GET` sur la même adresse pour la suivre.
 
 ## Travailler avec la CLI
 

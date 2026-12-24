@@ -142,6 +142,7 @@ Project
   description string? Description, in Markdown
   empty_repo boolean
   repository_type git|scion Type of the repository = git
+  repository_converting boolean Its type is changing: its branches and its tags are read-only
   scion_url string? Address for the scion clients, for a scion project
   environments_access_level string
   forking_access_level string
@@ -1300,6 +1301,19 @@ ScionChange
 ScionBranch
   branch string = changes/3f0a9c1d2e4b
   commit_id string
+
+Conversion
+  repository_type git|scion The type now = git
+  target git|scion The type of the conversion which is running, or of the next one = scion
+  status none|running|success|failed The last conversion
+  error string? Why it failed
+  total integer Commits to convert, towards scion
+  done integer Commits already converted
+  started_at datetime?
+  finished_at datetime?
+  blocked string? Why it can't be converted
+  read_only_branches string[] The branches whose name scion doesn't have: they could only be read
+  waiting_changes integer The changes on no branch, which would get theirs in git
 
 ScionToken
   token string
