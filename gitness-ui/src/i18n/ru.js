@@ -1086,6 +1086,8 @@ export default {
   "Reads your profile.": "Читает ваш профиль.",
   "Reads everything through the API.": "Читает всё через API.",
   "Clones and pulls over HTTP.": "Клонирует и получает код по HTTP.",
+  "AI agent temporary token": "Временный токен ИИ-агента",
+  "Made by the assistant for one answer, and revoked at its end. Revoke it to stop the assistant now.": "Создан ассистентом для одного ответа и отзывается по его окончании. Отзовите его, чтобы сразу остановить ассистента.",
   "Backs up the instance, and nothing else.": "Создаёт резервные копии экземпляра, и ничего больше.",
   "Clones, pulls and pushes over HTTP.": "Клонирует, получает и отправляет код по HTTP.",
   "Pulls the container images.": "Скачивает образы контейнеров.",

@@ -23,6 +23,15 @@ Ask it for example “the last 10 commits of Alice”, whatever the project, or 
 
 It has its own page, *Your work > AI assistant*, and a round button at the bottom of every page as soon as you have a subscription, yours or a shared one. A conversation started there goes on in the page.
 
+### Its token
+
+The assistant never gets your session nor your own token. For each question, Gitness makes a token named `ai-agent-` and 6 characters, and revokes it as soon as the answer is there, even after an error or when you leave the page. The MCP server does the same for each call.
+
+- It has your rights at most: from a token with the `read_api` scope, it can only read.
+- It can reach neither the credentials (tokens, keys, CI variables, webhooks) nor git.
+- During the answer, it's in *User settings > Access tokens*, with a badge. Revoke it there to stop the assistant at once.
+- If Gitness stops before revoking it, it ends by itself after `GITNESS_AI_TOKEN_TTL_MINUTES`.
+
 | Variable | Default | |
 |---|---|---|
 | `GITNESS_AI_TOKEN_TTL_MINUTES` | `120` | Life of the token which the assistant uses for a question |

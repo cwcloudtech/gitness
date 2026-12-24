@@ -23,6 +23,15 @@ Demandez-lui par exemple « les 10 derniers commits d'Alice », quel que soit le
 
 Il a sa page, *Votre travail > Assistant IA*, et un bouton rond en bas de chaque page dès que vous avez un abonnement, le vôtre ou un abonnement partagé. Une conversation commencée là continue dans la page.
 
+### Son jeton
+
+L'assistant ne reçoit jamais votre session ni votre propre jeton. Pour chaque question, Gitness crée un jeton nommé `ai-agent-` suivi de 6 caractères, et le révoque dès que la réponse est là, même après une erreur ou si vous quittez la page. Le serveur MCP fait de même à chaque appel.
+
+- Il a au plus vos droits : à partir d'un jeton avec le scope `read_api`, il ne peut que lire.
+- Il n'atteint ni les secrets (jetons, clés, variables de CI, webhooks) ni git.
+- Pendant la réponse, il est dans *Paramètres utilisateur > Jetons d'accès*, avec un badge. Révoquez-le là pour arrêter l'assistant tout de suite.
+- Si Gitness s'arrête avant de le révoquer, il expire tout seul après `GITNESS_AI_TOKEN_TTL_MINUTES`.
+
 | Variable | Défaut | |
 |---|---|---|
 | `GITNESS_AI_TOKEN_TTL_MINUTES` | `120` | Durée de vie du jeton que l'assistant utilise pour une question |

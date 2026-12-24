@@ -76,6 +76,7 @@ AccessToken
   created_at datetime Creation = 2026-12-23T15:47:15.274Z
   description string? Description, in Markdown
   expires_at date? End of validity, none by default
+  ends_at datetime? Exact end of a temporary token: the assistant's, or the AI prompt's
   last_used_at datetime?
   revoked boolean
   scopes string[]

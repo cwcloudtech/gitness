@@ -467,7 +467,8 @@ func views[T, V any](list []T, f func(T) V) []V {
 
 func tokenView(t core.Token) M {
 	return M{"id": t.ID, "name": t.Name, "description": t.Description, "revoked": t.Revoked, "created_at": httpx.Time(t.CreatedAt), "scopes": t.ScopeList(), "user_id": t.UserID,
-		"last_used_at": httpx.Time(t.LastUsedAt), "active": !t.Revoked && (t.ExpiresAt == nil || t.ExpiresAt.After(time.Now())), "expires_at": httpx.Date(t.ExpiresAt)}
+		"last_used_at": httpx.Time(t.LastUsedAt), "active": !t.Revoked && (t.ExpiresAt == nil || t.ExpiresAt.After(time.Now())) && (t.EndsAt == nil || t.EndsAt.After(time.Now())),
+		"expires_at": httpx.Date(t.ExpiresAt), "ends_at": httpx.Time(t.EndsAt)}
 }
 
 // newToken creates a token from the parameters: without expires_at it never expires.

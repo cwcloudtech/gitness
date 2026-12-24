@@ -1086,6 +1086,8 @@ export default {
   "Reads your profile.": "Liest Ihr Profil.",
   "Reads everything through the API.": "Liest alles über die API.",
   "Clones and pulls over HTTP.": "Klont und pullt über HTTP.",
+  "AI agent temporary token": "Temporäres Token des KI-Agenten",
+  "Made by the assistant for one answer, and revoked at its end. Revoke it to stop the assistant now.": "Vom Assistenten für eine einzige Antwort erstellt und danach widerrufen. Widerrufen Sie es, um den Assistenten sofort zu stoppen.",
   "Backs up the instance, and nothing else.": "Sichert die Instanz, und sonst nichts.",
   "Clones, pulls and pushes over HTTP.": "Klont, pullt und pusht über HTTP.",
   "Pulls the container images.": "Pullt die Container-Images.",

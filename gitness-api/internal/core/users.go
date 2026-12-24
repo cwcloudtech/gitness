@@ -341,9 +341,11 @@ type Token struct {
 	ExpiresAt   *time.Time
 	LastUsedAt  *time.Time
 	CreatedAt   *time.Time
+	EndsAt      *time.Time // of a temporary token, to the second
 }
 
-const tokenColumns = `id, user_id, name, description, coalesce(scopes, '') scopes, coalesce(revoked, false) revoked, expires_at, last_used_at, created_at` // #nosec G101 -- names of columns
+const tokenColumns = `id, user_id, name, description, coalesce(scopes, '') scopes, coalesce(revoked, false) revoked, expires_at, last_used_at, created_at,
+	(SELECT e.expires_at FROM gitness_token_expirations e WHERE e.token_id = personal_access_tokens.id) ends_at` // #nosec G101 -- names of columns
 
 // ScopeList reads the YAML array of the scopes.
 func (t *Token) ScopeList() []string { return yamlList(t.Scopes) }

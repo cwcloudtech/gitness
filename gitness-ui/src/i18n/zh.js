@@ -1086,6 +1086,8 @@ export default {
   "Reads your profile.": "读取您的个人资料。",
   "Reads everything through the API.": "通过 API 读取所有内容。",
   "Clones and pulls over HTTP.": "通过 HTTP 克隆和拉取。",
+  "AI agent temporary token": "AI 代理临时令牌",
+  "Made by the assistant for one answer, and revoked at its end. Revoke it to stop the assistant now.": "由助手为单次回答创建，并在回答结束时撤销。撤销它可立即停止助手。",
   "Backs up the instance, and nothing else.": "仅用于备份实例。",
   "Clones, pulls and pushes over HTTP.": "通过 HTTP 克隆、拉取和推送。",
   "Pulls the container images.": "拉取容器镜像。",
