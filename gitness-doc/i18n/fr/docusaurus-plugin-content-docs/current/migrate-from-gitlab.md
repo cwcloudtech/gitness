@@ -8,6 +8,8 @@ tags:
 
 Gitness utilise le schéma de base de données et les dossiers de GitLab lui-même. Il n'y a ni export ni import : vous restaurez un dump de la base, vous montez le dossier de la machine dans le conteneur, et vous démarrez.
 
+Sans accès à sa machine, ou pour une partie de ses groupes seulement, [copiez-le avec son API](./synchronize.md).
+
 À la fin, les utilisateurs, mots de passe, jetons d'accès personnels, clés SSH, projets, tickets, merge requests, variables de CI et pipelines sont les mêmes, aux mêmes adresses.
 
 ## À vérifier d'abord

@@ -262,10 +262,10 @@ func (s *Server) begin(t *target, u *core.User) (env []string, end func()) {
 }
 
 func (s *Server) args(service string, extra ...string) []string {
-	args := []string{"-c", "uploadpack.allowFilter=true", "-c", "uploadpack.allowAnySHA1InWant=true", "-c", "transfer.hideRefs=refs/keep-around", "-c", "transfer.hideRefs=refs/tmp"}
+	args := []string{"-c", "uploadpack.allowFilter=true", "-c", "uploadpack.allowAnySHA1InWant=true", "-c", "transfer.hideRefs=refs/keep-around", "-c", "transfer.hideRefs=refs/sync", "-c", "transfer.hideRefs=refs/tmp"}
 	if service == "receive-pack" {
 		args = []string{"-c", "core.hooksPath=" + s.App.HooksDir, "-c", "receive.advertisePushOptions=true", "-c", "receive.fsckObjects=false", "-c", "receive.denyDeleteCurrent=ignore",
-			"-c", "receive.denyNonFastForwards=false", "-c", "transfer.hideRefs=refs/merge-requests", "-c", "transfer.hideRefs=refs/pipelines", "-c", "transfer.hideRefs=refs/keep-around", "-c", "transfer.hideRefs=refs/tmp"}
+			"-c", "receive.denyNonFastForwards=false", "-c", "transfer.hideRefs=refs/merge-requests", "-c", "transfer.hideRefs=refs/pipelines", "-c", "transfer.hideRefs=refs/keep-around", "-c", "transfer.hideRefs=refs/sync", "-c", "transfer.hideRefs=refs/tmp"}
 	}
 	return append(append(args, service), extra...)
 }

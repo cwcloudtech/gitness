@@ -73,7 +73,7 @@ func (s *API) redirect(c *C, path string, q url.Values) error {
 		path += "?" + q.Encode()
 	}
 	c.W.Header().Set("Cache-Control", "no-store")
-	http.Redirect(c.W, c.R, s.Cfg.ExternalURL+path, http.StatusFound)
+	http.Redirect(c.W, c.R, s.Cfg.ExternalURL+path, http.StatusFound) // #nosec G710 -- a path of this site: see localPath
 	return nil
 }
 

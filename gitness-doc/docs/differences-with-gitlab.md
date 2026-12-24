@@ -21,7 +21,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 | GraphQL API | |
 | Terraform states, Kubernetes agents, feature flags, error tracking | |
 | Service desk, incoming e-mails | |
-| Import of projects from other forges | |
+| Import of projects from GitHub, Bitbucket and others | [GitLab and Gitness](./synchronize.md) are copied |
 | File locks of Git LFS | LFS itself works |
 | Features of the paid editions (epics, approval rules, security scanners' dashboards…) | |
 | Duo and the other AI features | Gitness has [its own](#more-than-gitlab-ce-for-the-ai-agents) |

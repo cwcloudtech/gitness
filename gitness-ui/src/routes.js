@@ -24,6 +24,7 @@ const deploy = from(() => import("./pages/deploy"));
 const members = from(() => import("./pages/members"));
 const settings = from(() => import("./pages/settings"));
 const ci = from(() => import("./pages/ci-settings"));
+const remotes = from(() => import("./pages/remotes"));
 const integrations = from(() => import("./pages/integrations"));
 const wiki = from(() => import("./pages/wiki"));
 const group = from(() => import("./pages/group"));
@@ -86,6 +87,7 @@ export const rootRoutes = [
   ["/admin/runners/*", admin("Runners"), { menu: "admin" }],
   ["/admin/ips", audit("Ips"), { menu: "admin" }],
   ["/admin/audit", audit("Audit"), { menu: "admin" }],
+  ["/admin/synchronization", remotes("Remotes"), { menu: "admin" }],
   ["/admin/mail", mail("Mail"), { menu: "admin" }],
   ["/admin/application_settings/integrations/*", integrations("InstanceIntegrations"), { menu: "admin" }],
   ["/admin/application_settings/*", admin("InstanceCi"), { menu: "admin" }],

@@ -296,7 +296,16 @@ func (s *API) UserRoutes() {
 				s.Notify(fmt.Sprintf(":lock: account %s, user = %s", state, u.Username))
 			}
 			if u.State == "blocked_pending_approval" && state == "active" {
-				s.accountMail(c.R.Context(), u.ID, mailApproved, "")
+				// Nobody chose the password of an account which an import made.
+				first, err := core.One[bool](c.R.Context(), s.Pool, `SELECT coalesce(password_automatically_set, false) AND NOT EXISTS (SELECT 1 FROM identities WHERE user_id = $1) FROM users WHERE id = $1`, u.ID)
+				if err != nil {
+					return err
+				}
+				kind := mailApproved
+				if first {
+					kind = mailWelcome
+				}
+				s.accountMail(c.R.Context(), u.ID, kind, "")
 			}
 			return c.Created(true)
 		}))

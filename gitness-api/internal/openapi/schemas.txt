@@ -1167,6 +1167,47 @@ Backup
   created_at datetime
   finished_at datetime?
 
+Remote
+  id integer = 1
+  name string = gitlab.example.com
+  url string = https://gitlab.example.com
+  group string Only this group, empty for all that the token sees = acme/tools
+  verify_tls boolean = true
+  send_mails boolean = true
+  created_at datetime
+  updated_at datetime
+  conflicts integer Branches and tags changed on both sides since the last import = 0
+  last_import RemoteImport?
+
+RemoteConflict
+  id integer = 1
+  project object Its id, path_with_namespace and web_url
+  kind branch|tag|wiki = branch
+  name string = main
+  here RemoteSide
+  there RemoteSide
+  most_recent here|there The side of the last commit = there
+  merge_request object? The open one which brings the other version: its iid and web_url
+
+RemoteSide
+  sha string = 1f0a3c5d7e9b2a4c6d8f0a1b3c5d7e9f1a2b4c6d
+  commits integer Commits which the other side doesn't have = 2
+  title string? Its last commit = Fix the build
+  author_name string? = Ann Martin
+  committed_date datetime?
+
+RemoteImport
+  id integer = 1
+  status running|success|failed|stopped = running
+  admin boolean Whether the token is an administrator's: it gives the accounts
+  current string What is being copied = acme/tools/website
+  steps object By kind (users, groups, projects, boards, issues, merge_requests, releases): total, done, created, updated, failed
+  problems string[] What couldn't be copied. The next import tries it again
+  error string? Why it failed
+  user_id integer? Who asked for it
+  created_at datetime
+  finished_at datetime?
+
 Storage
   files StorageFiles[]
   move FileMove? The last one

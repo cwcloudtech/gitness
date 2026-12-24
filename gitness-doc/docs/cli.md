@@ -63,6 +63,7 @@ gitness admin runner create --description shared --run-untagged
 gitness admin settings update --signup-enabled=false --require-mfa
 gitness admin backup create
 gitness admin storage show
+gitness admin remote import 1
 ```
 
 ## AI

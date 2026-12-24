@@ -28,6 +28,7 @@ const (
 	jobPoll     = time.Second
 	jobMaxDelay = 10 * time.Minute
 	slowWorkers = 3
+	longWorkers = 2
 )
 
 // Task is the content of a job. The user and the project are read again when it runs.
@@ -71,7 +72,7 @@ func (e Final) Unwrap() error { return e.Err }
 
 type shared struct {
 	workers map[string]Worker
-	slow    map[string]bool
+	pools   map[string]int // the workers of a kind which doesn't share the ones of the others
 	every   []periodic
 	kick    chan struct{}
 	name    string
@@ -85,7 +86,7 @@ type periodic struct {
 
 func newShared() shared {
 	host, _ := os.Hostname()
-	return shared{workers: map[string]Worker{}, slow: map[string]bool{}, kick: make(chan struct{}, 1), name: host + "-" + token()[:8]}
+	return shared{workers: map[string]Worker{}, pools: map[string]int{}, kick: make(chan struct{}, 1), name: host + "-" + token()[:8]}
 }
 
 func token() string {
@@ -101,7 +102,13 @@ func (a *App) Handle(kind string, w Worker) { a.jobs.workers[kind] = w }
 // so that a silent one doesn't hold the pipelines.
 func (a *App) HandleSlow(kind string, w Worker) {
 	a.Handle(kind, w)
-	a.jobs.slow[kind] = true
+	a.jobs.pools[kind] = slowWorkers
+}
+
+// HandleLong is Handle for the jobs which may last for hours: neither the pipelines nor the webhooks wait for them.
+func (a *App) HandleLong(kind string, w Worker) {
+	a.Handle(kind, w)
+	a.jobs.pools[kind] = longWorkers
 }
 
 // Every runs a task at an interval, on one instance at a time. To call before Work.
@@ -165,17 +172,17 @@ func (a *App) Work(ctx context.Context, workers int) {
 		wg.Add(1)
 		go func() { defer wg.Done(); a.repeat(ctx, p) }()
 	}
-	fast, slow := []string{}, []string{}
+	fast, pools := []string{}, map[int][]string{}
 	for k := range a.jobs.workers {
-		if a.jobs.slow[k] {
-			slow = append(slow, k)
+		if n := a.jobs.pools[k]; n > 0 {
+			pools[n] = append(pools[n], k)
 		} else {
 			fast = append(fast, k)
 		}
 	}
-	if len(slow) > 0 {
+	for n, kinds := range pools {
 		wg.Add(1)
-		go func() { defer wg.Done(); a.workOn(ctx, slow, slowWorkers, nil) }()
+		go func() { defer wg.Done(); a.workOn(ctx, kinds, n, nil) }()
 	}
 	a.workOn(ctx, fast, workers, a.jobs.kick)
 	wg.Wait()

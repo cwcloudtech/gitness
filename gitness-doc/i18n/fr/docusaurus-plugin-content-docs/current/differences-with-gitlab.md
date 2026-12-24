@@ -21,7 +21,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 | API GraphQL | |
 | États Terraform, agents Kubernetes, feature flags, suivi d'erreurs | |
 | Service desk, e-mails entrants | |
-| Import de projets depuis d'autres forges | |
+| Import de projets depuis GitHub, Bitbucket et d'autres | [GitLab et Gitness](./synchronize.md) se copient |
 | Verrous de fichiers de Git LFS | LFS lui-même marche |
 | Fonctions des éditions payantes (epics, règles d'approbation, tableaux de bord de sécurité…) | |
 | Duo et les autres fonctions d'IA | Gitness a [les siennes](#plus-que-gitlab-ce-pour-les-agents-ia) |

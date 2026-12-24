@@ -17,7 +17,7 @@ Gitness n'a aucun fichier de configuration : tout est dans des variables d'envir
 | `GITNESS_ROOT_USERNAME`, `GITNESS_ROOT_EMAIL`, `GITNESS_ROOT_PASSWORD` | `root`, `admin@example.com`, tiré au sort et écrit dans les logs | Le premier administrateur, seulement s'il n'y en a toujours aucun |
 | `GITNESS_SIGNUP_ENABLED` | vide | `true` ou `false` permet ou non à n'importe qui de créer un compte. Vide : le réglage de l'administration |
 | `GITNESS_SESSION_TTL_HOURS` | `336` | Durée de vie d'une session |
-| `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Permet aux webhooks d'atteindre le réseau local |
+| `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Permet aux webhooks et à la [synchronisation](./synchronize.md) d'atteindre le réseau local |
 | `GITNESS_REGISTRY` | aucun | Adresse de votre registre de conteneurs, donnée aux jobs dans `CI_REGISTRY` |
 | `GITNESS_CORS_ALLOWED_ORIGINS` | aucun | Autres sites dont les pages peuvent appeler l'API, séparés par des virgules |
 | `GITNESS_TRUSTED_PROXY` | aucun | Reverse proxys qui joignent directement l'API et dont l'en-tête `X-Real-Ip` est cru, séparés par des virgules. Les réseaux privés le sont toujours |

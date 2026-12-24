@@ -17,7 +17,7 @@ Gitness has no configuration file: everything is in environment variables. Those
 | `GITNESS_ROOT_USERNAME`, `GITNESS_ROOT_EMAIL`, `GITNESS_ROOT_PASSWORD` | `root`, `admin@example.com`, drawn at random and written in the logs | The first administrator, only if there still isn't any |
 | `GITNESS_SIGNUP_ENABLED` | empty | `true` or `false` lets or not anyone create an account. Empty: the setting of the administration |
 | `GITNESS_SESSION_TTL_HOURS` | `336` | Life of a session |
-| `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Lets the webhooks reach the local network |
+| `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Lets the webhooks and the [synchronization](./synchronize.md) reach the local network |
 | `GITNESS_REGISTRY` | none | Address of your container registry, given to the jobs as `CI_REGISTRY` |
 | `GITNESS_CORS_ALLOWED_ORIGINS` | none | Other sites whose pages may call the API, separated by commas |
 | `GITNESS_TRUSTED_PROXY` | none | Reverse proxies which reach the API directly and whose `X-Real-Ip` is trusted, separated by commas. The private networks always are |

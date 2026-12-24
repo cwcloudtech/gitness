@@ -95,6 +95,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.AuditRoutes()
 	a.BackupRoutes()
 	a.StorageRoutes()
+	a.RemoteRoutes()
 	app.OnPush = append(app.OnPush, a.MergesAfterPush)
 	app.Hook = a.SendHooks
 	a.Jobs()

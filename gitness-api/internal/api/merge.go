@@ -355,23 +355,35 @@ func (s *API) refreshDiff(ctx context.Context, p *core.Project, m *mergeRequest)
 	if start == "" {
 		return 0, nil
 	}
-	base := repo.MergeBase(ctx, start, head)
 	old := core.Deref(m.HeadSHA)
 	if old == head && core.Deref(m.StartSHA) == start {
 		return 0, nil
 	}
+	if err := s.saveDiff(ctx, p, m, repo.MergeBase(ctx, start, head), start, head); err != nil {
+		return 0, err
+	}
+	fresh := 0
+	if old != "" && old != head {
+		fresh = repo.Count(ctx, old+".."+head)
+	}
+	return fresh, nil
+}
+
+// saveDiff records a version of a merge request.
+func (s *API) saveDiff(ctx context.Context, p *core.Project, m *mergeRequest, base, start, head string) error {
+	repo, old := s.Repo(p), core.Deref(m.HeadSHA)
 	diffs, err := repo.Diff(ctx, base, head)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	commits := repo.Count(ctx, start+".."+head)
 	// Git would drop the replaced versions otherwise.
 	if err := repo.UpdateRef(ctx, "refs/keep-around/"+head, head, ""); err != nil {
-		return 0, err
+		return err
 	}
 	list, err := repo.Log(ctx, start+".."+head, gitx.LogOptions{Limit: 5000})
 	if err != nil {
-		return 0, err
+		return err
 	}
 	shas, order := make([]string, len(list)), make([]int, len(list))
 	authored, committed, texts := make([]time.Time, len(list)), make([]time.Time, len(list)), make([]string, len(list))
@@ -404,14 +416,10 @@ func (s *API) refreshDiff(ctx context.Context, p *core.Project, m *mergeRequest)
 		return err
 	})
 	if err != nil {
-		return 0, err
-	}
-	fresh := 0
-	if old != "" && old != head {
-		fresh = repo.Count(ctx, old+".."+head)
+		return err
 	}
 	m.BaseSHA, m.StartSHA, m.HeadSHA, m.FilesCount, m.MergeStatus = &base, &start, &head, core.Ptr(int16(min(len(diffs), 32767))), "unchecked"
-	return fresh, nil
+	return nil
 }
 
 // MergesAfterPush refreshes the merge requests of a branch which has moved.

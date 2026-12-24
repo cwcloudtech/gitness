@@ -371,6 +371,17 @@ type NewProject struct {
 	CIConfigPath            string
 }
 
+// LinkFork writes that a project is a fork of another, and gives it the LFS objects which its commits need.
+func LinkFork(ctx context.Context, tx pgx.Tx, id, origin int64) error {
+	batch := &pgx.Batch{}
+	batch.Queue(`INSERT INTO fork_networks (root_project_id, organization_id) SELECT $1::bigint, 1 WHERE NOT EXISTS (SELECT 1 FROM fork_network_members WHERE project_id = $1)`, origin)
+	batch.Queue(`INSERT INTO fork_network_members (fork_network_id, project_id) SELECT id, root_project_id FROM fork_networks WHERE root_project_id = $1 ON CONFLICT DO NOTHING`, origin)
+	batch.Queue(`INSERT INTO fork_network_members (fork_network_id, project_id, forked_from_project_id) SELECT fork_network_id, $1, $2::bigint FROM fork_network_members WHERE project_id = $2 LIMIT 1`, id, origin)
+	batch.Queue(`INSERT INTO lfs_objects_projects (lfs_object_id, project_id, oid, created_at, updated_at) SELECT DISTINCT o.lfs_object_id, $1::bigint, o.oid, now(), now() FROM lfs_objects_projects o
+		WHERE o.project_id = $2 AND NOT EXISTS (SELECT 1 FROM lfs_objects_projects WHERE lfs_object_id = o.lfs_object_id AND project_id = $1)`, id, origin)
+	return tx.SendBatch(ctx, batch).Close()
+}
+
 // CreateProject creates the project and its repository.
 func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Project, error) {
 	if n.Path == "" {
@@ -413,13 +424,13 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		batch.Queue(`INSERT INTO project_settings (project_id, created_at, updated_at) VALUES ($1, $2, $2) ON CONFLICT DO NOTHING`, id, now)
 		batch.Queue(`INSERT INTO project_ci_cd_settings (project_id, default_git_depth) VALUES ($1, 20) ON CONFLICT DO NOTHING`, id)
 		batch.Queue(`INSERT INTO project_statistics (project_id, namespace_id, created_at, updated_at) VALUES ($1, $2, $3, $3) ON CONFLICT DO NOTHING`, id, n.Namespace.ID, now)
-		if n.ForkedFrom != nil {
-			batch.Queue(`INSERT INTO fork_networks (root_project_id, organization_id) SELECT $1::bigint, 1 WHERE NOT EXISTS (SELECT 1 FROM fork_network_members WHERE project_id = $1)`, n.ForkedFrom.ID)
-			batch.Queue(`INSERT INTO fork_network_members (fork_network_id, project_id) SELECT id, root_project_id FROM fork_networks WHERE root_project_id = $1 ON CONFLICT DO NOTHING`, n.ForkedFrom.ID)
-			batch.Queue(`INSERT INTO fork_network_members (fork_network_id, project_id, forked_from_project_id) SELECT fork_network_id, $1, $2::bigint FROM fork_network_members WHERE project_id = $2 LIMIT 1`, id, n.ForkedFrom.ID)
-		}
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err
+		}
+		if n.ForkedFrom != nil {
+			if err := LinkFork(ctx, tx, id, n.ForkedFrom.ID); err != nil {
+				return err
+			}
 		}
 		level := Maintainer
 		if n.Namespace.Type != "Group" {
