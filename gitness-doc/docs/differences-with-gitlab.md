@@ -24,7 +24,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 | Import of projects from other forges | |
 | File locks of Git LFS | LFS itself works |
 | Features of the paid editions (epics, approval rules, security scanners' dashboards…) | |
-| Duo and the other AI features | Gitness has [its own assistant](./ai.md) |
+| Duo and the other AI features | Gitness has [its own](#more-than-gitlab-ce-for-the-ai-agents) |
 
 ## Different
 
@@ -35,6 +35,16 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 - **Background jobs** are in PostgreSQL. There is no Redis, no Sidekiq and no Gitaly.
 - **Object storage**: one [S3 storage](./configuration.md#object-storage) for the uploads, the LFS objects, the artifacts, the logs and the backups. The files always go through the API, never by an address of the bucket. The git repositories stay on the disk, as in GitLab.
 - **Configuration** is in environment variables. The settings of `/etc/gitlab/gitlab.rb` aren't read, the ones of the administration are.
+
+## More than GitLab CE for the AI agents
+
+GitLab's assistant, its agents and the skills which they read need a paid edition (Premium or Ultimate). The Community Edition has an MCP server, since 19.2. Gitness has all of this under the MIT license:
+
+- an [assistant](./ai.md#the-assistant) in the interface, with the provider of your choice and your own subscription, which asks before it changes anything;
+- a [token](./ai.md#its-token) made for each question, with your rights at most, revoked with the answer;
+- an [MCP server](./ai.md#mcp-server) for your own AI client, which takes a personal access token;
+- [skills](./skills.md) in the repositories, which all the coding agents find, and which the groups give to their new projects;
+- an [agent and an MCP server on the command line](./cli.md#ai).
 
 ## CI/CD
 

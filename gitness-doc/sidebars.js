@@ -5,7 +5,7 @@ export default {
   doc: [
     'README',
     category('Install and run', 'installation', 'migrate-from-gitlab', 'configuration', 'sign-in', 'emails', 'scaling', 'observability', 'audit', 'backup'),
-    category('Use', 'shortcuts', 'ci-cd', 'runners', 'cli', 'api', 'ai'),
+    category('Use', 'shortcuts', 'ci-cd', 'runners', 'cli', 'api', 'ai', 'skills'),
     'differences-with-gitlab',
     'benchmark',
     'contact',

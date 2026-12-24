@@ -7,7 +7,9 @@ tags:
 
 # AI assistant and MCP server
 
-There is no AI in Gitness without a subscription that you bring. GitLab's AI features (Duo) are not included.
+Gitness is made for the AI agents as much as for people: an assistant with its own temporary token, an MCP server, [skills](./skills.md) which any coding agent finds in the repositories, and an [agent on the command line](./cli.md#ai). All of it is open source and works with the provider of your choice.
+
+GitLab's AI features (Duo) are not included. The assistant needs a subscription that you bring. The skills and the MCP server need none.
 
 ## Subscriptions
 
@@ -19,7 +21,7 @@ A subscription can be shared with a user or a whole group, its sub-groups includ
 
 It answers from what you can see in Gitness, since it calls the API with your own rights. It asks you before it changes anything.
 
-Ask it for example “the last 10 commits of Alice”, whatever the project, or “who is the biggest contributor of group/project?”.
+Ask it for example “the last 10 commits of Alice”, whatever the project, or “who is the biggest contributor of group/project?”. It follows the [skills](./skills.md) of the project, and can write new ones.
 
 It has its own page, *Your work > AI assistant*, and a round button at the bottom of every page as soon as you have a subscription, yours or a shared one. A conversation started there goes on in the page.
 
@@ -35,7 +37,7 @@ The assistant never gets your session nor your own token. For each question, Git
 | Variable | Default | |
 |---|---|---|
 | `GITNESS_AI_TOKEN_TTL_MINUTES` | `120` | Life of the token which the assistant uses for a question |
-| `GITNESS_AI_ALLOW_PRIVATE_NETWORK` | `true` | Lets a subscription point to the local network, for a gateway |
+| `GITNESS_AI_ALLOW_PRIVATE_NETWORK` | `true` | Lets a subscription point to the local network, for a gateway, and the [sources of the skills](./skills.md#from-other-repositories) too |
 
 An answer can take more than a minute: a reverse proxy in front of Gitness has to wait long enough.
 
@@ -55,7 +57,7 @@ An answer can take more than a minute: a reverse proxy in front of Gitness has t
 }
 ```
 
-It has two tools: `gitness_api` calls any route of the API, and `gitness_skill` reads the guides written for the AI models. A token with the `read_api` scope can only read.
+It has two tools: `gitness_api` calls any route of the API, and `gitness_skill` reads the guides written for the AI models, and the [skills](./skills.md) of a project or of a group. A token with the `read_api` scope can only read.
 
 Without any configuration, *AI prompt* in the interface gives the beginning of a prompt to paste in any chat, with a token which stops after 24 hours.
 

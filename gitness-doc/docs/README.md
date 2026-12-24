@@ -32,6 +32,7 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 * [Command line](./cli.md)
 * [API and webhooks](./api.md)
 * [AI assistant and MCP server](./ai.md)
+* [Skills of the AI agents](./skills.md)
 * [Search and keyboard shortcuts](./shortcuts.md)
 
 ## Know its limits

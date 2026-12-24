@@ -45,11 +45,12 @@ gitness job log 345 --follow
 gitness job artifacts 345
 
 gitness variable create --key TOKEN --value ... --masked --protected
+gitness skill sync                        # the skills of the AI agents
 gitness issue ls --all -o json | jq '.[].title'
 gitness api /projects/{project}/languages # any other route
 ```
 
-In a clone, the project is the one of `origin`; elsewhere, `--project group/name`. The commands: `project`, `group`, `issue`, `label`, `milestone`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `runner`, `schedule`, `webhook`, `user`, `token` and `api`. `--help` has the rest.
+In a clone, the project is the one of `origin`; elsewhere, `--project group/name`. The commands: `project`, `group`, `issue`, `label`, `milestone`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `skill`, `runner`, `schedule`, `webhook`, `user`, `token` and `api`. `--help` has the rest.
 
 What needs an administrator is apart, under `gitness admin`: `user`, `token`, `runner`, `variable`, `webhook`, `settings`, `ip`, `audit`, `backup` and `storage`.
 

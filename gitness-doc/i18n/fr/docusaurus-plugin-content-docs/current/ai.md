@@ -7,7 +7,9 @@ tags:
 
 # Assistant IA et serveur MCP
 
-Il n'y a pas d'IA dans Gitness sans un abonnement que vous apportez. Les fonctions d'IA de GitLab (Duo) ne sont pas reprises.
+Gitness est fait pour les agents IA autant que pour les humains : un assistant avec son propre jeton temporaire, un serveur MCP, des [skills](./skills.md) que n'importe quel agent de code trouve dans les dépôts, et un [agent en ligne de commande](./cli.md#ia). Tout est open source et marche avec le fournisseur de votre choix.
+
+Les fonctions d'IA de GitLab (Duo) ne sont pas reprises. L'assistant a besoin d'un abonnement que vous apportez. Les skills et le serveur MCP n'en demandent pas.
 
 ## Abonnements
 
@@ -19,7 +21,7 @@ Un abonnement peut être partagé avec un utilisateur ou un groupe entier, sous-
 
 Il répond à partir de ce que vous pouvez voir dans Gitness, car il appelle l'API avec vos propres droits. Il vous demande avant de modifier quoi que ce soit.
 
-Demandez-lui par exemple « les 10 derniers commits d'Alice », quel que soit le projet, ou « qui est le plus gros contributeur de groupe/projet ? ».
+Demandez-lui par exemple « les 10 derniers commits d'Alice », quel que soit le projet, ou « qui est le plus gros contributeur de groupe/projet ? ». Il suit les [skills](./skills.md) du projet, et peut en écrire de nouveaux.
 
 Il a sa page, *Votre travail > Assistant IA*, et un bouton rond en bas de chaque page dès que vous avez un abonnement, le vôtre ou un abonnement partagé. Une conversation commencée là continue dans la page.
 
@@ -35,7 +37,7 @@ L'assistant ne reçoit jamais votre session ni votre propre jeton. Pour chaque q
 | Variable | Défaut | |
 |---|---|---|
 | `GITNESS_AI_TOKEN_TTL_MINUTES` | `120` | Durée de vie du jeton que l'assistant utilise pour une question |
-| `GITNESS_AI_ALLOW_PRIVATE_NETWORK` | `true` | Permet à un abonnement de viser le réseau local, pour une passerelle |
+| `GITNESS_AI_ALLOW_PRIVATE_NETWORK` | `true` | Permet à un abonnement de viser le réseau local, pour une passerelle, et aussi aux [sources des skills](./skills.md#depuis-dautres-dépôts) |
 
 Une réponse peut prendre plus d'une minute : un reverse proxy placé devant Gitness doit attendre assez longtemps.
 
@@ -55,7 +57,7 @@ Une réponse peut prendre plus d'une minute : un reverse proxy placé devant Git
 }
 ```
 
-Il a deux outils : `gitness_api` appelle n'importe quelle route de l'API, et `gitness_skill` lit les guides écrits pour les modèles d'IA. Un jeton avec la portée `read_api` ne peut que lire.
+Il a deux outils : `gitness_api` appelle n'importe quelle route de l'API, et `gitness_skill` lit les guides écrits pour les modèles d'IA, et les [skills](./skills.md) d'un projet ou d'un groupe. Un jeton avec la portée `read_api` ne peut que lire.
 
 Sans aucune configuration, *Prompt IA* dans l'interface donne le début d'un prompt à coller dans n'importe quel chat, avec un jeton qui s'arrête au bout de 24 heures.
 

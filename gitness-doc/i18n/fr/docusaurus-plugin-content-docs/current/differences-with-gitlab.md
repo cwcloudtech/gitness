@@ -24,7 +24,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 | Import de projets depuis d'autres forges | |
 | Verrous de fichiers de Git LFS | LFS lui-même marche |
 | Fonctions des éditions payantes (epics, règles d'approbation, tableaux de bord de sécurité…) | |
-| Duo et les autres fonctions d'IA | Gitness a [son propre assistant](./ai.md) |
+| Duo et les autres fonctions d'IA | Gitness a [les siennes](#plus-que-gitlab-ce-pour-les-agents-ia) |
 
 ## Différent
 
@@ -35,6 +35,16 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 - **Les tâches de fond** sont dans PostgreSQL. Il n'y a ni Redis, ni Sidekiq, ni Gitaly.
 - **Stockage objet** : un [stockage S3](./configuration.md#stockage-objet) pour les fichiers envoyés, les objets LFS, les artefacts, les journaux et les sauvegardes. Les fichiers passent toujours par l'API, jamais par une adresse du bucket. Les dépôts git restent sur le disque, comme dans GitLab.
 - **La configuration** est dans des variables d'environnement. Les réglages de `/etc/gitlab/gitlab.rb` ne sont pas lus, ceux de l'administration le sont.
+
+## Plus que GitLab CE pour les agents IA
+
+L'assistant de GitLab, ses agents et les skills qu'ils lisent demandent une édition payante (Premium ou Ultimate). La Community Edition a un serveur MCP, depuis la 19.2. Gitness a tout ceci sous licence MIT :
+
+- un [assistant](./ai.md#lassistant) dans l'interface, avec le fournisseur de votre choix et votre propre abonnement, qui demande avant de modifier quoi que ce soit ;
+- un [jeton](./ai.md#son-jeton) créé pour chaque question, avec au plus vos droits, révoqué avec la réponse ;
+- un [serveur MCP](./ai.md#serveur-mcp) pour votre propre client IA, qui prend un jeton d'accès personnel ;
+- des [skills](./skills.md) dans les dépôts, que tous les agents de code trouvent, et que les groupes donnent à leurs nouveaux projets ;
+- un [agent et un serveur MCP en ligne de commande](./cli.md#ia).
 
 ## CI/CD
 
