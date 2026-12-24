@@ -1,39 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "../i18n";
 import { DEVELOPER, MAINTAINER } from "../lib/access";
 import { api, enc } from "../lib/api";
 import { decodeText, encPath, encodeText, slug } from "../lib/format";
 import { usePage } from "../lib/page";
+import { languageOf } from "../lib/highlight";
 import { useRefPath } from "../lib/refs";
 import { useApi } from "../lib/useApi";
 import { useCiFile } from "../lib/ci";
 import { Alert, Card, Failure, PageHead, Skeleton } from "../ui/bits";
 import { Action, Button } from "../ui/controls";
+import CodeArea from "../ui/CodeArea";
 import { RefPicker } from "../ui/pickers";
 import { Form } from "../ui/form";
 import { Markdown } from "../ui/Markdown";
-
-/** A text area with line numbers. Tab writes a tab, except after Escape, so that the keyboard can leave. */
-export function CodeArea({ value, onChange, label }) {
-  const gutter = useRef(null);
-  const leaving = useRef(false);
-  const key = (e) => {
-    if (e.key === "Escape") leaving.current = true;
-    else if (e.key === "Tab" && !leaving.current && !e.shiftKey) {
-      e.preventDefault();
-      const indent = /^ {2,}/m.test(value) || !/^\t/m.test(value) ? "  " : "\t";
-      e.target.setRangeText(indent, e.target.selectionStart, e.target.selectionEnd, "end");
-      onChange(e.target.value);
-    } else if (e.key !== "Shift") leaving.current = false;
-  };
-  return (
-    <div className="code-area">
-      <pre ref={gutter} aria-hidden>{Array.from({ length: value.split("\n").length }, (_, i) => i + 1).join("\n")}</pre>
-      <textarea value={value} aria-label={label} spellCheck={false} autoCapitalize="off" wrap="off" onKeyDown={key} onChange={(e) => onChange(e.target.value)} onScroll={(e) => (gutter.current.scrollTop = e.target.scrollTop)} />
-    </div>
-  );
-}
 
 function Editor({ project, at, name, gitRef, user, file, path: first, initial, title = file ? t("Edit file") : t("New file"), above, below }) {
   const navigate = useNavigate();
@@ -69,7 +50,7 @@ function Editor({ project, at, name, gitRef, user, file, path: first, initial, t
           <label className="grow joined"><span className="muted mono">{gitRef} /</span><input className="mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder={t("File name")} aria-label={t("File name")} autoFocus={!file} required /></label>
           {isMarkdown && <Button small kind="ghost" onClick={() => setPreview(!preview)}>{preview ? t("Write") : t("Preview")}</Button>}
         </header>
-        {preview && isMarkdown ? <div className="file-body"><Markdown text={text} context={{ project: name, projectId: project.id, ref: gitRef, dir: path.split("/").slice(0, -1).join("/") }} /></div> : <CodeArea value={text} onChange={setText} label={t("Contents")} />}
+        {preview && isMarkdown ? <div className="file-body"><Markdown text={text} context={{ project: name, projectId: project.id, ref: gitRef, dir: path.split("/").slice(0, -1).join("/") }} /></div> : <CodeArea className="file-area" language={languageOf(path)} value={text} onChange={setText} label={t("Contents")} />}
       </section>
       {below?.(text)}
       <Form submit={t("Commit changes")} onSubmit={save} onCancel={() => navigate(-1)} values={{ branch: gitRef, merge_request: true }}

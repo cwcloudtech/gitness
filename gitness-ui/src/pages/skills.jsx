@@ -8,6 +8,7 @@ import { encPath } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useApi } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Failure, Loaded, PageHead, Skeleton, Time } from "../ui/bits";
+import CodeArea from "../ui/CodeArea";
 import { Action, Button } from "../ui/controls";
 import { Form } from "../ui/form";
 import { Markdown } from "../ui/Markdown";
@@ -24,6 +25,8 @@ repos:
 discovery:
   - url: https://skills.example.com
 `;
+
+const sourcesField = (name) => ({ name, label: "pollen.yaml", children: ({ onChange, ...props }) => <CodeArea {...props} className="boxed" language="yaml" rows={14} onChange={(value) => onChange({ target: { value } })} /> });
 
 /** The branch of a commit: another one than the default is for a merge request. */
 const branchField = (project) => ({ name: "branch", label: t("Target branch"), required: true, className: "mono", hint: t("The change is a commit on this branch. With the name of a new branch, you can then open a merge request."), placeholder: project.default_branch });
@@ -116,7 +119,7 @@ function Sources({ project, at, can, config, reload }) {
       actions={can && <>{!open && <Button small onClick={() => setOpen(true)}>{path ? t("Edit the sources") : t("Add sources")}</Button>}{(path || group_skills > 0) && !open && <Action small icon={FiRefreshCw} run={() => sync({})} done="">{t("Update the skills")}</Action>}</>}>
       {open ? (
         <Form values={{ config: content || example(), branch: project.default_branch || "main" }} submit={t("Install the skills")} onCancel={() => setOpen(false)} onSubmit={sync} quiet
-          fields={[{ name: "config", label: "pollen.yaml", type: "textarea", rows: 14, className: "mono", spellCheck: false, dir: "ltr" }, branchField(project)]} />
+          fields={[sourcesField("config"), branchField(project)]} />
       ) : (
         <About>{t("The skills of other repositories, of addresses which publish some (/.well-known/agent-skills) and of the groups of this project are copied here. An update takes their last version, and leaves the skills of the project as they are.")}</About>
       )}
@@ -134,11 +137,11 @@ function GroupConfig({ path, can, config, reload, full }) {
       actions={can && !open && <><Button small onClick={() => setOpen(true)}>{config.content ? t("Edit the sources") : t("Add sources")}</Button>{config.content && !inherited && <Action small confirm={t("The new projects of the group won't get this pollen.yaml anymore.")} done={t("File successfully deleted")} run={async () => { await api.del(path); reload(); }}>{t("Delete")}</Action>}</>}>
       {open ? (
         <Form values={{ content: config.content || example() }} submit={t("Save changes")} onCancel={() => setOpen(false)} onSubmit={async (form) => { await api.put(path, form); setOpen(false); reload(); }}
-          fields={[{ name: "content", label: "pollen.yaml", type: "textarea", rows: 14, className: "mono", spellCheck: false, dir: "ltr" }]} />
+          fields={[sourcesField("content")]} />
       ) : (
         <>
           <About>{t("The new projects of the group start with this pollen.yaml: the skills of other repositories, or of addresses which publish some (/.well-known/agent-skills), are installed at once.")}</About>
-          {config.content && <pre className="mono">{config.content}</pre>}
+          {config.content && <Markdown text={`~~~~yaml\n${config.content}\n~~~~`} />}
         </>
       )}
     </Card>

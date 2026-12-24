@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { FiBold, FiCheckSquare, FiCode, FiFilePlus, FiItalic, FiLink, FiList, FiPaperclip } from "react-icons/fi";
 import { t } from "../i18n";
 import { api } from "../lib/api";
+import { Highlighted } from "./CodeArea";
 import { Markdown } from "./Markdown";
 import { attempt } from "./toast";
 
@@ -57,7 +58,7 @@ export default function MarkdownEditor({ value, onChange, project, label = t("Co
         <input ref={file} type="file" multiple hidden onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
       </div>
       {preview ? <div className="md-preview">{value ? <Markdown text={value} context={{ project: project?.path_with_namespace, projectId: project?.id }} /> : <p className="muted">{t("Nothing to preview.")}</p>}</div> : (
-        <textarea ref={area} id={id} value={value} rows={rows} aria-label={label} placeholder={placeholder} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)}
+        <Highlighted ref={area} id={id} language="markdown" value={value} rows={rows} aria-label={label} placeholder={placeholder} autoFocus={autoFocus} spellCheck autoCapitalize="sentences" onChange={onChange}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && onSubmit) {
               e.preventDefault();
