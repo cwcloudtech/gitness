@@ -329,6 +329,7 @@ func (r Repo) Refs(ctx context.Context, prefix, search, sort string) ([]RefInfo,
 	if err != nil {
 		return nil, err
 	}
+	wanted := refSearch(search)
 	var refs []RefInfo
 	var ids []string
 	for _, rec := range strings.Split(out, "\x1e") {
@@ -341,7 +342,7 @@ func (r Repo) Refs(ctx context.Context, prefix, search, sort string) ([]RefInfo,
 			ref.TagObject, ref.Target, ref.Message = p[1], p[2], strings.TrimSpace(p[4])
 		}
 		ref.Created, _ = time.Parse(time.RFC3339, p[5])
-		if !matches(ref.Name, search) {
+		if !wanted.MatchString(strings.ToLower(ref.Name)) {
 			continue
 		}
 		refs, ids = append(refs, ref), append(ids, ref.Target)
@@ -363,16 +364,12 @@ func (r Repo) Refs(ctx context.Context, prefix, search, sort string) ([]RefInfo,
 	return refs, nil
 }
 
-// matches is the search of the branches: ^start, end$ or anywhere.
-func matches(name, search string) bool {
-	name, search = strings.ToLower(name), strings.ToLower(search)
-	switch {
-	case strings.HasPrefix(search, "^"):
-		return strings.HasPrefix(name, search[1:])
-	case strings.HasSuffix(search, "$") && search != "$":
-		return strings.HasSuffix(name, strings.TrimSuffix(search, "$"))
-	}
-	return strings.Contains(name, search)
+// refSearch is the search of the branches and of the tags, in any case: as in GitLab, ^ is the start of the
+// name, $ its end and * any text.
+func refSearch(search string) *regexp.Regexp {
+	re := regexp.QuoteMeta(strings.ToLower(search))
+	re = strings.Replace(strings.ReplaceAll(strings.Replace(re, `\^`, "^", 1), `\*`, ".*?"), `\$`, "$", 1)
+	return regexp.MustCompile(re)
 }
 
 // MergedInto lists the branches already contained in a commit.
