@@ -6,19 +6,21 @@ import { escapeHtml, highlight } from "./highlight";
 
 const marked = new Marked({ gfm: true, breaks: false });
 
-// GitLab's references: @user, #12, !34. They need a project, except the users.
+// GitLab's references: @user, #12, !34 and the hash of a commit. They need a project, except the users.
+// A short hash has a digit and a letter: a number or a word isn't a commit.
 const references = {
   name: "reference",
   level: "inline",
-  start: (src) => src.match(/[\s(,][@#!]\w/)?.index,
+  start: (src) => src.match(/[\s(,](?:[@#!]\w|[0-9a-f]{7})/)?.index,
   tokenizer(src, tokens) {
-    const m = /^([\s(,]?)(?:@([a-zA-Z0-9_][\w.-]*[a-zA-Z0-9_]|[a-zA-Z0-9_])|([#!])(\d+))(?![\w/])/.exec(src);
+    const m = /^([\s(,]?)(?:@([a-zA-Z0-9_][\w.-]*[a-zA-Z0-9_]|[a-zA-Z0-9_])|([#!])(\d+)|([0-9a-f]{40}|(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{7,39}))(?![\w/-])/.exec(src);
     // Without a separator before it, it's only a reference at the start of the text.
     if (!m || (!m[1] && tokens.length)) return undefined;
-    return { type: "reference", raw: m[0], before: m[1], user: m[2], kind: m[3], iid: m[4] };
+    return { type: "reference", raw: m[0], before: m[1], user: m[2], kind: m[3], iid: m[4], sha: m[5] };
   },
-  renderer({ before, user, kind, iid }) {
+  renderer({ before, user, kind, iid, sha }) {
     if (user) return `${before}<a href="/${user}">@${user}</a>`;
+    if (sha) return project ? `${before}<a href="/${project}/-/commit/${sha}" title="${sha}"><code>${sha.slice(0, 8)}</code></a>` : `${before}${sha}`;
     return project ? `${before}<a href="/${project}/-/${kind === "#" ? "issues" : "merge_requests"}/${iid}">${kind}${iid}</a>` : `${before}${kind}${iid}`;
   },
 };
