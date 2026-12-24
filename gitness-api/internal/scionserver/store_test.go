@@ -64,6 +64,11 @@ func store(t *testing.T) (*Store, *core.Project) {
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return core.SetScion(ctx, tx, p.ID) }); err != nil {
 		t.Fatal(err)
 	}
+	since, err := core.One[time.Time](ctx, pool, `SELECT created_at FROM gitness_scion_repositories WHERE project_id = $1`, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.ScionSince = &since
 	if err := s.Create(ctx, p, nil, "main"); err != nil {
 		t.Fatal(err)
 	}

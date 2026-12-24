@@ -36,6 +36,8 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
 * `internal/gitx`: the git binary. `internal/gitserver`: git over HTTP and SSH.
 * `internal/scion`: the formats and the merges of the scion protocol, without network nor database. `gitness-cli/scion` is
   a copy of it. `internal/scionserver`: the scion projects. Each changeset is also a commit of the git repository.
+  A branch moves in a transaction which locks this branch only; a landing is first tried without the lock. The objects
+  never change, so `cache.go` keeps them in memory: only what is committed in the database goes there.
 * `internal/files`: the files which aren't in the repositories, on the disk or in a bucket. The columns `store` and
   `file_store` of GitLab tell where each one is: always open it with `s.Files.<kind>.In(store)`, never with `os`.
 * `internal/ci`: `.gitlab-ci.yml`, pipelines, the runners' queue, job variables.

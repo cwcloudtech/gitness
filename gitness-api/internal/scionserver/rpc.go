@@ -310,11 +310,37 @@ func (r *Repo) content(ctx context.Context, id scion.ID, data bool) ([]byte, uin
 		b := (&scion.Tree{}).Encode()
 		return b, uint64(len(b)), nil
 	}
-	b, err := core.One[[]byte](ctx, r.q, `SELECT data FROM gitness_scion_objects WHERE project_id = $1 AND id = $2`, r.p.ID, id[:])
+	err := r.load(ctx, id)
+	b := r.objects[id].data
 	if err == nil && b == nil {
 		err = missing("object", id)
 	}
 	return b, uint64(len(b)), err
+}
+
+// prepare reads together what content will need, one id after the other.
+func (r *Repo) prepare(ctx context.Context, ids []scion.ID, data bool) error {
+	var sets, objects []scion.ID
+	for _, id := range ids {
+		if id.Kind() == scion.ChangesetKind {
+			sets = append(sets, id)
+		} else {
+			objects = append(objects, id)
+		}
+	}
+	if _, err := r.Sets(ctx, sets...); err != nil {
+		return err
+	}
+	if err := r.load(ctx, objects...); err != nil || !data {
+		return err
+	}
+	var shas []string
+	for _, id := range objects {
+		if o, ok := r.objects[id]; ok && id.Kind() == scion.Blob && o.data == nil {
+			shas = append(shas, o.sha)
+		}
+	}
+	return r.ask(ctx, shas)
 }
 
 func isMissing(err error) bool {
@@ -330,8 +356,14 @@ func (x *rpc) GetObjects(in *pb.GetObjectsRequest, out grpc.ServerStreamingServe
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
-		data, total, err := r.content(ctx, id, in.Length == nil || in.GetLength() > 0)
+	whole := in.Length == nil || in.GetLength() > 0
+	for i, id := range ids {
+		if i%1000 == 0 {
+			if err := r.prepare(ctx, ids[i:min(i+1000, len(ids))], whole); err != nil {
+				return err
+			}
+		}
+		data, total, err := r.content(ctx, id, whole)
 		if isMissing(err) {
 			if err := out.Send(&pb.ObjectChunk{Id: id[:], Status: pb.ItemStatus_NOT_FOUND, Final: true}); err != nil {
 				return err
@@ -361,7 +393,7 @@ func (x *rpc) GetObjects(in *pb.GetObjectsRequest, out grpc.ServerStreamingServe
 }
 
 func (r *Repo) has(ctx context.Context, ids []scion.ID) (map[scion.ID]bool, error) {
-	found, err := core.Col[[]byte](ctx, r.q, `SELECT id FROM gitness_scion_objects WHERE project_id = $1 AND id = ANY($2) UNION ALL SELECT id FROM gitness_scion_changesets WHERE project_id = $1 AND id = ANY($2)`, r.p.ID, raw(ids))
+	found, err := core.Col[[]byte](ctx, r.q, "SELECT x.id "+each("gitness_scion_objects", "id")+" UNION ALL SELECT x.id "+each("gitness_scion_changesets", "id"), r.p.ID, raw(ids))
 	out := map[scion.ID]bool{scion.EmptyTree: true}
 	for _, b := range found {
 		if id, err := scion.ParseID(b); err == nil {
@@ -905,11 +937,14 @@ func (x *rpc) follow(ctx context.Context, c *Session, r *Repo, s *Set) error {
 	if err != nil || ref == nil || ref.Target == s.ID {
 		return err
 	}
-	_, change, err := r.move(ctx, name, func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error) {
+	if err := x.allowed(ctx, c, r, name, ref, s.ID, true); err != nil {
+		return err
+	}
+	_, change, err := r.move(ctx, name, func(_ context.Context, cur *Ref) (scion.ID, []Landed, error) {
 		if cur == nil {
 			return scion.ID{}, nil, nil // merged or deleted meanwhile
 		}
-		return s.ID, nil, x.allowed(ctx, c, r, name, cur, s.ID, true)
+		return s.ID, nil, nil
 	})
 	if err == nil {
 		x.moved(ctx, c, change)

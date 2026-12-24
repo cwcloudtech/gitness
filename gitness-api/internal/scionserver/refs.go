@@ -51,21 +51,51 @@ func signed(v uint64) int64 { return int64(min(v, 1<<62)) } // #nosec G115 -- bo
 
 func noRef(name string) error { return scion.Errorf(scion.NotFound, "ref %q not found", name) }
 
-// move changes a branch, one at a time in the project. f gives the new target from the current
+// move changes a branch. The moves of a same branch wait for each other, the ones of the others
+// don't: only a conversion of the repository waits for all of them. f gives the new target from the current
 // state (nil when the branch doesn't exist): the zero id deletes it, the same one changes nothing.
 func (r *Repo) move(ctx context.Context, name string, f func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error)) (version uint64, change core.RefChange, err error) {
 	change = core.RefChange{Old: gitx.ZeroSHA, New: gitx.ZeroSHA, Ref: "refs/heads/" + name}
 	if !scion.ValidRef(name) {
 		return 0, change, scion.Invalid("invalid_ref_name", "a branch of scion has lowercase letters, digits, '.', '_', '-' and '/' only, and starts with a letter or a digit")
 	}
+	// The database has few connections: only the first of the line takes one.
+	leave, err := r.s.lines.enter(ctx, fmt.Sprintf("%d:%s", r.p.ID, name))
+	if err != nil {
+		return 0, change, err
+	}
+	defer leave()
+	for try := 1; ; try++ {
+		if version, change, err = r.moveOnce(ctx, name, f); try == 5 || !db.Deadlock(err) {
+			return version, change, err
+		}
+		// Two branches were adding the same objects. What this try has added isn't there.
+		r.objects, r.sets, r.pending = map[scion.ID]object{}, map[scion.ID]*Set{}, nil
+	}
+}
+
+func (r *Repo) moveOnce(ctx context.Context, name string, f func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error)) (version uint64, change core.RefChange, err error) {
+	change = core.RefChange{Old: gitx.ZeroSHA, New: gitx.ZeroSHA, Ref: "refs/heads/" + name}
 	written := false
 	outer := r.q
-	defer func() { r.q = outer }()
+	defer func() {
+		r.q, r.tx = outer, false
+		if err == nil {
+			r.share(r.fresh...)
+		}
+		r.fresh = nil
+	}()
 	err = r.s.Tx(ctx, func(tx pgx.Tx) error {
-		r.q = tx
-		var one int
-		if err := tx.QueryRow(ctx, `SELECT 1 FROM gitness_scion_repositories WHERE project_id = $1 FOR UPDATE`, r.p.ID).Scan(&one); err != nil {
+		r.q, r.tx = tx, true
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprintf("scion:%d:%s", r.p.ID, name)); err != nil {
 			return err
+		}
+		var since time.Time
+		if err := tx.QueryRow(ctx, `SELECT created_at FROM gitness_scion_repositories WHERE project_id = $1 FOR KEY SHARE`, r.p.ID).Scan(&since); err != nil {
+			return err
+		}
+		if r.p.ScionSince != nil && !since.Equal(*r.p.ScionSince) {
+			return scion.Errorf(scion.Unavailable, "the repository was converted meanwhile: try again")
 		}
 		cur, err := r.Ref(ctx, name)
 		if err != nil {
@@ -132,7 +162,7 @@ func (r *Repo) setGitRef(ctx context.Context, ref, sha string) error {
 	if sha == gitx.ZeroSHA {
 		return r.git.DeleteRef(ctx, ref)
 	}
-	return r.git.UpdateRef(ctx, ref, sha, "")
+	return r.git.MoveBranch(ctx, strings.TrimPrefix(ref, "refs/heads/"), sha)
 }
 
 // CreateRef adds a branch.
@@ -193,7 +223,8 @@ func (r *Repo) landings(ctx context.Context, name string, changes []scion.Change
 	for i := range changes {
 		ids = append(ids, changes[i][:])
 	}
-	rows, err := r.q.Query(ctx, `SELECT change_id, source, result, version FROM gitness_scion_landed WHERE project_id = $1 AND ref = $2 AND change_id = ANY($3)`, r.p.ID, name, ids)
+	rows, err := r.q.Query(ctx, `SELECT x.change_id, x.source, x.result, x.version FROM unnest($3::bytea[]) k (v)
+		CROSS JOIN LATERAL (SELECT * FROM gitness_scion_landed WHERE project_id = $1 AND ref = $2 AND change_id = k.v LIMIT 1) x`, r.p.ID, name, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -222,9 +253,30 @@ type Result struct {
 	Change  core.RefChange
 }
 
+// try lands without keeping anything, before the branch is locked: a conflict doesn't make the other
+// landings wait, and what is needed is then in the cache.
+func (r *Repo) try(ctx context.Context, name string, head scion.ID, allowEmpty bool) error {
+	d := r.s.Open(r.p, r.by)
+	defer d.Close()
+	d.dry, d.texts = true, map[scion.ID][]byte{}
+	cur, err := d.Ref(ctx, name)
+	if err != nil || cur == nil {
+		return err
+	}
+	l, err := d.Sets(ctx, cur.Target, head)
+	if err != nil || l[cur.Target] == nil || l[head] == nil {
+		return err
+	}
+	_, _, _, err = d.stack(ctx, name, l[cur.Target], l[head], allowEmpty)
+	return err
+}
+
 // Land rebases a change, and the ones below which aren't there yet, on a branch. create makes the
 // branch when it doesn't exist, which the protocol leaves to CreateRef.
 func (r *Repo) Land(ctx context.Context, name string, head scion.ID, allowEmpty, create bool) (*Result, error) {
+	if err := r.try(ctx, name, head, allowEmpty); err != nil {
+		return nil, err
+	}
 	out := &Result{}
 	version, change, err := r.move(ctx, name, func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error) {
 		top, err := r.Set(ctx, head)

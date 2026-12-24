@@ -65,6 +65,12 @@ func UniqueViolation(err error) bool {
 	return errors.As(err, &pg) && pg.Code == "23505"
 }
 
+// Deadlock reports a transaction which PostgreSQL stopped because another one waited for it too.
+func Deadlock(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "40P01"
+}
+
 // The usages of internal_ids (Enums::InternalId).
 const (
 	IIDIssues, IIDMergeRequests, IIDDeployments, IIDMilestones = 0, 1, 2, 3

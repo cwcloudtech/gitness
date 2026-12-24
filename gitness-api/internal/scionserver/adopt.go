@@ -254,7 +254,7 @@ func (r *Repo) adoptBlob(ctx context.Context, sha, path string) (scion.ID, error
 
 // knownObjects are the ids of what was already converted.
 func (r *Repo) knownObjects(ctx context.Context, shas []string) (map[string]scion.ID, error) {
-	rows, err := r.q.Query(ctx, `SELECT git_sha, id, size FROM gitness_scion_objects WHERE project_id = $1 AND git_sha = ANY($2)`, r.p.ID, shas)
+	rows, err := r.q.Query(ctx, "SELECT x.git_sha, x.id, x.size "+each("gitness_scion_objects", "git_sha"), r.p.ID, shas)
 	if err != nil {
 		return nil, err
 	}

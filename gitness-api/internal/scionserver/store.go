@@ -29,6 +29,9 @@ type Store struct {
 	*core.App
 	// Access finds a project with the rights of git.
 	Access func(ctx context.Context, x *core.Auth, project string, write bool) (*core.Project, int, error)
+
+	cache cache
+	lines lines
 }
 
 var errNoProject = gitx.ErrNotFound
@@ -59,6 +62,8 @@ type object struct {
 	sha  string
 	size uint64
 	tree *scion.Tree
+	// data is the canonical form of a tree or a meta, and the content of a small file which was read.
+	data []byte
 }
 
 // Set is a changeset with its commit.
@@ -91,6 +96,9 @@ type Repo struct {
 	// dry computes without keeping anything: is there a conflict?
 	dry   bool
 	texts map[scion.ID][]byte
+	// tx: a branch is moving, in a transaction. fresh is what to share after it.
+	tx    bool
+	fresh []scion.ID
 }
 
 // Open prepares the repository. Close it at the end.
@@ -117,6 +125,22 @@ func (r *Repo) read(ctx context.Context, sha string) (string, []byte, error) {
 	return r.reader.Read(sha)
 }
 
+// ask starts to read files, for read to give them in this order.
+func (r *Repo) ask(ctx context.Context, shas []string) error {
+	if len(shas) == 0 {
+		return nil
+	}
+	if r.reader == nil {
+		o, err := r.git.Objects(ctx)
+		if err != nil {
+			return err
+		}
+		r.reader = o
+	}
+	r.reader.Ask(shas...)
+	return nil
+}
+
 func raw(ids []scion.ID) [][]byte {
 	out := make([][]byte, len(ids))
 	for i := range ids {
@@ -127,11 +151,19 @@ func raw(ids []scion.ID) [][]byte {
 
 // load reads the blobs and the trees which aren't known yet.
 func (r *Repo) load(ctx context.Context, ids ...scion.ID) error {
-	ids = slices.DeleteFunc(slices.Clone(ids), func(id scion.ID) bool { _, ok := r.objects[id]; return ok })
+	ids = slices.DeleteFunc(slices.Clone(ids), func(id scion.ID) bool {
+		_, ok := r.objects[id]
+		if !ok {
+			if o, found := r.recall(id).(object); found {
+				r.objects[id], ok = o, true
+			}
+		}
+		return ok
+	})
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := r.q.Query(ctx, `SELECT id, coalesce(git_sha, ''), size, data FROM gitness_scion_objects WHERE project_id = $1 AND id = ANY($2)`, r.p.ID, raw(ids))
+	rows, err := r.q.Query(ctx, `SELECT x.id, coalesce(x.git_sha, ''), x.size, x.data `+each("gitness_scion_objects", "id"), r.p.ID, raw(ids))
 	if err != nil {
 		return err
 	}
@@ -153,7 +185,11 @@ func (r *Repo) load(ctx context.Context, ids ...scion.ID) error {
 				return fmt.Errorf("tree %s: %w", id, err)
 			}
 		}
+		if id.Kind() != scion.Blob {
+			o.data = data
+		}
 		r.objects[id] = o
+		r.share(id)
 	}
 	return rows.Err()
 }
@@ -188,12 +224,21 @@ func (r *Repo) Blob(ctx context.Context, id scion.ID) ([]byte, error) {
 	if !ok || id.Kind() != scion.Blob {
 		return nil, missing("blob", id)
 	}
+	if o.data != nil {
+		return o.data, nil
+	}
 	_, data, err := r.read(ctx, o.sha)
 	if errors.Is(err, gitx.ErrNotFound) {
 		return nil, missing("blob", id)
 	}
 	if err == nil && scion.HashID(scion.Blob, data) != id {
 		return nil, scion.Errorf(scion.Integrity, "the content of %s is damaged", id)
+	}
+	if err == nil && 0 < len(data) && len(data) <= cacheBlob {
+		if k, ok := r.key(id); ok && !r.dry && !r.tx {
+			o.data = data
+			r.s.cache.put(k, o, len(data))
+		}
 	}
 	return data, err
 }
@@ -223,7 +268,7 @@ func (r *Repo) putBlob(data []byte) (scion.ID, error) {
 }
 
 func (r *Repo) add(x row, tree *scion.Tree) {
-	r.objects[x.id] = object{sha: x.sha, size: x.size, tree: tree}
+	r.objects[x.id] = object{sha: x.sha, size: x.size, tree: tree, data: x.data}
 	r.pending = append(r.pending, x)
 }
 
@@ -306,14 +351,25 @@ func (r *Repo) flush(ctx context.Context) error {
 		ON CONFLICT (project_id, id) DO UPDATE SET git_sha = excluded.git_sha WHERE o.git_sha IS NULL AND excluded.git_sha IS NOT NULL`, r.p.ID, ids, shas, sizes, data)
 	if err == nil {
 		r.pending = nil
+		for id := range seen {
+			r.share(id)
+		}
 	}
 	return err
 }
 
-const setColumns = `SELECT id, git_sha, generation, encoded FROM gitness_scion_changesets WHERE project_id = $1 AND `
+// each finds the rows of a project by a key, $2, with one search in the index for each value: with
+// "= ANY", PostgreSQL reads the whole project when its statistics don't know it yet.
+func each(table, key string) string {
+	kind, project := "bytea[]", "project_id"
+	if key == "git_sha" {
+		kind, project = "text[]", "project_id + 0" // not with the primary key, which would read the project too
+	}
+	return "FROM unnest($2::" + kind + ") k (v) CROSS JOIN LATERAL (SELECT * FROM " + table + " WHERE " + project + " = $1 AND " + key + " = k.v LIMIT 1) x"
+}
 
-func (r *Repo) readSets(ctx context.Context, where string, arg any) ([]*Set, error) {
-	rows, err := r.q.Query(ctx, setColumns+where, r.p.ID, arg)
+func (r *Repo) readSets(ctx context.Context, key string, values any) ([]*Set, error) {
+	rows, err := r.q.Query(ctx, "SELECT x.id, x.git_sha, x.generation, x.encoded "+each("gitness_scion_changesets", key), r.p.ID, values)
 	if err != nil {
 		return nil, err
 	}
@@ -334,6 +390,7 @@ func (r *Repo) readSets(ctx context.Context, where string, arg any) ([]*Set, err
 		}
 		s.Changeset = *c
 		r.sets[s.ID] = s
+		r.share(s.ID)
 		out = append(out, s)
 	}
 	return out, rows.Err()
@@ -343,12 +400,12 @@ func (r *Repo) readSets(ctx context.Context, where string, arg any) ([]*Set, err
 func (r *Repo) Sets(ctx context.Context, ids ...scion.ID) (map[scion.ID]*Set, error) {
 	var ask []scion.ID
 	for _, id := range ids {
-		if r.sets[id] == nil {
+		if r.known(id) == nil {
 			ask = append(ask, id)
 		}
 	}
 	if len(ask) > 0 {
-		if _, err := r.readSets(ctx, "id = ANY($2)", raw(ask)); err != nil {
+		if _, err := r.readSets(ctx, "id", raw(ask)); err != nil {
 			return nil, err
 		}
 	}
@@ -377,7 +434,7 @@ func (r *Repo) Set(ctx context.Context, id scion.ID) (*Set, error) {
 func (r *Repo) BySHA(ctx context.Context, shas ...string) (map[string]*Set, error) {
 	out := map[string]*Set{}
 	for part := range slices.Chunk(shas, 5000) {
-		l, err := r.readSets(ctx, "git_sha = ANY($2)", part)
+		l, err := r.readSets(ctx, "git_sha", part)
 		if err != nil {
 			return nil, err
 		}
@@ -394,26 +451,21 @@ func (r *Repo) Metas(ctx context.Context, sets ...*Set) (map[scion.ID]*scion.Met
 	for _, s := range sets {
 		ids = append(ids, s.Meta)
 	}
-	rows, err := r.q.Query(ctx, `SELECT id, data FROM gitness_scion_objects WHERE project_id = $1 AND id = ANY($2)`, r.p.ID, raw(ids))
-	if err != nil {
+	if err := r.load(ctx, ids...); err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[scion.ID]*scion.Meta{}
-	for rows.Next() {
-		var b, data []byte
-		if err := rows.Scan(&b, &data); err != nil {
-			return nil, err
+	for _, id := range ids {
+		o, ok := r.objects[id]
+		if !ok {
+			continue
 		}
-		id, err := scion.ParseID(b)
-		if err != nil {
-			return nil, err
-		}
-		if out[id], err = scion.DecodeMeta(data); err != nil {
+		var err error
+		if out[id], err = scion.DecodeMeta(o.data); err != nil {
 			return nil, fmt.Errorf("meta %s: %w", id, err)
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (r *Repo) meta(ctx context.Context, s *Set) (*scion.Meta, error) {
@@ -531,18 +583,21 @@ func (r *Repo) save(ctx context.Context, c scion.Changeset, m *scion.Meta, sha s
 		return nil, err
 	}
 	r.sets[s.ID] = s
+	r.share(s.ID)
 	return s, nil
 }
 
 // keep protects a commit no branch has yet from the cleaning of git. It protects its parents too:
-// theirs isn't needed anymore.
+// theirs isn't needed anymore. During the move of a branch, nothing is needed: the branch keeps it.
 func (r *Repo) keep(ctx context.Context, s *Set, parents map[scion.ID]*Set) error {
-	const prefix = "refs/keep-around/"
-	if err := r.git.UpdateRef(ctx, prefix+s.SHA, s.SHA, ""); err != nil {
+	if r.tx {
+		return nil
+	}
+	if err := r.git.Keep(ctx, s.SHA); err != nil {
 		return err
 	}
 	for _, p := range parents {
-		_ = r.git.DeleteRef(ctx, prefix+p.SHA)
+		r.git.Release(ctx, p.SHA)
 	}
 	return nil
 }
@@ -665,8 +720,27 @@ func (r *Repo) bases(ctx context.Context, a, b *Set) ([]*Set, error) {
 	return l, nil
 }
 
+// ancestor reports that a is b, or is below it. In a history without merges, whose changesets are
+// in the cache, it does without git: each step goes one generation down.
 func (r *Repo) ancestor(ctx context.Context, a, b *Set) bool {
-	return a.ID == b.ID || r.git.IsAncestor(ctx, a.SHA, b.SHA)
+	if a.ID == b.ID {
+		return true
+	}
+	if a.Generation >= b.Generation {
+		return false
+	}
+	for s, n := b, 0; n < 10000 && len(s.Parents) == 1; n++ {
+		if s = r.known(s.Parents[0]); s == nil {
+			break
+		}
+		if s.ID == a.ID {
+			return true
+		}
+		if s.Generation <= a.Generation {
+			return false
+		}
+	}
+	return r.git.IsAncestor(ctx, a.SHA, b.SHA)
 }
 
 func number(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }

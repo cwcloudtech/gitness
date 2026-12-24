@@ -60,7 +60,10 @@ type Objects struct {
 	cmd *exec.Cmd
 	in  io.WriteCloser
 	out *bufio.Reader
-	end context.CancelFunc
+	// asked are the objects whose content comes, in this order.
+	asked []string
+	wrote chan struct{}
+	end   context.CancelFunc
 }
 
 // Objects opens the reader, to close at the end.
@@ -82,13 +85,35 @@ func (r Repo) Objects(ctx context.Context) (*Objects, error) {
 	return o, nil
 }
 
+// Ask asks for objects at once, without waiting for each one: Read then gives them, in this order.
+func (o *Objects) Ask(shas ...string) {
+	if o.wrote != nil {
+		<-o.wrote
+	}
+	o.asked, o.wrote = shas, make(chan struct{})
+	go func(done chan struct{}) {
+		defer close(done)
+		_, _ = io.WriteString(o.in, strings.Join(shas, "\n")+"\n") // Read sees the error
+	}(o.wrote)
+}
+
 // Read gives the type and the content of an object.
 func (o *Objects) Read(sha string) (kind string, data []byte, err error) {
 	if !IsSHA(sha) {
 		return "", nil, ErrNotFound
 	}
-	if _, err := io.WriteString(o.in, sha+"\n"); err != nil {
-		return "", nil, err
+	if len(o.asked) > 0 {
+		if o.asked[0] != sha {
+			return "", nil, fmt.Errorf("cat-file: %s was asked before %s", o.asked[0], sha)
+		}
+		o.asked = o.asked[1:]
+	} else {
+		if o.wrote != nil {
+			<-o.wrote
+		}
+		if _, err := io.WriteString(o.in, sha+"\n"); err != nil {
+			return "", nil, err
+		}
 	}
 	line, err := o.out.ReadString('\n')
 	if err != nil {

@@ -78,7 +78,10 @@ func (s *Store) Undo(ctx context.Context, c *core.Conversion, why string) error 
 
 const converted = `UPDATE gitness_conversions SET status = 'success', finished_at = now() WHERE project_id = $1 AND status = 'running'`
 
-func (s *Store) toScion(ctx context.Context, p *core.Project, u *core.User) error {
+func (s *Store) toScion(ctx context.Context, project *core.Project, u *core.User) error {
+	copied := *project
+	copied.ScionSince = nil // the one of a try which died: it begins again
+	p := &copied
 	repo := s.Repo(p)
 	if !repo.Exists() {
 		if _, err := gitx.Init(ctx, repo.Dir, "main"); err != nil {
