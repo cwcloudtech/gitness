@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
+import { Badge } from "./bits";
 
 // The icons of the statuses of GitLab (@gitlab/svgs, MIT), on a canvas of 22.
 const glyphs = {
@@ -50,3 +51,6 @@ const Status = ({ status, to, className, text, title, style }) => {
 export const CiIcon = ({ status, to, size = 20 }) => <Status status={status} to={to} className="ci-icon" style={{ fontSize: size }} title />;
 
 export const CiBadge = ({ status, to }) => <Status status={status} to={to} className="ci-badge" text />;
+
+/** A tag of a job or of a runner. With `to`, a list of runners, it leads to the ones which have it. */
+export const RunnerTag = ({ tag, to }) => (to ? <Link className="badge badge-info" to={`${to}?${new URLSearchParams({ tag_list: tag })}`} title={t("Runners with this tag")}>{tag}</Link> : <Badge>{tag}</Badge>);

@@ -169,7 +169,7 @@ export function Groups() {
 
 export function Runners() {
   useTitle(t("Runners"));
-  return <><PageHead title={t("Runners")} /><RunnerList admin path="/runners/all" owner={{ runner_type: "instance_type" }} /></>;
+  return <><PageHead title={t("Runners")} /><RunnerList admin to="/admin/runners" path="/runners/all" owner={{ runner_type: "instance_type" }} /></>;
 }
 
 export function InstanceCi() {

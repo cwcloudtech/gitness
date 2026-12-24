@@ -2,15 +2,16 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FiArrowDown, FiArrowUp, FiChevronDown, FiChevronRight, FiDownload, FiFileText, FiTrash2 } from "react-icons/fi";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { t } from "../i18n";
-import { DEVELOPER } from "../lib/access";
+import { DEVELOPER, OWNER } from "../lib/access";
 import { AnsiLog, partClass } from "../lib/ansi";
 import { api, apiUrl, send } from "../lib/api";
 import { bytes, dateTime, duration, encPath } from "../lib/format";
 import { usePage } from "../lib/page";
+import { useUser } from "../lib/session";
 import { useApi } from "../lib/useApi";
 import { Alert, Badge, Loaded, PageHead, Skeleton, Time, UserLink } from "../ui/bits";
 import { useErrorToast } from "../ui/toast";
-import { CiBadge, CiIcon, isActive, statusOf } from "../ui/ci";
+import { CiBadge, CiIcon, isActive, RunnerTag, statusOf } from "../ui/ci";
 import { Action, Button } from "../ui/controls";
 import { JobAction } from "../ui/pipelines";
 import { VariableRows } from "./pipelines";
@@ -151,6 +152,8 @@ function Manual({ job, scope, onPlayed }) {
 export function Job({ scope, at, name, id, level }) {
   const job = useApi(`${scope}/jobs/${id}`, {}, { poll: 4000 });
   const j = job.data;
+  const user = useUser();
+  const runners = level >= OWNER ? `${at}/runners` : undefined;
   usePage([j && `${j.name} (#${id})`, t("Jobs"), name], { crumbs: [[t("Jobs"), `${at}/jobs`], [`#${id}`]] });
   const siblings = useApi(j && `${scope}/pipelines/${j.pipeline.id}/jobs`, { per_page: 100 }, { poll: 10000 }).data || [];
   const live = !!j && isActive(j.status);
@@ -177,7 +180,7 @@ export function Job({ scope, at, name, id, level }) {
       <div className="with-side job">
         <div>
           {["manual", "scheduled"].includes(j.status) && waiting ? (can ? <Manual job={j} scope={scope} onPlayed={reload} /> : <Alert>{t("This job requires manual action")}</Alert>)
-            : j.status === "pending" && waiting ? <Alert kind="warning">{t("This job is waiting for a runner.")} {j.tag_list?.length > 0 && <>{t("It needs one with these tags:")} {j.tag_list.map((x) => <Badge key={x}>{x}</Badge>)}</>}</Alert>
+            : j.status === "pending" && waiting ? <Alert kind="warning">{t("This job is waiting for a runner.")} {j.tag_list?.length > 0 && <>{t("It needs one with these tags:")} {j.tag_list.map((x) => <RunnerTag key={x} tag={x} to={runners} />)}</>}</Alert>
             : j.status === "created" ? <Alert>{t("This job starts once the previous ones are done.")}</Alert>
             : <Log key={id} log={log} live={live} />}
         </div>
@@ -187,8 +190,8 @@ export function Job({ scope, at, name, id, level }) {
             <dt>{t("Queued")}</dt><dd>{duration(j.queued_duration) || "—"}</dd>
             {j.finished_at && <><dt>{t("Finished")}</dt><dd>{dateTime(j.finished_at)}</dd></>}
             {j.coverage != null && <><dt>{t("Coverage")}</dt><dd>{j.coverage}%</dd></>}
-            <dt>{t("Runner")}</dt><dd>{j.runner ? `#${j.runner.id} ${j.runner.description || ""}` : "—"}</dd>
-            {j.tag_list?.length > 0 && <><dt>{t("Tags")}</dt><dd className="badges">{j.tag_list.map((x) => <Badge key={x}>{x}</Badge>)}</dd></>}
+            <dt>{t("Runner")}</dt><dd>{!j.runner ? "—" : j.runner.user_is_owner ? <Link to={`${user?.is_admin ? "/admin" : at}/runners/${j.runner.id}`}>#{j.runner.id} {j.runner.description}</Link> : `#${j.runner.id} ${j.runner.description || ""}`}</dd>
+            {j.tag_list?.length > 0 && <><dt>{t("Tags")}</dt><dd className="badges">{j.tag_list.map((x) => <RunnerTag key={x} tag={x} to={runners} />)}</dd></>}
             <dt>{t("Commit")}</dt><dd><Link className="mono" to={`${at}/commit/${j.commit?.id}`}>{j.commit?.short_id}</Link> {j.commit?.title}</dd>
             <dt>{t("Pipeline")}</dt><dd><Link to={`${at}/pipelines/${j.pipeline.id}`}>#{j.pipeline.id}</Link> {t("for")} <Link className="mono" to={`${at}/tree/${encPath(j.ref)}`}>{j.ref}</Link></dd>
           </dl>

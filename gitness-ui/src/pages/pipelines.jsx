@@ -2,13 +2,13 @@ import { useState } from "react";
 import { FiDownload, FiExternalLink, FiPlay, FiRefreshCw, FiSlash, FiTrash2 } from "react-icons/fi";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t, tn } from "../i18n";
-import { DEVELOPER, MAINTAINER } from "../lib/access";
+import { DEVELOPER, MAINTAINER, OWNER } from "../lib/access";
 import { api } from "../lib/api";
 import { bytes, dateTime, duration, encPath, localPath } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useApi, usePaged, useQuery } from "../lib/useApi";
 import { Alert, Avatar, Badge, Card, Empty, Loaded, PageHead, Pager, Skeleton, Time, UserLink } from "../ui/bits";
-import { CiBadge, CiIcon, isActive, statusOf } from "../ui/ci";
+import { CiBadge, CiIcon, isActive, RunnerTag, statusOf } from "../ui/ci";
 import { Action, Button, Modal, Select, Tabs } from "../ui/controls";
 import { Form } from "../ui/form";
 import { Graph } from "../ui/graph";
@@ -98,7 +98,7 @@ export function Pipeline({ scope, at, name, id, level }) {
       {tab === "graph" && (
         <Loaded from={jobs}>{() => <Graph jobs={all} at={at} scope={scope} can={can} reload={reload} />}</Loaded>
       )}
-      {(tab === "jobs" || tab === "failures") && <JobRows jobs={tab === "jobs" ? all : failed} at={at} scope={scope} can={can} reload={reload} />}
+      {(tab === "jobs" || tab === "failures") && <JobRows jobs={tab === "jobs" ? all : failed} at={at} scope={scope} level={level} reload={reload} />}
       {tab === "tests" && <TestReport scope={scope} id={id} />}
       {tab === "variables" && <Card flush><table className="table"><thead><tr><th>{t("Key")}</th><th>{t("Value")}</th></tr></thead><tbody>{variables.map((v) => <tr key={v.key}><td className="mono">{v.key}</td><td className="mono">{v.value}</td></tr>)}</tbody></table></Card>}
     </>
@@ -127,17 +127,17 @@ function TestReport({ scope, id }) {
   );
 }
 
-const JobRows = ({ jobs, at, scope, can, reload }) => (
+const JobRows = ({ jobs, at, scope, level, reload }) => (
   <ul className="rows">
     {jobs.map((j) => (
       <li className="row" key={j.id}>
         <CiBadge status={statusOf(j)} to={j.downstream_pipeline === undefined ? `${at}/jobs/${j.id}` : undefined} />
         <div className="grow">
-          <div className="row-title">{j.downstream_pipeline === undefined ? <Link to={`${at}/jobs/${j.id}`}>{j.name}</Link> : j.name}{j.tag_list?.map((x) => <Badge key={x}>{x}</Badge>)}{j.allow_failure && <Badge>{t("allowed to fail")}</Badge>}</div>
+          <div className="row-title">{j.downstream_pipeline === undefined ? <Link to={`${at}/jobs/${j.id}`}>{j.name}</Link> : j.name}{j.tag_list?.map((x) => <RunnerTag key={x} tag={x} to={level >= OWNER ? `${at}/runners` : undefined} />)}{j.allow_failure && <Badge>{t("allowed to fail")}</Badge>}</div>
           <div className="row-sub muted"><span>#{j.id}</span><span>{j.stage}</span>{j.ref && <Link className="mono" to={`${at}/commits/${encPath(j.ref)}`}>{j.ref}</Link>}{j.pipeline && <Link to={`${at}/pipelines/${j.pipeline.id}`}>{t("Pipeline")} #{j.pipeline.id}</Link>}<Time at={j.created_at} /></div>
         </div>
         <span className="muted desktop-only">{duration(j.duration)}{j.coverage != null && ` · ${j.coverage}%`}</span>
-        <div className="actions">{j.artifacts_file && <Button small icon={FiDownload} href={`${at}/jobs/${j.id}/artifacts/download`} title={t("Download artifacts")} aria-label={t("Download the artifacts of {name}", { name: j.name })} download />}{can && j.downstream_pipeline === undefined && <JobAction job={j} scope={scope} reload={reload} />}</div>
+        <div className="actions">{j.artifacts_file && <Button small icon={FiDownload} href={`${at}/jobs/${j.id}/artifacts/download`} title={t("Download artifacts")} aria-label={t("Download the artifacts of {name}", { name: j.name })} download />}{level >= DEVELOPER && j.downstream_pipeline === undefined && <JobAction job={j} scope={scope} reload={reload} />}</div>
       </li>
     ))}
   </ul>
@@ -152,7 +152,7 @@ export function Jobs({ scope, at, name, level }) {
     <>
       <PageHead title={t("Jobs")} />
       <div className="filters"><Select aria-label={t("Status")} value={status} onChange={(next) => setQuery({ status: next })} options={statusOptions()} /></div>
-      <Loaded from={list} empty={<Empty title={t("No job here")} />}>{(jobs) => <JobRows jobs={jobs} at={at} scope={scope} can={level >= DEVELOPER} reload={list.reload} />}</Loaded>
+      <Loaded from={list} empty={<Empty title={t("No job here")} />}>{(jobs) => <JobRows jobs={jobs} at={at} scope={scope} level={level} reload={list.reload} />}</Loaded>
       <Pager page={list.page} />
     </>
   );

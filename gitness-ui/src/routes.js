@@ -24,6 +24,7 @@ const job = from(() => import("./pages/job"));
 const deploy = from(() => import("./pages/deploy"));
 const members = from(() => import("./pages/members"));
 const settings = from(() => import("./pages/settings"));
+const runner = from(() => import("./pages/runner"));
 const ci = from(() => import("./pages/ci-settings"));
 const remotes = from(() => import("./pages/remotes"));
 const integrations = from(() => import("./pages/integrations"));
@@ -87,7 +88,9 @@ export const rootRoutes = [
   ["/admin/users/:username", admin("UserPage"), { menu: "admin" }],
   ["/admin/projects", admin("Projects"), { menu: "admin" }],
   ["/admin/groups", admin("Groups"), { menu: "admin" }],
-  ["/admin/runners/*", admin("Runners"), { menu: "admin" }],
+  ["/admin/runners", admin("Runners"), { menu: "admin" }],
+  ["/admin/runners/new", admin("Runners"), { menu: "admin" }],
+  ["/admin/runners/:id/*", runner("Runner"), { menu: "admin" }],
   ["/admin/ips", audit("Ips"), { menu: "admin" }],
   ["/admin/audit", audit("Audit"), { menu: "admin" }],
   ["/admin/synchronization", remotes("Remotes"), { menu: "admin" }],
@@ -145,6 +148,8 @@ export const projectRoutes = [
   ["/ci/editor", editor("CiEditor")],
   ["/jobs", pipelines("Jobs")],
   ["/jobs/:id", job("Job")],
+  ["/runners", ci("ProjectRunners")],
+  ["/runners/:id/*", runner("Runner")],
   ["/pipeline_schedules/*", pipelines("Schedules")],
   ["/artifacts", pipelines("Artifacts")],
   ["/environments", deploy("Environments")],
@@ -175,7 +180,9 @@ export const groupRoutes = [
   ["/edit", settings("GroupGeneral")],
   ["/settings/access_tokens", settings("AccessTokens")],
   ["/settings/ci_cd", ci("GroupCi")],
-  ["/runners/*", ci("GroupRunners")],
+  ["/runners", ci("GroupRunners")],
+  ["/runners/new", ci("GroupRunners")],
+  ["/runners/:id/*", runner("Runner")],
 ];
 
 export const UserPage = home("UserPage");

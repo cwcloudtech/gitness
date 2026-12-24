@@ -59,7 +59,7 @@ export function ProjectCi({ project, scope, at, name, level, reloadProject }) {
             form.auto_devops_enabled && { name: "auto_devops_deploy_strategy", label: t("Deployment strategy"), type: "radio", options: [["continuous", t("Continuous deployment to production")], ["timed_incremental", t("Continuous deployment to production using timed incremental rollout")], ["manual", t("Automatic deployment to staging, manual deployment to production")]] },
           ]} />
       </Card>
-      <Runners path={`${scope}/runners`} owner={{ runner_type: "project_type", project_id: project.id }} />
+      <Runners to={`${at}/runners`} path={`${scope}/runners`} owner={{ runner_type: "project_type", project_id: project.id }} />
       <Card><Form onSubmit={save} values={{ shared_runners_enabled: project.shared_runners_enabled, group_runners_enabled: project.group_runners_enabled }} fields={[{ name: "shared_runners_enabled", label: t("Turn on instance runners for this project"), type: "checkbox" }, { name: "group_runners_enabled", label: t("Turn on group runners for this project"), type: "checkbox" }]} /></Card>
       <Variables path={`${scope}/variables`} environments />
       <Triggers scope={scope} />
@@ -73,8 +73,15 @@ export function GroupCi({ scope, name, level, at, group }) {
   return <><PageHead title={t("CI/CD settings")}><Button to={`${at}/runners`}>{t("Runners")}</Button></PageHead><Alert>{t("Every project of {name} gets these variables.", { name: group.name })}</Alert><Variables path={`${scope}/variables`} /></>;
 }
 
-export function GroupRunners({ scope, name, level, group }) {
+/** The runners that a project may use. */
+export function ProjectRunners({ scope, at, name, level, project }) {
   usePage([t("Runners"), name], { crumbs: [[t("Settings")], [t("Runners")]] });
   if (level < MAINTAINER) return <Denied />;
-  return <><PageHead title={t("Runners")} /><Runners path={`${scope}/runners`} owner={{ runner_type: "group_type", group_id: group.id }} /></>;
+  return <><PageHead title={t("Runners")} /><Runners filtered to={`${at}/runners`} path={`${scope}/runners`} owner={{ runner_type: "project_type", project_id: project.id }} /></>;
+}
+
+export function GroupRunners({ scope, at, name, level, group }) {
+  usePage([t("Runners"), name], { crumbs: [[t("Settings")], [t("Runners")]] });
+  if (level < MAINTAINER) return <Denied />;
+  return <><PageHead title={t("Runners")} /><Runners filtered to={`${at}/runners`} path={`${scope}/runners`} owner={{ runner_type: "group_type", group_id: group.id }} /></>;
 }
