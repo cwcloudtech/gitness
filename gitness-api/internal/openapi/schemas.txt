@@ -716,6 +716,8 @@ Runner
   name string?
   online boolean
   status online|offline|stale|never_contacted
+  tag_list string[]
+  running_jobs object[] In the lists, the jobs it does now: id, name, project, started_at, web_url and pipeline (id, web_url)
 
 SessionState
   mfa_required boolean A second factor is expected, by POST /v1/session/mfa = false

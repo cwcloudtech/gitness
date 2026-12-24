@@ -47,6 +47,14 @@ The service runs as the user `gitness-runner`, whose home, `/var/lib/gitness-run
 | `gitness-runner help` | |
 | `gitness-runner helper` | A stage of a job, for the runner itself |
 
+## Follow and assign them
+
+*Administration > CI/CD > Runners* filters the runners by text, tags, type, status, pause, version and creator. Each runner shows the jobs that it does now, with their pipeline and their project. In the pages of a project or of a group, you only see the jobs of the projects where you are at least a reporter.
+
+*Edit* gives a project runner to other projects, or takes it from them, and the same for a group runner and other groups. It needs the maintainer role on both projects, or the owner role on both groups, and only an administrator can do it for a locked runner. A runner keeps at least one project or group, and an instance runner works for everyone.
+
+GitLab only knows one group per runner: leave each runner in one group if you plan to go back to it.
+
 ## Executors
 
 | `GITNESS_RUNNER_EXECUTOR` | Where the jobs run |

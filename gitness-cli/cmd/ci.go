@@ -326,7 +326,7 @@ func skillCmd() *cobra.Command {
 
 var (
 	runnerCols    = []string{"ID:id", "Description:description", "Type:runner_type", "Status:status", "Paused:paused", "Online:online", "Tags:tag_list", "Untagged:run_untagged", "Token:token"}
-	runnerFilters = []string{"type instance_type, group_type or project_type", "status online, offline, stale or never_contacted", "paused bool The paused ones or not", "tags=tag_list list Only with these tags"}
+	runnerFilters = []string{"type instance_type, group_type or project_type", "status online, offline, stale or never_contacted", "paused bool The paused ones or not", "tags=tag_list list Only with all these tags", "version-prefix The beginning of their version", "creator-username Who created them", "search Part of the description or of the name"}
 	runnerFields  = []string{"description The description", "tags=tag_list list The tags of the jobs it takes", "run-untagged bool Takes the jobs without a tag too", "locked bool Only for its projects", "access-level not_protected or ref_protected", "maximum-timeout int The longest job, in seconds"}
 	runnerNew     = append([]string{"paused bool Takes no job for now"}, runnerFields...)
 )
@@ -351,6 +351,10 @@ func runnerCmd() *cobra.Command {
 		{use: "group", short: "List the runners of a group", path: "/groups/{group}/runners", list: true, cols: cols, fields: runnerFilters},
 		{use: "create", short: "Create a runner: its token (glrt-...) is only shown once", method: "POST", path: "/user/runners", cols: []string{"ID:id", "Token:token"},
 			fields: append([]string{"type=runner_type string* group_type or project_type", "group-id int The id of the group", "project-id int The id of the project"}, runnerNew...)},
+		{use: "assign", short: "Give a project runner to one more project", method: "POST", path: "/projects/{project}/runners", cols: runnerCols[:2], fields: []string{"runner-id int* The id of the runner"}},
+		{use: "unassign <id>", short: "Take a runner from a project", method: "DELETE", path: "/projects/{project}/runners/{id}", done: "Runner taken from the project"},
+		{use: "assign-group", short: "Give a group runner to one more group", method: "POST", path: "/v1/groups/{group}/runners", cols: runnerCols[:2], fields: []string{"runner-id int* The id of the runner"}},
+		{use: "unassign-group <id>", short: "Take a runner from a group", method: "DELETE", path: "/v1/groups/{group}/runners/{id}", done: "Runner taken from the group"},
 	}, runnerOps()...)...)
 }
 

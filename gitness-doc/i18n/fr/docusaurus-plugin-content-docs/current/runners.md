@@ -47,6 +47,14 @@ Le service tourne avec l'utilisateur `gitness-runner`, dont le dossier personnel
 | `gitness-runner help` | |
 | `gitness-runner helper` | Une étape d'un job, pour le runner lui-même |
 
+## Les suivre et les associer
+
+*Administration > CI/CD > Runners* filtre les runners par texte, tags, type, statut, pause, version et créateur. Chaque runner montre les jobs qu'il fait en ce moment, avec leur pipeline et leur projet. Dans les pages d'un projet ou d'un groupe, vous ne voyez que les jobs des projets où vous êtes au moins rapporteur.
+
+*Modifier* donne un runner de projet à d'autres projets, ou le leur retire, et de même pour un runner de groupe et d'autres groupes. Il faut le rôle de mainteneur sur les deux projets, ou de propriétaire sur les deux groupes, et seul un administrateur peut le faire pour un runner verrouillé. Un runner garde au moins un projet ou un groupe, et un runner de l'instance travaille pour tout le monde.
+
+GitLab ne connaît qu'un groupe par runner : laissez chaque runner dans un seul groupe si vous pensez y revenir.
+
 ## Exécuteurs
 
 | `GITNESS_RUNNER_EXECUTOR` | Où tournent les jobs |

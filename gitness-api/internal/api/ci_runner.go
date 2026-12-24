@@ -52,10 +52,13 @@ type runner struct {
 	CreatorUsername, CreatorName *string
 }
 
+// m is the machine of the runner which called last.
+const runnerFrom = `FROM ci_runners r LEFT JOIN LATERAL (SELECT * FROM ci_runner_machines m WHERE m.runner_id = r.id AND m.runner_type = r.runner_type ORDER BY m.contacted_at DESC NULLS LAST, m.id DESC LIMIT 1) m ON true `
+
 const runnerSelect = `SELECT r.id, r.name, r.description, r.maintainer_note AS note, r.runner_type::int AS runner_type, r.active, r.run_untagged, r.locked, r.access_level, r.maximum_timeout, r.registration_type::int AS registration_type, r.created_at, r.contacted_at, r.token_expires_at, r.token_encrypted, r.creator_id, coalesce(to_jsonb(r)->>'uuid', '') AS uuid,
 	ARRAY(SELECT coalesce(g.tag_name, '') FROM ci_runner_taggings g WHERE g.runner_id = r.id AND g.runner_type = r.runner_type ORDER BY 1) AS tag_list, m.ip_address, m.version, m.revision, m.platform, m.architecture,
 	EXISTS (SELECT 1 FROM ci_running_builds x WHERE x.runner_id = r.id) AS busy, ARRAY(SELECT project_id FROM ci_runner_projects x WHERE x.runner_id = r.id AND project_id IS NOT NULL ORDER BY x.id) AS project_ids, ARRAY(SELECT namespace_id FROM ci_runner_namespaces x WHERE x.runner_id = r.id AND namespace_id IS NOT NULL ORDER BY x.id) AS group_ids
-	FROM ci_runners r LEFT JOIN LATERAL (SELECT * FROM ci_runner_machines m WHERE m.runner_id = r.id AND m.runner_type = r.runner_type ORDER BY m.contacted_at DESC NULLS LAST, m.id DESC LIMIT 1) m ON true `
+	` + runnerFrom
 
 func (s *API) runners(ctx context.Context, add func(w *core.Where), tail string) ([]runner, error) {
 	w := &core.Where{}

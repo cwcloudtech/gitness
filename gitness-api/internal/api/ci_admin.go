@@ -97,9 +97,32 @@ func (s *API) runnerLevel(ctx context.Context, r *runner, u *core.User) (int, er
 	return best, nil
 }
 
+// runningJobs are the jobs that runners do now, by runner. Someone only sees the ones of the
+// projects they are a member of: a runner of the instance works for everyone.
+func (s *API) runningJobs(ctx context.Context, u *core.User, list []runner) (map[int64][]M, error) {
+	type row struct {
+		RunnerID, ID, PipelineID int64
+		Name, Project            string
+		StartedAt                *time.Time
+	}
+	ids := []int64{}
+	for _, r := range list {
+		ids = append(ids, r.ID)
+	}
+	found, err := core.Rows[row](ctx, s.Pool, `SELECT x.runner_id, b.id, b.commit_id AS pipeline_id, coalesce(b.name, '') AS name, r.path AS project, b.started_at
+		FROM ci_running_builds x JOIN p_ci_builds b ON b.id = x.build_id AND b.partition_id = x.partition_id JOIN routes r ON r.source_type = 'Project' AND r.source_id = b.project_id
+		WHERE x.runner_id = ANY($1) AND ($2 OR EXISTS (SELECT 1 FROM gitness_member_projects($3) m WHERE m.id = b.project_id AND m.level >= $4)) ORDER BY b.id`, ids, u.Admin, u.ID, core.Reporter)
+	out := map[int64][]M{}
+	for _, j := range found {
+		out[j.RunnerID] = append(out[j.RunnerID], M{"id": j.ID, "name": j.Name, "project": j.Project, "started_at": j.StartedAt, "web_url": s.WebURL("%s/-/jobs/%d", j.Project, j.ID),
+			"pipeline": M{"id": j.PipelineID, "web_url": s.WebURL("%s/-/pipelines/%d", j.Project, j.PipelineID)}})
+	}
+	return out, err
+}
+
 func (s *API) runnerAdminRoutes() {
 	const tag = "Runners"
-	const filters = "type instance_type|group_type|project_type Type\nstatus online|offline|stale|never_contacted Status\npaused boolean Paused\ntag_list string[] Tags\nsearch string Description"
+	const filters = "type instance_type|group_type|project_type Type\nstatus online|offline|stale|never_contacted Status\npaused boolean Paused\ntag_list string[] Tags, all of them\nversion_prefix string Beginning of the version\ncreator_username string Who created it\nsearch string Description"
 	list := func(c *C, more func(w *core.Where)) error {
 		ctx, page := c.R.Context(), c.Page()
 		w := &core.Where{}
@@ -140,7 +163,13 @@ func (s *API) runnerAdminRoutes() {
 		for _, t := range c.P.List("tag_list") {
 			w.Add("EXISTS (SELECT 1 FROM ci_runner_taggings g WHERE g.runner_id = r.id AND g.tag_name = ?)", t)
 		}
-		total, err := core.One[int](ctx, s.Pool, `SELECT count(*)::int FROM ci_runners r WHERE `+w.SQL(), w.Args...)
+		if v := c.P.Str("version_prefix"); v != "" {
+			w.Add("starts_with(m.version, ?)", v)
+		}
+		if v := c.P.Str("creator_username"); v != "" {
+			w.Add("r.creator_id IN (SELECT id FROM users WHERE lower(username) = lower(?))", v)
+		}
+		total, err := core.One[int](ctx, s.Pool, `SELECT count(*)::int `+runnerFrom+`WHERE `+w.SQL(), w.Args...)
 		if err != nil {
 			return err
 		}
@@ -148,9 +177,14 @@ func (s *API) runnerAdminRoutes() {
 		if err != nil {
 			return err
 		}
+		busy, err := s.runningJobs(ctx, core.AuthOf(c).User, found)
+		if err != nil {
+			return err
+		}
 		out := []M{}
 		for i := range found {
 			v := s.runnerView(&found[i])
+			v["running_jobs"] = append([]M{}, busy[found[i].ID]...)
 			v["tag_list"], v["contacted_at"], v["version"] = found[i].TagList, found[i].ContactedAt, found[i].Version
 			out = append(out, v)
 		}
@@ -196,6 +230,18 @@ func (s *API) runnerAdminRoutes() {
 		})
 	}))
 	s.Add("GET", "/runners/all", tag, "List all the runners (administrators)", filters, "Runner[]", s.admin(func(c *C, _ *core.User) error { return list(c, nil) }))
+	s.Add("GET", "/v1/runners/tags", tag, "List the tags of all the runners, with their names only (administrators)", "search string Part of the name", "", s.admin(func(c *C, _ *core.User) error {
+		page, v := c.Page(), core.Like(c.P.Str("search"))
+		total, err := core.One[int](c.R.Context(), s.Pool, `SELECT count(DISTINCT tag_name)::int FROM ci_runner_taggings WHERE tag_name ILIKE $1`, v)
+		if err != nil {
+			return err
+		}
+		names, err := core.Col[string](c.R.Context(), s.Pool, `SELECT DISTINCT tag_name FROM ci_runner_taggings WHERE tag_name ILIKE $1 ORDER BY 1 LIMIT $2 OFFSET $3`, v, page.PerPage, page.Offset())
+		if err != nil {
+			return err
+		}
+		return c.Paginated(page, total, names)
+	}))
 	s.Add("GET", "/runners/:id", tag, "Get a runner", "", "Runner", one(core.Developer, func(c *C, _ *core.User, r *runner) error { return show(c, r.ID, 200) }))
 	s.Add("GET", "/runners/:id/managers", tag, "List the machines of a runner", "", "", one(core.Developer, func(c *C, _ *core.User, r *runner) error {
 		list, err := core.Rows[manager](c.R.Context(), s.Pool, `SELECT `+managerCols+` FROM ci_runner_machines m WHERE m.runner_id = $1 ORDER BY m.contacted_at DESC NULLS LAST, m.id DESC`, r.ID)
@@ -383,6 +429,51 @@ func (s *API) runnerAdminRoutes() {
 			return httpx.Forbidden("Only one project associated with the runner. Please remove the runner instead")
 		}
 		if _, err := s.Pool.Exec(c.R.Context(), `DELETE FROM ci_runner_projects WHERE runner_id = $1 AND project_id = $2`, r.ID, p.ID); err != nil {
+			return err
+		}
+		return c.NoContent()
+	}))
+	// GitLab has no route for the groups: a runner stays with the one it was made for.
+	s.Add("POST", "/v1/groups/:id/runners", tag, "Give a group runner to one more group", "runner_id* integer Runner", "Runner", s.group(core.Owner, func(c *C, g *Group) error {
+		ctx := c.R.Context()
+		r, err := s.runnerByID(ctx, c.P.Int64("runner_id", 0))
+		if err != nil {
+			return err
+		}
+		if r == nil {
+			return httpx.NotFound("Runner")
+		}
+		level, err := s.runnerLevel(ctx, r, g.User)
+		if err != nil {
+			return err
+		}
+		if r.RunnerType != 2 || level < core.Owner || r.Locked && !g.User.Admin {
+			return httpx.Forbidden("Runner is locked, or isn't one of a group")
+		}
+		if slices.Contains(r.GroupIDs, g.ID) {
+			return httpx.Invalid(M{"runner_id": []string{"has already been taken"}})
+		}
+		if _, err := s.Pool.Exec(ctx, `INSERT INTO ci_runner_namespaces (runner_id, namespace_id) VALUES ($1, $2)`, r.ID, g.ID); err != nil {
+			return err
+		}
+		return show(c, r.ID, 201)
+	}))
+	s.Add("DELETE", "/v1/groups/:id/runners/:runner_id", tag, "Take a runner from a group", "", "", s.group(core.Owner, func(c *C, g *Group) error {
+		id, err := intParam(c, "runner_id")
+		if err != nil {
+			return err
+		}
+		r, err := s.runnerByID(c.R.Context(), id)
+		if err != nil {
+			return err
+		}
+		if r == nil || !slices.Contains(r.GroupIDs, g.ID) {
+			return httpx.NotFound("Runner")
+		}
+		if len(r.GroupIDs) == 1 {
+			return httpx.Forbidden("Only one group associated with the runner. Please remove the runner instead")
+		}
+		if _, err := s.Pool.Exec(c.R.Context(), `DELETE FROM ci_runner_namespaces WHERE runner_id = $1 AND namespace_id = $2`, r.ID, g.ID); err != nil {
 			return err
 		}
 		return c.NoContent()
