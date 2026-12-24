@@ -1,0 +1,61 @@
+import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
+import data from "@site/src/data/scion-benchmark.json";
+
+// The two benchmarks of the scion tutorial. Every bar is the middle of what was measured, and the lowest is the best.
+const texts = {
+  en: {
+    git: { total_s: "Until all is on main", change_s: "For one change, median", refused: "Refused pushes", names: ["git", "scion"], groups: { 1: "1 agent, 10 changes", 10: "10 agents, 30 changes", 20: "20 agents, 60 changes" } },
+    server: { read_ms: "Read all the files", all_s: "50 agents send 400 changes", change_ms: "50 agents on main, one change", names: ["1.9.4", "1.9.5"], groups: { one: "One client", eight: "8 clients at once, each one", main: "All on main", branches: "Each on its own branch", commit: "Commit", land: "Land on main" } },
+    note: "The lower the bar, the better.",
+  },
+  fr: {
+    git: { total_s: "Jusqu'à ce que tout soit sur main", change_s: "Pour un changement, médiane", refused: "Push refusés", names: ["git", "scion"], groups: { 1: "1 agent, 10 changements", 10: "10 agents, 30 changements", 20: "20 agents, 60 changements" } },
+    server: { read_ms: "Lire tous les fichiers", all_s: "50 agents envoient 400 changements", change_ms: "50 agents sur main, un changement", names: ["1.9.4", "1.9.5"], groups: { one: "Un client", eight: "8 clients à la fois, chacun", main: "Tous sur main", branches: "Chacun sur sa branche", commit: "Commit", land: "Land sur main" } },
+    note: "Plus la barre est basse, mieux c'est.",
+  },
+};
+
+const middle = ([a, b]) => (a + b) / 2;
+
+function Panel({ title, groups, labels, names, unit, lang }) {
+  const max = Math.max(...Object.values(groups).flat().map(middle));
+  const show = (v) => `${v.toLocaleString(lang, unit === "s" ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 0 })}${unit && ` ${unit}`}`;
+  return (
+    <div className="bench-panel">
+      <h3>{title}</h3>
+      <ul className="bench-columns">
+        {Object.entries(groups).map(([key, pair]) => (
+          <li key={key}>
+            <span className="bench-pair">
+              {pair.map(middle).map((v, i) => (
+                <span className="bench-column" key={names[i]}>
+                  <strong><span className="bench-who">{names[i]} </span>{show(v)}</strong>
+                  <span className={`bench-bar${i ? " bench-ours" : ""}`} style={{ height: `${(v / max) * 100}%` }} aria-hidden="true" />
+                </span>
+              ))}
+            </span>
+            <span className="bench-name">{labels[key]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export default function ScionBench({ of }) {
+  const lang = useDocusaurusContext().i18n.currentLocale;
+  const t = texts[lang] || texts.en;
+  return (
+    <figure className="bench">
+      <div className="bench-legend" aria-hidden="true">
+        {t[of].names.map((n, i) => <span key={n}><i className={i ? "bench-ours" : ""} />{n}</span>)}
+      </div>
+      <div className="bench-panels">
+        {Object.entries(data[of]).map(([key, groups]) => (
+          <Panel key={key} title={t[of][key]} groups={groups} labels={t[of].groups} names={t[of].names} unit={{ s: "s", ms: "ms" }[key.split("_")[1]] || ""} lang={lang} />
+        ))}
+      </div>
+      <figcaption>{t.note}</figcaption>
+    </figure>
+  );
+}

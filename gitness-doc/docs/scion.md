@@ -1,4 +1,6 @@
 ---
+mdx:
+  format: mdx
 tags:
   - gitness
   - scion
@@ -319,11 +321,18 @@ A session is for one project, with your rights on it. The working copies of the 
 
 ## Benchmark
 
+import ScionBench from '@site/src/components/ScionBench';
+
 Does it hold when many agents land on the same branch? We measured it on one computer: Apple M1, containers with 8 CPUs and 8 GB for the clients, the server and PostgreSQL 13 together. The project is the source code of Gitness, 768 files and 11.5 MB. Its pipelines are off.
 
 ### Against git
 
 The same server, a git project and a scion one, and the real clients: `git` and `gitness scion`. Each agent has its own copy, changes its own files, so there is never a conflict, and sends them to `main` at the same time as the others. When git refuses a push, the agent does `git pull --rebase` and pushes again.
+
+<ScionBench of="git" />
+
+<details>
+<summary>All the figures</summary>
 
 | Agents × changes | | Until all is on `main` | Median for a change | 95 % of the changes under | Refused pushes |
 |---|---|---|---|---|---|
@@ -334,20 +343,33 @@ The same server, a git project and a scion one, and the real clients: `git` and 
 | 20 × 3 | git | 23 to 29 s | 3.7 to 4.4 s | 19 to 22 s | 777 to 790 |
 | | **scion** | **2.4 to 2.6 s** | **0.7 to 0.8 s** | **1.2 s** | **0** |
 
+</details>
+
 A single agent goes as fast with both. Together, the agents with git spend their time starting again, as only one push wins each time. With scion, the server does the rebase: each change is sent once.
 
 ### The server alone
 
 A small program sends the messages of the protocol without a working copy, to load the server more. Version 1.9.5 keeps the objects which don't change in memory, starts fewer git processes and only locks the branch which moves, instead of the whole project:
 
+<ScionBench of="server" />
+
+<details>
+<summary>All the figures</summary>
+
 | | 1.9.4 | 1.9.5 |
 |---|---|---|
 | Read all the files, one client | 223 to 231 ms | 54 to 67 ms |
-| Read all the files, 8 clients at once | 13 to 14 per second | 29 to 51 per second |
-| 50 agents, 400 changes on `main` | 62 to 64 per second | 105 to 144 per second |
-| 50 agents, each on its own branch, 400 changes | 98 to 104 per second | 241 to 267 per second |
+| Read all the files, 8 clients at once, median for each | 512 to 571 ms | 146 to 235 ms |
+| 50 agents, 400 changes on `main` | 6.2 to 6.4 s | 2.8 to 3.8 s |
+| 50 agents, each on its own branch, 400 changes | 3.9 to 4.1 s | 1.5 to 1.7 s |
+| 50 agents on `main`, median of a commit | 451 to 452 ms | 14 to 15 ms |
+| 50 agents on `main`, median of a landing | 281 to 299 ms | 335 to 362 ms |
 
-Each figure is the range of two to four runs. After each one, all the changes were on `main`, none lost.
+</details>
+
+With 50 agents on `main`, a landing alone takes a little longer: the commits hardly wait any more, so more changes are in the queue of the branch at the same time. A change, commit and landing together, still gets there about twice as fast.
+
+Each figure is the range of two to four runs, and each bar is the middle of it. After each one, all the changes were on `main`, none lost.
 
 ### What it doesn't say
 

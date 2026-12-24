@@ -1,4 +1,6 @@
 ---
+mdx:
+  format: mdx
 tags:
   - gitness
   - scion
@@ -319,11 +321,18 @@ Une session vaut pour un projet, avec vos droits dessus. Les copies de travail d
 
 ## Benchmark
 
+import ScionBench from '@site/src/components/ScionBench';
+
 Est-ce que ça tient quand beaucoup d'agents envoient sur la même branche ? Nous l'avons mesuré sur un seul ordinateur : Apple M1, des conteneurs avec 8 CPU et 8 Go pour les clients, le serveur et PostgreSQL 13 ensemble. Le projet est le code source de Gitness, 768 fichiers et 11,5 Mo. Ses pipelines sont désactivés.
 
 ### Face à git
 
 Le même serveur, un projet git et un projet scion, et les vrais clients : `git` et `gitness scion`. Chaque agent a sa copie, modifie ses propres fichiers, donc sans jamais de conflit, et les envoie sur `main` en même temps que les autres. Quand git refuse un push, l'agent fait `git pull --rebase` et pousse à nouveau.
+
+<ScionBench of="git" />
+
+<details>
+<summary>Tous les chiffres</summary>
 
 | Agents × changements | | Jusqu'à ce que tout soit sur `main` | Médiane pour un changement | 95 % des changements sous | Push refusés |
 |---|---|---|---|---|---|
@@ -334,20 +343,33 @@ Le même serveur, un projet git et un projet scion, et les vrais clients : `git`
 | 20 × 3 | git | 23 à 29 s | 3,7 à 4,4 s | 19 à 22 s | 777 à 790 |
 | | **scion** | **2,4 à 2,6 s** | **0,7 à 0,8 s** | **1,2 s** | **0** |
 
+</details>
+
 Un agent seul va aussi vite avec les deux. Ensemble, les agents avec git passent leur temps à recommencer, car un seul push gagne à chaque fois. Avec scion, c'est le serveur qui rebase : chaque changement est envoyé une seule fois.
 
 ### Le serveur seul
 
 Un petit programme envoie les messages du protocole sans copie de travail, pour charger davantage le serveur. La version 1.9.5 garde en mémoire les objets qui ne changent pas, lance moins de processus git et ne verrouille que la branche qui bouge, au lieu de tout le projet :
 
+<ScionBench of="server" />
+
+<details>
+<summary>Tous les chiffres</summary>
+
 | | 1.9.4 | 1.9.5 |
 |---|---|---|
 | Lire tous les fichiers, un client | 223 à 231 ms | 54 à 67 ms |
-| Lire tous les fichiers, 8 clients à la fois | 13 à 14 par seconde | 29 à 51 par seconde |
-| 50 agents, 400 changements sur `main` | 62 à 64 par seconde | 105 à 144 par seconde |
-| 50 agents, chacun sur sa branche, 400 changements | 98 à 104 par seconde | 241 à 267 par seconde |
+| Lire tous les fichiers, 8 clients à la fois, médiane pour chacun | 512 à 571 ms | 146 à 235 ms |
+| 50 agents, 400 changements sur `main` | 6,2 à 6,4 s | 2,8 à 3,8 s |
+| 50 agents, chacun sur sa branche, 400 changements | 3,9 à 4,1 s | 1,5 à 1,7 s |
+| 50 agents sur `main`, médiane d'un commit | 451 à 452 ms | 14 à 15 ms |
+| 50 agents sur `main`, médiane d'un land | 281 à 299 ms | 335 à 362 ms |
 
-Chaque chiffre est l'intervalle de deux à quatre mesures. Après chacune, tous les changements étaient sur `main`, aucun perdu.
+</details>
+
+Avec 50 agents sur `main`, un land seul prend un peu plus longtemps : les commits n'attendent presque plus, donc plus de changements sont en même temps dans la file de la branche. Un changement, commit et land ensemble, arrive quand même environ deux fois plus vite.
+
+Chaque chiffre est l'intervalle de deux à quatre mesures, et chaque barre en est le milieu. Après chacune, tous les changements étaient sur `main`, aucun perdu.
 
 ### Ce que ça ne dit pas
 
