@@ -100,6 +100,17 @@ func (s *API) projectView(ctx context.Context, p *Project) M {
 	return m
 }
 
+// projectDetail is the view of a single project, with the registration token of its runners for its maintainers.
+func (s *API) projectDetail(ctx context.Context, p *Project) M {
+	m := s.projectView(ctx, p)
+	if p.User != nil && p.Can(Maintain) {
+		if token := s.runnersToken(ctx, "projects", p.ID); token != nil {
+			m["runners_token"] = token
+		}
+	}
+	return m
+}
+
 func (s *API) listProjects(c *C, w *core.Where) error {
 	ctx, u := c.R.Context(), core.AuthOf(c).User
 	core.VisibleProjects(w, u)
@@ -251,10 +262,10 @@ func (s *API) ProjectRoutes() {
 			return err
 		}
 		s.Notify(fmt.Sprintf(":package: project created, id = %d, user = %s", p.ID, u.Username))
-		return c.Created(s.projectView(c.R.Context(), pr))
+		return c.Created(s.projectDetail(c.R.Context(), pr))
 	}))
 	s.Add("GET", "/projects/:id", "Projects", "A project, by id or by path (group%2Fproject)", "license boolean With the license, read from the LICENSE file", "Project", s.project(ReadProject, func(c *C, p *Project) error {
-		m := s.projectView(c.R.Context(), p)
+		m := s.projectDetail(c.R.Context(), p)
 		shared, err := s.sharedWith(c.R.Context(), "project_group_links", "project_id", "group_id", p.ID)
 		m["shared_with_groups"] = shared
 		if err != nil {
@@ -276,7 +287,7 @@ func (s *API) ProjectRoutes() {
 		if err != nil {
 			return err
 		}
-		return c.OK(s.projectView(c.R.Context(), p))
+		return c.OK(s.projectDetail(c.R.Context(), p))
 	}))
 	s.Add("DELETE", "/projects/:id", "Projects", "Delete a project: its files are removed in the background", "", "Message", s.project(Own, func(c *C, p *Project) error {
 		if _, err := s.Pool.Exec(c.R.Context(), `UPDATE projects SET pending_delete = true WHERE id = $1`, p.ID); err != nil {
@@ -295,7 +306,7 @@ func (s *API) ProjectRoutes() {
 			if err != nil {
 				return err
 			}
-			return c.Created(s.projectView(c.R.Context(), p))
+			return c.Created(s.projectDetail(c.R.Context(), p))
 		}))
 	}
 	s.Add("POST", "/projects/:id/fork", "Projects", "Fork a project", "name string Name\npath string Path\nnamespace_id integer Destination, by id\nnamespace_path string Destination, by path\nvisibility public|internal|private Visibility", "Project", s.project(ReadCode, func(c *C, p *Project) error {
@@ -330,7 +341,7 @@ func (s *API) ProjectRoutes() {
 		if err != nil {
 			return err
 		}
-		return c.Created(s.projectView(c.R.Context(), pr))
+		return c.Created(s.projectDetail(c.R.Context(), pr))
 	}))
 	s.Add("GET", "/projects/:id/forks", "Projects", "The forks of a project", listParams, "Project[]", s.project(ReadProject, func(c *C, p *Project) error {
 		w := &core.Where{}
@@ -354,7 +365,7 @@ func (s *API) ProjectRoutes() {
 			if err := s.Pool.QueryRow(c.R.Context(), `UPDATE projects SET star_count = (SELECT count(*) FROM users_star_projects WHERE project_id = $1) WHERE id = $1 RETURNING star_count`, p.ID).Scan(&p.StarCount); err != nil {
 				return err
 			}
-			return c.Created(s.projectView(c.R.Context(), p))
+			return c.Created(s.projectDetail(c.R.Context(), p))
 		}
 	}
 	s.Add("POST", "/projects/:id/star", "Projects", "Star a project", "", "Project", s.project(ReadProject, star(true)))
@@ -395,7 +406,7 @@ func (s *API) ProjectRoutes() {
 		if err := s.moveLegacyRepo(oldDir, p.Project); err != nil {
 			return err
 		}
-		return c.OK(s.projectView(ctx, p))
+		return c.OK(s.projectDetail(ctx, p))
 	}))
 	s.Add("GET", "/projects/:id/languages", "Projects", "The languages of a project, in percent", "", "object", s.project(ReadCode, func(c *C, p *Project) error {
 		out := M{}

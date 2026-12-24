@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -77,6 +78,9 @@ type toolCall struct {
 	Body    json.RawMessage `json:"body"`
 	Confirm string          `json:"confirm"`
 }
+
+// runnersTokenField is the credential which GitLab puts in the projects and the groups: the providers don't get it.
+var runnersTokenField = regexp.MustCompile(`"runners_token":\s*"[^"]*"`)
 
 // runTool runs a call of the model. A failure is an answer too: the model reads it.
 func (s *assistantAPI) runTool(ctx context.Context, who toolCaller, raw json.RawMessage) string {
@@ -229,6 +233,7 @@ func (s *assistantAPI) callAPI(ctx context.Context, who toolCaller, method, targ
 		out["note"] = "The signed-in user isn't allowed to do this. Tell them, and don't retry."
 	}
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, toolReadLimit))
+	raw = runnersTokenField.ReplaceAll(raw, []byte(`"runners_token":"`+ai.MaskedSecret+`"`))
 	if !utf8.Valid(raw) || bytes.IndexByte(raw, 0) >= 0 {
 		out["note"] = "The answer is a binary file, which isn't shown."
 		return toolJSON(out)

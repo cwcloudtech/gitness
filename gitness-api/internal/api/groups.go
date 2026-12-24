@@ -135,7 +135,7 @@ func (s *API) GroupRoutes() {
 			m["projects"], m["shared_projects"] = views(list, func(p core.Project) M { return s.simpleProject(c.R.Context(), &p) }), []any{}
 		}
 		if g.Level >= core.Owner {
-			m["runners_token"] = s.runnersToken(core.Deref(g.RunnersTokenEncrypted))
+			m["runners_token"] = s.runnersToken(c.R.Context(), "namespaces", g.ID)
 		}
 		return c.OK(m)
 	}))
@@ -268,16 +268,6 @@ func (s *API) destroyGroup(ctx context.Context, id int64) error {
 		}
 		return nil
 	})
-}
-
-func (s *API) runnersToken(enc string) any {
-	if enc == "" {
-		return nil
-	}
-	if t, err := s.Box.DecryptToken(enc); err == nil {
-		return t
-	}
-	return nil
 }
 
 type member struct {
