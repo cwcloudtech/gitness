@@ -9,6 +9,9 @@ over as it is. No code of GitLab's `ee/` directory is used.
 * `gitness-db/migrations/V1__gitlab_schema.sql`: the database schema (`db/structure.sql`).
 * `gitness-api/internal/ci/templates/`: the CI/CD templates (`lib/gitlab/ci/templates`).
 
+The icons of the files come from the package [`@gitlab/svgs`](https://www.npmjs.com/package/@gitlab/svgs),
+a dependency of `gitness-ui`. The logos it has remain the property of their owners.
+
 They are distributed under the MIT License:
 
 > Copyright (c) 2011-present GitLab B.V.

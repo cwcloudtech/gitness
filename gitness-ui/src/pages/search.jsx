@@ -5,6 +5,7 @@ import { usePage } from "../lib/page";
 import { useApi, usePaged, useQuery } from "../lib/useApi";
 import { Empty, Loaded, PageHead, Pager, UserLink } from "../ui/bits";
 import { Button, Tabs } from "../ui/controls";
+import { FileIcon } from "../ui/FileIcon";
 import { GroupRow, ItemRow, ProjectRow } from "../ui/lists";
 import { FilterBox } from "../ui/pickers";
 import { CommitList } from "../ui/repository";
@@ -35,7 +36,7 @@ export function Search({ user }) {
     users: (x) => <li className="row" key={x.id}><UserLink user={x} size={32} /> <span className="muted">@{x.username}</span></li>,
     blobs: (x, i) => (
       <li className="row" key={i}>
-        <div className="grow"><Link className="mono" to={`${at}/blob/${encPath(x.ref)}/${encPath(x.path)}#L${x.startline}`}>{x.path}</Link><pre className="commands">{x.data?.replace(/\n$/, "").split("\n").map((l, n) => `${String(x.startline + n).padStart(5)}  ${l}`).join("\n")}</pre></div>
+        <div className="grow"><FileIcon path={x.path} /> <Link className="mono" to={`${at}/blob/${encPath(x.ref)}/${encPath(x.path)}#L${x.startline}`}>{x.path}</Link><pre className="commands">{x.data?.replace(/\n$/, "").split("\n").map((l, n) => `${String(x.startline + n).padStart(5)}  ${l}`).join("\n")}</pre></div>
       </li>
     ),
   };

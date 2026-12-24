@@ -9,6 +9,7 @@ import { highlight, languageOf } from "../lib/highlight";
 import { stored } from "../lib/store";
 import { Badge, Empty } from "./bits";
 import { CopyButton } from "./controls";
+import { FileIcon } from "./FileIcon";
 import { attempt } from "./toast";
 
 const view = stored("diff.view", "inline");
@@ -109,6 +110,7 @@ const DiffFile = memo(function DiffFile({ file, id, at, scope, sha, onComment, b
     <section className="file diff-file" id={id}>
       <header>
         <button type="button" className="icon-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? t("Collapse") : t("Expand")}>{open ? <FiChevronDown /> : <FiChevronRight className="flip" />}</button>
+        <FileIcon path={file.new_path} />
         <strong className="mono ellipsis">{file.renamed_file && file.old_path !== file.new_path ? `${file.old_path} → ${file.new_path}` : file.new_path}</strong>
         <CopyButton text={file.new_path} title={t("Copy file path")} />
         {file.new_file && <Badge kind="success">{t("new")}</Badge>}{file.deleted_file && <Badge kind="danger">{t("deleted")}</Badge>}
@@ -143,7 +145,7 @@ export default function Diffs({ files, at, scope, sha, onComment, below, pins, e
       <div className="toolbar">
         <details className="diff-files">
           <summary>{tn(files.length, "{n} changed file", "{n} changed files")} <b className="plus">+{total.add}</b> <b className="minus">−{total.del}</b></summary>
-          <ul>{files.map((f, i) => <li key={i}><a href={`#diff-${i}`} className="mono" onClick={() => i >= shown && setShown(files.length)}>{f.new_path}</a></li>)}</ul>
+          <ul>{files.map((f, i) => <li key={i}><FileIcon path={f.new_path} /> <a href={`#diff-${i}`} className="mono" onClick={() => i >= shown && setShown(files.length)}>{f.new_path}</a></li>)}</ul>
         </details>
         <span className="push" />
         <div className="segmented" role="group" aria-label={t("Diff view")}>

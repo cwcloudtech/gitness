@@ -9,6 +9,7 @@
     "i18n": "node tools/check-i18n.mjs"
   },
   "dependencies": {
+    "@gitlab/svgs": "3.177.0",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-list": "^3.35.3",
     "@tiptap/extension-table": "^3.35.3",

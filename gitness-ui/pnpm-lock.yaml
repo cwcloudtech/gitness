@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@gitlab/svgs':
+        specifier: 3.177.0
+        version: 3.177.0
       '@tiptap/core':
         specifier: ^3.35.3
         version: 3.35.3(@tiptap/pm@3.35.3)
@@ -74,6 +77,9 @@ packages:
 
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
+
+  '@gitlab/svgs@3.177.0':
+    resolution: {integrity: sha512-alW/TByxP0M1izbGogM/HrbHsPNOo/nKG5YeXqOZwvv9OPzX7Kl8IibhCxrGEkgqfWLggHHM8r4XXLffIYAWNg==}
 
   '@mermaid-js/core@13.0.0':
     resolution: {integrity: sha512-JRZ3X1hfxN/WOmtM+7eAAFoqOmnPWjti4i6O7csP7YVSVtwETZFMHdtj7uZ+sP1AqbOElO9cPCCPMdF6NZmjmQ==}
@@ -950,6 +956,8 @@ snapshots:
 
   '@floating-ui/utils@0.2.13':
     optional: true
+
+  '@gitlab/svgs@3.177.0': {}
 
   '@mermaid-js/core@13.0.0': {}
 

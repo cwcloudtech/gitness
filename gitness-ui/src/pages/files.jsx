@@ -11,6 +11,7 @@ import { useRefPath } from "../lib/refs";
 import { useApi } from "../lib/useApi";
 import { Badge, Empty, Loaded, Skeleton, Time } from "../ui/bits";
 import { Button, CopyButton, Modal } from "../ui/controls";
+import { FileIcon } from "../ui/FileIcon";
 import { Form } from "../ui/form";
 import { Markdown } from "../ui/Markdown";
 import { RefPicker } from "../ui/pickers";
@@ -145,7 +146,7 @@ export function Blob({ project, at, name, level, rest = "" }) {
           return (
             <section className="file">
               <header>
-                <strong className="ellipsis">{f.file_name}</strong><span className="muted nowrap">{bytes(f.size)}</span>{lfs && <Badge>LFS</Badge>}{f.execute_filemode && <Badge>{t("executable")}</Badge>}
+                <FileIcon path={path} /><strong className="ellipsis">{f.file_name}</strong><span className="muted nowrap">{bytes(f.size)}</span>{lfs && <Badge>LFS</Badge>}{f.execute_filemode && <Badge>{t("executable")}</Badge>}
                 <span className="push" />
                 {isMarkdown && text != null && <Button small kind="ghost" icon={source ? FiEye : FiCode} onClick={() => setPlain(!source)}>{source ? t("Preview") : t("Source")}</Button>}
                 {canEdit && text != null && !lfs && <Button small to={`${at}/edit/${here}`}>{t("Edit")}</Button>}

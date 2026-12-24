@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { FiBook, FiCheckSquare, FiCommand, FiCompass, FiFile, FiMoon, FiPlus, FiSearch, FiSettings, FiSliders, FiUser } from "react-icons/fi";
+import { FiBook, FiCheckSquare, FiCommand, FiCompass, FiMoon, FiPlus, FiSearch, FiSettings, FiSliders, FiUser } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
 import { t } from "../i18n";
 import { encPath } from "../lib/format";
@@ -9,6 +9,7 @@ import { opened } from "../lib/shortcuts";
 import { useApi } from "../lib/useApi";
 import { Avatar } from "../ui/bits";
 import { Modal } from "../ui/controls";
+import { FileIcon } from "../ui/FileIcon";
 import { useDebounced } from "../ui/pickers";
 import { admin, explore, userSettings, yourWork } from "./menus";
 
@@ -100,7 +101,7 @@ export default function Palette({ first, menu, project, group }) {
     wanted && !kind && [t("Groups"), from(groups, groupEntry)],
     wanted && has("@") && [t("Users"), from(users, userEntry)],
     wanted && !kind && [t("Issues"), from(issues, (x) => ({ key: `i${x.id}`, label: x.title, hint: x.references?.full, icon: FiCheckSquare, to: `/${x.references?.full.split("#")[0]}/-/issues/${x.iid}` }))],
-    wanted && has("~") && project && [t("Files"), from(files, (x) => ({ key: `f${x.path}`, label: x.path, icon: FiFile, to: `/${project.path_with_namespace}/-/blob/${branch}/${encPath(x.path)}` }))],
+    wanted && has("~") && project && [t("Files"), from(files, (x) => ({ key: `f${x.path}`, label: x.path, file: x.path, to: `/${project.path_with_namespace}/-/blob/${branch}/${encPath(x.path)}` }))],
   ].filter((x) => x && x[1].length);
   const entries = sections.flatMap(([, x]) => x);
   const now = Math.min(at, entries.length - 1);
@@ -154,7 +155,7 @@ export default function Palette({ first, menu, project, group }) {
             {items.map((x) => {
               n++;
               const i = n;
-              const inside = <>{x.avatar ? <Avatar of={x.avatar} square={x.square} size={20} /> : <x.icon aria-hidden />}<span className="ellipsis">{x.label}</span>{x.hint && <span className="muted push">{x.hint}</span>}</>;
+              const inside = <>{x.avatar ? <Avatar of={x.avatar} square={x.square} size={20} /> : x.file ? <FileIcon path={x.file} /> : <x.icon aria-hidden />}<span className="ellipsis">{x.label}</span>{x.hint && <span className="muted push">{x.hint}</span>}</>;
               const shared = { key: x.key || x.to || x.label, id: `${id}-${i}`, role: "option", tabIndex: -1, "aria-selected": i === now, className: "palette-item", onMouseMove: () => i !== now && setAt(i) };
               const { key, ...rest } = shared;
               return x.to

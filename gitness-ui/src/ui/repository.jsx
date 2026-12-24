@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FiBox, FiFile, FiFileText, FiFolder } from "react-icons/fi";
+import { FiFolder } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { locale, t } from "../i18n";
 import { api, enc } from "../lib/api";
@@ -9,6 +9,7 @@ import { useApi } from "../lib/useApi";
 import { Avatar, Empty, Loaded, Pager, Time } from "./bits";
 import { CiIcon } from "./ci";
 import { Button, CopyButton } from "./controls";
+import { FileIcon } from "./FileIcon";
 import { Markdown } from "./Markdown";
 
 /** The picture of the author of a commit: the one of their account, whichever of its addresses they used. */
@@ -34,8 +35,6 @@ export function LastCommit({ project, gitRef, path, at }) {
   );
 }
 
-const icons = { tree: FiFolder, commit: FiBox, blob: FiFile };
-
 export function FileTable({ project, gitRef, path, at }) {
   const [more, setMore] = useState({ key: "", rows: [], next: null });
   const key = `${gitRef}:${path}`;
@@ -57,11 +56,10 @@ export function FileTable({ project, gitRef, path, at }) {
             <tbody>
               {path && <tr><td colSpan={3}><Link to={`${at}/tree/${encPath([gitRef, ...path.split("/").slice(0, -1)].join("/"))}`} aria-label={t("Parent directory")}>..</Link></td></tr>}
               {entries.map((e) => {
-                const Icon = icons[e.type] || FiFile;
                 const commit = commits[e.path];
                 return (
                   <tr key={e.path}>
-                    <td className={`file-name ${e.type}`}><Icon aria-hidden /> {e.type === "commit" ? <span>{e.name} @ <span className="mono">{e.id.slice(0, 8)}</span></span> : <Link to={url(e)}>{e.name}</Link>}</td>
+                    <td className={`file-name ${e.type}`}><FileIcon path={e.path} type={e.type} mode={e.mode} /> {e.type === "commit" ? <span>{e.name} @ <span className="mono">{e.id.slice(0, 8)}</span></span> : <Link to={url(e)}>{e.name}</Link>}</td>
                     <td className="desktop-only file-commit">{commit && <Link to={`${at}/commit/${commit.id}`}>{commit.title}</Link>}</td>
                     <td className="muted nowrap">{commit && <Time at={commit.committed_date} />}</td>
                   </tr>
@@ -86,7 +84,7 @@ export function Readme({ project, gitRef, path }) {
   const text = decodeText(file.data.content);
   return (
     <section className="file">
-      <header><FiFileText aria-hidden /> <strong>{entry.name}</strong></header>
+      <header><FileIcon path={entry.name} /> <strong>{entry.name}</strong></header>
       <div className="file-body">{/\.(md|markdown)$/i.test(entry.name) ? <Markdown text={text} context={{ project: project.path_with_namespace, projectId: project.id, ref: gitRef, dir: path }} /> : <pre>{text}</pre>}</div>
     </section>
   );
