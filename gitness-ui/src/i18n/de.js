@@ -23,6 +23,7 @@ export default {
   "Merge requests": "Merge Requests",
   "To-Do List": "To-do-Liste",
   "Help": "Hilfe",
+  "Documentation": "Dokumentation",
   "REST API documentation": "REST-API-Dokumentation",
   "Explore": "Erkunden",
   "Light or dark mode": "Heller oder dunkler Modus",

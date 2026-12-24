@@ -23,6 +23,7 @@ export default {
   "Merge requests": "Запросы на слияние",
   "To-Do List": "Список дел",
   "Help": "Справка",
+  "Documentation": "Документация",
   "REST API documentation": "Документация REST API",
   "Explore": "Обзор",
   "Light or dark mode": "Светлая или тёмная тема",

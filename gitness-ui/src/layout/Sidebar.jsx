@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FiChevronDown, FiChevronsLeft, FiChevronsRight, FiX } from "react-icons/fi";
+import { FiBookOpen, FiChevronDown, FiChevronsLeft, FiChevronsRight, FiX } from "react-icons/fi";
 import { Link, useLocation } from "react-router-dom";
 import { t } from "../i18n";
 import { session } from "../lib/session";
@@ -65,6 +65,7 @@ export default function Sidebar({ menu, open, onClose }) {
             return <li key={m.to}><Link to={m.to} title={m.label} className={`nav-item${active ? " active" : ""}`} aria-current={active ? "page" : undefined}><m.icon aria-hidden /><span>{m.label}</span></Link></li>;
           })}
         </ul>
+        <a className="nav-item doc" href="https://www.gitness.eu/docs" target="_blank" rel="noopener" title={t("Documentation")}><FiBookOpen aria-hidden /><span>{t("Documentation")}</span></a>
         <button type="button" className="nav-item collapse" onClick={() => narrow.set(!small)}>
           {small ? <FiChevronsRight className="flip" aria-hidden /> : <FiChevronsLeft className="flip" aria-hidden />}<span>{small ? t("Expand") : t("Collapse sidebar")}</span>
         </button>

@@ -23,6 +23,7 @@ export default {
   "Merge requests": "合并请求",
   "To-Do List": "待办事项列表",
   "Help": "帮助",
+  "Documentation": "文档",
   "REST API documentation": "REST API 文档",
   "Explore": "探索",
   "Light or dark mode": "浅色或深色模式",
