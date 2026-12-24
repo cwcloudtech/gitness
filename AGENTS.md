@@ -48,7 +48,7 @@ The tests of `internal/core` which need a database are skipped without `GITNESS_
 
 ## Version
 
-Semantic versioning: a patch for a fix, a minor for a feature. Read `VERSION` again just before the bump, then change the four files together:
+Always raise the last number of the version (1.9.1 to 1.9.2), for a feature too, unless the maintainer asks for another one. Read `VERSION` again just before the bump, then change the four files together:
 
 * `VERSION`
 * `gitness-ui/package.json`
