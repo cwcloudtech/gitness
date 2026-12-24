@@ -66,7 +66,7 @@ func (s *API) WikiRoutes() {
 		ctx := c.R.Context()
 		if !repo.Exists() {
 			var err error
-			if repo, err = gitx.Init(ctx, repo.Dir, "main"); err != nil {
+			if repo, err = repo.Create(ctx, "main"); err != nil {
 				return err
 			}
 		}

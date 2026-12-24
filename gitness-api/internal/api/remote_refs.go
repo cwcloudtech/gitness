@@ -79,7 +79,7 @@ func compareRefs(ctx context.Context, repo gitx.Repo, here, there, seen string, 
 // waits for a decision.
 func (k *copier) refs(ctx context.Context, p *source, repo gitx.Repo, path string, wiki bool) error {
 	if !repo.Exists() {
-		if _, err := gitx.Init(ctx, repo.Dir, first(p.DefaultBranch, "main")); err != nil {
+		if _, err := repo.Create(ctx, first(p.DefaultBranch, "main")); err != nil {
 			return err
 		}
 	}

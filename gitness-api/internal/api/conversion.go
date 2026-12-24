@@ -20,6 +20,12 @@ func (s *API) conversion(ctx context.Context, p *core.Project) (M, error) {
 	}
 	m := M{"repository_type": p.RepositoryType(), "target": target, "status": "none", "error": nil, "total": 0, "done": 0, "started_at": nil, "finished_at": nil,
 		"blocked": nil, "read_only_branches": []string{}, "waiting_changes": 0}
+	if c != nil && c.Target == core.ScionStorage { // a move, which has its own route, and the same lock
+		if c.Status == "running" {
+			m["blocked"] = "The repository is moving to another storage"
+		}
+		c = nil
+	}
 	if c != nil {
 		done, err := s.Changesets.Converted(ctx, p.ID)
 		if err != nil {

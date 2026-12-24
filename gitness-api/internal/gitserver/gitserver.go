@@ -39,6 +39,8 @@ type push struct {
 	level   int
 	wiki    bool
 	repo    gitx.Repo
+	// done ends what the hook of a shared repository has begun.
+	done func()
 }
 
 // New installs the hooks and listens to them on a Unix socket.
@@ -136,6 +138,9 @@ func (s *Server) serveHook(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	if p.wiki {
+		if req.Name == "pre-receive" && p.repo.Shared != nil {
+			s.shareWiki(ctx, w, p, &req)
+		}
 		return
 	}
 	if req.Name == "post-receive" {
@@ -168,6 +173,23 @@ func (s *Server) serveHook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// shareWiki sends a push of a wiki to its object storage, before git accepts it.
+func (s *Server) shareWiki(ctx context.Context, w http.ResponseWriter, p *push, req *hookRequest) {
+	var list []gitx.RefUpdate
+	for _, c := range req.Changes {
+		list = append(list, gitx.RefUpdate{Ref: c.Ref, New: c.New, Old: c.Old})
+	}
+	done, err := p.repo.Shared.Receive(ctx, list, req.Env)
+	if err != nil {
+		slog.Error("the push of a wiki wasn't kept", "project", p.project.ID, "error", err)
+		http.Error(w, "GitLab: The wiki has just changed, or its storage doesn't answer: fetch, then try again.", 403)
+		return
+	}
+	s.mu.Lock()
+	p.done = done
+	s.mu.Unlock()
 }
 
 // target is a repository asked by a client.
@@ -253,7 +275,7 @@ func (s *Server) find(ctx context.Context, x *core.Auth, path string, write bool
 		return nil, errForbidden
 	}
 	if wiki && write && !t.repo.Exists() {
-		if t.repo, err = gitx.Init(ctx, t.repo.Dir, "main"); err != nil {
+		if t.repo, err = t.repo.Create(ctx, "main"); err != nil {
 			return nil, err
 		}
 	}
@@ -277,12 +299,15 @@ func (f forbidden) Is(target error) bool { return target == errForbidden }
 func (s *Server) begin(t *target, u *core.User) (env []string, end func()) {
 	id := httpx.NewID() + httpx.NewID()
 	s.mu.Lock()
-	s.pushes[id] = &push{project: t.project, user: u, level: t.level, wiki: t.wiki, repo: t.repo}
+	p := &push{project: t.project, user: u, level: t.level, wiki: t.wiki, repo: t.repo, done: func() {}}
+	s.pushes[id] = p
 	s.mu.Unlock()
 	return []string{"GITNESS_PUSH=" + id, "GITNESS_SOCK=" + s.sock}, func() {
 		s.mu.Lock()
 		delete(s.pushes, id)
+		done := p.done
 		s.mu.Unlock()
+		done()
 	}
 }
 

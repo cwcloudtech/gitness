@@ -167,6 +167,8 @@ type Project struct {
 	Scion bool
 	// ScionSince is when it became a scion project.
 	ScionSince *time.Time
+	// ScionBucket is where the repository is. Empty: on the disk.
+	ScionBucket *int64
 	// Converting: its type is changing, its branches and its tags can't.
 	Converting bool
 }
@@ -185,7 +187,8 @@ const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '')
 	ps.squash_option, ps.merge_commit_template, ps.squash_commit_template, ad.enabled auto_devops, ad.deploy_strategy auto_devops_strategy,
 	ARRAY(SELECT t.name FROM project_topics pt JOIN topics t ON t.id = pt.topic_id WHERE pt.project_id = p.id ORDER BY pt.id) topics, p.organization_id,
 	EXISTS (SELECT 1 FROM gitness_scion_repositories sr WHERE sr.project_id = p.id) AND coalesce(cv.target, '') <> 'scion' scion, cv.target IS NOT NULL converting,
-	(SELECT sr.created_at FROM gitness_scion_repositories sr WHERE sr.project_id = p.id) scion_since`
+	(SELECT sr.created_at FROM gitness_scion_repositories sr WHERE sr.project_id = p.id) scion_since,
+	(SELECT sp.bucket_id FROM gitness_scion_places sp WHERE sp.project_id = p.id AND NOT sp.wiki) scion_bucket`
 
 const projectFrom = ` FROM projects p JOIN routes r ON r.source_id = p.id AND r.source_type = 'Project'
 	JOIN namespaces n ON n.id = p.namespace_id JOIN routes nr ON nr.source_id = n.id AND nr.source_type = 'Namespace'
@@ -479,6 +482,9 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 	switch {
 	case n.ForkedFrom != nil:
 		if src := a.Repo(n.ForkedFrom); src.Exists() {
+			if err = src.Ready(ctx); err != nil {
+				return fail(err)
+			}
 			_, err = gitx.CloneInto(ctx, src.Dir, repo.Dir)
 		} else {
 			_, err = gitx.Init(ctx, repo.Dir, n.DefaultBranch)
@@ -492,6 +498,10 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 	}
 	if err == nil && n.Scion {
 		err = a.Scion.Create(ctx, p, u, n.DefaultBranch)
+		if err == nil {
+			p, err = a.Scion.Settle(ctx, p)
+			repo = a.Repo(p)
+		}
 	}
 	if err != nil {
 		return fail(err)
@@ -526,6 +536,11 @@ func (a *App) DestroyProject(ctx context.Context, p *Project) error {
 	repo, wiki := a.Repo(p), a.WikiRepo(p)
 	if _, err := a.Pool.Exec(ctx, `UPDATE projects SET pending_delete = true WHERE id = $1`, p.ID); err != nil {
 		return err
+	}
+	if a.Scion != nil {
+		if err := a.Scion.Forget(ctx, p); err != nil {
+			return err
+		}
 	}
 	// First what may fail with the object storage: the next attempt needs the project.
 	if err := errors.Join(a.eraseUploads(ctx, p), a.eraseLFS(ctx, p.ID)); err != nil {

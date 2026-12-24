@@ -91,7 +91,7 @@ func (a *App) runBackup(ctx context.Context, b *Backup, cid string) {
 				err = fmt.Errorf("panic: %v", v)
 			}
 		}()
-		return backup.Create(held, a.Cfg, a.Files, b.Filename)
+		return backup.Create(held, a.Cfg, a.Files, b.Filename, a.Scion.Refresh)
 	}()
 	stop()
 	status, message := "success", (*string)(nil)

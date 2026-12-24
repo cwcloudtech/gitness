@@ -71,6 +71,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	changesets := &scionserver.Store{App: app, Access: git.Access}
 	app.Scion = changesets
 	app.Conversions(changesets.Convert, changesets.Undo)
+	changesets.StorageJobs()
 	app.Every("scion_sessions", time.Hour, changesets.CleanSessions)
 	a := api.New(app, git, changesets)
 	a.MFARoutes()
@@ -104,6 +105,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.RemoteRoutes()
 	a.ScionRoutes()
 	a.ConversionRoutes()
+	a.ScionStorageRoutes()
 	app.OnPush = append(app.OnPush, a.MergesAfterPush)
 	app.Hook = a.SendHooks
 	a.Jobs()

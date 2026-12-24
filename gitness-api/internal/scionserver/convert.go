@@ -43,9 +43,12 @@ func (s *Store) Converted(ctx context.Context, project int64) (int64, error) {
 func (s *Store) Convert(ctx context.Context, c *core.Conversion, p *core.Project, u *core.User) error {
 	var err error
 	time.Sleep(grace)
-	if c.Target == core.ScionRepository {
+	switch c.Target {
+	case core.ScionRepository:
 		err = s.toScion(ctx, p, u)
-	} else {
+	case core.ScionStorage:
+		err = s.relocate(ctx, p)
+	default:
 		err = s.toGit(ctx, p)
 	}
 	if err == nil {
@@ -56,6 +59,9 @@ func (s *Store) Convert(ctx context.Context, c *core.Conversion, p *core.Project
 		return err // the lock was lost: another instance goes on
 	}
 	why := "An unexpected error stopped the conversion. Nothing has changed."
+	if c.Target == core.ScionStorage {
+		why = "The object storage doesn't answer as expected: check its settings, then try again. Nothing is lost."
+	}
 	var known core.InputError
 	if errors.As(Refusal(err), &known) {
 		why = string(known)
@@ -80,7 +86,7 @@ const converted = `UPDATE gitness_conversions SET status = 'success', finished_a
 
 func (s *Store) toScion(ctx context.Context, project *core.Project, u *core.User) error {
 	copied := *project
-	copied.ScionSince = nil // the one of a try which died: it begins again
+	copied.ScionSince, copied.ScionBucket = nil, nil // the ones of a try which died: it begins again
 	p := &copied
 	repo := s.Repo(p)
 	if !repo.Exists() {
@@ -110,6 +116,14 @@ func (s *Store) toScion(ctx context.Context, project *core.Project, u *core.User
 	}
 	if err := s.follow(ctx, p, u); err != nil {
 		return err
+	}
+	if want, err := s.StorageOf(ctx, p.ID, p.TraversalIDs); err != nil {
+		return err
+	} else if want != nil && want.BucketID != nil {
+		if err := s.attach(ctx, p, *want.BucketID); err != nil {
+			slog.Error("a converted repository can't go to its object storage", "project", p.ID, "error", err)
+			return core.InputError("The object storage of the scion repositories doesn't answer: check its settings. Nothing has changed.")
+		}
 	}
 	_, err = s.Pool.Exec(ctx, converted, p.ID)
 	return err
@@ -161,6 +175,14 @@ func (s *Store) follow(ctx context.Context, p *core.Project, u *core.User) error
 // toGit forgets the changesets: their commits are already in the git repository. The changes
 // which are on no branch get theirs, so that nothing is lost.
 func (s *Store) toGit(ctx context.Context, p *core.Project) (err error) {
+	if p.ScionBucket != nil { // git needs the disk
+		if err := s.detach(ctx, p); err != nil {
+			return err
+		}
+		if p, err = s.ProjectByID(ctx, p.ID); err != nil || p == nil {
+			return err
+		}
+	}
 	repo := s.Repo(p)
 	var made []string
 	defer func() {

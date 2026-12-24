@@ -352,10 +352,11 @@ func (s *API) refreshDiff(ctx context.Context, p *core.Project, m *mergeRequest)
 		return 0, nil
 	}
 	if src.ID != p.ID { // the commits of a fork are copied in the target repository
-		if _, err := repo.Git(ctx, "fetch", "--quiet", "--no-tags", s.Repo(src).Dir, "+refs/heads/"+m.SourceBranch+":"+ref); err != nil {
+		if err := repo.FetchFrom(ctx, s.Repo(src), head); err != nil {
 			return 0, err
 		}
-	} else if err := repo.UpdateRef(ctx, ref, head, ""); err != nil {
+	}
+	if err := repo.UpdateRef(ctx, ref, head, ""); err != nil {
 		return 0, err
 	}
 	start := repo.Ref(ctx, "refs/heads/"+m.TargetBranch)
@@ -1320,7 +1321,7 @@ func (s *API) MergeRoutes() {
 			return httpx.Forbidden(err.Error())
 		}
 		if src.ID != p.ID {
-			if _, err := s.Repo(src).Git(ctx, "fetch", "--quiet", "--no-tags", repo.Dir, sha); err != nil {
+			if err := s.Repo(src).FetchFrom(ctx, repo, sha); err != nil {
 				return err
 			}
 		}

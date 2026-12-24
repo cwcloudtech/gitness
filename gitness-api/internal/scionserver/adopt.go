@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"gitness-api/internal/core"
+	"gitness-api/internal/gitx"
 	"gitness-api/internal/scion"
 )
 
@@ -22,6 +23,13 @@ func (r *Repo) Adopt(ctx context.Context, sha string) (*Set, error) {
 	known, err := r.BySHA(ctx, sha)
 	if err != nil || known[sha] != nil {
 		return known[sha], err
+	}
+	if m := r.shared(); m != nil { // git has made it here
+		packs, err := m.pack(ctx, nil, []gitx.RefUpdate{{New: sha}})
+		if err != nil {
+			return nil, err
+		}
+		r.packs = append(r.packs, packs...)
 	}
 	args := []string{"rev-list", "--topo-order", "--reverse", sha}
 	rows, err := core.Col[string](ctx, r.q, `SELECT DISTINCT c.git_sha FROM gitness_scion_refs f JOIN gitness_scion_changesets c ON c.project_id = f.project_id AND c.id = f.target WHERE f.project_id = $1`, r.p.ID)

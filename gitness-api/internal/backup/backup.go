@@ -24,6 +24,7 @@ import (
 
 	"gitness-api/internal/config"
 	"gitness-api/internal/files"
+	"gitness-api/internal/gitx"
 )
 
 const (
@@ -47,8 +48,8 @@ func Name(at time.Time) string {
 }
 
 // Create writes the archive, where the new backups go, and gives its size. Nothing has its name before
-// it's complete.
-func Create(ctx context.Context, cfg config.Config, f *files.Files, name string) (size int64, err error) {
+// it's complete. refresh brings the repositories of the disk up to date, once the database is written.
+func Create(ctx context.Context, cfg config.Config, f *files.Files, name string, refresh func(ctx context.Context) error) (size int64, err error) {
 	if err := os.MkdirAll(cfg.BackupPath, 0o700); err != nil {
 		return 0, err
 	}
@@ -72,6 +73,9 @@ func Create(ctx context.Context, cfg config.Config, f *files.Files, name string)
 	// The database first: a repository may then be ahead of it, but never late.
 	dumpFile := filepath.Join(work, dumpName)
 	if err := dump(ctx, cfg.DatabaseURL, dumpFile); err != nil {
+		return 0, err
+	}
+	if err := refresh(ctx); err != nil {
 		return 0, err
 	}
 	partial := filepath.Join(work, name)
@@ -384,6 +388,10 @@ func rank(name string) int {
 func temporary(dir string, e fs.DirEntry) bool {
 	if !strings.HasPrefix(dir, reposName+"/") {
 		return false
+	}
+	// The state of a copy of an object storage: the copy of a restored instance begins again.
+	if strings.HasPrefix(e.Name(), gitx.CopyPrefix) {
+		return true
 	}
 	if strings.Contains(dir+"/", ".git/objects/") {
 		return strings.HasPrefix(e.Name(), "tmp_") || strings.HasPrefix(e.Name(), "incoming-") || strings.HasSuffix(e.Name(), ".lock")

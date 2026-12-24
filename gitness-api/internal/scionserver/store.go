@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"gitness-api/internal/core"
 	"gitness-api/internal/db"
 	"gitness-api/internal/gitx"
@@ -30,8 +32,10 @@ type Store struct {
 	// Access finds a project with the rights of git.
 	Access func(ctx context.Context, x *core.Auth, project string, write bool) (*core.Project, int, error)
 
-	cache cache
-	lines lines
+	cache   cache
+	lines   lines
+	copies  copies
+	buckets buckets
 }
 
 var errNoProject = gitx.ErrNotFound
@@ -99,6 +103,12 @@ type Repo struct {
 	// tx: a branch is moving, in a transaction. fresh is what to share after it.
 	tx    bool
 	fresh []scion.ID
+	// What a repository of an object storage hasn't sent yet: the objects, and the commits to protect.
+	out   *gitx.PackWriter
+	packs []*gitx.Pack
+	kept  []gitx.RefUpdate
+	// late: something was read in the database, which the copy may not have yet.
+	late bool
 }
 
 // Open prepares the repository. Close it at the end.
@@ -112,9 +122,33 @@ func (r *Repo) Close() {
 		r.reader.Close()
 		r.reader = nil
 	}
+	r.out.Abandon()
+	for _, x := range r.packs {
+		x.Discard()
+	}
+}
+
+// shared is the object storage of the repository, nil when it's on the disk.
+func (r *Repo) shared() *shared {
+	m, _ := r.git.Shared.(*shared)
+	return m
+}
+
+// current makes sure that git has the objects which the database has given.
+func (r *Repo) current(ctx context.Context) error {
+	m := r.shared()
+	if m == nil || !r.late {
+		return nil
+	}
+	err := m.sync(ctx)
+	r.late = err != nil
+	return err
 }
 
 func (r *Repo) read(ctx context.Context, sha string) (string, []byte, error) {
+	if err := r.current(ctx); err != nil {
+		return "", nil, err
+	}
 	if r.reader == nil {
 		o, err := r.git.Objects(ctx)
 		if err != nil {
@@ -129,6 +163,9 @@ func (r *Repo) read(ctx context.Context, sha string) (string, []byte, error) {
 func (r *Repo) ask(ctx context.Context, shas []string) error {
 	if len(shas) == 0 {
 		return nil
+	}
+	if err := r.current(ctx); err != nil {
+		return err
 	}
 	if r.reader == nil {
 		o, err := r.git.Objects(ctx)
@@ -155,7 +192,7 @@ func (r *Repo) load(ctx context.Context, ids ...scion.ID) error {
 		_, ok := r.objects[id]
 		if !ok {
 			if o, found := r.recall(id).(object); found {
-				r.objects[id], ok = o, true
+				r.objects[id], ok, r.late = o, true, true
 			}
 		}
 		return ok
@@ -163,6 +200,7 @@ func (r *Repo) load(ctx context.Context, ids ...scion.ID) error {
 	if len(ids) == 0 {
 		return nil
 	}
+	r.late = true
 	rows, err := r.q.Query(ctx, `SELECT x.id, coalesce(x.git_sha, ''), x.size, x.data `+each("gitness_scion_objects", "id"), r.p.ID, raw(ids))
 	if err != nil {
 		return err
@@ -247,7 +285,31 @@ func (r *Repo) write(kind string, data []byte) (string, error) {
 	if r.dry {
 		return gitx.ObjectID(kind, data), nil
 	}
-	return r.git.WriteObject(kind, data)
+	sha, err := r.git.WriteObject(kind, data)
+	if err == nil && r.git.Shared != nil {
+		if r.out == nil {
+			r.out = gitx.NewPackWriter("")
+		}
+		err = r.out.Add(kind, sha, data)
+	}
+	return sha, err
+}
+
+// parcels are the packs of what wasn't sent yet.
+func (r *Repo) parcels(ctx context.Context) ([]parcel, error) {
+	if !r.out.Empty() {
+		x, err := r.out.Finish()
+		if err != nil {
+			return nil, err
+		}
+		r.packs = append(r.packs, x)
+	}
+	packs := r.packs
+	r.out, r.packs = nil, nil
+	if len(packs) == 0 {
+		return nil, nil
+	}
+	return r.shared().send(ctx, packs...)
 }
 
 // putBlob keeps the content of a file.
@@ -323,8 +385,52 @@ func (r *Repo) putTree(ctx context.Context, t *scion.Tree) (scion.ID, error) {
 	return id, nil
 }
 
-// flush writes the new objects in the database.
+// flush writes the new objects in the database. An object storage has them in the same transaction. When
+// a branch moves, they go with it.
 func (r *Repo) flush(ctx context.Context) error {
+	if r.git.Shared == nil || r.tx {
+		return r.flushRows(ctx)
+	}
+	if len(r.pending) == 0 && r.out.Empty() && len(r.packs) == 0 && len(r.kept) == 0 {
+		return nil
+	}
+	parcels, err := r.parcels(ctx)
+	if err != nil {
+		return err
+	}
+	var done func(bool)
+	kept, q := r.kept, r.q
+	err = r.s.Tx(ctx, func(tx pgx.Tx) error {
+		r.q, r.tx = tx, true
+		defer func() { r.q, r.tx = q, false }()
+		if err := r.flushRows(ctx); err != nil || len(parcels)+len(kept) == 0 {
+			return err
+		}
+		var err error
+		done, err = r.shared().stage(ctx, tx, parcels, kept, func(git gitx.Repo) error {
+			for _, u := range kept {
+				if u.New == "" {
+					git.Release(ctx, u.Old)
+				} else if err := git.Keep(ctx, u.New); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		return err
+	})
+	if done != nil {
+		done(err == nil)
+	}
+	if err == nil {
+		r.kept = nil
+		r.share(r.fresh...)
+	}
+	r.fresh = nil
+	return err
+}
+
+func (r *Repo) flushRows(ctx context.Context) error {
 	if len(r.pending) == 0 {
 		return nil
 	}
@@ -346,9 +452,15 @@ func (r *Repo) flush(ctx context.Context) error {
 		}
 	}
 	// In the order of the ids: two calls which add the same objects don't wait for each other.
-	_, err := r.q.Exec(ctx, `INSERT INTO gitness_scion_objects AS o (project_id, id, git_sha, size, data)
-		SELECT $1, x.id, x.sha, x.size, x.data FROM unnest($2::bytea[], $3::text[], $4::bigint[], $5::bytea[]) x (id, sha, size, data) ORDER BY x.id
-		ON CONFLICT (project_id, id) DO UPDATE SET git_sha = excluded.git_sha WHERE o.git_sha IS NULL AND excluded.git_sha IS NOT NULL`, r.p.ID, ids, shas, sizes, data)
+	// The time of the repository changes when it's converted or moved: this call would write at the old place.
+	same, err := core.One[bool](ctx, r.q, `WITH same AS MATERIALIZED (SELECT 1 FROM gitness_scion_repositories WHERE project_id = $1 AND ($6::timestamptz IS NULL OR created_at = $6) FOR KEY SHARE),
+		added AS (INSERT INTO gitness_scion_objects AS o (project_id, id, git_sha, size, data)
+		SELECT $1, x.id, x.sha, x.size, x.data FROM unnest($2::bytea[], $3::text[], $4::bigint[], $5::bytea[]) x (id, sha, size, data) WHERE EXISTS (SELECT 1 FROM same) ORDER BY x.id
+		ON CONFLICT (project_id, id) DO UPDATE SET git_sha = excluded.git_sha WHERE o.git_sha IS NULL AND excluded.git_sha IS NOT NULL)
+		SELECT EXISTS (SELECT 1 FROM same)`, r.p.ID, ids, shas, sizes, data, r.p.ScionSince)
+	if err == nil && !same {
+		err = errMoved
+	}
 	if err == nil {
 		r.pending = nil
 		for id := range seen {
@@ -373,6 +485,7 @@ func (r *Repo) readSets(ctx context.Context, key string, values any) ([]*Set, er
 	if err != nil {
 		return nil, err
 	}
+	r.late = true
 	defer rows.Close()
 	var out []*Set
 	for rows.Next() {
@@ -475,6 +588,8 @@ func (r *Repo) meta(ctx context.Context, s *Set) (*scion.Meta, error) {
 	}
 	return l[s.Meta], err
 }
+
+const keepAround = "refs/keep-around/"
 
 var identity = regexp.MustCompile(`^[^<>\n\x00]*<[^<>\n\x00]*>$`)
 
@@ -593,6 +708,13 @@ func (r *Repo) keep(ctx context.Context, s *Set, parents map[scion.ID]*Set) erro
 	if r.tx {
 		return nil
 	}
+	if r.git.Shared != nil {
+		r.kept = append(r.kept, gitx.RefUpdate{Ref: keepAround + s.SHA, New: s.SHA})
+		for _, p := range parents {
+			r.kept = append(r.kept, gitx.RefUpdate{Ref: keepAround + p.SHA, Old: p.SHA})
+		}
+		return nil
+	}
 	if err := r.git.Keep(ctx, s.SHA); err != nil {
 		return err
 	}
@@ -696,6 +818,9 @@ func (r *Repo) Compare(ctx context.Context, a, b scion.ID) ([]Difference, error)
 
 // bases are the best common ancestors.
 func (r *Repo) bases(ctx context.Context, a, b *Set) ([]*Set, error) {
+	if err := r.current(ctx); err != nil {
+		return nil, err
+	}
 	out, err := r.git.Git(ctx, "merge-base", "--all", a.SHA, b.SHA)
 	if err != nil {
 		var e *gitx.Error
@@ -740,7 +865,7 @@ func (r *Repo) ancestor(ctx context.Context, a, b *Set) bool {
 			return false
 		}
 	}
-	return r.git.IsAncestor(ctx, a.SHA, b.SHA)
+	return r.current(ctx) == nil && r.git.IsAncestor(ctx, a.SHA, b.SHA)
 }
 
 func number(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }

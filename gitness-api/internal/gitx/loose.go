@@ -49,7 +49,7 @@ func (r Repo) putRef(ref, sha string, must bool) (done bool, err error) {
 // MoveBranch moves a branch, without starting git when it can.
 func (r Repo) MoveBranch(ctx context.Context, name, sha string) error {
 	ref := "refs/heads/" + name
-	if IsSHA(sha) && r.files() {
+	if r.Shared == nil && IsSHA(sha) && r.files() {
 		if done, err := r.putRef(ref, sha, true); done || err != nil {
 			return err
 		}
@@ -59,7 +59,7 @@ func (r Repo) MoveBranch(ctx context.Context, name, sha string) error {
 
 // Keep protects a commit which is on no branch from the cleaning of git.
 func (r Repo) Keep(ctx context.Context, sha string) error {
-	if IsSHA(sha) && r.files() {
+	if r.Shared == nil && IsSHA(sha) && r.files() {
 		if _, err := os.Stat(filepath.Join(r.Dir, keepPrefix+sha)); err == nil {
 			return nil
 		}
@@ -75,6 +75,9 @@ func (r Repo) Keep(ctx context.Context, sha string) error {
 
 // Release ends the protection of commits. One which git has packed keeps it, which doesn't harm.
 func (r Repo) Release(ctx context.Context, shas ...string) {
+	if r.Shared != nil { // the caller changes them together with the new ones
+		return
+	}
 	files := r.files()
 	for _, sha := range shas {
 		if !IsSHA(sha) {

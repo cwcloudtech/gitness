@@ -263,6 +263,15 @@ func (r Repo) Revert(ctx context.Context, sha, onto string, by Signature) (strin
 
 // CreateTag writes a light tag, or an annotated one when there's a message.
 func (r Repo) CreateTag(ctx context.Context, name, sha, message string, by Signature) error {
+	if r.Shared != nil {
+		if message != "" {
+			var err error
+			if sha, err = r.tag(ctx, name, sha, message, by); err != nil {
+				return err
+			}
+		}
+		return r.UpdateRefs(ctx, RefUpdate{Ref: "refs/tags/" + name, New: sha})
+	}
 	args := []string{"tag"}
 	if message != "" {
 		args = append(args, "-a", "-m", message)

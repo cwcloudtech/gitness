@@ -203,10 +203,14 @@ func (a *App) WikiRepo(p *Project) gitx.Repo { return a.repoAt(p, ".wiki.git") }
 
 func (a *App) repoAt(p *Project, suffix string) gitx.Repo {
 	rel := p.FullPath // the projects created before the hashed storage
-	if p.StorageVersion != nil && *p.StorageVersion >= 1 {
+	if p.StorageVersion != nil && *p.StorageVersion >= 1 || p.ScionBucket != nil {
 		rel = HashedDir("@hashed", p.ID)
 	}
-	return gitx.Repo{Dir: filepath.Join(a.Cfg.ReposPath, rel+suffix), HooksDir: a.HooksDir}
+	r := gitx.Repo{Dir: filepath.Join(a.Cfg.ReposPath, rel+suffix), HooksDir: a.HooksDir}
+	if p.ScionBucket != nil && a.Scion != nil {
+		r.Shared = a.Scion.Shared(p, suffix != ".git", r)
+	}
+	return r
 }
 
 // WebURL is an address of the interface.

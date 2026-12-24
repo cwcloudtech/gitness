@@ -59,6 +59,9 @@ type RefUpdate struct{ Ref, New, Old string }
 
 // UpdateRefs changes refs, all or none.
 func (r Repo) UpdateRefs(ctx context.Context, list ...RefUpdate) error {
+	if r.Shared != nil && len(list) > 0 {
+		return r.Shared.Change(ctx, list, func(c Repo) error { return c.UpdateRefs(ctx, list...) })
+	}
 	var in bytes.Buffer
 	for _, u := range list {
 		old := u.Old

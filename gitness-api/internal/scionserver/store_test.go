@@ -46,6 +46,11 @@ func store(t *testing.T) (*Store, *core.Project) {
 			exec(`ALTER TABLE ` + schema + `.gitness_scion_` + table + ` ADD FOREIGN KEY (project_id) REFERENCES ` + schema + `.gitness_scion_repositories (project_id) ON DELETE CASCADE`)
 		}
 	}
+	for _, table := range []string{"scion_buckets", "scion_places", "scion_journal", "jobs"} {
+		exec(`CREATE TABLE ` + schema + `.gitness_` + table + ` (LIKE public.gitness_` + table + ` INCLUDING ALL)`)
+	}
+	exec(`ALTER TABLE ` + schema + `.gitness_scion_places ADD FOREIGN KEY (project_id) REFERENCES ` + schema + `.gitness_scion_repositories (project_id) ON DELETE CASCADE`)
+	exec(`ALTER TABLE ` + schema + `.gitness_scion_journal ADD FOREIGN KEY (project_id, wiki) REFERENCES ` + schema + `.gitness_scion_places (project_id, wiki) ON DELETE CASCADE`)
 	exec(`CREATE TABLE ` + schema + `.gitness_conversions (LIKE public.gitness_conversions INCLUDING ALL)`)
 	sep := "?"
 	if strings.Contains(url, "?") {

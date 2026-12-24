@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"path"
 	"strings"
@@ -32,13 +33,22 @@ type bucket struct {
 	name, folder string
 }
 
+// Remote opens a place, bucket or bucket/folder, for the ones who bring their own. The transport
+// decides which addresses may be reached, and the key is never the one of the machine.
+func Remote(cfg config.S3, place string, t http.RoundTripper) (Store, error) {
+	if cfg.AccessKey == "" || cfg.SecretKey == "" {
+		return nil, errors.New("an object storage needs a key and its secret")
+	}
+	return newBucket(cfg, place, t)
+}
+
 // newBucket opens a place: a bucket, or a folder in it (bucket/folder).
-func newBucket(cfg config.S3, place string) (*bucket, error) {
+func newBucket(cfg config.S3, place string, t http.RoundTripper) (*bucket, error) {
 	u, err := url.Parse(cfg.Endpoint)
 	if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" {
 		return nil, fmt.Errorf("GITNESS_S3_ENDPOINT must be an absolute address, got %q", cfg.Endpoint)
 	}
-	o := &minio.Options{Secure: u.Scheme == "https", Region: cfg.Region, MaxRetries: s3Retries}
+	o := &minio.Options{Secure: u.Scheme == "https", Region: cfg.Region, MaxRetries: s3Retries, Transport: t}
 	switch strings.ToLower(cfg.PathStyle) {
 	case "auto":
 	case "true":

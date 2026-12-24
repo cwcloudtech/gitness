@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+
+	"gitness-api/internal/gitx"
 )
 
 // ScionStore keeps the repositories of the scion projects, beside their git repository.
@@ -13,6 +15,14 @@ type ScionStore interface {
 	Create(ctx context.Context, p *Project, u *User, defaultBranch string) error
 	// Move changes a branch, to a commit which is already in the git repository.
 	Move(ctx context.Context, p *Project, u *User, c RefChange) error
+	// Settle puts a new repository where the settings want it, and reads the project again.
+	Settle(ctx context.Context, p *Project) (*Project, error)
+	// Shared is the repository of a project, or its wiki, which is in an object storage.
+	Shared(p *Project, wiki bool, copied gitx.Repo) gitx.Shared
+	// Refresh brings the copies of the disk up to date, for a backup.
+	Refresh(ctx context.Context) error
+	// Forget deletes later what a project which is being deleted has in an object storage.
+	Forget(ctx context.Context, p *Project) error
 }
 
 // SetScion makes a project a scion one.
@@ -25,6 +35,8 @@ func SetScion(ctx context.Context, tx pgx.Tx, project int64) error {
 const (
 	GitRepository   = "git"
 	ScionRepository = "scion"
+	// ScionStorage isn't a type: the repository moves between the disk and an object storage.
+	ScionStorage = "storage"
 )
 
 // RepositoryType is git, or scion.

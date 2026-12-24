@@ -69,7 +69,7 @@ func New(cfg config.Config) (*Files, error) {
 			continue
 		}
 		var err error
-		if x.area.bucket, err = newBucket(cfg.S3, x.place); err != nil {
+		if x.area.bucket, err = newBucket(cfg.S3, x.place, nil); err != nil {
 			return nil, err
 		}
 	}

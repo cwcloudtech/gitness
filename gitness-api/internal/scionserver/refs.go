@@ -77,9 +77,13 @@ func (r *Repo) move(ctx context.Context, name string, f func(ctx context.Context
 func (r *Repo) moveOnce(ctx context.Context, name string, f func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error)) (version uint64, change core.RefChange, err error) {
 	change = core.RefChange{Old: gitx.ZeroSHA, New: gitx.ZeroSHA, Ref: "refs/heads/" + name}
 	written := false
-	outer := r.q
+	outer, git := r.q, r.git
+	var done func(bool)
 	defer func() {
-		r.q, r.tx = outer, false
+		r.q, r.git, r.tx = outer, git, false
+		if done != nil {
+			done(err == nil)
+		}
 		if err == nil {
 			r.share(r.fresh...)
 		}
@@ -87,6 +91,11 @@ func (r *Repo) moveOnce(ctx context.Context, name string, f func(ctx context.Con
 	}()
 	err = r.s.Tx(ctx, func(tx pgx.Tx) error {
 		r.q, r.tx = tx, true
+		m := r.shared()
+		if m != nil {
+			m = m.within(tx)
+			r.git.Shared = m
+		}
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprintf("scion:%d:%s", r.p.ID, name)); err != nil {
 			return err
 		}
@@ -116,7 +125,14 @@ func (r *Repo) moveOnce(ctx context.Context, name string, f func(ctx context.Con
 		}
 		if cur != nil && cur.Target == target || cur == nil && target.IsZero() {
 			change.New = change.Old
-			return nil
+			if m == nil {
+				return nil
+			}
+			parcels, err := r.parcels(ctx)
+			if err == nil && len(parcels) > 0 {
+				done, err = m.stage(ctx, tx, parcels, nil, nil)
+			}
+			return err
 		}
 		if cur == nil {
 			// A branch which comes back goes on from its last version.
@@ -148,21 +164,31 @@ func (r *Repo) moveOnce(ctx context.Context, name string, f func(ctx context.Con
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err
 		}
+		if m != nil {
+			parcels, err := r.parcels(ctx)
+			if err != nil {
+				return err
+			}
+			done, err = m.stage(ctx, tx, parcels, []gitx.RefUpdate{{Ref: change.Ref, New: change.New}}, func(copied gitx.Repo) error {
+				return setGitRef(ctx, copied, change.Ref, change.New)
+			})
+			return err
+		}
 		// Last, since a transaction can't undo it.
 		written = true
-		return r.setGitRef(ctx, change.Ref, change.New)
+		return setGitRef(ctx, r.git, change.Ref, change.New)
 	})
 	if err != nil && written {
-		err = errors.Join(err, r.setGitRef(context.WithoutCancel(ctx), change.Ref, change.Old))
+		err = errors.Join(err, setGitRef(context.WithoutCancel(ctx), r.git, change.Ref, change.Old))
 	}
 	return version, change, err
 }
 
-func (r *Repo) setGitRef(ctx context.Context, ref, sha string) error {
+func setGitRef(ctx context.Context, git gitx.Repo, ref, sha string) error {
 	if sha == gitx.ZeroSHA {
-		return r.git.DeleteRef(ctx, ref)
+		return git.DeleteRef(ctx, ref)
 	}
-	return r.git.MoveBranch(ctx, strings.TrimPrefix(ref, "refs/heads/"), sha)
+	return git.MoveBranch(ctx, strings.TrimPrefix(ref, "refs/heads/"), sha)
 }
 
 // CreateRef adds a branch.
