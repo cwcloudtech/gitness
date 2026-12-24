@@ -112,6 +112,12 @@ func (s *assistantAPI) chatRoutes() {
 		}
 		return c.OK(v.view())
 	}))
+	s.Add("DELETE", "/v1/ai/conversations", tag, "Delete all my conversations", "", "", s.aiUser(false, func(c *C, u *core.User) error {
+		if _, err := s.Pool.Exec(c.R.Context(), `DELETE FROM gitness_ai_conversations WHERE user_id = $1`, u.ID); err != nil {
+			return err
+		}
+		return c.NoContent()
+	}))
 	s.Add("DELETE", "/v1/ai/conversations/:conversation_id", tag, "Delete a conversation", "", "", s.aiUser(false, func(c *C, u *core.User) error {
 		id, err := c.ID("conversation_id")
 		if err != nil {

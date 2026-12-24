@@ -1365,4 +1365,7 @@ export default {
   "No action matches": "لا يوجد إجراء مطابق",
   "Action": "الإجراء",
   "Full page": "صفحة كاملة",
+  "Delete all conversations": "حذف كل المحادثات",
+  "All your conversations are deleted for good.": "تُحذف كل محادثاتك نهائيًا.",
+  "License": "الترخيص",
 };

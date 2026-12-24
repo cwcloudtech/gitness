@@ -151,6 +151,12 @@ The version is in a badge at the bottom of the sidebar, as in cwcloud. The pipel
 * The page of the assistant follows `CwaiChat` and `SecondarySidebar` of cwcloud-ui: a narrow column of conversations, grouped by date, with a search, which can be closed.
 * `GET /v1/commits?author=` (`internal/api/commits.go`): the latest commits of someone in every project that the caller may read, whatever the case and the accents, and with all the confirmed addresses of the account. It reads the 60 most recently active projects at most, `complete` tells it. `repository/contributors` has `order_by`, `sort`, `since` and `until`. The skill has a section “Who did what”, the CLI `gitness commit ls|get|contributors`.
 
+### Licenses and pictures of the authors (1.1.2)
+
+* `internal/api/licenses.go`: `GET /projects/:id?license=true` answers `license` and `license_url`, like GitLab. The file is LICENSE, LICENCE, UNLICENSE or COPYING at the root, whatever its case and its extension; its text is recognised by `google/licensecheck`, `other` otherwise. The result is kept for the last commit of each project.
+* `internal/api/commit_authors.go`: each commit has an `author`, the account whose main, secondary (both confirmed) or private address (`12-alice@users.noreply.…`) signed it, null without any.
+* `DELETE /v1/ai/conversations` deletes all the conversations of the assistant.
+
 ### Reference projects
 
 cwclock (structure, MFA, OIDC, AI subscriptions, CI/CD), cwcloud (health, manifest, adapter, MCP), cwmerch (SEO, Open Graph), uprodit (delivery of the images that changed), edtctl and cwc (CLI, output formats, `admin`), goreleaser as in the other CLIs.

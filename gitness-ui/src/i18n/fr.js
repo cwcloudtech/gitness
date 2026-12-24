@@ -1366,4 +1366,7 @@ export default {
   "No action matches": "Aucune action ne correspond",
   "Action": "Action",
   "Full page": "Pleine page",
+  "Delete all conversations": "Supprimer toutes les conversations",
+  "All your conversations are deleted for good.": "Toutes vos conversations sont supprimées définitivement.",
+  "License": "Licence",
 };

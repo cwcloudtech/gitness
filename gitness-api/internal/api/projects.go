@@ -253,12 +253,15 @@ func (s *API) ProjectRoutes() {
 		s.Notify(fmt.Sprintf(":package: project created, id = %d, user = %s", p.ID, u.Username))
 		return c.Created(s.projectView(c.R.Context(), pr))
 	}))
-	s.Add("GET", "/projects/:id", "Projects", "A project, by id or by path (group%2Fproject)", "", "Project", s.project(ReadProject, func(c *C, p *Project) error {
+	s.Add("GET", "/projects/:id", "Projects", "A project, by id or by path (group%2Fproject)", "license boolean With the license, read from the LICENSE file", "Project", s.project(ReadProject, func(c *C, p *Project) error {
 		m := s.projectView(c.R.Context(), p)
 		shared, err := s.sharedWith(c.R.Context(), "project_group_links", "project_id", "group_id", p.ID)
 		m["shared_with_groups"] = shared
 		if err != nil {
 			return err
+		}
+		if c.P.Bool("license", false) {
+			s.withLicense(c.R.Context(), p, m)
 		}
 		return c.OK(m)
 	}))

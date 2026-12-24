@@ -540,3 +540,8 @@ html[data-theme='dark'] .cwc-cookies { box-shadow: 0 18px 40px -16px rgba(0, 0, 
   .cwc-cookies-actions, .cwc-cookies-button { width: 100%; justify-content: center; }
 }
 html[data-theme='dark'] .cwc-cookies-button { color: #18171d; }
+/* The buttons of the hero hold on one line beside the picture, from a 13" screen on */
+@media (min-width: 1100px) {
+  .cwl-hero-split .cwl-actions { flex-wrap: nowrap; gap: 0.5rem; }
+  .cwl-hero-split .cwl-btn { padding: 0.65rem clamp(0.6rem, 1.05vw, 1.2rem); font-size: clamp(0.82rem, 1.08vw, 1rem); white-space: nowrap; }
+}

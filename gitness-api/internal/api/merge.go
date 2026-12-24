@@ -1281,7 +1281,7 @@ func (s *API) MergeRoutes() {
 		if err != nil {
 			return err
 		}
-		return httpx.Slice(c, views(list, func(x gitx.Commit) M { return s.commitView(p.Project, x, false) }))
+		return httpx.Slice(c, s.commitViews(c.R.Context(), p.Project, list, false))
 	}))
 	diffs := func(c *C, p *Project, m *mergeRequest) ([]gitx.FileDiff, error) {
 		if m.HeadSHA == nil {
@@ -1343,7 +1343,7 @@ func (s *API) MergeRoutes() {
 			return err
 		}
 		v := versionView(m, *d)
-		v["commits"], v["diffs"] = views(commits, func(x gitx.Commit) M { return s.commitView(p.Project, x, false) }), files
+		v["commits"], v["diffs"] = s.commitViews(c.R.Context(), p.Project, commits, false), files
 		return c.OK(v)
 	}))
 	s.Add("GET", one+"/closes_issues", "Merge requests", "The issues closed by the merge", "", "Issue[]", s.aMerge(func(c *C, p *Project, m *mergeRequest) error {

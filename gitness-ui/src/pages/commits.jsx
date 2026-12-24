@@ -8,14 +8,14 @@ import { dateTime, encPath } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useRefPath } from "../lib/refs";
 import { useApi, usePaged, useQuery } from "../lib/useApi";
-import { Avatar, Badge, Card, Empty, Loaded, PageHead, Skeleton } from "../ui/bits";
+import { Badge, Card, Empty, Loaded, PageHead, Skeleton } from "../ui/bits";
 import { CiBadge } from "../ui/ci";
 import { Button, CopyButton, Dropdown, MenuItem, Modal, Tabs } from "../ui/controls";
 import Diffs from "../ui/Diff";
 import { Discussions } from "../ui/discussion";
 import { Form } from "../ui/form";
 import { FilterBox, RefPicker } from "../ui/pickers";
-import { CommitList } from "../ui/repository";
+import { CommitAvatar, CommitList, CommitName } from "../ui/repository";
 import { PathBar } from "./files";
 
 export function Commits({ project, scope, at, name, rest = "" }) {
@@ -68,7 +68,7 @@ export function Commit({ project, scope, at, name, sha, level, user }) {
     <Loaded from={commit}>
       {() => (
         <>
-          <PageHead title={c.title} sub={<><span className="user-link"><Avatar of={{ name: c.author_name }} size={20} /> {c.author_name}</span> · {dateTime(c.authored_date)}{c.committer_name !== c.author_name && ` · ${t("committed by {name}", { name: c.committer_name })}`}</>}>
+          <PageHead title={c.title} sub={<><span className="user-link"><CommitAvatar commit={c} size={20} /> <CommitName commit={c} /></span> · {dateTime(c.authored_date)}{c.committer_name !== c.author_name && ` · ${t("committed by {name}", { name: c.committer_name })}`}</>}>
             <Button icon={FiFolder} to={`${at}/tree/${c.id}`}>{t("Browse files")}</Button>
             {level >= DEVELOPER && (
               <Dropdown label={t("Options")} align="right">

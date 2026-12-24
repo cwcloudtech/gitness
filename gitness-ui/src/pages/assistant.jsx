@@ -22,7 +22,7 @@ function periods(list) {
   return groups.filter((g) => g.items.length);
 }
 
-function Conversations({ chat, list, small, remove }) {
+function Conversations({ chat, list, small, remove, clear }) {
   const [search, setSearch] = useState("");
   const found = list?.filter((c) => c.title.toLowerCase().includes(search.trim().toLowerCase()));
   const toggle = small ? t("Show conversations") : t("Hide conversations");
@@ -31,6 +31,7 @@ function Conversations({ chat, list, small, remove }) {
       <header>
         <Button small icon={small ? FiChevronRight : FiChevronLeft} title={toggle} aria-label={toggle} aria-expanded={!small} onClick={() => collapsed.set(!small)} />
         {!small && <h2>{t("Conversations")}</h2>}
+        {!small && list?.length > 0 && <Action small kind="ghost" className="push" icon={FiTrash2} title={t("Delete all conversations")} aria-label={t("Delete all conversations")} confirm={t("All your conversations are deleted for good.")} confirmLabel={t("Delete all conversations")} run={clear} />}
       </header>
       <Button small icon={FiPlus} onClick={chat.start} title={t("New chat")} aria-label={t("New chat")}>{small ? null : t("New chat")}</Button>
       {!small && list?.length > 0 && <label className="find"><FiSearch aria-hidden /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Search")} aria-label={t("Search")} /></label>}
@@ -74,9 +75,14 @@ export function Assistant() {
     if (id === chat.current) chat.start();
     conversations.reload();
   };
+  const clear = async () => {
+    await api.del("/v1/ai/conversations");
+    chat.start();
+    conversations.reload();
+  };
   return (
     <div className={`assistant${small ? " narrow" : ""}`}>
-      <Conversations chat={chat} list={conversations.data} small={small} remove={remove} />
+      <Conversations chat={chat} list={conversations.data} small={small} remove={remove} clear={clear} />
       <section className="chat">
         <Chat chat={chat} empty={<div className="empty"><img src="/icon-192.png" alt="" width="96" height="96" /><h1>{t("Ask the gitness assistant")}</h1><p>{t("It reads your projects, your issues, your merge requests and your pipelines, and asks before changing anything. For example: \"Why did the last pipeline fail?\"")}</p><p><Link to="/-/ai_prompt">{t("Use gitness from another AI chat")}</Link></p></div>} />
       </section>

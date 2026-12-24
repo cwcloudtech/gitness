@@ -1365,4 +1365,7 @@ export default {
   "No action matches": "没有匹配的操作",
   "Action": "操作",
   "Full page": "整页",
+  "Delete all conversations": "删除所有对话",
+  "All your conversations are deleted for good.": "您的所有对话将被永久删除。",
+  "License": "许可证",
 };

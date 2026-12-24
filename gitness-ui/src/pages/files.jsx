@@ -9,12 +9,12 @@ import { highlightLines, languageOf } from "../lib/highlight";
 import { usePage } from "../lib/page";
 import { useRefPath } from "../lib/refs";
 import { useApi } from "../lib/useApi";
-import { Avatar, Badge, Empty, Loaded, Skeleton, Time } from "../ui/bits";
+import { Badge, Empty, Loaded, Skeleton, Time } from "../ui/bits";
 import { Button, CopyButton, Modal } from "../ui/controls";
 import { Form } from "../ui/form";
 import { Markdown } from "../ui/Markdown";
 import { RefPicker } from "../ui/pickers";
-import { FileTable, LastCommit, Readme } from "../ui/repository";
+import { CommitAvatar, FileTable, LastCommit, Readme } from "../ui/repository";
 
 /** Where we are in the repository, each directory being a link. */
 export function PathBar({ project, gitRef, path, at, kind = "tree" }) {
@@ -196,7 +196,7 @@ function BlameTable({ groups, path, at }) {
               <tr key={at0} className={i === 0 && g ? "blame-start" : ""}>
                 {i === 0 && (
                   <td className="blame-commit" rowSpan={own.length}>
-                    <div><Avatar of={{ name: commit.author_name }} size={20} /><Link to={`${at}/commit/${commit.id}`} title={commit.title}>{commit.title || commit.message}</Link><span className="muted nowrap"><Time at={commit.committed_date || commit.authored_date} /></span></div>
+                    <div><CommitAvatar commit={commit} size={20} /><Link to={`${at}/commit/${commit.id}`} title={commit.title}>{commit.title || commit.message}</Link><span className="muted nowrap"><Time at={commit.committed_date || commit.authored_date} /></span></div>
                   </td>
                 )}
                 <td className="line-number">{at0 + 1}</td>

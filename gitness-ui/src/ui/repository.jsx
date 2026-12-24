@@ -11,7 +11,13 @@ import { CiIcon } from "./ci";
 import { Button, CopyButton } from "./controls";
 import { Markdown } from "./Markdown";
 
-export const CommitAuthor = ({ commit }) => <span className="user-link"><Avatar of={{ name: commit.author_name }} size={24} /> <strong>{commit.author_name}</strong></span>;
+/** The picture of the author of a commit: the one of their account, whichever of its addresses they used. */
+export const CommitAvatar = ({ commit, size }) => <Avatar of={commit.author || { name: commit.author_name }} size={size} />;
+
+/** The name of the author of a commit, with a link to their account. */
+export const CommitName = ({ commit }) => (commit.author ? <Link to={`/${commit.author.username}`} title={`@${commit.author.username}`}>{commit.author_name}</Link> : commit.author_name);
+
+export const CommitAuthor = ({ commit }) => <span className="user-link"><CommitAvatar commit={commit} size={24} /> <strong><CommitName commit={commit} /></strong></span>;
 
 export function LastCommit({ project, gitRef, path, at }) {
   const list = useApi(`/projects/${project.id}/repository/commits`, { ref_name: gitRef, path, per_page: 1 });
@@ -20,8 +26,8 @@ export function LastCommit({ project, gitRef, path, at }) {
   if (!commit) return list.loading ? <div className="last-commit skeleton-line" /> : null;
   return (
     <div className="last-commit">
-      <Avatar of={{ name: commit.author_name }} size={32} />
-      <div className="grow"><Link to={`${at}/commit/${commit.id}`}><strong>{commit.title}</strong></Link><p className="muted">{commit.author_name} · <Time at={commit.committed_date} /></p></div>
+      <CommitAvatar commit={commit} size={32} />
+      <div className="grow"><Link to={`${at}/commit/${commit.id}`}><strong>{commit.title}</strong></Link><p className="muted"><CommitName commit={commit} /> · <Time at={commit.committed_date} /></p></div>
       {full?.last_pipeline && <CiIcon status={full.last_pipeline.status} to={`${at}/pipelines/${full.last_pipeline.id}`} />}
       <span className="sha desktop-only"><Link className="mono" to={`${at}/commit/${commit.id}`}>{commit.short_id}</Link><CopyButton text={commit.id} title={t("Copy commit SHA")} /></span>
     </div>
@@ -97,8 +103,8 @@ export function CommitList({ commits, at, page }) {
           <ul className="rows">
             {list.map((c) => (
               <li className="row" key={c.id}>
-                <Avatar of={{ name: c.author_name }} size={32} />
-                <div className="grow"><div className="row-title"><Link to={`${at}/commit/${c.id}`}>{c.title}</Link></div><div className="muted">{c.author_name} · <Time at={c.committed_date} /></div></div>
+                <CommitAvatar commit={c} size={32} />
+                <div className="grow"><div className="row-title"><Link to={`${at}/commit/${c.id}`}>{c.title}</Link></div><div className="muted"><CommitName commit={c} /> · <Time at={c.committed_date} /></div></div>
                 <span className="sha"><Link className="mono" to={`${at}/commit/${c.id}`}>{c.short_id}</Link><CopyButton className="desktop-only" text={c.id} title={t("Copy commit SHA")} /><Button className="desktop-only" small icon={FiFolder} kind="ghost" to={`${at}/tree/${c.id}`} title={t("Browse files")} aria-label={t("Browse files")} /></span>
               </li>
             ))}

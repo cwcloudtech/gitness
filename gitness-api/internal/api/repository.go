@@ -376,7 +376,7 @@ func (s *API) RepositoryRoutes() {
 		c.W.Header().Set("X-Next-Page", next)
 		c.W.Header().Set("X-Page", strconv.Itoa(pg.Page))
 		c.W.Header().Set("X-Per-Page", strconv.Itoa(pg.PerPage))
-		return c.OK(views(list, func(x gitx.Commit) M { return s.commitView(p.Project, x, o.Stats) }))
+		return c.OK(s.commitViews(ctx, p.Project, list, o.Stats))
 	}))
 	s.Add("POST", base+"/commits", "Repository", "Commit several changes at once", "branch* string Branch\ncommit_message* string Commit message\nactions* object[] Changes: action (create, update, delete, move, chmod), file_path, previous_path, content, encoding, execute_filemode, last_commit_id\nstart_branch string Branch to start from\nauthor_name string Author\nauthor_email string Author's e-mail", "Commit", s.project(Develop, func(c *C, p *Project) error {
 		branch, err := need(c, "branch")
@@ -405,7 +405,7 @@ func (s *API) RepositoryRoutes() {
 		if err != nil {
 			return gitErr(err, "Commit")
 		}
-		m := s.commitView(p.Project, commit, true)
+		m := s.commitViews(c.R.Context(), p.Project, []gitx.Commit{commit}, true)[0]
 		m["project_id"], m["status"], m["last_pipeline"] = p.ID, nil, nil
 		if pl, err := s.lastPipeline(c.R.Context(), p.Project, commit.ID); err == nil && pl != nil && p.Can(ReadBuilds) {
 			m["status"], m["last_pipeline"] = pl["status"], pl
@@ -531,9 +531,11 @@ func (s *API) RepositoryRoutes() {
 		if err != nil {
 			return gitErr(err, "File")
 		}
-		return c.OK(views(groups, func(b gitx.BlameLine) M {
+		out := views(groups, func(b gitx.BlameLine) M {
 			return M{"commit": s.commitView(p.Project, b.Commit, false), "lines": b.Lines}
-		}))
+		})
+		s.addAuthors(c.R.Context(), views(out, func(m M) M { return m["commit"].(M) }))
+		return c.OK(out)
 	}))
 	write := func(action string) httpx.Handler {
 		return s.project(Develop, func(c *C, p *Project) error {
@@ -600,7 +602,7 @@ func (s *API) RepositoryRoutes() {
 		if n := len(commits); n > 0 {
 			last = s.commitView(p.Project, commits[n-1], false)
 		}
-		return c.OK(M{"commit": last, "commits": views(commits, func(x gitx.Commit) M { return s.commitView(p.Project, x, false) }), "diffs": diffs, "compare_timeout": false, "compare_same_ref": from == to, "web_url": s.WebURL("%s/-/compare/%s...%s", p.FullPath, c.P.Str("from"), c.P.Str("to"))})
+		return c.OK(M{"commit": last, "commits": s.commitViews(ctx, p.Project, commits, false), "diffs": diffs, "compare_timeout": false, "compare_same_ref": from == to, "web_url": s.WebURL("%s/-/compare/%s...%s", p.FullPath, c.P.Str("from"), c.P.Str("to"))})
 	}))
 	s.Add("GET", base+"/merge_base", "Repository", "The common ancestor of references", "refs* string[] References", "Commit", s.project(ReadCode, func(c *C, p *Project) error {
 		ctx, repo := c.R.Context(), s.Repo(p.Project)

@@ -415,7 +415,7 @@ func (s *API) ActivityRoutes() {
 					if err != nil {
 						return err
 					}
-					return httpx.Slice(c, views(list, func(x gitx.Commit) M { return s.commitView(p.Project, x, false) }))
+					return httpx.Slice(c, s.commitViews(ctx, p.Project, list, false))
 				}
 				return httpx.Slice(c, views(repo.Grep(ctx, sha, term, 500), func(m gitx.GrepMatch) M {
 					return M{"basename": strings.TrimSuffix(m.Path, extOf(m.Path)), "data": m.Text, "path": m.Path, "filename": m.Path, "id": nil, "ref": ref, "startline": m.Line, "project_id": p.ID}

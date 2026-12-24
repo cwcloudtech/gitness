@@ -140,11 +140,13 @@ func (s *API) searchCommits(c *C) error {
 	})
 	found = slices.CompactFunc(found, func(a, b foundCommit) bool { return a.ID == b.ID })
 	found = found[:min(len(found), limit)]
-	return c.OK(M{"commits": views(found, func(x foundCommit) M {
+	views := views(found, func(x foundCommit) M {
 		m := s.commitView(x.project.Project, x.Commit, o.Stats)
 		m["project"] = M{"id": x.project.ID, "path_with_namespace": x.project.FullPath}
 		return m
-	}), "users": users, "projects_searched": read, "complete": !more && read == len(projects)})
+	})
+	s.addAuthors(ctx, views)
+	return c.OK(M{"commits": views, "users": users, "projects_searched": read, "complete": !more && read == len(projects)})
 }
 
 // CommitSearchRoutes adds the search of the commits of someone.

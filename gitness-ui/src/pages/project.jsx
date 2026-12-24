@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FiBell, FiCode, FiDownload, FiGitBranch, FiGitCommit, FiPlus, FiStar, FiTag } from "react-icons/fi";
+import { LuScale } from "react-icons/lu";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { t, tn } from "../i18n";
 import { DEVELOPER, MAINTAINER } from "../lib/access";
@@ -99,6 +100,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
             <li><Link to={`${at}/commits/${encPath(ref)}`}><FiGitCommit aria-hidden /> {t("Commits")}</Link></li>
             <li><Link to={`${at}/branches`}><FiGitBranch aria-hidden /> {branches == null ? t("Branches") : tn(branches, "{n} branch", "{n} branches")}</Link></li>
             <li><Link to={`${at}/tags`}><FiTag aria-hidden /> {tags == null ? t("Tags") : tn(tags, "{n} tag", "{n} tags")}</Link></li>
+            {project.license && <li><Link to={`${at}/blob/${project.license_url.split("/-/blob/")[1]}`} title={t("License")}><LuScale aria-hidden /> {project.license.key === "other" ? t("License") : project.license.nickname || project.license.name}</Link></li>}
             <li className="muted">{t("Created")} <Time at={project.created_at} /></li>
           </ul>
           <Languages scope={scope} />

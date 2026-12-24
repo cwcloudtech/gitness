@@ -1365,4 +1365,7 @@ export default {
   "No action matches": "Подходящих действий нет",
   "Action": "Действие",
   "Full page": "На всю страницу",
+  "Delete all conversations": "Удалить все чаты",
+  "All your conversations are deleted for good.": "Все ваши чаты удаляются безвозвратно.",
+  "License": "Лицензия",
 };
