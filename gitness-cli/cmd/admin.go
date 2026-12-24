@@ -1,7 +1,13 @@
 package cmd
 
 import (
+	"encoding/base64"
+	"fmt"
+	"mime"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"gitness-cli/client"
 
@@ -19,7 +25,7 @@ func adminCmd() *cobra.Command {
 		}, runnerOps()...)...),
 		ops("variable", "Manage the CI/CD variables of the instance", variableOps("/admin/ci/variables")...),
 		chatCmd("the instance", "/v1/admin/integrations", "/v1/admin/integrations"),
-		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd(), adminStorageCmd(), adminRemoteCmd())
+		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd(), adminStorageCmd(), adminRemoteCmd(), adminAppearanceCmd(), adminMetricsCmd())
 	cmd.Long = "Administrate the instance: these commands need the token of an administrator."
 	return cmd
 }
@@ -150,4 +156,62 @@ func adminStorageCmd() *cobra.Command {
 		op{use: "move", short: "Move the files which aren't where the new ones go: it goes on after the command, follow it with storage show", method: "POST", path: "/v1/storage/move",
 			cols: []string{"ID:id", "Status:status", "Moved:moved", "Bytes:bytes", "Missing:missing", "Failed:failed", "Started:created_at"}},
 	)
+}
+
+func adminMetricsCmd() *cobra.Command {
+	return ops("metrics", "Read the Prometheus metrics of the instance",
+		op{use: "ls", short: "List the metrics, series by series. A histogram has a count and a sum", path: "/v1/admin/metrics", list: true,
+			cols:   []string{"Name:name", "Type:type", "Labels:labels", "Value:value", "Count:count", "Sum:sum"},
+			fields: []string{"search A part of the name or of the description", "label=labels[] list Only with these labels, name=value"}},
+		op{use: "labels", short: "List the labels of the metrics, with their values", path: "/v1/admin/metrics/labels", list: true,
+			cols: []string{"Name:name", "Value:value", "Series:series"}, fields: []string{"search A part of name=value"}},
+	)
+}
+
+// adminAppearanceCmd changes the look of the instance. The flags of the files are for a person: an agent sends the content.
+func adminAppearanceCmd() *cobra.Command {
+	const path = "/v1/appearance"
+	cmd := ops("appearance", "See and change the look of the instance: its default theme, its logos and its CSS",
+		op{use: "get", short: "Show the look of the instance", path: path})
+	files := map[string]string{"logo": "logo", "header-logo": "header_logo", "favicon": "favicon", "custom-css": "custom_css"}
+	o := op{use: "update", short: "Change the look of the instance, only what is given. An empty value goes back to gitness's own", method: "PUT", path: path, fields: []string{
+		"theme default, indigo, blue, green, red or gray: the theme of who didn't choose one", "color-mode light, dark or auto: the mode of who didn't choose one",
+		"code-theme white, dark, solarized-light, solarized-dark, monokai, dracula or none: the colors of the code in light mode", "dark-code-theme The same in dark mode",
+		"title The name beside the logo", "logo The logo of the sign-in page: the text of an SVG or a data: address", "header-logo The logo of the top bar", "favicon The icon of the tab",
+		"custom-css The whole CSS, which wins over every theme and replaces the previous one",
+	}}
+	update := o.command()
+	for flag := range files {
+		update.Flags().String(flag+"-file", "", "The file to send as --"+flag)
+		_ = update.Flags().SetAnnotation(flag+"-file", localKey, nil)
+	}
+	update.RunE = func(cmd *cobra.Command, _ []string) error {
+		in, err := params(cmd)
+		if err != nil {
+			return err
+		}
+		for flag, param := range files {
+			name, _ := cmd.Flags().GetString(flag + "-file")
+			if name == "" {
+				continue
+			}
+			raw, err := os.ReadFile(name) // #nosec G304 -- the user names it
+			if err != nil {
+				return err
+			}
+			if in[param] = string(raw); param != "custom_css" {
+				kind := map[string]string{".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp"}[strings.ToLower(filepath.Ext(name))]
+				if kind == "" {
+					kind = mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
+				}
+				in[param] = "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(raw)
+			}
+		}
+		if len(in) == 0 {
+			return fmt.Errorf("nothing to change: see %s --help", cmd.CommandPath())
+		}
+		return call(cmd, "PUT", path, in, nil, "Appearance saved")
+	}
+	cmd.AddCommand(update)
+	return cmd
 }
