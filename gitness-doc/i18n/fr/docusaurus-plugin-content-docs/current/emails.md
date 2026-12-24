@@ -26,7 +26,7 @@ Ensuite :
 1. Renseignez l'**expéditeur** : une adresse que votre fournisseur accepte. Sans elle, les e-mails viennent de `gitness@<hôte de GITNESS_EXTERNAL_URL>`, que la plupart des fournisseurs refusent.
 2. Envoyez un **test** : l'erreur du fournisseur est affichée telle quelle.
 
-Les e-mails attendent dans la base de données. Quand le fournisseur ne répond pas, Gitness réessaie pendant plus d'une demi-heure. Ceux qui ont échoué sont comptés sur la même page, avec un bouton pour les renvoyer, et [Discord](./observability.md) est prévenu.
+Les e-mails attendent dans la base de données. Quand le fournisseur ne répond pas, Gitness réessaie pendant plus d'une demi-heure. Ceux qui ont échoué sont comptés sur la même page, avec un bouton pour les renvoyer, et les [messageries de l'instance](./observability.md#discord-slack-and-other-chats) sont prévenues.
 
 Les mêmes réglages sont dans l'[API](./api.md) : `/v1/mail`, `/v1/mail/providers/{provider}`, `/v1/mail/test` et `/v1/mail/retry`.
 

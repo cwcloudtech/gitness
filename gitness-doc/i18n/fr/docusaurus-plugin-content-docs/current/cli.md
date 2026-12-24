@@ -50,9 +50,9 @@ gitness issue ls --all -o json | jq '.[].title'
 gitness api /projects/{project}/languages # n'importe quelle autre route
 ```
 
-Dans un clone, le projet est celui d'`origin` ; ailleurs, `--project groupe/nom`. Les commandes : `project`, `group`, `issue` (les tickets), `label`, `milestone`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `skill`, `runner`, `schedule`, `webhook`, `user`, `token` et `api`. `--help` donne le reste.
+Dans un clone, le projet est celui d'`origin` ; ailleurs, `--project groupe/nom`. Les commandes : `project`, `group`, `issue` (les tickets), `label`, `milestone`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `skill`, `runner`, `schedule`, `webhook`, `integration`, `user`, `token` et `api`. `--help` donne le reste.
 
-Ce qui demande un administrateur est à part, sous `gitness admin` : `user`, `token`, `runner`, `variable`, `webhook`, `settings`, `ip`, `audit`, `backup` et `storage`.
+Ce qui demande un administrateur est à part, sous `gitness admin` : `user`, `token`, `runner`, `variable`, `webhook`, `integration`, `settings`, `ip`, `audit`, `backup` et `storage`.
 
 ```shell
 gitness admin user ls --blocked

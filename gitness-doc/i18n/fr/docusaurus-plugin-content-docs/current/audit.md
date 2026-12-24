@@ -34,7 +34,7 @@ Une adresse ne peut pas être bannie quand :
 
 Une adresse bannie est de nouveau autorisée dès qu'un administrateur lève le bannissement depuis une autre adresse, ou dès qu'un compte vu derrière elle devient administrateur. Avec plusieurs instances de l'API, un bannissement s'applique partout en moins de 20 secondes.
 
-Un bannissement est annoncé sur Discord, et les tentatives d'une adresse bannie aussi, une fois par heure.
+Un bannissement est annoncé dans les [messageries de l'instance](./observability.md#discord-slack-and-other-chats), et les tentatives d'une adresse bannie aussi, une fois par heure.
 
 Si vous êtes bloqué dehors, levez tous les bannissements dans la base :
 

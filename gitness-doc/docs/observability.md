@@ -4,7 +4,7 @@ tags:
   - observability
 ---
 
-# Metrics, logs, traces and Discord
+# Metrics, logs, traces and chats
 
 ## Health
 
@@ -41,8 +41,35 @@ The traces, the metrics and the logs are sent to this collector. Without an endp
 
 One JSON object by line, on the standard output. Each request has an identifier, `cid`, which is also in the `X-Cid` header of the answer. It is in the body of the errors too (`cid`), and the interface shows it with each error: *CID: 961bfdf44af4fb3c*. When something breaks on the server, the user only sees this identifier: look for it in the logs to find the cause.
 
-## Discord
+## Discord, Slack and other chats
 
-`DISCORD_TOKEN` is the end of a Discord webhook address (`<id>/<token>`). Gitness tells there what happens on the whole instance: sign-ins, new accounts, projects, groups and releases, errors, tokens consumed by the AI.
+An administrator sets the chats of the instance in *Admin area > Integrations*, and a maintainer the ones of a project in *Settings > Integrations*. Create an incoming webhook in the chat, then paste its address. *Test* sends a message at once.
 
-For the pushes, issues, merge requests, comments and pipelines of one project, use *Settings > Integrations > Discord* in this project. It is the same integration as in GitLab: the existing ones keep working.
+| Chat | Name in the API |
+|---|---|
+| Discord | `discord` |
+| Slack | `slack` |
+| Mattermost | `mattermost` |
+| Microsoft Teams | `microsoft-teams` |
+| Google Chat | `hangouts-chat` |
+| Webex | `webex-teams` |
+| Pumble | `pumble` |
+
+The chats of the instance get two kinds of messages:
+
+- the notices of the instance: sign-ins, new accounts, projects, groups and releases, errors, bans, e-mails which failed, tokens consumed by the AI,
+- the checked events (pushes, issues, merge requests, comments, pipelines) of **all the projects** without their own settings, the private ones too. Uncheck them all to only get the notices.
+
+As in GitLab, a project uses its own settings, or else the ones of the closest group, or else the ones of the instance. A project can also turn a chat off, or go back to the inherited settings. The integrations which come from GitLab keep working. The settings of a group are read, but Gitness has no page to change them.
+
+The address of a webhook is a secret: it is encrypted in the database, and neither the interface nor the API gives it back. An address on the local network is refused, unless `GITNESS_ALLOW_LOCAL_WEBHOOKS` is `true`.
+
+```shell
+curl --request PUT --header "PRIVATE-TOKEN: <token>" \
+  --data-urlencode "webhook=https://hooks.slack.com/services/..." \
+  "https://gitness.example.com/v1/admin/integrations/slack"
+```
+
+:::note
+Up to Gitness 1.5, the notices of the instance used the variable `DISCORD_TOKEN`. It isn't read anymore: set Discord in the administration.
+:::

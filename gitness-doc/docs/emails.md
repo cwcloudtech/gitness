@@ -26,7 +26,7 @@ Then:
 1. Set the **sender**: an address which your provider accepts. Without it, the e-mails come from `gitness@<host of GITNESS_EXTERNAL_URL>`, which most providers refuse.
 2. Send a **test**: the error of the provider is shown as it is.
 
-The e-mails wait in the database. When the provider doesn't answer, Gitness tries again for more than half an hour. The ones which failed are counted on the same page, with a button to send them again, and [Discord](./observability.md) is told.
+The e-mails wait in the database. When the provider doesn't answer, Gitness tries again for more than half an hour. The ones which failed are counted on the same page, with a button to send them again, and the [chats of the instance](./observability.md#discord-slack-and-other-chats) are told.
 
 The same settings are in the [API](./api.md): `/v1/mail`, `/v1/mail/providers/{provider}`, `/v1/mail/test` and `/v1/mail/retry`.
 

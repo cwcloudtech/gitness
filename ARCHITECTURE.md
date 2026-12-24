@@ -18,7 +18,7 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
 * The tokens and the secrets are stored in GitLab's formats (`internal/crypt`): the key is
   `GITNESS_DB_KEY_BASE`, the `db_key_base` of `gitlab-secrets.json`.
 * An access token without a date never expires.
-* A 5xx never tells its cause: the client gets a `cid`, the logs and Discord too.
+* A 5xx never tells its cause: the client gets a `cid`, the logs and the chats of the instance too.
 * No code from GitLab's `ee/` directory.
 
 ## gitness-api
@@ -31,7 +31,8 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
   others are under `/api/v4`. Wrappers: `s.signedIn`, `s.admin`, `s.project(ability, …)`, `s.group(level, …)`.
 * `internal/core`: users, tokens, sessions, projects, groups, rights, pushes. `core.Rows[T]`, `core.Row[T]`
   (nil when there's none), `core.One[T]` and `core.Col[T]` run the queries. `app.Go(name, f)` runs a
-  background task. `app.Hook(…)` calls the webhooks, `app.Notify(text)` writes to Discord.
+  background task. `app.Hook(…)` calls the webhooks, `app.Notify(text)` writes in the chats of the
+  instance (`internal/notify`).
 * `internal/gitx`: the git binary. `internal/gitserver`: git over HTTP and SSH.
 * `internal/files`: the files which aren't in the repositories, on the disk or in a bucket. The columns `store` and
   `file_store` of GitLab tell where each one is: always open it with `s.Files.<kind>.In(store)`, never with `os`.

@@ -4,7 +4,7 @@ tags:
   - observability
 ---
 
-# Métriques, logs, traces et Discord
+# Métriques, logs, traces et messageries
 
 ## Santé
 
@@ -41,8 +41,35 @@ Les traces, les métriques et les logs partent vers ce collecteur. Sans adresse,
 
 Un objet JSON par ligne, sur la sortie standard. Chaque requête a un identifiant, `cid`, qui est aussi dans l'en-tête `X-Cid` de la réponse. Il est aussi dans le corps des erreurs (`cid`), et l'interface l'affiche avec chaque erreur : *CID: 961bfdf44af4fb3c*. Quand quelque chose casse sur le serveur, l'utilisateur ne voit que cet identifiant : cherchez-le dans les logs pour trouver la cause.
 
-## Discord
+## Discord, Slack et les autres messageries {#discord-slack-and-other-chats}
 
-`DISCORD_TOKEN` est la fin de l'adresse d'un webhook Discord (`<id>/<token>`). Gitness y raconte ce qui se passe sur toute l'instance : connexions, nouveaux comptes, projets, groupes et releases, erreurs, tokens consommés par l'IA.
+Un administrateur règle les messageries de l'instance dans *Administration > Intégrations*, et un mainteneur celles d'un projet dans *Paramètres > Intégrations*. Créez un webhook entrant dans la messagerie, puis collez son adresse. *Tester* envoie un message tout de suite.
 
-Pour les pushs, tickets, merge requests, commentaires et pipelines d'un seul projet, utilisez *Paramètres > Intégrations > Discord* dans ce projet. C'est la même intégration que dans GitLab : celles qui existent continuent de marcher.
+| Messagerie | Nom dans l'API |
+|---|---|
+| Discord | `discord` |
+| Slack | `slack` |
+| Mattermost | `mattermost` |
+| Microsoft Teams | `microsoft-teams` |
+| Google Chat | `hangouts-chat` |
+| Webex | `webex-teams` |
+| Pumble | `pumble` |
+
+Les messageries de l'instance reçoivent deux sortes de messages :
+
+- ceux de l'instance : connexions, nouveaux comptes, projets, groupes et releases, erreurs, bannissements, e-mails en échec, tokens consommés par l'IA,
+- les événements cochés (pushs, tickets, merge requests, commentaires, pipelines) de **tous les projets** sans réglages à eux, y compris les projets privés. Décochez-les tous pour ne recevoir que les messages de l'instance.
+
+Comme dans GitLab, un projet utilise ses propres réglages, sinon ceux du groupe le plus proche, sinon ceux de l'instance. Un projet peut aussi désactiver une messagerie, ou revenir aux réglages hérités. Les intégrations qui viennent de GitLab continuent de marcher. Les réglages d'un groupe sont lus, mais Gitness n'a pas de page pour les changer.
+
+L'adresse d'un webhook est un secret : elle est chiffrée dans la base de données, et ni l'interface ni l'API ne la redonnent. Une adresse du réseau local est refusée, sauf si `GITNESS_ALLOW_LOCAL_WEBHOOKS` vaut `true`.
+
+```shell
+curl --request PUT --header "PRIVATE-TOKEN: <token>" \
+  --data-urlencode "webhook=https://hooks.slack.com/services/..." \
+  "https://gitness.example.com/v1/admin/integrations/slack"
+```
+
+:::note
+Jusqu'à Gitness 1.5, les messages de l'instance utilisaient la variable `DISCORD_TOKEN`. Elle n'est plus lue : réglez Discord dans l'administration.
+:::

@@ -34,7 +34,7 @@ An address can't be banned when:
 
 A banned address is allowed again as soon as an administrator signs in from another one and lifts the ban, or as soon as an account seen behind it becomes an administrator. With several instances of the API, a ban is applied everywhere within 20 seconds.
 
-A ban is told on Discord, and the attempts of a banned address too, once an hour.
+A ban is told to the [chats of the instance](./observability.md#discord-slack-and-other-chats), and the attempts of a banned address too, once an hour.
 
 If you're locked out, lift all the bans in the database:
 

@@ -21,7 +21,7 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 * [Sign-in: MFA, Google, GitHub, Keycloak](./sign-in.md)
 * [E-mails: CWCloud, Brevo, SendGrid, SMTP](./emails.md)
 * [Run several instances of the API](./scaling.md)
-* [Metrics, logs, traces and Discord](./observability.md)
+* [Metrics, logs, traces and chats](./observability.md)
 * [Audit trail and IP addresses](./audit.md)
 * [Back up and restore](./backup.md)
 

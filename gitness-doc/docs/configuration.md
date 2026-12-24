@@ -117,4 +117,4 @@ For the `ui` image.
 
 - [Sign-in](./sign-in.md): `GITNESS_OIDC_*`, `GITNESS_OTP_KEY_BASE`
 - [AI](./ai.md): `GITNESS_AI_*`
-- [Observability](./observability.md): `GITNESS_OTEL_*`, `DISCORD_TOKEN`
+- [Observability](./observability.md): `GITNESS_OTEL_*`
