@@ -284,6 +284,9 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 		system += "\n\n" + p
 	}
 	request := ai.Request{System: system, Messages: q.turns, Tools: []ai.Tool{apiTool(true), skillTool(false)}, MaxTokens: q.maxTokens}
+	if u.Admin {
+		request.Tools = append(request.Tools, lookTool(true))
+	}
 	var out *answer
 	s.WithAgentToken(ctx, core.AuthOf(c), func(token string) {
 		who := toolCaller{user: u, token: token, prompt: c.CID}
@@ -322,6 +325,8 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 					result = s.runTool(ctx, who, call.Args)
 				case toolSkill:
 					result = s.runSkill(ctx, who, call.Args)
+				case toolLook:
+					result = s.runLook(ctx, who, call.Args)
 				}
 				request.Messages = append(request.Messages, ai.Turn{Role: ai.RoleTool, ToolCallID: call.ID, ToolName: call.Name, Text: result})
 			}

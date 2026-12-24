@@ -21,6 +21,7 @@ const mcpInstructions = "gitness is a git forge compatible with GitLab: projects
 var mcpSkills = []struct{ uri, name, title, description, text string }{
 	{"gitness://skills/assistant", "assistant", "gitness assistant", "How the assistant works and answers", assistant.AssistantSkill},
 	{"gitness://skills/api", "api", "gitness API", "The useful paths of the API, their parameters and bodies, for the " + toolAPI + " tool", assistant.APISkill},
+	{"gitness://skills/" + skillLook, skillLook, "gitness appearance", "How to change the default theme, the logos and the CSS of the instance, for the " + toolLook + " tool", assistant.AppearanceSkill},
 }
 
 type mcpRequest struct {
@@ -118,18 +119,27 @@ func (s *assistantAPI) mcpAnswer(c *C, u *core.User, message any) M {
 		return ok(M{})
 	case "tools/list":
 		t, k := apiTool(false), skillTool(true)
-		return ok(M{"tools": []M{
+		tools := []M{
 			{"name": k.Name, "title": "gitness skills", "description": k.Description, "inputSchema": k.Parameters, "annotations": M{"readOnlyHint": true, "openWorldHint": false}},
 			{"name": t.Name, "title": "gitness API", "description": t.Description + " Describe a change to the user and get their agreement before making it.", "inputSchema": t.Parameters,
-				"annotations": M{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}}}})
+				"annotations": M{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}}}
+		if u.Admin {
+			l := lookTool(false)
+			tools = append(tools, M{"name": l.Name, "title": "gitness appearance", "description": l.Description + " Describe a change to the user and get their agreement before making it.", "inputSchema": l.Parameters,
+				"annotations": M{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}})
+		}
+		return ok(M{"tools": tools})
 	case "tools/call":
 		var text string
 		switch p.Name {
-		case toolSkill, toolAPI:
+		case toolSkill, toolAPI, toolLook:
 			run := s.runTool
+			if p.Name == toolLook {
+				run = s.runLook
+			}
 			if p.Name == toolSkill {
 				var asked map[string]any
-				if _ = json.Unmarshal(p.Arguments, &asked); asked["project"] == nil && asked["group"] == nil {
+				if _ = json.Unmarshal(p.Arguments, &asked); asked["project"] == nil && asked["group"] == nil && asked["name"] != skillLook {
 					text = assistant.Skill
 					break
 				}

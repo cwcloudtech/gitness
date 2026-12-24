@@ -138,9 +138,12 @@ For the administrators only: the others get a 403.
 | Follow a backup | `GET /v1/backup/:id` |
 | The backups, the last one first | `GET /v1/backup` |
 | Where the files are, and the last move | `GET /v1/storage` |
+| The Prometheus metrics, series by series | `GET /v1/admin/metrics?search=http_requests&labels[]=method%3DGET&labels[]=status%3D500`, and `GET /v1/admin/metrics/labels?search=route` for the labels |
+| The look: default theme, logos, CSS | the `gitness_appearance` tool, or `GET` and `PUT /v1/appearance`: read the `appearance` skill first |
 | Move the files to the object storage, or back | `POST /v1/storage/move`, without a body |
 
 - A backup runs on the server and goes on after the answer (202): give its `id` and its `path`, then read it again when the user asks. `status` is `running`, `success` or `failed`; never say that it's done while it's `running`.
+- A metric has a `value`, or a `count` and a `sum` when it's a histogram: the average is `sum / count`. They start again from zero with the server, and each instance has its own.
 - 409 means that one is already running: find it in the list.
 - `new_files` tells where the new files go: the disk, or a bucket (`s3://…`), which only the environment variables of the server change. A move brings the older ones there and takes them away from their old place: ask before, then follow it with `GET /v1/storage`.
 - The archive has the repositories, the avatars and the attached files, the LFS objects, the database and the secrets, but neither the artifacts nor the logs of the jobs. It can't be downloaded through the API, and there is no route to restore it.

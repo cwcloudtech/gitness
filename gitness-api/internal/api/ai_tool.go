@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 
 	"gitness-api/internal/ai"
+	"gitness-api/internal/assistant"
 	"gitness-api/internal/core"
 	"gitness-api/internal/crypt"
 )
@@ -24,6 +25,7 @@ import (
 const (
 	toolAPI       = "gitness_api"
 	toolSkill     = "gitness_skill"
+	toolLook      = "gitness_appearance"
 	toolReadLimit = 2 << 20
 	toolTextLimit = 64 << 10
 	confirmTTL    = 15 * time.Minute
@@ -58,9 +60,9 @@ func apiTool(confirm bool) ai.Tool {
 
 // skillTool reads the skills of a project or of a group. own gives those of gitness itself too.
 func skillTool(own bool) ai.Tool {
-	description := "Read a skill: the instructions which a project or a group wrote for the AI agents. With only a project or a group, it lists them with what each one is for."
+	description := "Read a skill: the instructions which a project or a group wrote for the AI agents. With only a project or a group, it lists them with what each one is for. With only the name " + skillLook + ", gitness's own guide to change its theme, its logos and its CSS."
 	if own {
-		description = "Without any argument, the skills of gitness's assistant: its instructions and the guide of the API. Read them once, before the other tool. With a project or a group, the skills written there for the AI agents: " +
+		description = "Without any argument, the skills of gitness's assistant: its instructions and the guide of the API. Read them once, before the other tools. With only the name " + skillLook + ", the guide to change its theme, its logos and its CSS. With a project or a group, the skills written there for the AI agents: " +
 			"list them before you work on a project, then read by its name the one which describes your task."
 	}
 	return ai.Tool{Name: toolSkill, Description: description, Parameters: M{"type": "object", "properties": M{
@@ -68,6 +70,62 @@ func skillTool(own bool) ai.Tool {
 		"group":   M{"type": "string", "description": "Id or path of the group, instead of a project."},
 		"name":    M{"type": "string", "description": "Name of the skill to read. Without it, the list."},
 	}}}
+}
+
+// lookTool changes the look of the instance: only the administrators get it.
+func lookTool(confirm bool) ai.Tool {
+	names := func(f facet) []string {
+		out := []string{""}
+		for _, id := range f.valid {
+			if n := f.names[id]; n != "" {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	const logo = ": the text of an SVG or a data:image/... address, empty to remove it."
+	properties := M{
+		"title":       M{"type": "string", "description": "Name shown beside the logo."},
+		"header_logo": M{"type": "string", "description": "Logo of the top bar" + logo},
+		"logo":        M{"type": "string", "description": "Logo of the sign-in page" + logo},
+		"favicon":     M{"type": "string", "description": "Icon of the tab" + logo},
+		"custom_css":  M{"type": "string", "description": "The whole CSS of the instance, which wins over every theme. It replaces the current one: send back the rules to keep."},
+	}
+	for i, what := range []string{"Theme", "Mode", "Colors of the code in light mode", "Colors of the code in dark mode"} {
+		properties[facets[i].name] = M{"type": "string", "enum": names(facets[i]), "description": what + ", for who didn't choose one. Empty: gitness's own."}
+	}
+	description := "Read or change the look of the whole instance: its default theme, its logos and its CSS (administrators only). Without any argument, the current look; with some, only these are changed. " +
+		"Read the skill of gitness first: " + toolSkill + " with only name set to " + skillLook + "."
+	if confirm {
+		description += " A change isn't made at once: it gives a confirm_token, to use with " + toolAPI + " after the user has agreed in their next message."
+	}
+	return ai.Tool{Name: toolLook, Description: description, Parameters: M{"type": "object", "properties": properties}}
+}
+
+const (
+	skillLook = "appearance"
+	pathLook  = "/v1/appearance"
+)
+
+// runLook reads the look of the instance, or changes what is given.
+func (s *assistantAPI) runLook(ctx context.Context, who toolCaller, raw json.RawMessage) string {
+	var in map[string]json.RawMessage
+	if len(raw) > 0 && json.Unmarshal(raw, &in) != nil {
+		return toolError("invalid arguments", "")
+	}
+	call := toolCall{Method: http.MethodGet, Path: pathLook}
+	if len(in) > 0 {
+		body, err := json.Marshal(in)
+		if err != nil {
+			return toolError("invalid arguments", "")
+		}
+		call.Method, call.Body = http.MethodPut, body
+	}
+	args, err := json.Marshal(call)
+	if err != nil {
+		return toolError("invalid arguments", "")
+	}
+	return s.runTool(ctx, who, args)
 }
 
 // runSkill reads the skills of a project or of a group, with the rights of the caller.
@@ -78,6 +136,8 @@ func (s *assistantAPI) runSkill(ctx context.Context, who toolCaller, raw json.Ra
 	}
 	target := "/v1/projects/" + url.PathEscape(in.Project) + "/skills"
 	switch {
+	case in.Project == "" && in.Group == "" && in.Name == skillLook:
+		return assistant.AppearanceSkill
 	case in.Project == "" && in.Group == "":
 		return toolError("give a project or a group", "")
 	case in.Project == "":

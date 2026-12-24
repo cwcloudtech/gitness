@@ -8,12 +8,15 @@ import (
 	"text/template"
 )
 
-// AssistantSkill is how the assistant works and answers, APISkill the guide of the API.
+// AssistantSkill is how the assistant works and answers, APISkill the guide of the API,
+// AppearanceSkill how to change the look of the instance, which is read when it's needed.
 var (
 	//go:embed assistant.skill.md
 	AssistantSkill string
 	//go:embed api.skill.md
 	APISkill string
+	//go:embed appearance.skill.md
+	AppearanceSkill string
 
 	// Skill is what the model reads first.
 	Skill = strings.TrimSpace(AssistantSkill) + "\n\n" + strings.TrimSpace(APISkill)
