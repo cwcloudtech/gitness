@@ -82,6 +82,7 @@ export const projectMenu = (project, user) => {
           [t("Branches"), `${at}/-/branches`],
           [t("Commits"), `${at}/-/commits/${ref}`, "commits?"],
           [t("Tags"), `${at}/-/tags`],
+          [t("AI skills"), `${at}/-/skills`],
           [t("Repository graph"), `${at}/-/network`],
           [t("Contributor analytics"), `${at}/-/graphs/${ref}`, "graphs"],
           [t("Compare revisions"), `${at}/-/compare`],
@@ -117,7 +118,7 @@ export const groupMenu = (group, user, level) => {
     menus: [
       { label: t("Manage"), icon: FiUsers, items: [user && [t("Members"), `${at}/-/group_members`], [t("Labels"), `${at}/-/labels`]] },
       { label: t("Plan"), icon: FiCheckSquare, items: [[t("Issues"), `${at}/-/issues`], [t("Milestones"), `${at}/-/milestones`]] },
-      { label: t("Code"), icon: FiCode, items: [[t("Merge requests"), `${at}/-/merge_requests`]] },
+      { label: t("Code"), icon: FiCode, items: [[t("Merge requests"), `${at}/-/merge_requests`], [t("AI skills"), `${at}/-/skills`]] },
       {
         label: t("Settings"), icon: FiSettings, hidden: groupLevel(group, user, level) < MAINTAINER,
         items: [[t("General"), `${at}/-/edit`], [t("Access tokens"), `${at}/-/settings/access_tokens`], [t("CI/CD"), `${at}/-/settings/ci_cd`], [t("Runners"), `${at}/-/runners`]],

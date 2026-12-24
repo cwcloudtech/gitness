@@ -12,6 +12,7 @@ const files = from(() => import("./pages/files"));
 const editor = from(() => import("./pages/editor"));
 const commits = from(() => import("./pages/commits"));
 const graphs = from(() => import("./pages/graphs"));
+const skills = from(() => import("./pages/skills"));
 const refs = from(() => import("./pages/refs"));
 const issues = from(() => import("./pages/issues"));
 const board = from(() => import("./pages/board"));
@@ -111,6 +112,7 @@ export const projectRoutes = [
   ["/network/*", graphs("Network")],
   ["/graphs", graphs("Contributors")],
   ["/graphs/*", graphs("Contributors")],
+  ["/skills/*", skills("ProjectSkills")],
   ["/compare", commits("Compare")],
   ["/compare/*", commits("Compare")],
   ["/issues", issues("Issues")],
@@ -157,6 +159,7 @@ export const groupRoutes = [
   ["/", group("Overview")],
   ["/issues", group("Issues")],
   ["/merge_requests", group("MergeRequests")],
+  ["/skills/*", skills("GroupSkills")],
   ["/labels", planning("Labels")],
   ["/milestones", planning("Milestones")],
   ["/milestones/:iid", planning("Milestone")],
