@@ -415,7 +415,7 @@ func (s *API) savePipeline(ctx context.Context, n *newPipeline, d *drawn, proble
 			part = n.From.PartitionID // GitLab keeps a family together
 		}
 		pipe.PartitionID = part
-		iid, err := db.NextIID(ctx, tx, "project_id", p.ID, 5, "p_ci_pipelines", "project_id")
+		iid, err := db.NextIID(ctx, tx, "project_id", p.ID, 5, "p_ci_pipelines", "project_id", p.ID)
 		if err != nil {
 			return err
 		}
@@ -662,7 +662,7 @@ func (s *API) deploy(ctx context.Context, tx pgx.Tx, p *core.Project, pipe *pipe
 	}
 	var deployment *int64
 	if action == "start" {
-		iid, err := db.NextIID(ctx, tx, "project_id", p.ID, 2, "deployments", "project_id")
+		iid, err := db.NextIID(ctx, tx, "project_id", p.ID, 2, "deployments", "project_id", p.ID)
 		if err != nil {
 			return err
 		}

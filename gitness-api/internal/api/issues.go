@@ -243,7 +243,7 @@ func (s *API) createIssue(c *C, p *Project) error {
 	i := &Issuable{ProjectID: p.ID, Title: title, Description: desc, StateID: 1, AuthorID: &u.ID, MilestoneID: mile, Kind: issueKind, Confidential: c.P.Bool("confidential", false)}
 	err = s.Tx(ctx, func(tx pgx.Tx) error {
 		var err error
-		if i.IID, err = db.NextIID(ctx, tx, "namespace_id", p.ProjectNamespaceID, db.IIDIssues, "issues", "project_id"); err != nil {
+		if i.IID, err = db.NextIID(ctx, tx, "namespace_id", p.ProjectNamespaceID, db.IIDIssues, "issues", "project_id", p.ID); err != nil {
 			return err
 		}
 		if v := c.P.Int64("iid", 0); v > 0 && p.Can(Own) {
@@ -632,7 +632,7 @@ func (s *API) copyIssue(c *C, p, to *Project, i *Issuable) error {
 	var iid, id int64
 	if err := s.Tx(ctx, func(tx pgx.Tx) error {
 		var err error
-		if iid, err = db.NextIID(ctx, tx, "namespace_id", to.ProjectNamespaceID, db.IIDIssues, "issues", "project_id"); err != nil {
+		if iid, err = db.NextIID(ctx, tx, "namespace_id", to.ProjectNamespaceID, db.IIDIssues, "issues", "project_id", to.ID); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO issues (title, description, author_id, project_id, namespace_id, namespace_traversal_ids, iid, confidential, due_date, start_date, work_item_type_id, state_id, created_at, updated_at, relative_position, time_estimate)

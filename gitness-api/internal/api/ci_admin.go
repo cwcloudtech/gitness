@@ -1368,7 +1368,7 @@ func (s *API) environmentRoutes() {
 			if err := tx.QueryRow(ctx, `INSERT INTO environments (project_id, name, created_at, updated_at, state, slug, tier) VALUES ($1, $2, now(), now(), 'available', $3, $4) ON CONFLICT (project_id, name) DO UPDATE SET updated_at = now(), state = 'available' RETURNING id`, p.ID, name, environmentSlug(name), environmentTiers[tierOf(nil, name)]).Scan(&env); err != nil {
 				return err
 			}
-			iid, err := db.NextIID(ctx, tx, "project_id", p.ID, 2, "deployments", "project_id")
+			iid, err := db.NextIID(ctx, tx, "project_id", p.ID, 2, "deployments", "project_id", p.ID)
 			if err != nil {
 				return err
 			}
@@ -1620,7 +1620,7 @@ func (s *API) setStatus(c *C, p *Project) error {
 			if err != nil {
 				return err
 			}
-			iid, err := db.NextIID(ctx, tx, "project_id", p.ID, 5, "p_ci_pipelines", "project_id")
+			iid, err := db.NextIID(ctx, tx, "project_id", p.ID, 5, "p_ci_pipelines", "project_id", p.ID)
 			if err != nil {
 				return err
 			}

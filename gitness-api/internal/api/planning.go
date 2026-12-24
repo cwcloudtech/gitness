@@ -415,7 +415,7 @@ func (s *API) milestoneRoutes() {
 			if o.group != nil {
 				scope = "namespace_id"
 			}
-			iid, err := db.NextIID(ctx, tx, scope, o.id(), db.IIDMilestones, "milestones", o.col())
+			iid, err := db.NextIID(ctx, tx, scope, o.id(), db.IIDMilestones, "milestones", o.col(), o.id())
 			if err != nil {
 				return err
 			}

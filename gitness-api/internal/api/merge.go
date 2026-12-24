@@ -841,7 +841,7 @@ func (s *API) createMerge(c *C, p *Project) error {
 	i := &Issuable{ProjectID: target.ID, Title: title, Description: desc, StateID: 1, AuthorID: &u.ID, MilestoneID: mile, Kind: mrKind}
 	if err := s.Tx(ctx, func(tx pgx.Tx) error {
 		var err error
-		if i.IID, err = db.NextIID(ctx, tx, "project_id", target.ID, db.IIDMergeRequests, "merge_requests", "target_project_id"); err != nil {
+		if i.IID, err = db.NextIID(ctx, tx, "project_id", target.ID, db.IIDMergeRequests, "merge_requests", "target_project_id", target.ID); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO merge_requests (title, description, author_id, source_project_id, target_project_id, source_branch, target_branch, iid, milestone_id, squash, draft, merge_params, allow_maintainer_to_push, merge_status, state_id, created_at, updated_at)

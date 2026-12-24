@@ -71,18 +71,19 @@ const (
 	IIDPipelines                                               = 5
 )
 
-// NextIID gives the next number of a project (or namespace) scope. table is where the
-// existing numbers are, for a scope which has no counter yet.
-func NextIID(ctx context.Context, tx Q, scopeColumn string, scopeID int64, usage int, table, tableColumn string) (int64, error) {
+// NextIID gives the next number of a project (or namespace) scope. The existing numbers are the ones of
+// table where column is id: a scope which GitLab never counted, or whose counter is late, goes on from them.
+func NextIID(ctx context.Context, tx Q, scopeColumn string, scopeID int64, usage int, table, column string, id int64) (int64, error) {
 	var iid int64
-	err := tx.QueryRow(ctx, fmt.Sprintf(`UPDATE internal_ids SET last_value = last_value + 1
-		WHERE %s = $1 AND usage = $2 RETURNING last_value`, scopeColumn), scopeID, usage).Scan(&iid)
+	last := fmt.Sprintf(`(SELECT coalesce(max(iid), 0) FROM %s WHERE %s = $3::bigint)`, table, column)
+	err := tx.QueryRow(ctx, fmt.Sprintf(`UPDATE internal_ids SET last_value = greatest(last_value, %s) + 1
+		WHERE %s = $1 AND usage = $2 RETURNING last_value`, last, scopeColumn), scopeID, usage, id).Scan(&iid)
 	if !NotFound(err) {
 		return iid, err
 	}
 	err = tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO internal_ids (%s, usage, last_value)
-		VALUES ($1::bigint, $2, (SELECT coalesce(max(iid), 0) + 1 FROM %s WHERE %s = $1))
-		ON CONFLICT (usage, %s) WHERE %s IS NOT NULL DO UPDATE SET last_value = internal_ids.last_value + 1
-		RETURNING last_value`, scopeColumn, table, tableColumn, scopeColumn, scopeColumn), scopeID, usage).Scan(&iid)
+		VALUES ($1::bigint, $2, %s + 1)
+		ON CONFLICT (usage, %s) WHERE %s IS NOT NULL DO UPDATE SET last_value = greatest(internal_ids.last_value + 1, excluded.last_value)
+		RETURNING last_value`, scopeColumn, last, scopeColumn, scopeColumn), scopeID, usage, id).Scan(&iid)
 	return iid, err
 }
