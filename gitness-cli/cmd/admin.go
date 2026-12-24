@@ -18,7 +18,7 @@ func adminCmd() *cobra.Command {
 				cols: []string{"ID:id", "Token:token"}, fields: runnerNew, fixed: client.Object{"runner_type": "instance_type"}},
 		}, runnerOps()...)...),
 		ops("variable", "Manage the CI/CD variables of the instance", variableOps("/admin/ci/variables")...),
-		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd())
+		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd())
 	cmd.Long = "Administrate the instance: these commands need the token of an administrator."
 	return cmd
 }
@@ -132,4 +132,13 @@ func adminAuditCmd() *cobra.Command {
 			cols: []string{"Date:created_at", "User:username", "Action:action", "Target:target", "Status:status", "Address:ip", "CID:cid"},
 			fields: []string{"search An action, an account, a project, an address or a correlation id", "user-id int Of this account", "ip From this address", "result success or failure",
 				"from From this day (2026-12-31) or this time", "to Until this day, included, or this time"}})
+}
+
+func adminBackupCmd() *cobra.Command {
+	cols := []string{"ID:id", "Status:status", "Size:size", "File:path", "Started:created_at", "Finished:finished_at", "Error:error"}
+	return ops("backup", "Back up the instance: its repositories, its database and its secrets",
+		op{use: "create", short: "Start a backup, written on the server: it goes on after the command, follow it with backup get", method: "POST", path: "/v1/backup", cols: cols},
+		op{use: "ls", short: "List the backups, the last one first", path: "/v1/backup", list: true, cols: cols},
+		op{use: "get <id>", short: "Show a backup: running, success or failed", path: "/v1/backup/{id}", cols: cols},
+	)
 }

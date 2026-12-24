@@ -1086,6 +1086,7 @@ export default {
   "Reads your profile.": "读取您的个人资料。",
   "Reads everything through the API.": "通过 API 读取所有内容。",
   "Clones and pulls over HTTP.": "通过 HTTP 克隆和拉取。",
+  "Backs up the instance, and nothing else.": "仅用于备份实例。",
   "Clones, pulls and pushes over HTTP.": "通过 HTTP 克隆、拉取和推送。",
   "Pulls the container images.": "拉取容器镜像。",
   "Pushes the container images.": "推送容器镜像。",

@@ -8,7 +8,7 @@ import { Alert, Badge, Card, Empty, Loaded, Pager, Time } from "./bits";
 import { Action, Button, CopyField, Tabs } from "./controls";
 import { Form } from "./form";
 
-const scopes = (own) => [
+const scopes = (own, admin) => [
   ["api", "api", t("Everything through the API, reading and writing, and git over HTTP.")],
   own && ["read_user", "read_user", t("Reads your profile.")],
   ["read_api", "read_api", t("Reads everything through the API.")],
@@ -17,10 +17,11 @@ const scopes = (own) => [
   ["read_registry", "read_registry", t("Pulls the container images.")],
   ["write_registry", "write_registry", t("Pushes the container images.")],
   ["create_runner", "create_runner", t("Creates runners.")],
+  own && admin && ["admin_backup", "admin_backup", t("Backs up the instance, and nothing else.")],
 ].filter(Boolean);
 
 /** Access tokens: mine, the ones of a project or of a group. `level`: my role, for the role of the token. */
-export function Tokens({ path, createPath = path, revokePath = path, params, level }) {
+export function Tokens({ path, createPath = path, revokePath = path, params, level, admin }) {
   const [state, setState] = useState("active");
   const list = usePaged(path, { ...params, state });
   const [creating, setCreating] = useState(false);
@@ -50,7 +51,7 @@ export function Tokens({ path, createPath = path, revokePath = path, params, lev
               { name: "description", label: t("Description") },
               { name: "expires_at", label: t("Expiration date"), type: "date", min: new Date(Date.now() + 864e5).toISOString().slice(0, 10), hint: t("Without a date, the token never expires.") },
               level && { name: "access_level", label: t("Role"), type: "select", options: roleOptions(Math.min(level, OWNER)) },
-              { name: "scopes", label: t("Scopes"), type: "check-list", options: scopes(!level) },
+              { name: "scopes", label: t("Scopes"), type: "check-list", options: scopes(!level, admin) },
             ]} />
         </Card>
       )}

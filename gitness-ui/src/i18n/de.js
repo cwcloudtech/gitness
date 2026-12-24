@@ -1086,6 +1086,7 @@ export default {
   "Reads your profile.": "Liest Ihr Profil.",
   "Reads everything through the API.": "Liest alles über die API.",
   "Clones and pulls over HTTP.": "Klont und pullt über HTTP.",
+  "Backs up the instance, and nothing else.": "Sichert die Instanz, und sonst nichts.",
   "Clones, pulls and pushes over HTTP.": "Klont, pullt und pusht über HTTP.",
   "Pulls the container images.": "Pullt die Container-Images.",
   "Pushes the container images.": "Pusht die Container-Images.",

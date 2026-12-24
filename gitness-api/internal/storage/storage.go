@@ -33,6 +33,9 @@ func Prepare(cfg *config.Config) error {
 			return fmt.Errorf("storage: %w", err)
 		}
 	}
+	if err := backups(cfg.BackupPath, uid, gid); err != nil {
+		slog.Warn("the directory of the backups can't be used", "error", err) // the rest works without it
+	}
 	if err := mkdir(cfg.SSHHostKeyDir, 0o700, uid, gid); err != nil && !errors.Is(err, syscall.EROFS) {
 		return fmt.Errorf("SSH host keys: %w", err)
 	}
@@ -73,6 +76,22 @@ func Prepare(cfg *config.Config) error {
 		}
 	}
 	slog.Info("storage", "uid", uid, "gid", gid, "repositories", cfg.ReposPath, "ssh_host_keys", len(cfg.SSHHostKeys))
+	return nil
+}
+
+// backups prepares the directory of the backups. Docker and Ansible create a missing one as root:
+// then it's given to the account which writes in it.
+func backups(dir string, uid, gid int) error {
+	if err := mkdir(dir, 0o700, uid, gid); err != nil {
+		return err
+	}
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && os.Geteuid() == 0 && st.Uid == 0 && uid != 0 {
+		return os.Chown(dir, uid, gid)
+	}
 	return nil
 }
 

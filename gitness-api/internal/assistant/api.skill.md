@@ -90,6 +90,20 @@ They are numbered by project: `:iid` is the number shown in the interface.
 
 To diagnose a failure: the latest failed pipeline, its jobs with `status: failed`, then the log of the first one that failed. The next ones often only follow.
 
+## Administration
+
+For the administrators only: the others get a 403.
+
+| To do | Call |
+|---|---|
+| Back up the instance | `POST /v1/backup`, without a body |
+| Follow a backup | `GET /v1/backup/:id` |
+| The backups, the last one first | `GET /v1/backup` |
+
+- A backup runs on the server and goes on after the answer (202): give its `id` and its `path`, then read it again when the user asks. `status` is `running`, `success` or `failed`; never say that it's done while it's `running`.
+- 409 means that one is already running: find it in the list.
+- The archive has the repositories, the database and the secrets. It can't be downloaded through the API, and there is no route to restore it.
+
 ## Out of reach
 
 These paths are refused, whatever the user's permissions: the access tokens, the deploy tokens and keys, the SSH and GPG keys, the CI/CD variables, the triggers, the webhooks, the secure files, the passwords, the sessions, the second factors, the registration of runners, and everything under `/v1/ai/`.

@@ -1,0 +1,75 @@
+---
+tags:
+  - gitness
+---
+
+# Sauvegarder et restaurer
+
+L'API écrit la sauvegarde de toute l'instance dans un seul fichier. C'est réservé aux administrateurs.
+
+## Lancer une sauvegarde
+
+Créez un jeton d'accès avec le scope `admin_backup`, dans *Paramètres utilisateur > Jetons d'accès*. Ce scope n'est proposé qu'aux administrateurs, et ne donne rien d'autre que les sauvegardes. Un jeton avec le scope `api` marche aussi.
+
+```shell
+curl -X POST -H "X-Api-Key: $TOKEN" https://git.example.com/v1/backup
+```
+
+Ou avec la [ligne de commande](./cli.md) :
+
+```shell
+gitness admin backup create
+gitness admin backup get 12
+gitness admin backup ls -o table
+```
+
+Ou demandez à l'[assistant, ou à un client MCP](./ai.md) : « sauvegarde l'instance ».
+
+La réponse arrive tout de suite (`202`), et la sauvegarde continue sur le serveur. Suivez-la avec son `id` :
+
+```shell
+curl -H "X-Api-Key: $TOKEN" https://git.example.com/v1/backup/12
+```
+
+`status` vaut `running`, `success` ou `failed`. La cause d'un échec est dans les logs de l'API, avec le `cid` de l'erreur. Une sauvegarde dont l'instance s'est arrêtée passe à `failed` deux minutes plus tard.
+
+Une seule sauvegarde tourne à la fois, quel que soit le nombre d'instances : les autres sont refusées avec un `409`.
+
+## Le fichier
+
+Il est dans `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` par défaut), et n'a son nom qu'une fois complet : `gitness-k3v7q2mz-20261224T030000Z.tar.gz`, avec la date en UTC.
+
+| Dans l'archive | |
+|---|---|
+| `git-data/repositories/` | Les dépôts et les wikis |
+| `database.dump` | La base de données, au format de `pg_restore` |
+| `gitlab-secrets.json` | Les clés que Gitness connaît : `db_key_base`, et `otp_key_base` quand elle est définie |
+
+- **Il contient les secrets de l'instance** : gardez-le en lieu sûr. L'API ne permet pas de le télécharger.
+- **Les avatars et les fichiers joints, les objets LFS, les artefacts et les journaux des jobs n'y sont pas.** Copiez aussi les dossiers de [leurs variables](./configuration.md#fichiers).
+- Les anciennes sauvegardes ne sont pas supprimées : faites-le une fois qu'elles sont copiées ailleurs.
+- Le serveur a besoin de la place du dump et de l'archive en même temps.
+- `pg_dump` 17 est dans l'image : il lit PostgreSQL 13 à 17.
+
+## Restaurer
+
+Il n'y a pas encore de commande pour cela. Sur une installation vide, dont l'API est arrêtée :
+
+1. Remettez les dépôts dans le dossier des données, avec leur propriétaire :
+
+   ```shell
+   sudo tar -xpzf gitness-k3v7q2mz-20261224T030000Z.tar.gz -C /var/opt/gitlab git-data
+   ```
+
+2. Restaurez le dump dans une nouvelle base, avant toute migration. Avec un `pg_restore` 17 :
+
+   ```shell
+   tar -xzf gitness-k3v7q2mz-20261224T030000Z.tar.gz database.dump gitlab-secrets.json
+   createdb -h localhost -U gitness gitness
+   pg_restore -h localhost -U gitness -d gitness --no-owner database.dump
+   ```
+
+   Sur un PostgreSQL plus ancien que le 17, il dit que `transaction_timeout` n'est pas connu, et ignore cette erreur.
+
+3. Donnez les clés de `gitlab-secrets.json` à l'API : `db_key_base` dans `GITNESS_DB_KEY_BASE`, `otp_key_base` dans `GITNESS_OTP_KEY_BASE`. Sans elles, les jetons et les variables de CI ne sont plus lisibles.
+4. Démarrez Gitness, dans la même version ou une plus récente.

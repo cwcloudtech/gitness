@@ -1086,6 +1086,7 @@ export default {
   "Reads your profile.": "يقرأ ملفك الشخصي.",
   "Reads everything through the API.": "يقرأ كل شيء عبر API.",
   "Clones and pulls over HTTP.": "يستنسخ ويسحب عبر HTTP.",
+  "Backs up the instance, and nothing else.": "ينسخ المثيل احتياطيًا، ولا شيء غير ذلك.",
   "Clones, pulls and pushes over HTTP.": "يستنسخ ويسحب ويدفع عبر HTTP.",
   "Pulls the container images.": "يسحب صور الحاويات.",
   "Pushes the container images.": "يدفع صور الحاويات.",

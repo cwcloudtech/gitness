@@ -135,8 +135,4 @@ docker compose up -d --build
 
 ## Back up
 
-Three things are needed to restore an instance:
-
-- a dump of the database (`pg_dump -Fc`);
-- the volume `gitness-data`, or the directory of `GITNESS_DATA`;
-- `GITNESS_DB_KEY_BASE`. Without it, the tokens and the CI variables can't be read anymore.
+The API writes a backup of the repositories, the database and the secrets: see [Back up and restore](./backup.md).

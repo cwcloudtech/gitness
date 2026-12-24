@@ -73,7 +73,7 @@ export function Password() {
 export function AccessTokens() {
   useTitle(t("Access tokens"));
   const user = useUser();
-  return <><PageHead title={t("Personal access tokens")} sub={t("They sign your scripts and your git clients in, instead of your password.")} /><Tokens path="/personal_access_tokens" createPath="/user/personal_access_tokens" params={{ user_id: user.id }} /></>;
+  return <><PageHead title={t("Personal access tokens")} sub={t("They sign your scripts and your git clients in, instead of your password.")} /><Tokens path="/personal_access_tokens" createPath="/user/personal_access_tokens" params={{ user_id: user.id }} admin={user.is_admin} /></>;
 }
 
 export function SshKeys() {

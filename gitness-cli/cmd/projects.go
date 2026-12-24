@@ -154,7 +154,7 @@ func userCmd() *cobra.Command {
 
 var (
 	tokenCols   = []string{"ID:id", "Name:name", "Scopes:scopes", "Active:active", "Revoked:revoked", "Expires:expires_at", "Last used:last_used_at", "Token:token"}
-	tokenFields = []string{"name string* The name", "scopes list* The scopes: api, read_api, read_repository, write_repository...", "expires-at The last day, as 2030-01-31 (gitness: never by default)"}
+	tokenFields = []string{"name string* The name", "scopes list* The scopes: api, read_api, read_repository, write_repository, admin_backup...", "expires-at The last day, as 2030-01-31 (gitness: never by default)"}
 )
 
 func tokenCmd() *cobra.Command {

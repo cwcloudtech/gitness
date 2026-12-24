@@ -33,6 +33,8 @@ type Config struct {
 
 	// The directories of an existing GitLab, used as they are.
 	ReposPath, ArtifactsPath, BuildsPath, UploadsPath, LFSPath string
+	// BackupPath is where the backups of the instance are written.
+	BackupPath string
 
 	RootUsername, RootEmail, RootPassword string
 	// An administrator who is created if they don't exist, when the three are set.
@@ -114,6 +116,7 @@ func Load() (Config, error) {
 		BuildsPath:      Env("GITNESS_BUILDS_PATH", filepath.Join(data, "gitlab-ci", "builds")),
 		UploadsPath:     Env("GITNESS_UPLOADS_PATH", filepath.Join(data, "gitlab-rails", "uploads")),
 		LFSPath:         Env("GITNESS_LFS_PATH", filepath.Join(data, "gitlab-rails", "shared", "lfs-objects")),
+		BackupPath:      Env("GITNESS_BACKUP_DIR", filepath.Join(data, "backups")),
 		RootUsername:    Env("GITNESS_ROOT_USERNAME", "root"),
 		RootEmail:       Env("GITNESS_ROOT_EMAIL", "admin@example.com"),
 		RootPassword:    Env("GITNESS_ROOT_PASSWORD", ""),

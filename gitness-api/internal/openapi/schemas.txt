@@ -1053,3 +1053,13 @@ AuditEvent
   cid string Correlation id = 4bf92f3577b34da6
   ms integer = 12
   created_at datetime
+
+Backup
+  id integer = 1
+  status running|success|failed = success
+  path string Its file, on the machine of the API = /var/opt/gitlab/backups/gitness-k3v7q2mz-20261224T030000Z.tar.gz
+  size integer? In bytes, once it's done = 734003200
+  error string?
+  user_id integer? Who asked for it
+  created_at datetime
+  finished_at datetime?

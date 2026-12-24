@@ -51,6 +51,7 @@ The default values are the directories of a GitLab Omnibus.
 | `GITNESS_BUILDS_PATH` | `…/gitlab-ci/builds` | Logs of the running jobs |
 | `GITNESS_UPLOADS_PATH` | `…/gitlab-rails/uploads` | Avatars and attached files |
 | `GITNESS_LFS_PATH` | `…/gitlab-rails/shared/lfs-objects` | Git LFS |
+| `GITNESS_BACKUP_DIR` | `…/backups` | The [backups](./backup.md) |
 | `GITNESS_UID`, `GITNESS_GID` | the owner of the repositories | The account which Gitness takes |
 
 With Docker Compose, `GITNESS_DATA` is the directory of the **machine** which is mounted on `/var/opt/gitlab`.

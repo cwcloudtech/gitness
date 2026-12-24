@@ -21,7 +21,7 @@ import (
 
 // Scopes are the scopes of the access tokens.
 var Scopes = []string{"api", "read_api", "read_user", "create_runner", "manage_runner", "k8s_proxy", "self_rotate", "read_repository", "write_repository",
-	"read_registry", "write_registry", "sudo", "admin_mode", "ai_features"}
+	"read_registry", "write_registry", "sudo", "admin_mode", "ai_features", core.ScopeBackup}
 
 func (s *API) fullUser(u *core.User, private bool) M {
 	m := merge(s.UserView(u), M{"created_at": httpx.Time(u.CreatedAt), "bio": core.Deref(u.Bio), "location": core.Deref(u.Location), "job_title": core.Deref(u.Job), "website_url": core.Deref(u.WebsiteURL),
@@ -488,7 +488,7 @@ func (s *API) newToken(c *C, caller *core.User, userID int64, groupID *int64) (M
 		if !slices.Contains(Scopes, sc) {
 			return nil, httpx.Invalid("scopes does not have a valid value: " + sc)
 		}
-		if (sc == "sudo" || sc == "admin_mode") && !caller.Admin {
+		if (sc == "sudo" || sc == "admin_mode" || sc == core.ScopeBackup) && !caller.Admin {
 			return nil, httpx.Forbidden("the " + sc + " scope is for the administrators")
 		}
 		if x.Token != nil && (sc == "sudo" || sc == "admin_mode") && !slices.Contains(x.Scopes, sc) {
@@ -514,7 +514,7 @@ func (s *API) newToken(c *C, caller *core.User, userID int64, groupID *int64) (M
 }
 
 func (s *API) tokenRoutes() {
-	const params = "name* string Name\nscopes* string[] api, read_api, read_user, read_repository, write_repository, create_runner, ai_features, sudo\ndescription string Description\nexpires_at date Without it the token never expires"
+	const params = "name* string Name\nscopes* string[] api, read_api, read_user, read_repository, write_repository, create_runner, ai_features, sudo, admin_backup (only the backups)\ndescription string Description\nexpires_at date Without it the token never expires"
 	s.Add("GET", "/personal_access_tokens", "Access tokens", "List the access tokens: mine, or everyone's for an administrator", "user_id integer User\nstate active|inactive State\nsearch string Name", "AccessToken[]", s.signedIn(func(c *C, u *core.User) error {
 		w := &core.Where{}
 		if !u.Admin {

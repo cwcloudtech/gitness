@@ -47,7 +47,8 @@ CMD ["go", "test", "./..."]
 
 # Stage api run
 FROM alpine:${ALPINE_IMAGE_TAG} AS api
-RUN apk add --no-cache ca-certificates git
+# pg_dump makes the backups: it reads the servers up to its own version.
+RUN apk add --no-cache ca-certificates git postgresql17-client
 COPY --from=api-build /out/gitness-api /usr/local/bin/gitness-api
 COPY --from=api-build /app/manifest.json /manifest.json
 # The migrations of this version, for the job which runs them (see helm and docker-compose.yml).

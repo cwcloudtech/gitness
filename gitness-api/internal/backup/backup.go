@@ -1,0 +1,290 @@
+// Package backup writes the archive of an instance: the repositories, a dump of the database
+// and the secrets, in the format and at the places GitLab has them.
+package backup
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"gitness-api/internal/config"
+)
+
+const (
+	// What the archive has at its root.
+	secretsName = "gitlab-secrets.json"
+	dumpName    = "database.dump"
+	reposName   = "git-data/repositories"
+
+	// workPrefix starts the names of what isn't finished: a dot hides it from ls.
+	workPrefix = ".gitness-backup-"
+	// smallFile is read at once: git may write it again meanwhile.
+	smallFile = 1 << 20
+)
+
+// Name is the file of a backup: gitness-<8 random characters>-<date>.tar.gz. The date is in the
+// basic format of ISO 8601, in UTC: tar takes a name with a colon for a file of another machine.
+func Name(at time.Time) string {
+	return "gitness-" + strings.ToLower(rand.Text()[:8]) + "-" + at.UTC().Format("20060102T150405Z") + ".tar.gz"
+}
+
+// Create writes the archive and gives its size. Nothing has its name before it's complete.
+func Create(ctx context.Context, cfg config.Config, name string) (size int64, err error) {
+	if err := os.MkdirAll(cfg.BackupPath, 0o700); err != nil {
+		return 0, err
+	}
+	// Only one runs at a time: what is there was left by an instance which died.
+	old, _ := filepath.Glob(filepath.Join(cfg.BackupPath, workPrefix+"*"))
+	for _, dir := range old {
+		if err := os.RemoveAll(dir); err != nil {
+			return 0, err
+		}
+	}
+	work, err := os.MkdirTemp(cfg.BackupPath, workPrefix)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(work)) }()
+
+	secrets, err := Secrets(cfg)
+	if err != nil {
+		return 0, err
+	}
+	// The database first: a repository may then be ahead of it, but never late.
+	dumpFile := filepath.Join(work, dumpName)
+	if err := dump(ctx, cfg.DatabaseURL, dumpFile); err != nil {
+		return 0, err
+	}
+	partial := filepath.Join(work, name)
+	if err := write(ctx, partial, secrets, dumpFile, cfg.ReposPath); err != nil {
+		return 0, err
+	}
+	fi, err := os.Stat(partial)
+	if err != nil {
+		return 0, err
+	}
+	return fi.Size(), os.Rename(partial, filepath.Join(cfg.BackupPath, name))
+}
+
+// Secrets is the gitlab-secrets.json of the keys gitness knows. GitLab makes the others again.
+func Secrets(cfg config.Config) ([]byte, error) {
+	rails := map[string]string{"db_key_base": cfg.DBKeyBase}
+	if cfg.OTPKeyBase != "" {
+		rails["otp_key_base"] = cfg.OTPKeyBase
+	}
+	raw, err := json.MarshalIndent(map[string]any{"gitlab_rails": rails}, "", "  ")
+	return append(raw, '\n'), err
+}
+
+// dump runs pg_dump, in the format of pg_restore. The list of the backups isn't kept: the one
+// which is running would be there, and none of their files.
+func dump(ctx context.Context, address, file string) error {
+	u, err := url.Parse(address)
+	if err != nil {
+		return errors.New("backup: invalid address of the database") // the error would have the password
+	}
+	password, _ := u.User.Password()
+	u.User = url.User(u.User.Username())
+	cmd := exec.CommandContext(ctx, "pg_dump", "--format=custom", "--exclude-table-data=public.gitness_backups", "--file="+file, "--dbname="+u.String())
+	cmd.Env = append(os.Environ(), "PGPASSWORD="+password, "PGAPPNAME=gitness-backup")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		text := strings.TrimSpace(stderr.String())
+		return fmt.Errorf("pg_dump: %w: %s", err, text[:min(len(text), 2000)])
+	}
+	return nil
+}
+
+func write(ctx context.Context, file string, secrets []byte, dumpFile, repos string) (err error) {
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	// What git and pg_dump write is already compressed: trying harder would only take time.
+	gz, err := gzip.NewWriterLevel(f, gzip.BestSpeed)
+	if err != nil {
+		return err
+	}
+	a := &archive{ctx: ctx, tw: tar.NewWriter(gz)}
+	if err := a.content(&tar.Header{Name: secretsName, Mode: 0o600, ModTime: time.Now(), Typeflag: tar.TypeReg}, secrets); err != nil {
+		return err
+	}
+	if err := a.add(dumpFile, dumpName); err != nil {
+		return err
+	}
+	if repos, err = filepath.EvalSymlinks(repos); err != nil {
+		return err
+	}
+	if err := a.directory(filepath.Dir(repos), path.Dir(reposName)); err != nil {
+		return err
+	}
+	if err := a.add(repos, reposName); err != nil {
+		return err
+	}
+	if err := a.tw.Close(); err != nil {
+		return err
+	}
+	if err := gz.Close(); err != nil {
+		return err
+	}
+	return f.Sync()
+}
+
+type archive struct {
+	ctx context.Context
+	tw  *tar.Writer
+}
+
+func (a *archive) content(h *tar.Header, data []byte) error {
+	h.Size = int64(len(data))
+	if err := a.tw.WriteHeader(h); err != nil {
+		return err
+	}
+	_, err := a.tw.Write(data)
+	return err
+}
+
+// add writes a file or a directory. The error of a file which isn't there anymore is fs.ErrNotExist.
+func (a *archive) add(file, name string) error {
+	if err := a.ctx.Err(); err != nil {
+		return err
+	}
+	fi, err := os.Lstat(file)
+	if err != nil {
+		return err
+	}
+	switch {
+	case fi.IsDir():
+		if err := a.directory(file, name); err != nil {
+			return err
+		}
+		return a.children(file, name)
+	case fi.Mode()&fs.ModeSymlink != 0:
+		target, err := os.Readlink(file)
+		if err != nil {
+			return err
+		}
+		h, err := tar.FileInfoHeader(fi, target)
+		if err != nil {
+			return err
+		}
+		h.Name = name
+		return a.tw.WriteHeader(h)
+	case fi.Mode().IsRegular():
+		return a.regular(file, name)
+	}
+	return nil // a socket or a pipe
+}
+
+// directory writes a directory, without what it holds.
+func (a *archive) directory(dir, name string) error {
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	h, err := tar.FileInfoHeader(fi, "")
+	if err != nil {
+		return err
+	}
+	h.Name = name + "/"
+	return a.tw.WriteHeader(h)
+}
+
+func (a *archive) regular(file, name string) error {
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	h, err := tar.FileInfoHeader(fi, "")
+	if err != nil {
+		return err
+	}
+	h.Name = name
+	if fi.Size() <= smallFile {
+		data, err := io.ReadAll(f)
+		if err != nil {
+			return err
+		}
+		return a.content(h, data)
+	}
+	if err := a.tw.WriteHeader(h); err != nil {
+		return err
+	}
+	if _, err := io.CopyN(a.tw, f, h.Size); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
+}
+
+// children writes what a directory holds, while git may be working in it. The references come
+// before the objects, so that none of them points to a missing one. When git has just put the
+// objects of a listed file in another one, the directory is read again to find it.
+func (a *archive) children(dir, name string) error {
+	done := map[string]bool{}
+	for range 10 {
+		list, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // the project was deleted meanwhile
+		}
+		if err != nil {
+			return err
+		}
+		slices.SortStableFunc(list, func(x, y fs.DirEntry) int { return rank(x.Name()) - rank(y.Name()) })
+		again := false
+		for _, e := range list {
+			if done[e.Name()] || temporary(e.Name()) {
+				continue
+			}
+			err := a.add(filepath.Join(dir, e.Name()), path.Join(name, e.Name()))
+			if errors.Is(err, fs.ErrNotExist) {
+				again = true
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			done[e.Name()] = true
+		}
+		if !again {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s never stops changing", name)
+}
+
+func rank(name string) int {
+	switch name {
+	case "refs":
+		return 0
+	case "objects":
+		return 2
+	}
+	return 1
+}
+
+// temporary reports what git is still writing.
+func temporary(name string) bool {
+	return strings.HasPrefix(name, "tmp_") || strings.HasPrefix(name, "incoming-") || strings.HasSuffix(name, ".lock")
+}

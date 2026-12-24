@@ -135,8 +135,4 @@ docker compose up -d --build
 
 ## Sauvegarder
 
-Il faut trois choses pour restaurer une instance :
-
-- un dump de la base (`pg_dump -Fc`) ;
-- le volume `gitness-data`, ou le dossier de `GITNESS_DATA` ;
-- `GITNESS_DB_KEY_BASE`. Sans elle, les jetons et les variables de CI ne sont plus lisibles.
+L'API écrit une sauvegarde des dépôts, de la base et des secrets : voir [Sauvegarder et restaurer](./backup.md).

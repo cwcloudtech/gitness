@@ -47,6 +47,9 @@ type Auth struct {
 	Setup *MFASetup
 }
 
+// ScopeBackup only gives the backups, to the token of an administrator.
+const ScopeBackup = "admin_backup"
+
 // Can reports a scope: the sessions and the passwords have all of them.
 func (x *Auth) Can(scopes ...string) bool {
 	if x == nil || x.Token == nil {
@@ -195,6 +198,8 @@ func (x *Auth) scopeAllows(r *http.Request) bool {
 	case read && x.Can("read_repository") && (strings.Contains(p, "/repository/") || strings.Contains(p, "/raw/")):
 		return true
 	case x.Can("create_runner") && p == "/api/v4/user/runners":
+		return true
+	case x.Can(ScopeBackup) && (p == "/v1/backup" || strings.HasPrefix(p, "/v1/backup/")):
 		return true
 	}
 	return false

@@ -23,6 +23,7 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 * [Lancer plusieurs instances de l'API](./scaling.md)
 * [Métriques, logs, traces et Discord](./observability.md)
 * [Audit trail et adresses IP](./audit.md)
+* [Sauvegarder et restaurer](./backup.md)
 
 ## Utiliser
 

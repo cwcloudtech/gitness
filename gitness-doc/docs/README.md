@@ -23,6 +23,7 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 * [Run several instances of the API](./scaling.md)
 * [Metrics, logs, traces and Discord](./observability.md)
 * [Audit trail and IP addresses](./audit.md)
+* [Back up and restore](./backup.md)
 
 ## Use
 
