@@ -15,7 +15,7 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 
 ## Install and run
 
-* [Installation](./installation.md): Docker Compose or Kubernetes
+* [Installation](./installation.md): Docker Compose, Kubernetes, or [an instance on CWCloud](./installation.md#on-cwcloud)
 * [Migrate a GitLab Omnibus to Gitness](./migrate-from-gitlab.md)
 * [Configuration](./configuration.md): all the environment variables
 * [Sign-in: MFA, Google, GitHub, Keycloak](./sign-in.md)

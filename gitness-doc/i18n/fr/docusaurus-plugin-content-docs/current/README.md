@@ -15,7 +15,7 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 
 ## Installer et exploiter
 
-* [Installation](./installation.md) : Docker Compose ou Kubernetes
+* [Installation](./installation.md) : Docker Compose, Kubernetes, ou [une instance sur CWCloud](./installation.md#sur-cwcloud)
 * [Migrer un GitLab Omnibus vers Gitness](./migrate-from-gitlab.md)
 * [Configuration](./configuration.md) : toutes les variables d'environnement
 * [Connexion : MFA, Google, GitHub, Keycloak](./sign-in.md)

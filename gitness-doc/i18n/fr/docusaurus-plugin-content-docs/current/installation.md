@@ -3,6 +3,7 @@ tags:
   - gitness
   - docker
   - kubernetes
+  - cwcloud
 ---
 
 # Installer Gitness
@@ -123,6 +124,21 @@ helm upgrade --install gitness ./helm -n gitness --create-namespace -f values-pr
 - `db.enabled: false` et `db.host` utilisent votre propre PostgreSQL, à partir de la version 13.
 - `storage.existing_claim` monte un volume existant. Plusieurs répliques de l'API demandent un volume `ReadWriteMany`, voir [plusieurs instances](./scaling.md).
 - `runner.enabled: true` et `runner.token` lancent les jobs dans des pods du même namespace.
+
+## Sur CWCloud
+
+Sur [CWCloud](https://console.cwcloud.tech), Gitness est un environnement du [déploiement en tant que service (DaaS)](https://www.cwcloud.tech/fr/docs/tutorials/daas) : la machine, son nom de domaine et le déploiement sont faits pour vous.
+
+1. Sur le tableau de bord de la console, choisissez **gitness** dans *Environnements disponibles*.
+2. Donnez un nom à l'instance, puis choisissez son projet git, sa taille, sa zone de disponibilité et sa zone DNS.
+
+Ou avec la [ligne de commande de CWCloud](https://www.cwcloud.tech/fr/docs/tutorials/cli/public) :
+
+```shell
+cwc instance create -n my-gitness -e gitness -t <instance_type> -p <project_name> -z <zone>
+```
+
+L'instance reste la vôtre : ses scripts de déploiement sont dans votre projet git, et chaque changement que vous y poussez est déployé par son pipeline.
 
 ## Mettre à jour
 
