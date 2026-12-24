@@ -120,9 +120,10 @@ export function Blob({ project, at, name, level, rest = "" }) {
   const isMarkdown = /\.(md|markdown|mdown)$/i.test(path);
   const [plain, setPlain] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  // Only a branch can be changed.
+  // Only a branch can be changed: directly, or by a merge request when it is protected.
   const branch = useApi(where && level >= DEVELOPER && !/^[0-9a-f]{40}$/.test(ref) && `/projects/${project.id}/repository/branches`, { search: `^${ref}$` });
-  const canEdit = !!branch.data?.some((b) => b.name === ref && b.can_push !== false);
+  const own = branch.data?.find((b) => b.name === ref);
+  const canEdit = !!own && (own.can_push !== false || project.merge_requests_enabled !== false);
   if (!where) return <Skeleton />;
   const here = `${encPath(ref)}/${encPath(path)}`;
   const raw = `${at}/raw/${here}`;
@@ -150,7 +151,7 @@ export function Blob({ project, at, name, level, rest = "" }) {
                 <span className="push" />
                 {isMarkdown && text != null && <Button small kind="ghost" icon={source ? FiEye : FiCode} onClick={() => setPlain(!source)}>{source ? t("Preview") : t("Source")}</Button>}
                 {canEdit && text != null && !lfs && <Button small to={`${at}/edit/${here}`}>{t("Edit")}</Button>}
-                {canEdit && <Button small onClick={() => setDeleting(true)}>{t("Delete")}</Button>}
+                {own && own.can_push !== false && <Button small onClick={() => setDeleting(true)}>{t("Delete")}</Button>}
                 {text != null && !lfs && <CopyButton text={text} title={t("Copy file contents")} />}
                 <Button small kind="ghost" href={raw} title={t("Open raw")}>{t("Raw")}</Button>
                 <Button small kind="ghost" icon={FiDownload} href={`${raw}?inline=false`} download={f.file_name} title={t("Download")} aria-label={t("Download")} />

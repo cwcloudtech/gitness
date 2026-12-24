@@ -31,6 +31,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 - **E-mails** are set in the administration, not in a file: CWCloud, Brevo, SendGrid or SMTP. The settings of `gitlab.rb` have to be typed again. See [E-mails](./emails.md). Nobody can answer by e-mail, and there is no summary of a push nor S/MIME signature.
 - **Languages**: the interface is in English, French, Spanish, Italian, German, Arabic, Mandarin and Russian. It follows the browser until the user picks one.
 - **Themes**: the modes, the six themes and the seven colorings of the code are those of GitLab, and the users keep the ones they had. The theme also gives its color to the buttons, orange by default. The colors of the diffs and the width of the pages can't be changed.
+- **Editing a file**: *Edit* opens Monaco, with the coloring of the extension of the file. The change is committed directly, or opens a merge request from a temporary branch, deleted once merged. There is no Web IDE.
 - **Access tokens** can live without an expiry date.
 - **Background jobs** are in PostgreSQL. There is no Redis, no Sidekiq and no Gitaly.
 - **Object storage**: one [S3 storage](./configuration.md#object-storage) for the uploads, the LFS objects, the artifacts, the logs and the backups. The files always go through the API, never by an address of the bucket. The git repositories stay on the disk, as in GitLab.

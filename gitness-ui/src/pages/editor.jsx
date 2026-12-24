@@ -1,22 +1,22 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "../i18n";
 import { DEVELOPER, MAINTAINER } from "../lib/access";
 import { api, enc } from "../lib/api";
-import { decodeText, encPath, encodeText, slug } from "../lib/format";
+import { decodeText, encPath, encodeText } from "../lib/format";
 import { usePage } from "../lib/page";
-import { languageOf } from "../lib/highlight";
 import { useRefPath } from "../lib/refs";
 import { useApi } from "../lib/useApi";
 import { useCiFile } from "../lib/ci";
 import { Alert, Card, Failure, PageHead, Skeleton } from "../ui/bits";
 import { Action, Button } from "../ui/controls";
-import CodeArea from "../ui/CodeArea";
 import { RefPicker } from "../ui/pickers";
 import { Form } from "../ui/form";
 import { Markdown } from "../ui/Markdown";
 
-function Editor({ project, at, name, gitRef, user, file, path: first, initial, title = file ? t("Edit file") : t("New file"), above, below }) {
+const CodeEditor = lazy(() => import("../ui/CodeEditor"));
+
+function Editor({ project, at, name, gitRef, user, file, path: first, initial, title = file ? t("Edit file") : t("New file"), message = file ? `Edit ${file.file_name}` : "Add new file", above, below }) {
   const navigate = useNavigate();
   const [path, setPath] = useState(first);
   const [text, setText] = useState(initial);
@@ -29,17 +29,31 @@ function Editor({ project, at, name, gitRef, user, file, path: first, initial, t
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [changed]);
-  const verb = file ? "Update" : "Add";
-  const save = async ({ commit_message, branch, merge_request }) => {
+  // A tag or a commit can't be changed, nor a protected branch by everyone: a merge request can always be opened.
+  const branches = useApi(!project.empty_repo && `/projects/${project.id}/repository/branches`, { search: `^${gitRef}$` });
+  const own = branches.data?.find((b) => b.name === gitRef);
+  const direct = project.empty_repo || (own && own.can_push !== false);
+  const requests = !project.empty_repo && project.merge_requests_enabled !== false;
+  const [temporary] = useState(() => `${user.username}-${gitRef}-patch-${String(Date.now()).slice(-5)}`);
+  const save = async ({ commit_message, how, branch }) => {
     if (!path || path.endsWith("/")) throw new Error(t("The name of the file is missing"));
-    const other = branch !== gitRef && !project.empty_repo;
+    const request = how === "request";
     const action = file ? (path === first ? "update" : "move") : "create";
     await api.post(`/projects/${project.id}/repository/commits`, {
-      branch, ...(other && { start_branch: gitRef }), commit_message: commit_message || `${verb} ${path.split("/").pop()}`,
+      branch: request ? branch : gitRef, ...(request && { start_branch: gitRef }), commit_message,
       actions: [{ action, file_path: path, ...(action === "move" && { previous_path: first }), content: encodeText(text), encoding: "base64", ...(file && { last_commit_id: file.last_commit_id }) }],
     });
-    if (other && merge_request) navigate(`${at}/merge_requests/new?source_branch=${enc(branch)}&target_branch=${enc(gitRef)}`);
-    else navigate(`${at}/blob/${encPath(branch)}/${encPath(path)}`);
+    if (!request) return navigate(`${at}/blob/${encPath(gitRef)}/${encPath(path)}`);
+    const target = own ? gitRef : project.default_branch;
+    const [subject, ...details] = commit_message.trim().split("\n");
+    try {
+      const mr = await api.post(`/projects/${project.id}/merge_requests`, { source_branch: branch, target_branch: target, title: subject, description: details.join("\n").trim(), remove_source_branch: true });
+      return navigate(`${at}/merge_requests/${mr.iid}`);
+    } catch (e) {
+      // The commit is made: what is left is its merge request.
+      navigate(`${at}/merge_requests/new?source_branch=${enc(branch)}&target_branch=${enc(target)}`);
+      throw e;
+    }
   };
   return (
     <>
@@ -50,15 +64,20 @@ function Editor({ project, at, name, gitRef, user, file, path: first, initial, t
           <label className="grow joined"><span className="muted mono">{gitRef} /</span><input className="mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder={t("File name")} aria-label={t("File name")} autoFocus={!file} required /></label>
           {isMarkdown && <Button small kind="ghost" onClick={() => setPreview(!preview)}>{preview ? t("Write") : t("Preview")}</Button>}
         </header>
-        {preview && isMarkdown ? <div className="file-body"><Markdown text={text} context={{ project: name, projectId: project.id, ref: gitRef, dir: path.split("/").slice(0, -1).join("/") }} /></div> : <CodeArea className="file-area" language={languageOf(path)} value={text} onChange={setText} label={t("Contents")} />}
+        {preview && isMarkdown ? <div className="file-body"><Markdown text={text} context={{ project: name, projectId: project.id, ref: gitRef, dir: path.split("/").slice(0, -1).join("/") }} /></div> : <Suspense fallback={<Skeleton lines={14} />}><CodeEditor path={path} value={text} onChange={setText} label={t("Contents")} /></Suspense>}
       </section>
       {below?.(text)}
-      <Form submit={t("Commit changes")} onSubmit={save} onCancel={() => navigate(-1)} values={{ branch: gitRef, merge_request: true }}
-        fields={(form) => [
-          { name: "commit_message", label: t("Commit message"), type: "textarea", rows: 2, placeholder: `${verb} ${path.split("/").pop() || "…"}` },
-          { name: "branch", label: t("Target branch"), required: true, hint: t("Another name creates a branch, for example {name}.", { name: `${user.username}-${slug(path.split("/").pop() || "patch")}` }) },
-          form.branch !== gitRef && !project.empty_repo && { name: "merge_request", label: t("Start a new merge request with these changes"), type: "checkbox" },
-        ]} />
+      {(project.empty_repo || branches.data || branches.error) && (
+        <Form submit={({ how }) => (how === "request" ? t("Create merge request") : t("Commit changes"))} onSubmit={save} onCancel={() => navigate(-1)} values={{ commit_message: message, how: direct || !requests ? "direct" : "request", branch: temporary }}
+          fields={(form) => [
+            { name: "commit_message", label: t("Commit message"), type: "textarea", rows: 2, required: true },
+            requests && { name: "how", label: t("Where to commit"), type: "radio", options: [
+              direct && ["direct", t("Commit directly to the {branch} branch", { branch: gitRef })],
+              ["request", t("Create a merge request"), t("The change is committed to a temporary branch, which is deleted once merged.")],
+            ].filter(Boolean) },
+            form.how === "request" && { name: "branch", label: t("Temporary branch"), required: true, className: "mono" },
+          ]} />
+      )}
     </>
   );
 }
@@ -150,5 +169,5 @@ export function CiEditor({ project, at, name, level, ...props }) {
       {!ci.file && <Alert>{t("This branch has no CI/CD configuration yet. Here is an example to start from, in {file}.", { file: ci.path })}</Alert>}
     </>
   );
-  return <Editor key={`${ref}:${ci.file?.last_commit_id}`} {...props} project={project} at={at} name={name} title={title} gitRef={ref} path={ci.path} file={ci.file} initial={text} above={above} below={(value) => <Lint project={project} gitRef={ref} text={value} />} />;
+  return <Editor key={`${ref}:${ci.file?.last_commit_id}`} {...props} project={project} at={at} name={name} title={title} gitRef={ref} path={ci.path} file={ci.file} message={`Update ${ci.path} file`} initial={text} above={above} below={(value) => <Lint project={project} gitRef={ref} text={value} />} />;
 }

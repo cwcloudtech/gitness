@@ -51,6 +51,7 @@ export function Field({ name, label, type = "text", value, onChange, options = [
 /**
  * A whole form from its description: fields = [{name, label, type, …}], a function of the values when
  * some depend on others. onSubmit may throw: a toast shows its message.
+ * submit, the label of the button, may be a function of the values too.
  * A green toast tells what was done, unless quiet: `done`, or a sentence from the label of the button.
  */
 export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit, onCancel, danger, children, inline, quiet, done }) {
@@ -58,11 +59,12 @@ export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit
   const [busy, setBusy] = useState(false);
   const set = (name, value) => setForm((f) => ({ ...f, [name]: value }));
   const list = (typeof fields === "function" ? fields(form, set) : fields).filter(Boolean);
+  const label = typeof submit === "function" ? submit(form) : submit;
   const go = async (e) => {
     e.preventDefault();
     e.stopPropagation();
     setBusy(true);
-    await attempt(() => onSubmit(form, () => setForm(values)), quiet ? "" : done ?? doneText(submit));
+    await attempt(() => onSubmit(form, () => setForm(values)), quiet ? "" : done ?? doneText(label));
     setBusy(false);
   };
   return (
@@ -70,7 +72,7 @@ export function Form({ fields, values = {}, submit = t("Save changes"), onSubmit
       {list.map(({ onChange, ...f }) => <Field key={f.name} {...f} value={form[f.name]} onChange={(v) => { set(f.name, v); onChange?.(v, set, form); }} />)}
       {children}
       <div className="actions">
-        <Button type="submit" kind={danger ? "danger" : "confirm"} busy={busy}>{submit}</Button>
+        <Button type="submit" kind={danger ? "danger" : "confirm"} busy={busy}>{label}</Button>
         {onCancel && <Button onClick={onCancel}>{t("Cancel")}</Button>}
       </div>
     </form>
