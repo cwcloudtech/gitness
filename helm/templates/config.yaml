@@ -12,6 +12,13 @@ data:
   POSTGRES_PORT: {{ .Values.db.port | quote }}
   POSTGRES_DB: {{ .Values.db.name | quote }}
   POSTGRES_USER: {{ .Values.db.user | quote }}
+  {{- with .Values.storage.s3 }}
+  {{- if .bucket }}
+  GITNESS_S3_BUCKET: {{ .bucket | quote }}
+  GITNESS_S3_ENDPOINT: {{ .endpoint | quote }}
+  GITNESS_S3_REGION: {{ .region | quote }}
+  {{- end }}
+  {{- end }}
   {{- range $k, $v := .Values.api.extra_env }}
   {{ $k }}: {{ $v | quote }}
   {{- end }}
@@ -25,6 +32,12 @@ stringData:
   POSTGRES_PASSWORD: {{ .Values.db.password | quote }}
   GITNESS_DB_KEY_BASE: {{ .Values.api.db_key_base | quote }}
   GITNESS_OTP_KEY_BASE: {{ .Values.api.otp_key_base | quote }}
+  {{- with .Values.storage.s3 }}
+  {{- if and .bucket .access_key }}
+  GITNESS_S3_ACCESS_KEY: {{ .access_key | quote }}
+  GITNESS_S3_SECRET_KEY: {{ .secret_key | quote }}
+  {{- end }}
+  {{- end }}
   GITNESS_ADMIN_USERNAME: {{ .Values.api.admin.username | quote }}
   GITNESS_ADMIN_EMAIL: {{ .Values.api.admin.email | quote }}
   GITNESS_ADMIN_PASSWORD: {{ .Values.api.admin.password | quote }}

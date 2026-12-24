@@ -35,6 +35,7 @@ type Config struct {
 	ReposPath, ArtifactsPath, BuildsPath, UploadsPath, LFSPath string
 	// BackupPath is where the backups of the instance are written.
 	BackupPath string
+	S3         S3
 
 	RootUsername, RootEmail, RootPassword string
 	// An administrator who is created if they don't exist, when the three are set.
@@ -51,6 +52,42 @@ type Config struct {
 	// TrustedProxies are the reverse proxies whose X-Real-Ip is believed, besides the private networks.
 	TrustedProxies []netip.Prefix
 	LogLevel       string
+}
+
+// S3 is the object storage of the files which aren't in the git repositories. A kind without a place
+// (bucket or bucket/folder) stays on the disk, as everything does by default.
+type S3 struct {
+	Endpoint, Region, AccessKey, SecretKey string
+	PathStyle                              string // auto, true or false
+	Artifacts, Uploads, LFS, Backups       string
+	// Write is false when the new files go to the disk: the ones of the bucket are only read.
+	Write bool
+}
+
+func loadS3() S3 {
+	bucket := strings.Trim(Env("GITNESS_S3_BUCKET", ""), "/")
+	place := func(name, folder string) string {
+		fallback := ""
+		if bucket != "" {
+			fallback = bucket + "/" + folder
+		}
+		if v := strings.Trim(Env(name, fallback), "/"); v != "off" {
+			return v
+		}
+		return ""
+	}
+	return S3{
+		Endpoint:  Env("GITNESS_S3_ENDPOINT", "https://s3.amazonaws.com"),
+		Region:    Env("GITNESS_S3_REGION", "us-east-1"),
+		AccessKey: Env("GITNESS_S3_ACCESS_KEY", ""),
+		SecretKey: Env("GITNESS_S3_SECRET_KEY", ""),
+		PathStyle: Env("GITNESS_S3_PATH_STYLE", "auto"),
+		Artifacts: place("GITNESS_S3_ARTIFACTS", "artifacts"),
+		Uploads:   place("GITNESS_S3_UPLOADS", "uploads"),
+		LFS:       place("GITNESS_S3_LFS", "lfs-objects"),
+		Backups:   place("GITNESS_S3_BACKUPS", "backups"),
+		Write:     EnvBool("GITNESS_S3_WRITE", true),
+	}
 }
 
 // version is the one of the deployed image: its manifest.json tells it.
@@ -135,6 +172,7 @@ func Load() (Config, error) {
 		LogLevel:        Env("LOG_LEVEL", "info"),
 	}
 	c.Features = loadFeatures()
+	c.S3 = loadS3()
 	u := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(Env("POSTGRES_USER", "gitness"), Env("POSTGRES_PASSWORD", "gitness")),

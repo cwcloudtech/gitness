@@ -77,6 +77,8 @@ func TestRequests(t *testing.T) {
 		{"admin token impersonation revoke 4 5", "DELETE /users/4/impersonation_tokens/5"},
 		{"admin backup create", "POST /v1/backup {}"},
 		{"admin backup get 4", "GET /v1/backup/4"},
+		{"admin storage show", "GET /v1/storage"},
+		{"admin storage move", "POST /v1/storage/move {}"},
 		{"admin variable delete K", "DELETE /admin/ci/variables/K"},
 		{"admin settings update --require-mfa --domain-allowlist a.example.com", `PUT /application/settings {"domain_allowlist":["a.example.com"],"require_two_factor_authentication":true}`},
 		{"project fork a/b --group c", `POST /projects/a%2Fb/fork {"namespace_path":"c"}`},

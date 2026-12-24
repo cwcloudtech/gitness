@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"gitness-api/internal/core"
+	"gitness-api/internal/files"
 	"gitness-api/internal/gitx"
 	"gitness-api/internal/httpx"
 )
@@ -52,30 +53,46 @@ func fileName(s string) string {
 	return string(r[max(0, len(r)-200):])
 }
 
-// uploadsDir is where the attachments of a project are: the projects from before the hashed
+// uploadsDir is where the attachments of a project are on the disk: the projects from before the hashed
 // storage have them under their path.
 func (s *API) uploadsDir(p *core.Project) string {
 	if core.Deref(p.StorageVersion) >= 2 {
-		return filepath.Join(s.Cfg.UploadsPath, hashedDir(p.ID))
+		return filepath.ToSlash(hashedDir(p.ID))
 	}
-	return filepath.Join(s.Cfg.UploadsPath, filepath.FromSlash(p.FullPath))
+	return p.FullPath
 }
 
-func writeFile(src io.Reader, dst string) (size int64, sum string, err error) {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return 0, "", err
+// uploadKey is where an attachment (<secret>/<name>) goes, and its path in GitLab's table: in a
+// bucket, a project always has the directory of the hashed storage.
+func (s *API) uploadKey(p *core.Project, store int, name string) (key, row string) {
+	if store == files.Bucket {
+		key = path.Join(filepath.ToSlash(hashedDir(p.ID)), name)
+		return key, key
 	}
-	f, err := os.CreateTemp(filepath.Dir(dst), ".upload-*")
-	if err != nil {
-		return 0, "", err
+	return path.Join(s.uploadsDir(p), name), name
+}
+
+// uploadStore tells where a file is, from its paths in GitLab's table. Without a bucket, it can
+// only be on the disk.
+func (s *API) uploadStore(ctx context.Context, model string, id int64, uploader, disk, bucket string) (int, error) {
+	if !s.Files.Uploads.HasBucket() {
+		return files.Disk, nil
 	}
-	defer os.Remove(f.Name())
-	h := sha256.New()
-	size, err = io.Copy(io.MultiWriter(f, h), src)
-	if err = errors.Join(err, f.Chmod(0o644), f.Close()); err != nil {
-		return 0, "", err
+	n, err := core.One[int](ctx, s.Pool, `SELECT store FROM uploads WHERE model_type = $1 AND model_id = $2 AND uploader = $3 AND (store = 1 AND path = $4 OR store = 2 AND path = $5) ORDER BY id DESC LIMIT 1`, model, id, uploader, disk, bucket)
+	if n == 0 {
+		n = files.Disk
 	}
-	return size, hex.EncodeToString(h.Sum(nil)), os.Rename(f.Name(), dst)
+	return n, err
+}
+
+// saveUpload writes a file where the new ones go.
+func (s *API) saveUpload(ctx context.Context, r io.Reader, key func(store int) string) (in *files.Incoming, store int, err error) {
+	if in, err = s.Files.Uploads.Receive(r); err != nil {
+		return nil, 0, err
+	}
+	defer in.Discard()
+	store = s.Files.Uploads.Target()
+	return in, store, s.Files.Uploads.In(store).Put(ctx, key(store), in.Path)
 }
 
 func (s *API) upload(c *C, p *Project) error {
@@ -94,14 +111,17 @@ func (s *API) upload(c *C, p *Project) error {
 	raw := make([]byte, 16)
 	_, _ = rand.Read(raw)
 	secret, name := hex.EncodeToString(raw), fileName(h.Filename)
-	dst := filepath.Join(s.uploadsDir(p.Project), secret, name)
-	size, sum, err := writeFile(f, dst)
+	var key, row string
+	in, store, err := s.saveUpload(c.R.Context(), f, func(store int) string {
+		key, row = s.uploadKey(p.Project, store, secret+"/"+name)
+		return key
+	})
 	if err != nil {
 		return err
 	}
 	var id int64
-	if err := s.Pool.QueryRow(c.R.Context(), `INSERT INTO uploads (size, path, checksum, model_id, model_type, uploader, created_at, store, secret, version, uploaded_by_user_id, project_id) VALUES ($1, $2, $3, $4::bigint, 'Project', 'FileUploader', now(), 1, $5, 2, $6, $4::bigint) RETURNING id`, size, secret+"/"+name, sum, p.ID, secret, p.User.ID).Scan(&id); err != nil {
-		return errors.Join(err, os.Remove(dst))
+	if err := s.Pool.QueryRow(c.R.Context(), `INSERT INTO uploads (size, path, checksum, model_id, model_type, uploader, created_at, store, secret, version, uploaded_by_user_id, project_id) VALUES ($1, $2, $3, $4::bigint, 'Project', 'FileUploader', now(), $7, $5, 2, $6, $4::bigint) RETURNING id`, in.Size, row, hex.EncodeToString(in.SHA256), p.ID, secret, p.User.ID, store).Scan(&id); err != nil {
+		return errors.Join(err, s.Files.Uploads.In(store).Remove(context.WithoutCancel(c.R.Context()), key))
 	}
 	link := "/uploads/" + secret + "/" + url.PathEscape(name)
 	alt := strings.TrimSuffix(name, path.Ext(name))
@@ -115,29 +135,25 @@ func (s *API) upload(c *C, p *Project) error {
 }
 
 // sendUpload shows the pictures and downloads the rest: a page or an SVG would run in this site.
-func (s *API) sendUpload(c *C, file string) error {
-	name := filepath.Base(file)
+func (s *API) sendUpload(c *C, store int, key string) error {
+	name := path.Base(key)
 	ext := strings.ToLower(path.Ext(name))
 	kind := mime.TypeByExtension(ext)
 	if !slices.Contains(inlineExt, ext) || kind == "" {
-		return s.sendFile(c, file, name, "application/octet-stream")
+		return s.sendFile(c, s.Files.Uploads.In(store), key, name, "application/octet-stream")
 	}
-	f, err := os.Open(file)
+	f, err := s.Files.Uploads.In(store).Open(c.R.Context(), key)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return httpx.NotFound("")
 		}
 		return err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return err
-	}
 	c.W.Header().Set("Content-Type", kind)
 	c.W.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	c.W.Header().Set("Cache-Control", "private, max-age=3600")
-	http.ServeContent(c.W, c.R, name, st.ModTime(), f)
+	http.ServeContent(c.W, c.R, name, f.ModTime(), f)
 	return nil
 }
 
@@ -145,12 +161,31 @@ func (s *API) projectUpload(c *C, p *Project, secret, name string) error {
 	if !secretRe.MatchString(secret) || name == "" || strings.ContainsAny(name, "/\\\x00") || strings.HasPrefix(name, ".") {
 		return httpx.NotFound("")
 	}
-	return s.sendUpload(c, filepath.Join(s.uploadsDir(p.Project), secret, name))
+	file := secret + "/" + name
+	_, inBucket := s.uploadKey(p.Project, files.Bucket, file)
+	store, err := s.uploadStore(c.R.Context(), "Project", p.ID, "FileUploader", file, inBucket)
+	if err != nil {
+		return err
+	}
+	key, _ := s.uploadKey(p.Project, store, file)
+	return s.sendUpload(c, store, key)
 }
 
 // The pictures of the users, the projects and the groups.
 
-var avatarTables = map[string]string{"user": "users", "project": "projects", "group": "namespaces"}
+var (
+	avatarTables = map[string]string{"user": "users", "project": "projects", "group": "namespaces"}
+	avatarModels = map[string]string{"user": "User", "project": "Project", "group": "Namespace"}
+)
+
+// avatarKey is where a picture goes, and its path in GitLab's table.
+func avatarKey(store int, kind, id, name string) (key, row string) {
+	key = path.Join(kind, "avatar", id, name)
+	if store == files.Bucket {
+		return key, key
+	}
+	return files.Avatars + key, "uploads/" + files.Avatars + key
+}
 
 func (s *API) saveAvatar(c *C, kind string, id int64) error {
 	if !c.P.Has("avatar") {
@@ -177,27 +212,44 @@ func (s *API) saveAvatar(c *C, kind string, id int64) error {
 		return err
 	}
 	defer f.Close()
-	sub := path.Join("-/system", kind, "avatar", fmt.Sprint(id), name)
-	rel := "uploads/" + sub
-	size, sum, err := writeFile(f, filepath.Join(s.Cfg.UploadsPath, filepath.FromSlash(sub)))
-	if err != nil {
-		return err
-	}
-	model, col := map[string]string{"user": "User", "project": "Project", "group": "Namespace"}[kind], map[string]string{"user": "organization_id", "project": "project_id", "group": "namespace_id"}[kind]
+	model, col := avatarModels[kind], map[string]string{"user": "organization_id", "project": "project_id", "group": "namespace_id"}[kind]
 	owner := id
 	if kind == "user" {
 		owner = 1
 	}
-	return s.Tx(c.R.Context(), func(tx pgx.Tx) error {
-		if _, err := tx.Exec(c.R.Context(), `DELETE FROM uploads WHERE model_id = $1 AND model_type = $2 AND uploader = 'AvatarUploader'`, id, model); err != nil {
+	type place struct {
+		Store int
+		Path  string
+	}
+	var old []place
+	now := s.Files.Uploads.Target()
+	if err := s.Tx(c.R.Context(), func(tx pgx.Tx) (err error) {
+		if old, err = core.Rows[place](c.R.Context(), tx, `DELETE FROM uploads WHERE model_id = $1 AND model_type = $2 AND uploader = 'AvatarUploader' RETURNING store, path`, id, model); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(c.R.Context(), `INSERT INTO uploads (size, path, checksum, model_id, model_type, uploader, created_at, store, mount_point, version, `+col+`) VALUES ($1, $2, $3, $4, $5, 'AvatarUploader', now(), 1, 'avatar', 2, $6)`, size, rel, sum, id, model, owner); err != nil {
+		// Then the file: the move of the old one, which may have the same name, is over.
+		var rel string
+		in, store, err := s.saveUpload(c.R.Context(), f, func(store int) (key string) {
+			key, rel = avatarKey(store, kind, strconv.FormatInt(id, 10), name)
+			return key
+		})
+		if err != nil {
 			return err
 		}
-		_, err := tx.Exec(c.R.Context(), `UPDATE `+table+` SET avatar = $2, updated_at = now() WHERE id = $1`, id, name)
+		if _, err := tx.Exec(c.R.Context(), `INSERT INTO uploads (size, path, checksum, model_id, model_type, uploader, created_at, store, mount_point, version, `+col+`) VALUES ($1, $2, $3, $4, $5, 'AvatarUploader', now(), $7, 'avatar', 2, $6)`, in.Size, rel, hex.EncodeToString(in.SHA256), id, model, owner, store); err != nil {
+			return err
+		}
+		_, err = tx.Exec(c.R.Context(), `UPDATE `+table+` SET avatar = $2, updated_at = now() WHERE id = $1`, id, name)
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	for _, o := range old {
+		if o.Store != now { // the new picture isn't there to take its place
+			s.Warn("old picture", s.Files.Uploads.In(o.Store).Remove(c.R.Context(), strings.TrimPrefix(o.Path, "uploads/")))
+		}
+	}
+	return nil
 }
 
 // web serves the addresses of the web pages which aren't pages: the files.
@@ -211,10 +263,18 @@ func (s *API) web(c *C) error {
 		if len(part) != 4 || part[1] != "avatar" || avatarTables[part[0]] == "" || fileName(part[3]) != part[3] {
 			return httpx.NotFound("")
 		}
-		if _, err := strconv.ParseInt(part[2], 10, 64); err != nil {
+		id, err := strconv.ParseInt(part[2], 10, 64)
+		if err != nil {
 			return httpx.NotFound("")
 		}
-		return s.sendUpload(c, filepath.Join(s.Cfg.UploadsPath, "-", "system", part[0], "avatar", part[2], part[3]))
+		_, onDisk := avatarKey(files.Disk, part[0], part[2], part[3])
+		_, inBucket := avatarKey(files.Bucket, part[0], part[2], part[3])
+		store, err := s.uploadStore(c.R.Context(), avatarModels[part[0]], id, "AvatarUploader", onDisk, inBucket)
+		if err != nil {
+			return err
+		}
+		key, _ := avatarKey(store, part[0], part[2], part[3])
+		return s.sendUpload(c, store, key)
 	}
 	if rest, ok := strings.CutPrefix(at, "/-/project/"); ok {
 		part := strings.Split(rest, "/")
@@ -595,14 +655,19 @@ func (s *API) ExtraRoutes() {
 	}))
 	s.Add("DELETE", "/projects/:id/uploads/:secret/:filename", up, "Delete an attached file", "", "", s.project(Maintain, func(c *C, p *Project) error {
 		secret, name := c.Param("secret"), c.Param("filename")
-		t, err := s.Pool.Exec(c.R.Context(), `DELETE FROM uploads WHERE model_type = 'Project' AND model_id = $1 AND uploader = 'FileUploader' AND path = $2`, p.ID, secret+"/"+name)
+		if !secretRe.MatchString(secret) || fileName(name) != name {
+			return httpx.NotFound("Upload")
+		}
+		_, inBucket := s.uploadKey(p.Project, files.Bucket, secret+"/"+name)
+		store, err := core.One[int](c.R.Context(), s.Pool, `DELETE FROM uploads WHERE model_type = 'Project' AND model_id = $1 AND uploader = 'FileUploader' AND (store = 1 AND path = $2 OR store = 2 AND path = $3) RETURNING store`, p.ID, secret+"/"+name, inBucket)
 		if err != nil {
 			return err
 		}
-		if t.RowsAffected() == 0 || !secretRe.MatchString(secret) || fileName(name) != name {
+		if store == 0 {
 			return httpx.NotFound("Upload")
 		}
-		if err := os.RemoveAll(filepath.Join(s.uploadsDir(p.Project), secret)); err != nil {
+		dir, _ := s.uploadKey(p.Project, store, secret)
+		if err := s.Files.Uploads.In(store).RemoveAll(c.R.Context(), dir); err != nil {
 			return err
 		}
 		return c.NoContent()

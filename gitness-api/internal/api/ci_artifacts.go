@@ -4,16 +4,17 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
+	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -27,6 +28,7 @@ import (
 
 	"gitness-api/internal/ci"
 	"gitness-api/internal/core"
+	"gitness-api/internal/files"
 	"gitness-api/internal/httpx"
 )
 
@@ -71,9 +73,10 @@ type artifact struct {
 	CreatedAt                         time.Time
 	ExpireAt                          *time.Time
 	Locked, Accessibility             int16
+	FileStore                         int
 }
 
-const artifactCols = `a.id, a.project_id, a.job_id, a.partition_id, a.file_type, coalesce(a.size, 0) AS size, coalesce(a.file, '') AS file, a.file_format, a.file_location, a.file_final_path, a.created_at, a.expire_at, coalesce(a.locked, 2) AS locked, a.accessibility`
+const artifactCols = `a.id, a.project_id, a.job_id, a.partition_id, a.file_type, coalesce(a.size, 0) AS size, coalesce(a.file, '') AS file, a.file_format, a.file_location, a.file_final_path, a.created_at, a.expire_at, coalesce(a.locked, 2) AS locked, a.accessibility, a.file_store`
 
 func (a *artifact) kind() string {
 	for k, v := range artifactKinds {
@@ -93,14 +96,27 @@ func (a *artifact) format() any {
 
 func (a *artifact) expired() bool { return a.ExpireAt != nil && a.ExpireAt.Before(time.Now()) }
 
-func (s *API) artifactPath(a *artifact) string {
+// key is the name of the file, the same on the disk and in a bucket.
+func (a *artifact) key() string {
 	if a.FileFinalPath != nil && *a.FileFinalPath != "" {
-		return filepath.Join(s.Cfg.ArtifactsPath, filepath.Clean("/"+*a.FileFinalPath))
+		return *a.FileFinalPath
 	}
 	if a.FileLocation != nil && *a.FileLocation == 1 {
-		return filepath.Join(s.Cfg.ArtifactsPath, a.CreatedAt.UTC().Format("2006_01"), strconv.FormatInt(a.ProjectID, 10), strconv.FormatInt(a.JobID, 10), filepath.Base(a.File))
+		return path.Join(a.CreatedAt.UTC().Format("2006_01"), strconv.FormatInt(a.ProjectID, 10), strconv.FormatInt(a.JobID, 10), path.Base(a.File))
 	}
-	return filepath.Join(s.Cfg.ArtifactsPath, hashedPath(a.CreatedAt, a.ProjectID, a.JobID, a.ID), filepath.Base(a.File))
+	return path.Join(hashedPath(a.CreatedAt, a.ProjectID, a.JobID, a.ID), path.Base(a.File))
+}
+
+// finalKey is the name GitLab gives to a file which is in a bucket before its row exists.
+func finalKey(project int64) string {
+	raw := make([]byte, 32)
+	_, _ = rand.Read(raw)
+	h := hex.EncodeToString(raw)
+	return path.Join(filepath.ToSlash(core.HashedDir("", project)), "@final", h[:2], h[2:4], h[4:])
+}
+
+func (s *API) openArtifact(ctx context.Context, a *artifact) (files.File, error) {
+	return s.Files.Artifacts.In(a.FileStore).Open(ctx, a.key())
 }
 
 func (s *API) artifactsOf(ctx context.Context, ids []int64) (map[int64][]artifact, error) {
@@ -134,32 +150,28 @@ func (s *API) keepsLatest(ctx context.Context, projectID int64) (bool, error) {
 
 // saveArtifact writes a file of a job at its place, then its row.
 func (s *API) saveArtifact(ctx context.Context, b *build, r io.Reader, n newArtifact) (int64, error) {
-	if err := os.MkdirAll(s.Cfg.ArtifactsPath, 0o755); err != nil {
-		return 0, err
-	}
-	tmp, err := os.CreateTemp(s.Cfg.ArtifactsPath, ".upload-*")
+	in, err := s.Files.Artifacts.Receive(r)
 	if err != nil {
 		return 0, err
 	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-	h := sha256.New()
-	size, err := io.Copy(io.MultiWriter(tmp, h), r)
-	if err != nil {
-		return 0, err
-	}
-	if err := errors.Join(tmp.Chmod(0o644), tmp.Close()); err != nil {
-		return 0, err
-	}
+	defer in.Discard()
 	if n.Format == 0 {
 		n.Format = formatRaw
 	}
-	var id int64
+	a := &artifact{ProjectID: b.ProjectID, JobID: b.ID, CreatedAt: core.Now(), File: n.Name, FileStore: s.Files.Artifacts.Target()}
+	store := s.Files.Artifacts.In(a.FileStore)
+	if a.FileStore == files.Bucket {
+		// The file first, under a name without the id: no transaction waits for the bucket.
+		a.FileFinalPath = core.Ptr(finalKey(b.ProjectID))
+		if err := store.Put(ctx, a.key(), in.Path); err != nil {
+			return 0, err
+		}
+	}
+	inserted := false
 	err = s.Tx(ctx, func(tx pgx.Tx) error {
-		now := core.Now()
-		if err := tx.QueryRow(ctx, `INSERT INTO p_ci_job_artifacts (project_id, file_type, size, created_at, updated_at, expire_at, file, file_store, file_sha256, file_format, file_location, job_id, locked, partition_id, accessibility, exposed_as, exposed_paths)
-			VALUES ($1, $2, $3, $4, $4, $5, $6, 1, $7, $8, 2, $9, coalesce((SELECT CASE WHEN p.locked = 1 THEN 1 ELSE 0 END FROM p_ci_pipelines p WHERE p.id = $13), 0), $10, $11, $12, $14) RETURNING id`,
-			b.ProjectID, n.Type, size, now, n.ExpireAt, n.Name, h.Sum(nil), n.Format, b.ID, b.PartitionID, n.Accessibility, n.ExposedAs, b.PipelineID, n.ExposedPaths).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO p_ci_job_artifacts (project_id, file_type, size, created_at, updated_at, expire_at, file, file_store, file_sha256, file_format, file_location, job_id, locked, partition_id, accessibility, exposed_as, exposed_paths, file_final_path)
+			VALUES ($1, $2, $3, $4, $4, $5, $6, $15, $7, $8, 2, $9, coalesce((SELECT CASE WHEN p.locked = 1 THEN 1 ELSE 0 END FROM p_ci_pipelines p WHERE p.id = $13), 0), $10, $11, $12, $14, $16) RETURNING id`,
+			b.ProjectID, n.Type, in.Size, a.CreatedAt, n.ExpireAt, n.Name, in.SHA256, n.Format, b.ID, b.PartitionID, n.Accessibility, n.ExposedAs, b.PipelineID, n.ExposedPaths, a.FileStore, a.FileFinalPath).Scan(&a.ID); err != nil {
 			return err
 		}
 		if n.Type == artifactArchive {
@@ -167,14 +179,21 @@ func (s *API) saveArtifact(ctx context.Context, b *build, r io.Reader, n newArti
 				return err
 			}
 		}
-		a := &artifact{ID: id, ProjectID: b.ProjectID, JobID: b.ID, CreatedAt: now, File: n.Name}
-		file := s.artifactPath(a)
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			return err
+		inserted = true
+		if a.FileStore == files.Bucket {
+			return nil
 		}
-		return os.Rename(tmp.Name(), file)
+		return store.Put(ctx, a.key(), in.Path)
 	})
-	return id, err
+	if err != nil && !inserted && a.FileStore == files.Bucket {
+		err = errors.Join(err, store.Remove(context.WithoutCancel(ctx), a.key()))
+	}
+	return a.ID, err
+}
+
+type openZip struct {
+	*zip.Reader
+	io.Closer
 }
 
 // zipMetadata writes the list of the files of an archive, in the format of GitLab's Workhorse.
@@ -229,16 +248,23 @@ func zipMetadata(w io.Writer, archive *zip.Reader) error {
 }
 
 // openArchive opens the archive of a job. nil when there's none.
-func (s *API) openArchive(ctx context.Context, job int64) (*zip.ReadCloser, *artifact, error) {
+func (s *API) openArchive(ctx context.Context, job int64) (*openZip, *artifact, error) {
 	a, err := s.artifactOf(ctx, job, artifactArchive)
 	if err != nil || a == nil {
 		return nil, nil, err
 	}
-	z, err := zip.OpenReader(s.artifactPath(a))
-	if errors.Is(err, os.ErrNotExist) {
+	f, err := s.openArtifact(ctx, a)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, nil
 	}
-	return z, a, err
+	if err != nil {
+		return nil, nil, err
+	}
+	z, err := zip.NewReader(f, f.Size())
+	if err != nil {
+		return nil, nil, errors.Join(err, f.Close())
+	}
+	return &openZip{z, f}, a, nil
 }
 
 // artifactEntry reads a file of the archive of a job. nil when it isn't there.
@@ -266,8 +292,8 @@ func (s *API) artifactEntry(ctx context.Context, job int64, name string, limit i
 }
 
 // readReport reads a report, unpacked.
-func (s *API) readReport(a *artifact, limit int64) ([]byte, error) {
-	f, err := os.Open(s.artifactPath(a))
+func (s *API) readReport(ctx context.Context, a *artifact, limit int64) ([]byte, error) {
+	f, err := s.openArtifact(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -553,22 +579,18 @@ func (p *Project) mayReadArtifacts(a *artifact) bool {
 	return p.Can(ReadBuilds)
 }
 
-func (s *API) sendFile(c *C, file, name, contentType string) error {
-	f, err := os.Open(file)
-	if errors.Is(err, os.ErrNotExist) {
+func (s *API) sendFile(c *C, store files.Store, key, name, contentType string) error {
+	f, err := store.Open(c.R.Context(), key)
+	if errors.Is(err, fs.ErrNotExist) {
 		return httpx.NotFound("")
 	}
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return err
-	}
 	c.W.Header().Set("Content-Type", contentType)
 	c.W.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-	http.ServeContent(c.W, c.R, name, st.ModTime(), f)
+	http.ServeContent(c.W, c.R, name, f.ModTime(), f)
 	return nil
 }
 
@@ -596,7 +618,7 @@ func (s *API) sendArtifacts(c *C, p *Project, b *build) error {
 	if ct == "" {
 		ct = "application/octet-stream"
 	}
-	return s.sendFile(c, s.artifactPath(a), a.File, ct)
+	return s.sendFile(c, s.Files.Artifacts.In(a.FileStore), a.key(), a.File, ct)
 }
 
 func (s *API) sendEntry(c *C, p *Project, b *build, name string) error {
@@ -746,7 +768,7 @@ func (s *API) testReport(ctx context.Context, p *core.Project, pipe *pipeline, c
 		name := groupOf(list[i].JobName)
 		var problem any
 		var found []junitCase
-		raw, err := s.readReport(&list[i].artifact, 100<<20)
+		raw, err := s.readReport(ctx, &list[i].artifact, 100<<20)
 		if err == nil {
 			// The reports of a job are put one after the other in the same file.
 			dec := xml.NewDecoder(strings.NewReader(string(raw)))

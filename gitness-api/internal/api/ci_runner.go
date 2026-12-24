@@ -1285,6 +1285,6 @@ func (s *API) runnerRoutes() {
 		if j.ProjectID != b.ProjectID && !x.mayReadArtifacts(a) {
 			return httpx.Forbidden("")
 		}
-		return s.sendFile(c, s.artifactPath(a), a.File, "application/zip")
+		return s.sendFile(c, s.Files.Artifacts.In(a.FileStore), a.key(), a.File, "application/zip")
 	})
 }

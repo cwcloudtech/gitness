@@ -14,6 +14,7 @@ import (
 	"gitness-api/internal/config"
 	"gitness-api/internal/core"
 	"gitness-api/internal/db"
+	"gitness-api/internal/files"
 	"gitness-api/internal/gitserver"
 	"gitness-api/internal/httpx"
 	"gitness-api/internal/notify"
@@ -32,7 +33,12 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 		return nil, nil, err
 	}
 	httpx.TrustedProxies = cfg.TrustedProxies
-	app := core.New(cfg, pool)
+	stored, err := files.New(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	go stored.Check(ctx)
+	app := core.New(cfg, pool, stored)
 	discord := notify.New(cfg.DiscordToken)
 	app.Notify = discord.Notify
 	// The instances which start together would create the same things.
@@ -86,6 +92,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.MailRoutes()
 	a.AuditRoutes()
 	a.BackupRoutes()
+	a.StorageRoutes()
 	app.OnPush = append(app.OnPush, a.MergesAfterPush)
 	app.Hook = a.SendHooks
 	a.Jobs()

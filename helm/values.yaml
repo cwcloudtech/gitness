@@ -33,13 +33,23 @@ api:
     type: ClusterIP
     port: 22
 
-# /var/opt/gitlab: repositories, artifacts, job logs, uploads
+# /var/opt/gitlab: repositories, artifacts, job logs, uploads, LFS objects, backups
 storage:
   # An existing claim, the one of a GitLab for instance
   existing_claim: ""
   access_mode: ReadWriteOnce
   class: ""
   size: 20Gi
+  # Optional, for everything but the repositories, which stay on the volume. The bucket must exist.
+  # The other GITNESS_S3_* variables go in api.extra_env.
+  s3:
+    # bucket or bucket/folder
+    bucket: ""
+    endpoint: https://s3.amazonaws.com
+    region: us-east-1
+    # Empty: the role of the pod
+    access_key: ""
+    secret_key: ""
 
 db:
   # false: an existing PostgreSQL 13 or newer, at db.host

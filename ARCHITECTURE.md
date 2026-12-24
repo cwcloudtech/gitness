@@ -33,6 +33,8 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
   (nil when there's none), `core.One[T]` and `core.Col[T]` run the queries. `app.Go(name, f)` runs a
   background task. `app.Hook(…)` calls the webhooks, `app.Notify(text)` writes to Discord.
 * `internal/gitx`: the git binary. `internal/gitserver`: git over HTTP and SSH.
+* `internal/files`: the files which aren't in the repositories, on the disk or in a bucket. The columns `store` and
+  `file_store` of GitLab tell where each one is: always open it with `s.Files.<kind>.In(store)`, never with `os`.
 * `internal/ci`: `.gitlab-ci.yml`, pipelines, the runners' queue, job variables.
 * `internal/server`: puts the parts together and starts the periodic jobs.
 

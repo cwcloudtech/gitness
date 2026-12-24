@@ -56,6 +56,44 @@ The default values are the directories of a GitLab Omnibus.
 
 With Docker Compose, `GITNESS_DATA` is the directory of the **machine** which is mounted on `/var/opt/gitlab`.
 
+## Object storage
+
+Without any of these variables, all the files are on the disk. With a bucket, the avatars and the attached files, the LFS objects, the artifacts, the logs of the finished jobs and the [backups](./backup.md) go to a storage with an S3 API: AWS, MinIO, Scaleway, OVHcloud, Ceph...
+
+**The git repositories always stay on the disk.** Git needs a real file system: locks, renames which are done at once, and reads anywhere in big files. Don't mount a bucket as a directory (s3fs, Mountpoint...) for `GITNESS_REPOS_PATH`: the repositories would be slow, and could be damaged. The directory of the data also has the log of a job taken over from GitLab while it was running, and the files which are being received.
+
+| Variable | Default | |
+|---|---|---|
+| `GITNESS_S3_BUCKET` | none | The bucket, which must exist, or a folder in it: `my-bucket/gitness` |
+| `GITNESS_S3_ENDPOINT` | `https://s3.amazonaws.com` | Address of the storage |
+| `GITNESS_S3_REGION` | `us-east-1` | |
+| `GITNESS_S3_ACCESS_KEY`, `GITNESS_S3_SECRET_KEY` | none | Without them, the ones of AWS: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or the role of the machine or of the pod |
+| `GITNESS_S3_PATH_STYLE` | `auto` | `true`: the bucket is in the path of the addresses, `false`: in the name of the host. `auto` is right for AWS and most of the others |
+| `GITNESS_S3_UPLOADS` | `<GITNESS_S3_BUCKET>/uploads` | Another bucket (or `bucket/folder`) for these files, or `off` to keep them on the disk |
+| `GITNESS_S3_LFS` | `<GITNESS_S3_BUCKET>/lfs-objects` | The same, for Git LFS |
+| `GITNESS_S3_ARTIFACTS` | `<GITNESS_S3_BUCKET>/artifacts` | The same, for the artifacts and the logs of the jobs |
+| `GITNESS_S3_BACKUPS` | `<GITNESS_S3_BUCKET>/backups` | The same, for the backups |
+| `GITNESS_S3_WRITE` | `true` | `false`: the new files go to the disk, and the ones of the bucket are still read. It's the way [back](#move-the-files) |
+
+Keep the bucket private: nobody but Gitness needs to read it. The files go through the API, which checks the rights: the users never get an address of the bucket. The key needs to list the bucket, and to read, write and delete its objects.
+
+When the storage doesn't answer, git and the pages go on working, but not these files. At the start, the logs tell which places can be used (`object storage`) and which can't.
+
+### Move the files
+
+The database knows where each file is. When a bucket is configured, the new files go to it, and the older ones are still read on the disk. To move them too, with an administrator's token:
+
+```shell
+gitness admin storage move
+gitness admin storage show
+```
+
+Or `POST /v1/storage/move` and `GET /v1/storage`. The move goes on in the server while Gitness is used. A file leaves the disk once it's in the bucket. If the server stops, the move goes on when it's back. If it ends as `failed`, the logs tell which files couldn't be moved: start another one. `missing` counts the files which the database knows but which weren't found.
+
+The move always goes where the new files go. To come back to the disk, set `GITNESS_S3_WRITE` to `false`, start a move, then remove the bucket from the configuration once `bucket_files` is 0 everywhere.
+
+The attached files of the groups and of the snippets, which GitLab has and Gitness doesn't show, stay where they are.
+
 ## SSH
 
 | Variable | Default | |

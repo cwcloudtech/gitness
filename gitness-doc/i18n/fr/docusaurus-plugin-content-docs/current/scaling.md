@@ -13,7 +13,8 @@ Vous pouvez démarrer autant d'instances de `gitness-api` que vous voulez derri�
 | Tâches de fond (webhooks, suppressions, ce qui suit un push) | `gitness_jobs` |
 | Tâches périodiques, lancées par une instance à la fois | `gitness_schedules` |
 | Verrous (deux fusions dans la même branche, par exemple) | `gitness_locks` |
-| Dépôts, artefacts, journaux de jobs, fichiers joints, LFS | le dossier monté |
+| Dépôts | le dossier monté |
+| Artefacts, journaux de jobs, fichiers joints, LFS | le dossier monté, ou un [stockage objet](./configuration.md#stockage-objet) |
 
 Quand une instance s'arrête, elle termine les tâches qu'elle a commencées, et les autres prennent le reste. Quand elle meurt, ses tâches sont reprises par une autre au bout de deux minutes au plus. Une tâche peut alors passer deux fois : un webhook peut être reçu une seconde fois.
 
@@ -25,7 +26,7 @@ SELECT kind, last_error, failed_at FROM gitness_jobs WHERE failed_at IS NOT NULL
 
 ## Le dossier des données
 
-Toutes les instances doivent voir le même dossier, monté en lecture et en écriture. Sur une machine, c'est le même volume. Sur plusieurs machines, il faut un système de fichiers réseau comme NFS, et git y est plus lent. Plusieurs instances sur des machines différentes n'ont pas encore été testées.
+Toutes les instances doivent voir le même dossier, monté en lecture et en écriture. Sur une machine, c'est le même volume. Sur plusieurs machines, il faut un système de fichiers réseau comme NFS, et git y est plus lent. Un stockage objet en retire les autres fichiers, mais pas les dépôts. Plusieurs instances sur des machines différentes n'ont pas encore été testées.
 
 ## Les clés d'hôte SSH
 

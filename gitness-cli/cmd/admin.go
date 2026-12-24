@@ -18,7 +18,7 @@ func adminCmd() *cobra.Command {
 				cols: []string{"ID:id", "Token:token"}, fields: runnerNew, fixed: client.Object{"runner_type": "instance_type"}},
 		}, runnerOps()...)...),
 		ops("variable", "Manage the CI/CD variables of the instance", variableOps("/admin/ci/variables")...),
-		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd())
+		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd(), adminStorageCmd())
 	cmd.Long = "Administrate the instance: these commands need the token of an administrator."
 	return cmd
 }
@@ -140,5 +140,13 @@ func adminBackupCmd() *cobra.Command {
 		op{use: "create", short: "Start a backup, written on the server: it goes on after the command, follow it with backup get", method: "POST", path: "/v1/backup", cols: cols},
 		op{use: "ls", short: "List the backups, the last one first", path: "/v1/backup", list: true, cols: cols},
 		op{use: "get <id>", short: "Show a backup: running, success or failed", path: "/v1/backup/{id}", cols: cols},
+	)
+}
+
+func adminStorageCmd() *cobra.Command {
+	return ops("storage", "See where the files are (uploads, LFS objects, artifacts, backups), and move them to the object storage or back to the disk",
+		op{use: "show", short: "Show how many files are on the disk and in the object storage, and the last move", path: "/v1/storage"},
+		op{use: "move", short: "Move the files which aren't where the new ones go: it goes on after the command, follow it with storage show", method: "POST", path: "/v1/storage/move",
+			cols: []string{"ID:id", "Status:status", "Moved:moved", "Bytes:bytes", "Missing:missing", "Failed:failed", "Started:created_at"}},
 	)
 }

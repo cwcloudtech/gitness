@@ -56,6 +56,44 @@ Les valeurs par défaut sont les dossiers d'un GitLab Omnibus.
 
 Avec Docker Compose, `GITNESS_DATA` est le dossier de la **machine** qui est monté sur `/var/opt/gitlab`.
 
+## Stockage objet
+
+Sans aucune de ces variables, tous les fichiers sont sur le disque. Avec un bucket, les avatars et les fichiers joints, les objets LFS, les artefacts, les journaux des jobs terminés et les [sauvegardes](./backup.md) vont dans un stockage qui a une API S3 : AWS, MinIO, Scaleway, OVHcloud, Ceph...
+
+**Les dépôts git restent toujours sur le disque.** Git a besoin d'un vrai système de fichiers : des verrous, des renommages faits d'un coup, et des lectures n'importe où dans de gros fichiers. Ne montez pas un bucket comme un dossier (s3fs, Mountpoint...) pour `GITNESS_REPOS_PATH` : les dépôts seraient lents, et pourraient être abîmés. Le dossier des données a aussi le journal d'un job repris de GitLab alors qu'il tournait, et les fichiers en cours de réception.
+
+| Variable | Défaut | |
+|---|---|---|
+| `GITNESS_S3_BUCKET` | aucun | Le bucket, qui doit exister, ou un dossier dedans : `mon-bucket/gitness` |
+| `GITNESS_S3_ENDPOINT` | `https://s3.amazonaws.com` | Adresse du stockage |
+| `GITNESS_S3_REGION` | `us-east-1` | |
+| `GITNESS_S3_ACCESS_KEY`, `GITNESS_S3_SECRET_KEY` | aucun | Sans elles, celles d'AWS : `AWS_ACCESS_KEY_ID` et `AWS_SECRET_ACCESS_KEY`, ou le rôle de la machine ou du pod |
+| `GITNESS_S3_PATH_STYLE` | `auto` | `true` : le bucket est dans le chemin des adresses, `false` : dans le nom de l'hôte. `auto` convient à AWS et à la plupart des autres |
+| `GITNESS_S3_UPLOADS` | `<GITNESS_S3_BUCKET>/uploads` | Un autre bucket (ou `bucket/dossier`) pour ces fichiers, ou `off` pour les garder sur le disque |
+| `GITNESS_S3_LFS` | `<GITNESS_S3_BUCKET>/lfs-objects` | Pareil, pour Git LFS |
+| `GITNESS_S3_ARTIFACTS` | `<GITNESS_S3_BUCKET>/artifacts` | Pareil, pour les artefacts et les journaux des jobs |
+| `GITNESS_S3_BACKUPS` | `<GITNESS_S3_BUCKET>/backups` | Pareil, pour les sauvegardes |
+| `GITNESS_S3_WRITE` | `true` | `false` : les nouveaux fichiers vont sur le disque, et ceux du bucket sont toujours lus. C'est le chemin du [retour](#déplacer-les-fichiers) |
+
+Gardez le bucket privé : personne d'autre que Gitness n'a besoin de le lire. Les fichiers passent par l'API, qui vérifie les droits : les utilisateurs ne reçoivent jamais une adresse du bucket. La clé doit pouvoir lister le bucket, et lire, écrire et supprimer ses objets.
+
+Quand le stockage ne répond pas, git et les pages continuent de marcher, mais pas ces fichiers. Au démarrage, les journaux disent quels emplacements sont utilisables (`object storage`) et lesquels ne le sont pas.
+
+### Déplacer les fichiers
+
+La base sait où est chaque fichier. Quand un bucket est configuré, les nouveaux fichiers y vont, et les anciens sont toujours lus sur le disque. Pour les déplacer aussi, avec le jeton d'un administrateur :
+
+```shell
+gitness admin storage move
+gitness admin storage show
+```
+
+Ou `POST /v1/storage/move` et `GET /v1/storage`. Le déplacement continue dans le serveur pendant qu'on se sert de Gitness. Un fichier quitte le disque une fois qu'il est dans le bucket. Si le serveur s'arrête, le déplacement reprend à son retour. S'il finit en `failed`, les journaux disent quels fichiers n'ont pas pu être déplacés : lancez-en un autre. `missing` compte les fichiers que la base connaît mais qui n'ont pas été trouvés.
+
+Le déplacement va toujours là où vont les nouveaux fichiers. Pour revenir sur le disque, mettez `GITNESS_S3_WRITE` à `false`, lancez un déplacement, puis retirez le bucket de la configuration une fois que `bucket_files` est à 0 partout.
+
+Les fichiers joints des groupes et des snippets, que GitLab a et que Gitness ne montre pas, restent où ils sont.
+
 ## SSH
 
 | Variable | Défaut | |

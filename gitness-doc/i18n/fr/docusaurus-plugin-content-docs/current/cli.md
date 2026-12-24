@@ -51,7 +51,7 @@ gitness api /projects/{project}/languages # n'importe quelle autre route
 
 Dans un clone, le projet est celui d'`origin` ; ailleurs, `--project groupe/nom`. Les commandes : `project`, `group`, `issue` (les tickets), `label`, `milestone`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `runner`, `schedule`, `webhook`, `user`, `token` et `api`. `--help` donne le reste.
 
-Ce qui demande un administrateur est à part, sous `gitness admin` : `user`, `token`, `runner`, `variable`, `webhook`, `settings`, `ip`, `audit` et `backup`.
+Ce qui demande un administrateur est à part, sous `gitness admin` : `user`, `token`, `runner`, `variable`, `webhook`, `settings`, `ip`, `audit`, `backup` et `storage`.
 
 ```shell
 gitness admin user ls --blocked
@@ -61,6 +61,7 @@ gitness admin runner ls --all -o table
 gitness admin runner create --description shared --run-untagged
 gitness admin settings update --signup-enabled=false --require-mfa
 gitness admin backup create
+gitness admin storage show
 ```
 
 ## IA

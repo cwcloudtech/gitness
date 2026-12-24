@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"gitness-api/internal/crypt"
 	"gitness-api/internal/db"
+	"gitness-api/internal/files"
 	"gitness-api/internal/gitx"
 )
 
@@ -505,7 +507,9 @@ func (a *App) DestroyProject(ctx context.Context, p *Project) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(os.RemoveAll(repo.Dir), os.RemoveAll(wiki.Dir), os.RemoveAll(HashedDir(a.Cfg.ArtifactsPath, p.ID)))
+	jobs := filepath.ToSlash(HashedDir("", p.ID))
+	return errors.Join(os.RemoveAll(repo.Dir), os.RemoveAll(wiki.Dir),
+		a.Files.Artifacts.In(files.Disk).RemoveAll(ctx, jobs), a.Files.Artifacts.In(files.Bucket).RemoveAll(ctx, jobs))
 }
 
 // RenameNamespace changes a path and all the ones below. The old ones keep answering.

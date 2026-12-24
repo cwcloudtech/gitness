@@ -15,7 +15,7 @@ At the end, the users, passwords, personal access tokens, SSH keys, projects, is
 | Check | Why |
 |---|---|
 | GitLab Community Edition **19.x** | Any 19 version, from the 19.0. Upgrade an older GitLab first, and in every case wait for its background migrations (*Admin > Monitoring > Background migrations*). |
-| Files on the disk, not in an object storage | Gitness reads the files in the mounted directory. See [object storage](#object-storage). |
+| Files on the disk, not in an object storage | It's the way which was tried. See [object storage](#object-storage). |
 | PostgreSQL **13 or later** | The PostgreSQL of GitLab Omnibus 19 is a 17, so your dump comes from a 17. Gitness doesn't need it. The Compose file starts a 17. See [an older PostgreSQL](#an-external-or-older-postgresql) to use yours. |
 | Docker with the Compose plugin | On the GitLab machine, or on another one which mounts the same directory. |
 | A snapshot of the machine | Gitness writes in the same repositories: the snapshot is your way back. |
@@ -220,10 +220,29 @@ PostgreSQL 10, 11 and 12 can't work: GitLab's schema has triggers on partitioned
 
 ## Object storage
 
-If the artifacts, the uploads or the LFS files of your GitLab are in an object storage, bring them back to the disk before the step 2, with GitLab still running. Remove the object storage from `/etc/gitlab/gitlab.rb`, following [GitLab's documentation](https://docs.gitlab.com/administration/object_storage/), then:
+If the artifacts, the uploads or the LFS files of your GitLab are in an object storage, the sure way is to bring them back to the disk before the step 2, with GitLab still running. Remove the object storage from `/etc/gitlab/gitlab.rb`, following [GitLab's documentation](https://docs.gitlab.com/administration/object_storage/), then:
 
 ```shell
 sudo gitlab-rake gitlab:artifacts:migrate_to_local
 sudo gitlab-rake gitlab:lfs:migrate_to_local
 sudo gitlab-rake gitlab:uploads:migrate_to_local:all
 ```
+
+Once Gitness runs, it can [move them to a bucket](./configuration.md#move-the-files) again.
+
+Gitness gives its files the names GitLab gives them in its buckets, and reads the same columns of the database. So it should also be able to keep the buckets of GitLab as they are, one by kind of files:
+
+```shell
+GITNESS_S3_ENDPOINT=https://s3.example.com
+GITNESS_S3_ACCESS_KEY=...
+GITNESS_S3_SECRET_KEY=...
+GITNESS_S3_ARTIFACTS=gitlab-artifacts
+GITNESS_S3_UPLOADS=gitlab-uploads
+GITNESS_S3_LFS=gitlab-lfs
+```
+
+:::warning
+This was **not tried** with the buckets of a real GitLab: the names come from its source code. Try it on copies of the database and of the buckets first.
+:::
+
+The git repositories are never in an object storage, neither in GitLab nor in Gitness.

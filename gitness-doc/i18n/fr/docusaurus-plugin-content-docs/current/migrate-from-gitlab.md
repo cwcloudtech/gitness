@@ -15,7 +15,7 @@ Gitness utilise le schéma de base de données et les dossiers de GitLab lui-mê
 | Vérification | Pourquoi |
 |---|---|
 | GitLab Community Edition **19.x** | N'importe quelle version 19, à partir de la 19.0. Mettez d'abord à jour un GitLab plus ancien, et dans tous les cas attendez la fin de ses migrations de fond (*Admin > Monitoring > Background migrations*). |
-| Les fichiers sur le disque, pas dans un stockage objet | Gitness lit les fichiers dans le dossier monté. Voir [stockage objet](#stockage-objet). |
+| Les fichiers sur le disque, pas dans un stockage objet | C'est le chemin qui a été essayé. Voir [stockage objet](#stockage-objet). |
 | PostgreSQL **13 ou plus récent** | Le PostgreSQL de GitLab Omnibus 19 est un 17, donc votre dump vient d'une 17. Gitness n'en a pas besoin. Le fichier Compose démarre une 17. Voir [un PostgreSQL plus ancien](#un-postgresql-externe-ou-plus-ancien) pour utiliser le vôtre. |
 | Docker avec le plugin Compose | Sur la machine de GitLab, ou sur une autre qui monte le même dossier. |
 | Un instantané de la machine | Gitness écrit dans les mêmes dépôts : l'instantané est votre retour en arrière. |
@@ -220,10 +220,29 @@ PostgreSQL 10, 11 et 12 ne peuvent pas marcher : le schéma de GitLab a des déc
 
 ## Stockage objet
 
-Si les artefacts, les fichiers envoyés ou les fichiers LFS de votre GitLab sont dans un stockage objet, ramenez-les sur le disque avant l'étape 2, avec GitLab encore démarré. Retirez le stockage objet de `/etc/gitlab/gitlab.rb`, en suivant [la documentation de GitLab](https://docs.gitlab.com/administration/object_storage/), puis :
+Si les artefacts, les fichiers envoyés ou les fichiers LFS de votre GitLab sont dans un stockage objet, le plus sûr est de les ramener sur le disque avant l'étape 2, avec GitLab encore démarré. Retirez le stockage objet de `/etc/gitlab/gitlab.rb`, en suivant [la documentation de GitLab](https://docs.gitlab.com/administration/object_storage/), puis :
 
 ```shell
 sudo gitlab-rake gitlab:artifacts:migrate_to_local
 sudo gitlab-rake gitlab:lfs:migrate_to_local
 sudo gitlab-rake gitlab:uploads:migrate_to_local:all
 ```
+
+Une fois Gitness démarré, il peut de nouveau les [déplacer dans un bucket](./configuration.md#déplacer-les-fichiers).
+
+Gitness donne à ses fichiers les noms que GitLab leur donne dans ses buckets, et lit les mêmes colonnes de la base. Il devrait donc aussi pouvoir garder les buckets de GitLab tels quels, un par type de fichiers :
+
+```shell
+GITNESS_S3_ENDPOINT=https://s3.example.com
+GITNESS_S3_ACCESS_KEY=...
+GITNESS_S3_SECRET_KEY=...
+GITNESS_S3_ARTIFACTS=gitlab-artifacts
+GITNESS_S3_UPLOADS=gitlab-uploads
+GITNESS_S3_LFS=gitlab-lfs
+```
+
+:::warning
+Cela n'a **pas été essayé** avec les buckets d'un vrai GitLab : les noms viennent de son code source. Essayez d'abord sur des copies de la base et des buckets.
+:::
+
+Les dépôts git ne sont jamais dans un stockage objet, ni dans GitLab ni dans Gitness.

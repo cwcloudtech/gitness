@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"gitness-api/internal/config"
+	"gitness-api/internal/files"
+	"gitness-api/internal/files/s3test"
 )
 
 func TestName(t *testing.T) {
@@ -181,6 +183,44 @@ func extract(t *testing.T, file, to string) {
 		}
 		if err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// What is in a bucket is in the archive where the disk would have it.
+func TestBucket(t *testing.T) {
+	s, dir := s3test.New(t), t.TempDir()
+	cfg := config.Config{UploadsPath: filepath.Join(dir, "uploads"), LFSPath: filepath.Join(dir, "lfs"), S3: s.Config()}
+	f, err := files.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{cfg.UploadsPath, cfg.LFSPath} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(cfg.UploadsPath, "old"), []byte("disk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.Set("test/uploads/user/avatar/1/me.png", []byte("avatar"))
+	s.Set("test/uploads/@hashed/6b/86/x/secret/a.txt", []byte("attached"))
+	s.Set("test/lfs/ab/cd/ef", []byte("lfs"))
+	s.Set("test/artifacts/x", []byte("artifact"))
+	dump, out := filepath.Join(dir, "dump"), t.TempDir()
+	if err := os.WriteFile(dump, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "x.tar.gz")
+	if err := write(context.Background(), file, nil, dump, []tree{{cfg.UploadsPath, uploadsName}, {cfg.LFSPath, lfsName}},
+		objects{&f.Uploads, cfg.UploadsPath, uploadsName, files.OnDisk}, objects{&f.LFS, cfg.LFSPath, lfsName, nil}); err != nil {
+		t.Fatal(err)
+	}
+	extract(t, file, out)
+	for name, want := range map[string]string{"gitlab-rails/uploads/old": "disk", "gitlab-rails/uploads/-/system/user/avatar/1/me.png": "avatar",
+		"gitlab-rails/uploads/@hashed/6b/86/x/secret/a.txt": "attached", "gitlab-rails/shared/lfs-objects/ab/cd/ef": "lfs"} {
+		if raw, _ := os.ReadFile(filepath.Join(out, name)); string(raw) != want {
+			t.Errorf("%s: %q", name, raw)
 		}
 	}
 }

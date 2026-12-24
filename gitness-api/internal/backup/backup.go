@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"gitness-api/internal/config"
+	"gitness-api/internal/files"
 )
 
 const (
@@ -45,8 +46,9 @@ func Name(at time.Time) string {
 	return "gitness-" + strings.ToLower(rand.Text()[:8]) + "-" + at.UTC().Format("20060102T150405Z") + ".tar.gz"
 }
 
-// Create writes the archive and gives its size. Nothing has its name before it's complete.
-func Create(ctx context.Context, cfg config.Config, name string) (size int64, err error) {
+// Create writes the archive, where the new backups go, and gives its size. Nothing has its name before
+// it's complete.
+func Create(ctx context.Context, cfg config.Config, f *files.Files, name string) (size int64, err error) {
 	if err := os.MkdirAll(cfg.BackupPath, 0o700); err != nil {
 		return 0, err
 	}
@@ -73,14 +75,15 @@ func Create(ctx context.Context, cfg config.Config, name string) (size int64, er
 		return 0, err
 	}
 	partial := filepath.Join(work, name)
-	if err := write(ctx, partial, secrets, dumpFile, []tree{{cfg.ReposPath, reposName}, {cfg.UploadsPath, uploadsName}, {cfg.LFSPath, lfsName}}); err != nil {
+	if err := write(ctx, partial, secrets, dumpFile, []tree{{cfg.ReposPath, reposName}, {cfg.UploadsPath, uploadsName}, {cfg.LFSPath, lfsName}},
+		objects{&f.Uploads, cfg.UploadsPath, uploadsName, files.OnDisk}, objects{&f.LFS, cfg.LFSPath, lfsName, nil}); err != nil {
 		return 0, err
 	}
 	fi, err := os.Stat(partial)
 	if err != nil {
 		return 0, err
 	}
-	return fi.Size(), os.Rename(partial, filepath.Join(cfg.BackupPath, name))
+	return fi.Size(), f.Backups.In(f.Backups.Target()).Put(ctx, name, partial)
 }
 
 // Secrets is the gitlab-secrets.json of the keys gitness knows. GitLab makes the others again.
@@ -116,7 +119,15 @@ func dump(ctx context.Context, address, file string) error {
 // tree is a directory, and its name in the archive.
 type tree struct{ dir, name string }
 
-func write(ctx context.Context, file string, secrets []byte, dumpFile string, trees []tree) (err error) {
+// objects are the files of a bucket, written as if they were in their directory. onDisk is the name
+// a file has there, when it isn't the same.
+type objects struct {
+	area      *files.Area
+	dir, name string
+	onDisk    func(key string) string
+}
+
+func write(ctx context.Context, file string, secrets []byte, dumpFile string, trees []tree, buckets ...objects) (err error) {
 	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -144,6 +155,12 @@ func write(ctx context.Context, file string, secrets []byte, dumpFile string, tr
 			return err
 		}
 		if err := a.add(dir, t.name); err != nil {
+			return err
+		}
+	}
+	// After the disk: a file which is moved meanwhile goes from there to the bucket.
+	for _, b := range buckets {
+		if err := a.objects(b); err != nil {
 			return err
 		}
 	}
@@ -257,6 +274,63 @@ func (a *archive) regular(file, name string) error {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
+}
+
+// objects writes the files of a bucket, with the owner of their directory.
+func (a *archive) objects(b objects) error {
+	if !b.area.HasBucket() {
+		return nil
+	}
+	root, err := filepath.EvalSymlinks(b.dir)
+	if err != nil {
+		return err
+	}
+	fi, err := os.Stat(root)
+	if err != nil {
+		return err
+	}
+	owner, err := tar.FileInfoHeader(fi, "")
+	if err != nil {
+		return err
+	}
+	done := map[string]bool{".": true}
+	var parents func(dir string, at time.Time) error
+	parents = func(dir string, at time.Time) error {
+		if done[dir] {
+			return nil
+		}
+		done[dir] = true
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir))); err == nil {
+			return nil // written with the disk
+		}
+		if err := parents(path.Dir(dir), at); err != nil {
+			return err
+		}
+		return a.tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: path.Join(b.name, dir) + "/", Mode: 0o755, ModTime: at, Uid: owner.Uid, Gid: owner.Gid, Uname: owner.Uname, Gname: owner.Gname})
+	}
+	return b.area.Walk(a.ctx, func(key string) error {
+		f, err := b.area.In(files.Bucket).Open(a.ctx, key)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // deleted meanwhile
+		}
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if b.onDisk != nil {
+			key = b.onDisk(key)
+		}
+		if err := parents(path.Dir(key), f.ModTime()); err != nil {
+			return err
+		}
+		if err := a.tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: path.Join(b.name, key), Size: f.Size(), Mode: 0o644, ModTime: f.ModTime(), Uid: owner.Uid, Gid: owner.Gid, Uname: owner.Uname, Gname: owner.Gname}); err != nil {
+			return err
+		}
+		if _, err := io.CopyN(a.tw, f, f.Size()); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+		return nil
+	})
 }
 
 // children writes what a directory holds, while git may be working in it. The references come

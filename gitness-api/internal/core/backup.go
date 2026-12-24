@@ -21,10 +21,11 @@ type Backup struct {
 	Error      *string
 	CreatedAt  time.Time
 	FinishedAt *time.Time
+	FileStore  int
 }
 
 const (
-	backupColumns = `id, user_id, status, filename, size, error, created_at, finished_at`
+	backupColumns = `id, user_id, status, filename, size, error, created_at, finished_at, file_store::int AS file_store`
 	backupBeat    = 20 * time.Second
 	backupLease   = 2 * time.Minute
 )
@@ -64,8 +65,8 @@ func (a *App) StartBackup(ctx context.Context, u *User, cid string) (*Backup, er
 	if err := a.closeDeadBackups(ctx); err != nil {
 		return nil, err
 	}
-	b, err := Row[Backup](ctx, a.Pool, `INSERT INTO gitness_backups (user_id, filename) SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM gitness_backups WHERE status = 'running') RETURNING `+backupColumns,
-		u.ID, backup.Name(time.Now()))
+	b, err := Row[Backup](ctx, a.Pool, `INSERT INTO gitness_backups (user_id, filename, file_store) SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM gitness_backups WHERE status = 'running') RETURNING `+backupColumns,
+		u.ID, backup.Name(time.Now()), a.Files.Backups.Target())
 	if err == nil && b == nil || db.UniqueViolation(err) { // the index decides between two requests at once
 		return nil, ErrBackupRunning
 	}
@@ -90,7 +91,7 @@ func (a *App) runBackup(ctx context.Context, b *Backup, cid string) {
 				err = fmt.Errorf("panic: %v", v)
 			}
 		}()
-		return backup.Create(held, a.Cfg, b.Filename)
+		return backup.Create(held, a.Cfg, a.Files, b.Filename)
 	}()
 	stop()
 	status, message := "success", (*string)(nil)

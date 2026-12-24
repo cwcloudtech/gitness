@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/sync/errgroup"
 
 	"gitness-api/internal/core"
 	"gitness-api/internal/db"
@@ -78,25 +81,20 @@ func (s *API) oldTrace(b *build) string {
 
 // openTrace opens the log of a job. An empty one when there's none.
 func (s *API) openTrace(ctx context.Context, b *build, from int64) (io.ReadSeekCloser, int64, error) {
-	files, err := s.artifactsOf(ctx, []int64{b.ID})
+	found, err := s.artifactsOf(ctx, []int64{b.ID})
 	if err != nil {
 		return nil, 0, err
 	}
-	for _, a := range files[b.ID] {
+	for _, a := range found[b.ID] {
 		if a.FileType == artifactTrace {
-			f, err := os.Open(s.artifactPath(&a))
-			if errors.Is(err, os.ErrNotExist) {
+			f, err := s.openArtifact(ctx, &a)
+			if errors.Is(err, fs.ErrNotExist) {
 				return memory{bytes.NewReader(nil)}, 0, nil
 			}
 			if err != nil {
 				return nil, 0, err
 			}
-			st, err := f.Stat()
-			if err != nil {
-				f.Close()
-				return nil, 0, err
-			}
-			return f, st.Size(), nil
+			return f, f.Size(), nil
 		}
 	}
 	size, err := traceSize(ctx, s.Pool, b.ID)
@@ -162,11 +160,11 @@ func (c *chunks) Close() error { return nil }
 
 // archiveTrace moves the log of a finished job to a file.
 func (s *API) archiveTrace(ctx context.Context, b *build) error {
-	files, err := s.artifactsOf(ctx, []int64{b.ID})
+	found, err := s.artifactsOf(ctx, []int64{b.ID})
 	if err != nil {
 		return err
 	}
-	for _, a := range files[b.ID] {
+	for _, a := range found[b.ID] {
 		if a.FileType == artifactTrace {
 			_, err := s.Pool.Exec(ctx, `DELETE FROM ci_build_trace_chunks WHERE build_id = $1`, b.ID)
 			return err
@@ -258,31 +256,18 @@ func (s *API) jobFinished(ctx context.Context, id int64) error {
 	return s.archiveTrace(ctx, b)
 }
 
-type eraser struct{ files []string }
-
-func (e eraser) do() error {
-	var errs []error
-	for _, f := range e.files {
-		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, err)
-			continue
-		}
-		_ = os.Remove(filepath.Dir(f)) // when it's empty
-	}
-	return errors.Join(errs...)
-}
-
 // deleteArtifacts removes files of jobs: the rows first, so that nobody sees a file which is gone.
 func (s *API) deleteArtifacts(ctx context.Context, cond string, args ...any) (int, error) {
 	list, err := core.Rows[artifact](ctx, s.Pool, `DELETE FROM p_ci_job_artifacts a WHERE `+cond+` RETURNING `+artifactCols, args...)
 	if err != nil {
 		return 0, err
 	}
-	e := eraser{}
+	var g errgroup.Group // a failure doesn't keep the others
+	g.SetLimit(8)
 	for i := range list {
-		e.files = append(e.files, s.artifactPath(&list[i]))
+		g.Go(func() error { return s.Files.Artifacts.In(list[i].FileStore).Remove(ctx, list[i].key()) })
 	}
-	return len(list), e.do()
+	return len(list), g.Wait()
 }
 
 func (s *API) eraseJob(ctx context.Context, b *build, u *core.User) error {
@@ -302,5 +287,5 @@ func (s *API) eraseJob(ctx context.Context, b *build, u *core.User) error {
 // hashedPath is GitLab's directory of an artifact.
 func hashedPath(at time.Time, project, job, id int64) string {
 	sum := fmt.Sprintf("%x", sha256.Sum256([]byte(strconv.FormatInt(project, 10))))
-	return filepath.Join(sum[:2], sum[2:4], sum, at.UTC().Format("2006_01_02"), strconv.FormatInt(job, 10), strconv.FormatInt(id, 10))
+	return path.Join(sum[:2], sum[2:4], sum, at.UTC().Format("2006_01_02"), strconv.FormatInt(job, 10), strconv.FormatInt(id, 10))
 }

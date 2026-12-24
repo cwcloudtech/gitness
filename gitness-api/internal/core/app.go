@@ -21,6 +21,7 @@ import (
 	"gitness-api/internal/config"
 	"gitness-api/internal/crypt"
 	"gitness-api/internal/db"
+	"gitness-api/internal/files"
 	"gitness-api/internal/gitx"
 )
 
@@ -33,6 +34,8 @@ type App struct {
 	Cfg  config.Config
 	Pool *pgxpool.Pool
 	Box  *crypt.Box
+	// Files has what isn't in the git repositories.
+	Files *files.Files
 	// HooksDir has the git hooks of the pushes.
 	HooksDir string
 
@@ -48,8 +51,8 @@ type App struct {
 }
 
 // New builds the application.
-func New(cfg config.Config, pool *pgxpool.Pool) *App {
-	a := &App{Cfg: cfg, Pool: pool, Box: crypt.New(cfg.DBKeyBase),
+func New(cfg config.Config, pool *pgxpool.Pool, f *files.Files) *App {
+	a := &App{Cfg: cfg, Pool: pool, Files: f, Box: crypt.New(cfg.DBKeyBase),
 		Hook:   func(context.Context, *Project, string, map[string]any) {},
 		Notify: func(string) {}, jobs: newShared(), watch: newWatch(cfg.IPInfoToken)}
 	a.pushJobs()

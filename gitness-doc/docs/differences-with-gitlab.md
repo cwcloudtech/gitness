@@ -15,7 +15,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 | Container registry | Use another one, and give its address in `GITNESS_REGISTRY` |
 | Package registry (npm, Maven, Docker…) | |
 | GitLab Pages | |
-| Object storage | The files are on the disk. The runner's cache too |
+| Object storage for the cache of the runner | It stays on the runner |
 | SAML, LDAP, WebAuthn keys | [Google, GitHub, Keycloak or any OpenID Connect server](./sign-in.md) |
 | "Sign in with GitLab" for other applications (OAuth provider) | The `id_tokens` of the jobs work |
 | GraphQL API | |
@@ -33,6 +33,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 - **Themes**: the modes, the six themes and the seven colorings of the code are those of GitLab, and the users keep the ones they had. The theme also gives its color to the buttons, orange by default. The colors of the diffs and the width of the pages can't be changed.
 - **Access tokens** can live without an expiry date.
 - **Background jobs** are in PostgreSQL. There is no Redis, no Sidekiq and no Gitaly.
+- **Object storage**: one [S3 storage](./configuration.md#object-storage) for the uploads, the LFS objects, the artifacts, the logs and the backups. The files always go through the API, never by an address of the bucket. The git repositories stay on the disk, as in GitLab.
 - **Configuration** is in environment variables. The settings of `/etc/gitlab/gitlab.rb` aren't read, the ones of the administration are.
 
 ## CI/CD

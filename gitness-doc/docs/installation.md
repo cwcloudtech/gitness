@@ -123,6 +123,7 @@ helm upgrade --install gitness ./helm -n gitness --create-namespace -f values-pr
 
 - `db.enabled: false` and `db.host` use your own PostgreSQL, from the version 13.
 - `storage.existing_claim` mounts an existing volume. Several replicas of the API need a `ReadWriteMany` volume, see [several instances](./scaling.md).
+- `storage.s3.bucket`, with its `endpoint`, `region`, `access_key` and `secret_key`, puts the files in an [object storage](./configuration.md#object-storage). The repositories stay on the volume.
 - `runner.enabled: true` and `runner.token` run the jobs in pods of the same namespace.
 
 ## On CWCloud

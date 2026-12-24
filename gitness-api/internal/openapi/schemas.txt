@@ -1058,8 +1058,32 @@ AuditEvent
 Backup
   id integer = 1
   status running|success|failed = success
-  path string Its file, on the machine of the API = /var/opt/gitlab/backups/gitness-k3v7q2mz-20261224T030000Z.tar.gz
+  path string Its file, on the machine of the API or in the object storage (s3://bucket/...) = /var/opt/gitlab/backups/gitness-k3v7q2mz-20261224T030000Z.tar.gz
   size integer? In bytes, once it's done = 734003200
+  error string?
+  user_id integer? Who asked for it
+  created_at datetime
+  finished_at datetime?
+
+Storage
+  files StorageFiles[]
+  move FileMove? The last one
+
+StorageFiles
+  name uploads|lfs_objects|artifacts|backups The artifacts have the logs of the finished jobs = uploads
+  new_files string Where the new files go = s3://gitness/uploads
+  disk_files integer = 12
+  disk_size integer In bytes = 48213
+  bucket_files integer = 340
+  bucket_size integer In bytes = 734003200
+
+FileMove
+  id integer = 1
+  status running|success|failed = running
+  moved integer Files which are at their new place = 340
+  bytes integer Their size = 734003200
+  missing integer Files of the database which weren't found = 0
+  failed integer Files which couldn't be moved: another move takes them again = 0
   error string?
   user_id integer? Who asked for it
   created_at datetime

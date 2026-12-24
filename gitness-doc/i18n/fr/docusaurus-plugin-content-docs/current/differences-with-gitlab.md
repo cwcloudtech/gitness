@@ -15,7 +15,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 | Registre de conteneurs | Utilisez-en un autre, et donnez son adresse dans `GITNESS_REGISTRY` |
 | Registre de paquets (npm, Maven, Docker…) | |
 | GitLab Pages | |
-| Stockage objet | Les fichiers sont sur le disque. Le cache du runner aussi |
+| Stockage objet pour le cache du runner | Il reste sur le runner |
 | SAML, LDAP, clés WebAuthn | [Google, GitHub, Keycloak ou n'importe quel serveur OpenID Connect](./sign-in.md) |
 | « Se connecter avec GitLab » pour d'autres applications (fournisseur OAuth) | Les `id_tokens` des jobs marchent |
 | API GraphQL | |
@@ -33,6 +33,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 - **Thèmes** : les modes, les six thèmes et les sept colorations du code sont ceux de GitLab, et les utilisateurs gardent ceux qu'ils avaient. Le thème donne aussi sa couleur aux boutons, orange par défaut. Les couleurs des diffs et la largeur des pages ne se règlent pas.
 - **Les jetons d'accès** peuvent vivre sans date d'expiration.
 - **Les tâches de fond** sont dans PostgreSQL. Il n'y a ni Redis, ni Sidekiq, ni Gitaly.
+- **Stockage objet** : un [stockage S3](./configuration.md#stockage-objet) pour les fichiers envoyés, les objets LFS, les artefacts, les journaux et les sauvegardes. Les fichiers passent toujours par l'API, jamais par une adresse du bucket. Les dépôts git restent sur le disque, comme dans GitLab.
 - **La configuration** est dans des variables d'environnement. Les réglages de `/etc/gitlab/gitlab.rb` ne sont pas lus, ceux de l'administration le sont.
 
 ## CI/CD

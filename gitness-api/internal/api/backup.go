@@ -2,14 +2,13 @@ package api
 
 import (
 	"errors"
-	"path/filepath"
 
 	"gitness-api/internal/core"
 	"gitness-api/internal/httpx"
 )
 
 // BackupRoutes adds the backups of the instance, for the administrators. The archive has every
-// secret: it's only on the disk, never in an answer.
+// secret: it's only on the disk or in the bucket, never in an answer.
 func (s *API) BackupRoutes() {
 	const tag = "Backup"
 	s.Add("POST", "/v1/backup", tag, "Start a backup of the instance (repositories, uploads, LFS objects, database, secrets), without waiting for its end: 409 when one is already running", "", "Backup",
@@ -53,6 +52,6 @@ func (s *API) BackupRoutes() {
 }
 
 func (s *API) backupView(b *core.Backup) M {
-	return M{"id": b.ID, "status": b.Status, "path": filepath.Join(s.Cfg.BackupPath, b.Filename), "size": b.Size, "error": b.Error,
+	return M{"id": b.ID, "status": b.Status, "path": s.Files.Backups.Place(b.FileStore, b.Filename), "size": b.Size, "error": b.Error,
 		"user_id": b.UserID, "created_at": b.CreatedAt, "finished_at": b.FinishedAt}
 }

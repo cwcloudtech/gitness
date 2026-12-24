@@ -37,7 +37,7 @@ Une seule sauvegarde tourne à la fois, quel que soit le nombre d'instances : le
 
 ## Le fichier
 
-Il est dans `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` par défaut), et n'a son nom qu'une fois complet : `gitness-k3v7q2mz-20261224T030000Z.tar.gz`, avec la date en UTC.
+Il est dans `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` par défaut), et n'a son nom qu'une fois complet : `gitness-k3v7q2mz-20261224T030000Z.tar.gz`, avec la date en UTC. Avec un [stockage objet](./configuration.md#stockage-objet), il va dans le bucket dès qu'il est complet, et quitte le disque : `path` est alors `s3://bucket/backups/gitness-….tar.gz`.
 
 | Dans l'archive | |
 |---|---|
@@ -47,10 +47,11 @@ Il est dans `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` par défaut), et n'a
 | `database.dump` | La base de données, au format de `pg_restore` |
 | `gitlab-secrets.json` | Les clés que Gitness connaît : `db_key_base`, et `otp_key_base` quand elle est définie |
 
-- **Il contient les secrets de l'instance** : gardez-le en lieu sûr. L'API ne permet pas de le télécharger.
-- **Les artefacts et les journaux des jobs n'y sont pas.** Pour les garder, copiez aussi les dossiers de [leurs variables](./configuration.md#fichiers).
+- **Il contient les secrets de l'instance** : gardez-le en lieu sûr, et le bucket privé. L'API ne permet pas de le télécharger.
+- **Les artefacts et les journaux des jobs n'y sont pas.** Pour les garder, copiez aussi les dossiers de [leurs variables](./configuration.md#fichiers), ou leur dossier du bucket.
+- Les fichiers envoyés et les objets LFS qui sont dans un bucket sont aussi dans l'archive, à la place qu'ils ont sur le disque.
 - Les anciennes sauvegardes ne sont pas supprimées : faites-le une fois qu'elles sont copiées ailleurs.
-- Le serveur a besoin de la place du dump et de l'archive en même temps.
+- Le serveur a besoin de la place du dump et de l'archive en même temps, sur le disque, même quand l'archive va dans un bucket.
 - `pg_dump` 17 est dans l'image : il lit PostgreSQL 13 à 17.
 
 ## Restaurer
@@ -75,3 +76,15 @@ Il n'y a pas encore de commande pour cela. Sur une installation vide, dont l'API
 
 3. Donnez les clés de `gitlab-secrets.json` à l'API : `db_key_base` dans `GITNESS_DB_KEY_BASE`, `otp_key_base` dans `GITNESS_OTP_KEY_BASE`. Sans elles, les jetons et les variables de CI ne sont plus lisibles.
 4. Démarrez Gitness, dans la même version ou une plus récente.
+
+### Avec un stockage objet
+
+L'archive remet sur le disque ce qui était dans le bucket, mais la base restaurée dit toujours que c'est là-bas. Démarrez Gitness **sans** les variables `GITNESS_S3_*`, puis :
+
+```shell
+gitness admin storage move
+```
+
+Il trouve les fichiers sur le disque et corrige la base. Les artefacts et les journaux, qui ne sont pas dans l'archive, sont comptés dans `missing`. Après cela, vous pouvez configurer un bucket, et y déplacer les fichiers.
+
+Si le bucket de l'instance est toujours là avec ses fichiers, il n'y a rien à faire : démarrez avec les mêmes variables. Ne le donnez jamais à une deuxième instance, pour un essai par exemple : chacune supprimerait les fichiers de l'autre.
