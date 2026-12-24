@@ -1,2 +1,2 @@
-@~/ai-instruct-global/AGENTS.md
+@./AGENTS.md
 @./ARCHITECTURE.md
