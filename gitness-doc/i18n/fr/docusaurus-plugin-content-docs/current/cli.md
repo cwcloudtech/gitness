@@ -10,10 +10,41 @@ tags:
 
 ## Installer
 
-Depuis une archive d'une release : `./install.sh` (`--install-dir`, `--bin-dir`, `--update`). Depuis les sources :
+### Homebrew
+
+Première installation, sur macOS ou Linux :
 
 ```shell
-CGO_ENABLED=0 go build -ldflags "-X main.Version=1.0.0" -o gitness .
+brew tap gitness/gitness https://gitness.cwcloud.tech/oss/gitness.git
+brew trust --formula gitness/gitness/gitness
+brew install gitness
+```
+
+Mise à jour :
+
+```shell
+brew update
+brew upgrade gitness
+```
+
+### Archive
+
+Choisissez votre système dans le nom du fichier : `linux_amd64`, `linux_arm64`, `linux_arm`, `linux_386`, `darwin_amd64` ou `darwin_arm64`. Pour Windows, prenez `gitness_<version>_windows_amd64.zip` et mettez `gitness.exe` dans votre `PATH`. Les versions sont dans les [releases](https://gitness.cwcloud.tech/oss/gitness/-/releases).
+
+```shell
+version="1.9.3"
+curl -L "https://gitness.cwcloud.tech/oss/gitness/-/releases/v${version}/downloads/gitness_${version}_linux_amd64.tar.gz" -o gitness_cli.tar.gz
+mkdir gitness_cli && tar -xf gitness_cli.tar.gz -C gitness_cli
+sudo ./gitness_cli/install.sh
+```
+
+`install.sh` accepte `--install-dir` et `--bin-dir`, et `--update` pour remplacer une version installée.
+
+### Depuis les sources
+
+```shell
+cd gitness-cli
+CGO_ENABLED=0 go build -ldflags "-X main.Version=1.9.3" -o gitness .
 ```
 
 ## Configurer
