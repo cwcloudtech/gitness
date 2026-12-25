@@ -264,6 +264,9 @@ func TestGetObjects(t *testing.T) {
 			if in.Offset == nil && c.Offset != uint64(len(data[id])) {
 				t.Errorf("%s: a part is missing", id.Short())
 			}
+			if c.AccessClass != pb.AccessClass_RESTRICTED {
+				t.Errorf("%s: a cache could give it to who can't read the project", id.Short())
+			}
 			data[id], how[id] = append(data[id], c.Data...), c.Encoding
 			if c.Final {
 				got[id] = frame{data: data[id], zstd: c.Encoding == pb.Encoding_ZSTD}.opened(t)

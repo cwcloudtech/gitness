@@ -286,6 +286,11 @@ func (x *rpc) GetServerInfo(ctx context.Context, _ *pb.GetServerInfoRequest) (*p
 
 const chunk = 1 << 20
 
+// accessClass is the one of every object. ROOT would say that who reads one object of this server reads them
+// all: a cache between it and its clients, as scion-daemon, would then give the files of a project to the
+// members of another one. With this one, it asks CheckAccess for each reader.
+const accessClass = pb.AccessClass_RESTRICTED
+
 // content is an object as the protocol sends it. Without the data, only its size.
 func (r *Repo) content(ctx context.Context, id scion.ID, data bool) ([]byte, uint64, error) {
 	switch id.Kind() {
@@ -401,7 +406,7 @@ func sendFrame(out grpc.ServerStreamingServer[pb.ObjectChunk], id scion.ID, f fr
 	}
 	for at := 0; at == 0 || at < len(f.data); at += chunk {
 		end := min(at+chunk, len(f.data))
-		if err := out.Send(&pb.ObjectChunk{Id: id[:], Status: pb.ItemStatus_OK, Encoding: encoding, TotalSize: f.size, AccessClass: pb.AccessClass_ROOT,
+		if err := out.Send(&pb.ObjectChunk{Id: id[:], Status: pb.ItemStatus_OK, Encoding: encoding, TotalSize: f.size, AccessClass: accessClass,
 			Offset: uint64(at), Data: f.data[at:end], Final: end == len(f.data)}); err != nil { // #nosec G115 -- not negative
 			return err
 		}
@@ -447,7 +452,7 @@ func (x *rpc) GetObjects(in *pb.GetObjectsRequest, out grpc.ServerStreamingServe
 		}
 		for first := true; first || start < end; first = false {
 			n := min(end-start, chunk)
-			c := &pb.ObjectChunk{Id: id[:], Status: pb.ItemStatus_OK, Encoding: pb.Encoding_RAW, TotalSize: total, AccessClass: pb.AccessClass_ROOT, Offset: start, Final: start+n >= end}
+			c := &pb.ObjectChunk{Id: id[:], Status: pb.ItemStatus_OK, Encoding: pb.Encoding_RAW, TotalSize: total, AccessClass: accessClass, Offset: start, Final: start+n >= end}
 			if n > 0 {
 				c.Data = data[start : start+n]
 			}
@@ -1268,7 +1273,7 @@ func (x *rpc) CheckAccess(ctx context.Context, in *pb.CheckAccessRequest) (*pb.C
 	for _, id := range ids {
 		ok, class := found[id] && subject.Project.ID == c.Project.ID, pb.AccessClass_ACCESS_CLASS_UNSPECIFIED
 		if ok {
-			class = pb.AccessClass_ROOT
+			class = accessClass
 		}
 		out.Allowed, out.AccessClass = append(out.Allowed, ok), append(out.AccessClass, class)
 	}
