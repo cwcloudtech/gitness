@@ -486,6 +486,7 @@ Ils sont les mêmes que dans un projet git. Les runners clonent avec git, les jo
 ## Benchmark
 
 import ScionBench from '@site/src/components/ScionBench';
+import ScionScale from '@site/src/components/ScionScale';
 
 Est-ce que ça tient avec un gros projet, et quand beaucoup d'agents envoient sur la même branche ? Nous l'avons mesuré avec **les sources de Linux 7.4** : 97 000 fichiers et 1,7 Go, en un seul commit sans l'historique d'avant. Tout tourne sur un seul ordinateur : Apple M1, avec le serveur et PostgreSQL 13 dans des conteneurs avec 8 CPU et 8 Go. Les pipelines sont désactivés.
 
@@ -512,6 +513,16 @@ Trois mesures de chaque.
 </details>
 
 **Seul, git est un peu plus rapide.** Ensemble, les agents avec git passent leur temps à recommencer, car un seul push gagne à chaque fois. Avec scion, c'est le serveur qui rebase : chaque changement est envoyé une seule fois, et 20 agents ont fini environ 25 fois plus tôt.
+
+#### Avec plus d'agents
+
+Le gain n'est pas exponentiel, il grandit à peu près comme le nombre d'agents : 13 fois à 10 agents, 25 fois à 20. Avec deux fois plus d'agents, git refuse quatre fois plus de push, car chaque push qui gagne fait recommencer tous les autres. Scion a seulement plus de changements à envoyer.
+
+<ScionScale />
+
+Après 20 agents, rien n'a été mesuré. La projection prolonge la pente de git entre 10 et 20 agents, et compte scion en proportion des changements. Elle dit comment ça grandit, pas ce que vous obtiendrez : avec des milliers d'agents, le serveur, le réseau et la file de `main` ont des limites qu'elle ne connaît pas, et une équipe avec git utiliserait une file de merge bien avant.
+
+#### Seul
 
 Pour obtenir une copie, et y travailler seul :
 

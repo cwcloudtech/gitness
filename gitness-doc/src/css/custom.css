@@ -578,3 +578,16 @@ html[data-theme='dark'] .cwc-cookies-button { color: #18171d; }
 .bench-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .bench-columns .bench-name { margin: 0.5rem 0 0; text-align: center; font-size: 0.85rem; line-height: 1.3; }
 .bench figcaption { margin-top: 0.8rem; font-size: 0.85rem; color: var(--ifm-color-emphasis-700); }
+/* How it grows with the number of agents */
+.bench-scale .bench-legend { flex-wrap: wrap; gap: 0.4rem 1.25rem; }
+.bench-scale .bench-panel svg { display: block; width: 100%; max-width: 44rem; margin: 0 auto; }
+.bench-scale svg text { fill: var(--ifm-color-emphasis-700); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bench-scale svg text.scale-value { fill: var(--ifm-font-color-base); font-weight: 600; }
+.bench-scale svg line { stroke: var(--ifm-color-emphasis-700); stroke-width: 2; }
+.bench-scale svg line.scale-grid { stroke: var(--ifm-color-emphasis-200); stroke-width: 1; }
+.bench-scale svg polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.bench-scale svg .scale-far { stroke-dasharray: 2 5; stroke-linecap: round; }
+.bench-scale svg .scale-git polyline { stroke: #89888d; }
+.bench-scale svg .scale-git circle { fill: #89888d; }
+.bench-scale svg .scale-ours polyline { stroke: #fc6d26; }
+.bench-scale svg .scale-ours circle { fill: #fc6d26; }

@@ -9,6 +9,7 @@ import {Hero, Section, Grid, Card, Band, Steps, Step} from '@site/src/components
 import ImgSlider from '@site/src/components/ImgSlider';
 import Link from '@docusaurus/Link';
 import Footprint from '@site/src/components/Footprint';
+import ScionScale from '@site/src/components/ScionScale';
 import StructuredData from '@site/src/components/StructuredData';
 
 <StructuredData />
@@ -63,6 +64,12 @@ Gitness is GitLab Community Edition completely rewritten in Go and React. It wor
 >
 
 <Footprint />
+
+### And with many agents at once?
+
+In the sources of Linux, 20 agents landed 60 changes on `main` in about 3 seconds with a [Scion project](/docs/scion), and in 80 seconds with git. The more agents, the bigger the gap. [How we measured it](/docs/scion#benchmark).
+
+<ScionScale />
 
 </Section>
 

@@ -486,6 +486,7 @@ They are the same as in a git project. The runners clone with git, the jobs uplo
 ## Benchmark
 
 import ScionBench from '@site/src/components/ScionBench';
+import ScionScale from '@site/src/components/ScionScale';
 
 Does it hold with a big project, and when many agents land on the same branch? We measured it with **the sources of Linux 7.4**: 97,000 files and 1.7 GB, in one commit without the history before. Everything runs on one computer: Apple M1, with the server and PostgreSQL 13 in containers with 8 CPUs and 8 GB. The pipelines are off.
 
@@ -512,6 +513,16 @@ Three runs of each.
 </details>
 
 **Alone, git is a little faster.** Together, the agents with git spend their time starting again, as only one push wins each time. With scion, the server does the rebase: each change is sent once, and 20 agents are done about 25 times sooner.
+
+#### With more agents
+
+The gain isn't exponential, it grows about as fast as the number of agents: 13 times at 10 agents, 25 times at 20. With twice as many agents, git refuses four times as many pushes, as each push which wins makes all the others start again. Scion only has more changes to land.
+
+<ScionScale />
+
+After 20 agents, nothing was measured. The projection continues the slope of git between 10 and 20 agents, and counts scion in proportion to the changes. It says how it grows, not what you'll get: with thousands of agents, the server, the network and the queue of `main` have limits which it doesn't know, and a team with git would use a merge queue long before.
+
+#### Alone
 
 To get a copy, and to work alone in it:
 
