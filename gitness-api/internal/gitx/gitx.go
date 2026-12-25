@@ -353,8 +353,9 @@ type RefInfo struct {
 	Created                          time.Time
 }
 
-// Refs lists the references under a prefix, the newest first or by name.
+// Refs lists the references under a prefix (refs/tags), the newest first or by name.
 func (r Repo) Refs(ctx context.Context, prefix, search, sort string) ([]RefInfo, error) {
+	prefix = strings.TrimSuffix(prefix, "/") // it isn't in the names
 	key := map[string]string{"updated_desc": "-creatordate", "updated_asc": "creatordate", "name_desc": "-refname", "version_desc": "-version:refname"}[sort]
 	if key == "" {
 		key = "refname"
