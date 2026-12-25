@@ -309,6 +309,30 @@ gitness scion sparse off           # tout le projet
 
 Le client Rust a la même chose : `scion checkout main shop --sparse web/app`, puis `scion sparse add` et `scion sparse remove`. Il ne prend pas les fichiers des dossiers au-dessus.
 
+### Ne télécharger les fichiers qu'une fois
+
+Depuis la version 1.12.8, `gitness scion` garde sur votre machine les fichiers qu'il a reçus, pour toutes vos copies de travail. Le clone suivant, celui d'un agent ou d'un job par exemple, ne demande au serveur que la branche et les fichiers qui ont changé. Si plusieurs clones commencent ensemble, un seul télécharge et les autres l'attendent.
+
+Nous avons cloné les sources de Go (15 575 fichiers), avec un serveur à 10 ms (simulé) et tout sur le même ordinateur :
+
+| | Envoyé par le serveur | Processeur du serveur | Temps |
+|---|---|---|---|
+| 1 clone, sans le cache | 45,9 Mo | 0,34 s | 1,1 s |
+| 1 clone, le premier avec le cache | 45,9 Mo | 0,34 s | 1,1 s |
+| 1 clone, les suivants | moins de 0,1 Mo | 0,01 s au plus | 0,8 s |
+| 8 clones à la fois, sans le cache | 366,8 Mo | 3,7 s | 6,2 s |
+| 8 clones à la fois, cache vide | 46,2 Mo | 0,55 s | 7,1 s |
+| 8 clones à la fois, cache rempli | moins de 0,1 Mo | 0,03 s | 5,6 s |
+
+Ce sont surtout le serveur et le réseau qui y gagnent : ici, l'essentiel du temps passe à écrire les copies de travail.
+
+Il n'y a rien à lancer ni à configurer. Deux [réglages](./cli.md#les-réglages-du-cache) changent sa place et sa taille, 2 Go par défaut : au-delà, ce qui a servi il y a le plus longtemps s'en va.
+
+* Les branches ne sont jamais gardées : vous avez toujours la dernière version, et le serveur vérifie vos droits à chaque fois.
+* Chaque fichier est vérifié avec son identifiant quand il sort du cache. Un cache perdu ou abîmé est simplement retéléchargé : vous pouvez le supprimer à tout moment.
+* Seul votre utilisateur peut le lire. Il garde les fichiers même si vous perdez l'accès au projet, comme une copie de travail.
+* Dans un job de CI qui tourne dans un conteneur, le cache est perdu avec lui : mettez-le dans un volume, avec `GITNESS_SCION_LOCAL_CACHE_PATH`. Tous les jobs qui ont ce volume peuvent alors lire ce qu'il contient : ne le partagez pas entre des projets qui n'ont pas les mêmes membres.
+
 ### Envoyer un changement
 
 ```shell
@@ -474,6 +498,27 @@ SCION_SERVICE_SECRET=glpat-... scion login --service team/shop
 ```
 
 Une session vaut pour un projet, avec vos droits dessus. Les copies de travail des deux clients ne sont pas interchangeables, mais elles peuvent suivre le même projet.
+
+### Son cache sur une machine
+
+Ce client n'a pas le cache de `gitness scion`, mais le même projet fournit `scion-daemon` : un programme qui tourne sur une machine, et répond à la place du serveur ce qu'il a déjà. Il fonctionne avec Gitness. Après un premier checkout, les suivants n'ont reçu aucun fichier du serveur.
+
+```toml
+# scion-daemon.toml
+socket = "/run/scion/shop.sock"
+upstream = "https://gitness.example.com"
+cache_dir = "/var/cache/scion/shop"
+```
+
+```shell
+scion-daemon --config scion-daemon.toml
+SCION_ENDPOINT=unix:///run/scion/shop.sock scion checkout main shop
+```
+
+:::warning
+* **Lancez-en un par projet**, avec sa propre socket et son propre dossier. Il a été fait pour des serveurs qui n'ont qu'un dépôt : avec deux projets, il prend le `main` de l'un pour le `main` de l'autre.
+* **Mettez d'abord Gitness à jour en 1.12.8.** Avec une version plus ancienne, le daemon peut donner un fichier à un utilisateur qui n'a pas accès à son projet, s'il en connaît l'identifiant.
+:::
 
 ## Avec git
 
@@ -681,7 +726,7 @@ Ce qui ne change pas : PostgreSQL a les changements dans les deux cas, jusqu'à 
 * **Les lectures** non, pas avec un seul ordinateur : 8 clients à la fois ont obtenu 8 copies en 15,4 à 17,5 s, soit environ 42 000 par jour. Il faudrait à peu près 600 ordinateurs comme celui-ci, si PostgreSQL suit, et nous n'avons pas essayé plus de deux instances.
 * **Les projets ne sont pas comparables.** Compressé, Linux fait moins de 0,5 Go. La copie de travail d'Anthropic fait plus de 25 Go, et son historique presque 100 Go. Des copies de cette taille demanderaient environ 60 fois plus.
 
-Anthropic n'envoie pas non plus des copies complètes à tout le monde : ses jobs ne prennent que les dossiers utiles, et un cache sur chaque machine et dans chaque région répond à plus de 99 % des demandes. Gitness sait [n'envoyer que certains dossiers](#ne-récupérer-que-certains-dossiers), mais n'a pas de tels caches, et rien ici n'a été mesuré avec un historique.
+Anthropic n'envoie pas non plus des copies complètes à tout le monde : ses jobs ne prennent que les dossiers utiles, et un cache sur chaque machine et dans chaque région répond à plus de 99 % des demandes. Gitness sait [n'envoyer que certains dossiers](#ne-récupérer-que-certains-dossiers), et a [un cache sur chaque machine](#ne-télécharger-les-fichiers-quune-fois) depuis la version 1.12.8. Les chiffres ci-dessus sont sans lui. S'il répondait à 99 % des lectures, le serveur aurait cent fois moins à envoyer, mais c'est un calcul : cela dépend de la durée de vie des machines, et nous ne l'avons pas mesuré avec beaucoup d'entre elles. Gitness n'a pas de cache pour une région, et rien ici n'a été mesuré avec un historique.
 
 ### Ce que ça ne dit pas
 

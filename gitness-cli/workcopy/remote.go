@@ -43,6 +43,8 @@ type Remote struct {
 	write   pb.WriteServiceClient
 	// answered is set once the server has accepted a call.
 	answered atomic.Bool
+	// Cache has the objects which this machine already received. Nil: none.
+	Cache *Cache
 }
 
 // SessionOver reports an error of a session which the server doesn't know anymore, before it did anything:
@@ -222,7 +224,12 @@ func Dial(endpoint, token string) (*Remote, error) {
 }
 
 // Close ends the connection.
-func (r *Remote) Close() { _ = r.conn.Close() }
+func (r *Remote) Close() {
+	if r.Cache != nil {
+		r.Cache.close()
+	}
+	_ = r.conn.Close()
+}
 
 // Login changes the name and the secret of a service for a session, on a server which isn't gitness.
 func (r *Remote) Login(ctx context.Context, name, secret string) (token string, expires time.Time, err error) {
@@ -242,7 +249,8 @@ func (r *Remote) Resolve(ctx context.Context, revision string) (scion.ID, error)
 	return scion.ParseID(out.Changeset)
 }
 
-// Objects reads objects, each checked against its id, and gives them one by one, in any order.
+// Objects reads objects, from the cache of this machine then from the server, each checked against its id. It
+// gives them one by one, in any order.
 func (r *Remote) Objects(ctx context.Context, ids []scion.ID, each func(scion.ID, []byte) error) error {
 	unzip, err := zstd.NewReader(nil, zstd.WithDecoderMaxMemory(2*scion.MaxBlob))
 	if err != nil {
@@ -255,6 +263,19 @@ func (r *Remote) Objects(ctx context.Context, ids []scion.ID, each func(scion.ID
 		seen[id] = true
 		return had
 	})
+	if r.Cache != nil {
+		if ids, err = r.Cache.read(ctx, ids, unzip, each); err != nil || len(ids) == 0 {
+			return err
+		}
+		if len(ids) >= together {
+			done := r.Cache.first(ctx, ids)
+			defer done()
+			if ids, err = r.Cache.read(ctx, ids, unzip, each); err != nil || len(ids) == 0 {
+				return err
+			}
+			defer r.Cache.publish() // before the next client
+		}
+	}
 	var mu sync.Mutex
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(streams)
@@ -303,6 +324,7 @@ func (r *Remote) some(ctx context.Context, ids []scion.ID, unzip *zstd.Decoder, 
 			continue
 		}
 		data := open[id]
+		sent := data
 		delete(open, id)
 		if c.Encoding == pb.Encoding_ZSTD {
 			if data, err = unzip.DecodeAll(data, nil); err != nil {
@@ -311,6 +333,9 @@ func (r *Remote) some(ctx context.Context, ids []scion.ID, unzip *zstd.Decoder, 
 		}
 		if scion.HashID(id.Kind(), data) != id {
 			return fmt.Errorf("the object %s is damaged", id.Short())
+		}
+		if r.Cache != nil {
+			r.Cache.keep(id, data, sent, c.Encoding == pb.Encoding_ZSTD)
 		}
 		count++
 		if err := each(id, data); err != nil {

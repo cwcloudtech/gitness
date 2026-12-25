@@ -12,6 +12,7 @@ import (
 // Keys is the settings that `gitness configure set` takes.
 var Keys = []string{
 	"url", "token", "format", "project",
+	"scion_local_cache_path", "scion_local_cache_mb",
 	"default_ai_provider", "default_ai_model", "cli_ai_api_key",
 	"openai_base_url", "openai_api_key", "openrouter_base_url", "openrouter_api_key", "anthropic_base_url", "anthropic_api_key",
 	"gemini_base_url", "gemini_api_key", "deepseek_base_url", "deepseek_api_key", "mistral_base_url", "mistral_api_key",

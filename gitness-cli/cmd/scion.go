@@ -7,7 +7,9 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +89,27 @@ func onCopy(online bool, run func(cmd *cobra.Command, c *workcopy.Copy, args []s
 	}
 }
 
+// dialScion connects to a server, with the cache of this machine.
+func dialScion(endpoint, token string) (*workcopy.Remote, error) {
+	r, err := workcopy.Dial(endpoint, token)
+	if err != nil {
+		return nil, err
+	}
+	size, err := strconv.ParseInt(config.Get("scion_local_cache_mb", "2048"), 10, 64)
+	if err != nil || size < 0 || size > 1<<30 {
+		r.Close()
+		return nil, errors.New("scion_local_cache_mb is a number of megabytes: 0 for no cache")
+	}
+	dir := config.Get("scion_local_cache_path", "")
+	if dir == "" {
+		if user, err := os.UserCacheDir(); err == nil {
+			dir = filepath.Join(user, "gitness", "scion")
+		}
+	}
+	r.Cache = workcopy.OpenCache(dir, size<<20)
+	return r, nil
+}
+
 func connect(ctx context.Context, c *workcopy.Copy) error {
 	token := os.Getenv("SCION_TOKEN")
 	if token == "" {
@@ -102,7 +125,7 @@ func connect(ctx context.Context, c *workcopy.Copy) error {
 		}
 		token = c.Token
 	}
-	r, err := workcopy.Dial(c.Endpoint, token)
+	r, err := dialScion(c.Endpoint, token)
 	c.Remote = r
 	return err
 }
@@ -180,7 +203,7 @@ func scionClone(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	r, err := workcopy.Dial(endpoint, token)
+	r, err := dialScion(endpoint, token)
 	if err != nil {
 		return err
 	}

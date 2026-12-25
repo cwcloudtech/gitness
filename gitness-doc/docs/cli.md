@@ -108,6 +108,17 @@ gitness admin appearance update --theme blue --logo-file logo.svg --custom-css-f
 gitness admin metrics ls --search http --label status=500
 ```
 
+### Settings of the cache
+
+`gitness scion` [downloads the files of the scion projects only once](./scion.md#download-the-files-only-once) for each machine:
+
+| Setting | Default | |
+| --- | --- | --- |
+| `scion_local_cache_mb` | `2048` | The size of the cache, in megabytes. `0`: no cache |
+| `scion_local_cache_path` | the folder of the caches of your user, then `gitness/scion` | `~/Library/Caches` on macOS, `~/.cache` on Linux, `%LocalAppData%` on Windows |
+
+As the others, they go in the environment (`GITNESS_SCION_LOCAL_CACHE_MB`) or in `gitness configure set`.
+
 ## AI
 
 ```shell
