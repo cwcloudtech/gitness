@@ -17,7 +17,7 @@ It's the REST API of GitLab, version 4: same routes, same parameters, same answe
 curl -H "Private-Token: <token>" https://git.example.com/api/v4/projects
 ```
 
-The documentation of all the routes, with their payloads, is at `/api-docs`, and the OpenAPI document at `/openapi.json`. On the port of the API itself, the documentation is at `/`.
+The documentation of all the routes, with their payloads, is at `/api-docs`, and the OpenAPI document at `/openapi.json`. This site has the [ones of gitness.cwcloud.tech](./rest-api.mdx). On the port of the API itself, the documentation is at `/`.
 
 | Credential | Header |
 |---|---|

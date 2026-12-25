@@ -1,0 +1,43 @@
+---
+title: "Référence de l'API RESTful : chaque route, ses paramètres et ses réponses"
+sidebar_label: "RESTful API"
+description: "La référence de l'API RESTful de gitness, faite à partir de son document OpenAPI : chaque route, ses paramètres, ses contenus et ses réponses."
+hide_table_of_contents: true
+tags:
+  - gitness
+  - API
+---
+
+import OpenApi from '@site/src/components/OpenApi';
+
+# API RESTful
+
+Toutes les routes de l'API de [gitness.cwcloud.tech](https://gitness.cwcloud.tech), à partir de son document OpenAPI (en anglais). Votre instance a la même page sur `/api-docs`, pour sa propre version.
+
+[API et webhooks](./api.md) explique comment s'authentifier et comment recevoir des événements.
+
+<OpenApi
+  unavailable="L'adresse de l'API n'est pas configurée sur ce site."
+  labels={{
+    loading: "Chargement de la documentation de l'API…",
+    failure: "La documentation de l'API n'a pas pu être lue :",
+    search: 'Filtrer par section ou par route',
+    none: "Aucune route n'a ces mots.",
+    endpoints: 'Routes :',
+    document: 'Document OpenAPI',
+    parameters: 'Paramètres',
+    body: 'Corps',
+    responses: 'Réponses',
+    example: 'Exemple',
+    copy: 'Copier',
+    copied: 'Copié',
+    link: 'Lien vers cette route',
+    required: 'obligatoire',
+    nullable: 'peut être null',
+    deprecated: 'obsolète',
+    fields: 'Champs',
+    values: 'Valeurs :',
+    default: 'Par défaut :',
+    such: 'Exemple :',
+  }}
+/>

@@ -591,3 +591,17 @@ html[data-theme='dark'] .cwc-cookies-button { color: #18171d; }
 .bench-scale svg .scale-git circle { fill: #89888d; }
 .bench-scale svg .scale-ours polyline { stroke: #fc6d26; }
 .bench-scale svg .scale-ours circle { fill: #fc6d26; }
+
+/* ------------------------------------------------------------------ */
+/* The documentation of the API (src/components/OpenApi)              */
+/* ------------------------------------------------------------------ */
+openapi-doc {
+  --openapi-accent: var(--ifm-color-primary);
+  --openapi-muted: var(--cwc-muted);
+  --openapi-border: var(--cwc-border);
+  --openapi-soft: var(--cwc-soft);
+  --openapi-background: #fff;
+  --openapi-mono: var(--ifm-font-family-monospace);
+  --openapi-top: var(--ifm-navbar-height);
+}
+[data-theme='dark'] openapi-doc { --openapi-background: var(--ifm-background-color); }

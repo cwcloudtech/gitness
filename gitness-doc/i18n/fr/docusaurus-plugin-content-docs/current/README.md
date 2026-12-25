@@ -35,6 +35,7 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 * [Runners](./runners.md) : docker, shell, Kubernetes et les autres
 * [Ligne de commande](./cli.md)
 * [API et webhooks](./api.md)
+* [RESTful API](./rest-api.mdx)
 * [Assistant IA et serveur MCP](./ai.md)
 * [Skills des agents IA](./skills.md)
 * [Recherche et raccourcis clavier](./shortcuts.md)

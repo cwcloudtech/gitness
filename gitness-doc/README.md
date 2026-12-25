@@ -16,6 +16,7 @@ pnpm build               # both, in build/
 | Variable | Default | |
 |---|---|---|
 | `GITNESS_DOC_URL` | `http://localhost:3001` | Public address, for the search engines and the previews of links |
+| `GITNESS_OPENAPI_URL` | `https://gitness.cwcloud.tech/openapi.json` | OpenAPI document of the page *RESTful API*. The browser reads it: its server must allow the address of the site (CORS), which gitness does |
 | `CWCLOUD_API_URL` | `https://api.cwcloud.tech` | API of [CWCloud](https://www.cwcloud.tech), which receives the contact form (`contactreq`) |
 | `CWCLOUD_CONTACT_FORM_ID` | | Id of the form. Without it, the page says that the form isn't configured |
 

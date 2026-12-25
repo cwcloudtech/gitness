@@ -15,6 +15,7 @@ FROM nginx:${NGINX_IMAGE_TAG} AS doc
 ARG VERSION=local
 ARG REVISION=unknown
 ENV GITNESS_DOC_URL=http://localhost:3001 \
+    GITNESS_OPENAPI_URL=https://gitness.cwcloud.tech/openapi.json \
     CWCLOUD_API_URL=https://api.cwcloud.tech \
     CWCLOUD_CONTACT_FORM_ID=
 COPY --from=build /app/build /usr/share/nginx/html
