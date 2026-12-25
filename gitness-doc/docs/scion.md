@@ -243,6 +243,12 @@ curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
 With several instances which don't share a disk, move the repositories which are still on a disk **before** you start the second instance: only the one which has the disk can move them.
 :::
 
+#### The copy on the disk
+
+An instance keeps on its own disk what it has read from a bucket, to not ask for it again: up to 2 GB, then what was used the longest ago leaves. It's only a copy. It can be lost or deleted at any time, a damaged part is read again from the bucket, and the rights are always checked in the database.
+
+[Its place and its size](./configuration.md#scion) can be changed. Give it as much as the packs of the projects which are often read, and check that the disk has the room: in Kubernetes, it counts in the ephemeral storage of the pod. What a deleted project had there leaves with time, as the rest.
+
 ### Scale out, without any state
 
 The speed of the agents isn't the only gain. With its scion projects in a bucket, `gitness-api` is **really stateless**, and scales out as any other web service:
@@ -588,7 +594,34 @@ Three runs, two for the file of 1 MB.
 
 So a SeaweedFS or a MinIO **on the same machine as Gitness brings nothing**: it's one more program, which writes on the same disk. It's useful when there are several machines, and it must then be on its own ones.
 
-These figures come from one computer. With a bucket further away, the reads take longer, and so do the changes which go straight to a pack. The gain of several machines wasn't measured.
+#### With a bucket further away
+
+A real bucket is rarely on the same computer. Here a small program holds everything back between Gitness and SeaweedFS, as a network with a round trip of 10 ms and 1 Gbit/s for each connection would. Since version 1.12.5, an instance keeps [a copy of what it reads](#the-copy-on-the-disk), and opens the compressed files with less work:
+
+<ScionBench of="far" />
+
+<details>
+<summary>All the figures</summary>
+
+| Read all the files, bucket 10 ms away | 1.12.4 | 1.12.5 |
+|---|---|---|
+| One client, with an empty copy | 13.4 to 16 s | 8.6 to 13.1 s |
+| One client, the next times | 12.8 to 13.9 s | 6.8 to 8.4 s |
+| 8 clients at once, median for each | 42 to 51 s | 30 to 39 s |
+
+| Read all the files, packs on the disk | 1.12.4 | 1.12.5 |
+|---|---|---|
+| One client | 6.7 to 7.3 s | 6 to 8.4 s |
+| One client, time of the processors | 18.1 to 20 s | 13.3 to 17.7 s |
+| 8 clients at once, median for each | 28 to 43 s | 25 to 30 s |
+
+Two to five runs, one version after the other.
+
+</details>
+
+Once the copy is there, a far bucket is about as fast to read as the disk. What limits then is the processor, which opens and checks 97,314 files: from the disk, one client hardly sees a difference with 1.12.4.
+
+All this comes from one computer, and the distance is simulated. The changes which go straight to a pack still wait for the bucket. The gain of several machines wasn't measured.
 
 ### What the storage costs
 
@@ -602,7 +635,7 @@ The public prices of AWS in Paris, in December 2026 without taxes, for 100 GB of
 | Shared disk, for several machines (EFS Standard) | $0.33 per GB, plus $0.03 per GB read and $0.07 per GB written | $33, plus the traffic |
 | Bucket (S3 Standard) | $0.024 per GB, $0.0053 for 1,000 writes, $0.42 for a million reads | $2.40, plus the requests |
 
-The requests weigh little: the small changes wait in PostgreSQL and leave together in a pack, at most every ten minutes. Even 10,000 writes a month are 5 cents. The reads of what an instance doesn't have in memory go to the bucket.
+The requests weigh little: the small changes wait in PostgreSQL and leave together in a pack, at most every ten minutes. Even 10,000 writes a month are 5 cents. Only the reads of what an instance has neither in memory nor [on its disk](#the-copy-on-the-disk) go to the bucket.
 
 The packs are compressed: the 1.7 GB of Linux take 288 MB.
 

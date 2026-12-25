@@ -115,6 +115,8 @@ For the [scion projects](./scion.md), which work with a scion client, or with gi
 |---|---|---|
 | `GITNESS_SCION_URL` | scheme and host of `GITNESS_EXTERNAL_URL` | The address of the scion clients: `https://` and a host, without a path |
 | `GITNESS_SCION_S3_ALLOW_PRIVATE_NETWORK` | `true` | `false`: the [buckets which the owners give](./scion.md#storage-in-a-bucket) can't have a private address. To set when the owners aren't people you trust |
+| `GITNESS_SCION_CACHE_PATH` | `gitness-scion-cache` in the temporary directory | Where an instance [keeps what it has read from the buckets](./scion.md#the-copy-on-the-disk). Each instance needs its own directory |
+| `GITNESS_SCION_CACHE_MB` | `2048` | The most it keeps there, in MB. `0`: nothing |
 
 The clients speak gRPC over HTTPS. A reverse proxy in front of Gitness must send them with HTTP/2, which nginx does with `grpc_pass`:
 

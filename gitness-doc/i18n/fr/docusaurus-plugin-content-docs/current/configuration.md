@@ -115,6 +115,8 @@ Pour les [projets scion](./scion.md), qui se travaillent avec un client scion, o
 |---|---|---|
 | `GITNESS_SCION_URL` | protocole et hôte de `GITNESS_EXTERNAL_URL` | L'adresse des clients scion : `https://` et un hôte, sans chemin |
 | `GITNESS_SCION_S3_ALLOW_PRIVATE_NETWORK` | `true` | `false` : les [buckets donnés par les propriétaires](./scion.md#le-stockage-dans-un-bucket) ne peuvent pas avoir une adresse privée. À mettre quand les propriétaires ne sont pas des personnes de confiance |
+| `GITNESS_SCION_CACHE_PATH` | `gitness-scion-cache` dans le dossier temporaire | Où une instance [garde ce qu'elle a lu dans les buckets](./scion.md#la-copie-sur-le-disque). Il faut un dossier par instance |
+| `GITNESS_SCION_CACHE_MB` | `2048` | Le maximum qu'elle y garde, en Mo. `0` : rien |
 
 Les clients parlent gRPC sur HTTPS. Un reverse proxy placé devant Gitness doit leur garder HTTP/2, ce que nginx fait avec `grpc_pass` :
 

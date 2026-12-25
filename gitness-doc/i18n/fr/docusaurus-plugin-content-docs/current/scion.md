@@ -243,6 +243,12 @@ curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
 Avec plusieurs instances qui ne partagent pas de disque, déplacez les dépôts qui sont encore sur un disque **avant** de démarrer la deuxième instance : seule celle qui a le disque peut les déplacer.
 :::
 
+#### La copie sur le disque
+
+Une instance garde sur son propre disque ce qu'elle a lu dans un bucket, pour ne pas le redemander : jusqu'à 2 Go, puis ce qui a servi il y a le plus longtemps s'en va. Ce n'est qu'une copie. Elle peut être perdue ou supprimée à tout moment, une partie abîmée est relue dans le bucket, et les droits sont toujours vérifiés dans la base de données.
+
+[Sa place et sa taille](./configuration.md#scion) se changent. Donnez-lui autant que les packs des projets souvent lus, et vérifiez que le disque a la place : dans Kubernetes, elle compte dans le stockage éphémère du pod. Ce qu'un projet supprimé y avait s'en va avec le temps, comme le reste.
+
 ### Passer à l'échelle, sans aucun état
 
 La vitesse des agents n'est pas le seul gain. Avec ses projets scion dans un bucket, `gitness-api` est **pour de vrai stateless**, et se multiplie horizontalement comme n'importe quel autre service web :
@@ -588,7 +594,34 @@ Trois mesures, deux pour le fichier de 1 Mo.
 
 Un SeaweedFS ou un MinIO **sur la même machine que Gitness n'apporte donc rien** : c'est un programme de plus, qui écrit sur le même disque. Il est utile quand il y a plusieurs machines, et il doit alors être sur les siennes.
 
-Ces chiffres viennent d'un seul ordinateur. Avec un bucket plus loin, les lectures prennent plus de temps, comme les changements qui vont directement dans un pack. Le gain de plusieurs machines n'a pas été mesuré.
+#### Avec un bucket plus loin
+
+Un vrai bucket est rarement sur le même ordinateur. Ici, un petit programme retient tout ce qui passe entre Gitness et SeaweedFS, comme le ferait un réseau avec un aller-retour de 10 ms et 1 Gbit/s par connexion. Depuis la version 1.12.5, une instance garde [une copie de ce qu'elle lit](#la-copie-sur-le-disque), et ouvre les fichiers compressés avec moins de travail :
+
+<ScionBench of="far" />
+
+<details>
+<summary>Tous les chiffres</summary>
+
+| Lire tous les fichiers, bucket à 10 ms | 1.12.4 | 1.12.5 |
+|---|---|---|
+| Un client, avec une copie vide | 13,4 à 16 s | 8,6 à 13,1 s |
+| Un client, les fois suivantes | 12,8 à 13,9 s | 6,8 à 8,4 s |
+| 8 clients à la fois, médiane pour chacun | 42 à 51 s | 30 à 39 s |
+
+| Lire tous les fichiers, packs sur le disque | 1.12.4 | 1.12.5 |
+|---|---|---|
+| Un client | 6,7 à 7,3 s | 6 à 8,4 s |
+| Un client, temps des processeurs | 18,1 à 20 s | 13,3 à 17,7 s |
+| 8 clients à la fois, médiane pour chacun | 28 à 43 s | 25 à 30 s |
+
+Deux à cinq mesures, en alternant les versions.
+
+</details>
+
+Une fois la copie faite, un bucket lointain se lit à peu près aussi vite que le disque. C'est alors le processeur qui limite, car il ouvre et vérifie 97 314 fichiers : depuis le disque, un client seul ne voit presque pas de différence avec la 1.12.4.
+
+Tout ceci vient d'un seul ordinateur, et la distance est simulée. Les changements qui vont directement dans un pack attendent toujours le bucket. Le gain de plusieurs machines n'a pas été mesuré.
 
 ### Ce que coûte le stockage
 
@@ -602,7 +635,7 @@ Les prix publics d'AWS à Paris, en décembre 2026 et hors taxes, pour 100 Go de
 | Disque partagé, pour plusieurs machines (EFS Standard) | 0,33 $ par Go, plus 0,03 $ par Go lu et 0,07 $ par Go écrit | 33 $, plus le trafic |
 | Bucket (S3 Standard) | 0,024 $ par Go, 0,0053 $ les 1 000 écritures, 0,42 $ le million de lectures | 2,40 $, plus les requêtes |
 
-Les requêtes pèsent peu : les petits changements attendent dans PostgreSQL et partent ensemble dans un pack, au plus toutes les dix minutes. Même 10 000 écritures par mois font 5 centimes. Les lectures de ce qu'une instance n'a pas en mémoire vont au bucket.
+Les requêtes pèsent peu : les petits changements attendent dans PostgreSQL et partent ensemble dans un pack, au plus toutes les dix minutes. Même 10 000 écritures par mois font 5 centimes. Seules les lectures de ce qu'une instance n'a ni en mémoire ni [sur son disque](#la-copie-sur-le-disque) vont au bucket.
 
 Les packs sont compressés : les 1,7 Go de Linux prennent 288 Mo.
 
