@@ -12,13 +12,13 @@ export CI_SCAN_SEVERITY="${CI_SCAN_SEVERITY:-CRITICAL}"
 echo "VERSION=${VERSION}" > .env.ci
 echo "VERSION_SHA=${VERSION_SHA}" >> .env.ci
 
-#? What each image is made of
+#? What each image is made of. VERSION is written in all of them: a new version builds them again
 sources_of() {
   case "${1}" in
-    api) echo "gitness-api gitness-db/migrations Dockerfile" ;;
-    ui) echo "gitness-ui .docker Dockerfile" ;;
-    runner) echo "gitness-runner" ;;
-    doc) echo "gitness-doc" ;;
+    api) echo "gitness-api gitness-db/migrations Dockerfile VERSION" ;;
+    ui) echo "gitness-ui .docker Dockerfile VERSION" ;;
+    runner) echo "gitness-runner VERSION" ;;
+    doc) echo "gitness-doc VERSION" ;;
     *) echo "❌ Unknown image: ${1}" >&2; return 1 ;;
   esac
 }

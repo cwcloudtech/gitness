@@ -2,7 +2,7 @@
 
 #? deliver.sh {api|ui|runner|doc}: builds, pushes and scans an image, when what it's made of
 #? has changed since the last one that was delivered (its revision is one of its labels).
-#? Otherwise the last image gets the tag of the version: the bump rules write it for every image.
+#? A new version is a change: the image tells its own. Otherwise the last image keeps the tag of the version.
 #? FORCE_DELIVER=true builds it anyway.
 
 set -e
