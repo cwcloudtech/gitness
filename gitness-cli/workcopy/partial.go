@@ -48,7 +48,7 @@ func (c *Copy) only(ctx context.Context, root scion.ID, paths []string) (map[str
 	if len(paths) == 0 {
 		return out, nil
 	}
-	l, err := c.Remote.Files(ctx, root, paths)
+	l, err := c.Remote.Files(ctx, root, paths, trees(c.Files))
 	for _, p := range paths {
 		if i, ok := l[p]; ok {
 			out[p] = known(i)

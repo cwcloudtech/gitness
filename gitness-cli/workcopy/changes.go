@@ -100,7 +100,7 @@ func (c *Copy) tree(ctx context.Context, id scion.ID) (map[string]file, error) {
 	if err != nil {
 		return nil, err
 	}
-	l, err := c.Remote.Files(ctx, s.Root, c.Folders)
+	l, err := c.Remote.Files(ctx, s.Root, c.Folders, trees(c.Files))
 	out := map[string]file{}
 	for p, i := range l {
 		out[p] = known(i)

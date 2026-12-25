@@ -14,8 +14,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -23,6 +25,7 @@ import (
 	pb "gitness-cli/scion/scionpb"
 
 	"github.com/klauspost/compress/zstd"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials"
@@ -239,61 +242,83 @@ func (r *Remote) Resolve(ctx context.Context, revision string) (scion.ID, error)
 	return scion.ParseID(out.Changeset)
 }
 
-// Objects reads objects, each checked against its id, and gives them one by one.
+// Objects reads objects, each checked against its id, and gives them one by one, in any order.
 func (r *Remote) Objects(ctx context.Context, ids []scion.ID, each func(scion.ID, []byte) error) error {
 	unzip, err := zstd.NewReader(nil, zstd.WithDecoderMaxMemory(2*scion.MaxBlob))
 	if err != nil {
 		return err
 	}
 	defer unzip.Close()
-	slices.SortFunc(ids, func(a, b scion.ID) int { return slices.Compare(a[:], b[:]) })
-	for part := range slices.Chunk(slices.Compact(ids), 1000) {
-		in := &pb.GetObjectsRequest{}
-		for _, id := range part {
-			in.Ids = append(in.Ids, id[:])
+	seen := make(map[scion.ID]bool, len(ids))
+	ids = slices.DeleteFunc(slices.Clone(ids), func(id scion.ID) bool {
+		had := seen[id]
+		seen[id] = true
+		return had
+	})
+	var mu sync.Mutex
+	g, ctx := errgroup.WithContext(ctx)
+	g.SetLimit(streams)
+	for part := range slices.Chunk(ids, 1000) {
+		g.Go(func() error {
+			return r.some(ctx, part, unzip, func(id scion.ID, data []byte) error {
+				mu.Lock()
+				defer mu.Unlock()
+				return each(id, data)
+			})
+		})
+	}
+	return g.Wait()
+}
+
+// streams is how many parts of the files come at the same time.
+const streams = 4
+
+func (r *Remote) some(ctx context.Context, ids []scion.ID, unzip *zstd.Decoder, each func(scion.ID, []byte) error) error {
+	in := &pb.GetObjectsRequest{}
+	for _, id := range ids {
+		in.Ids = append(in.Ids, id[:])
+	}
+	s, err := r.objects.GetObjects(ctx, in)
+	if err != nil {
+		return err
+	}
+	open, count := map[scion.ID][]byte{}, 0
+	for {
+		c, err := s.Recv()
+		if errors.Is(err, io.EOF) {
+			break
 		}
-		s, err := r.objects.GetObjects(ctx, in)
 		if err != nil {
 			return err
 		}
-		open, count := map[scion.ID][]byte{}, 0
-		for {
-			c, err := s.Recv()
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if err != nil {
-				return err
-			}
-			id, err := scion.ParseID(c.Id)
-			if err != nil {
-				return err
-			}
-			if c.Status != pb.ItemStatus_OK {
-				return fmt.Errorf("the server doesn't give the object %s: %s", id.Short(), strings.ToLower(c.Status.String()))
-			}
-			open[id] = append(open[id], c.Data...)
-			if !c.Final {
-				continue
-			}
-			data := open[id]
-			delete(open, id)
-			if c.Encoding == pb.Encoding_ZSTD {
-				if data, err = unzip.DecodeAll(data, nil); err != nil {
-					return err
-				}
-			}
-			if scion.HashID(id.Kind(), data) != id {
-				return fmt.Errorf("the object %s is damaged", id.Short())
-			}
-			count++
-			if err := each(id, data); err != nil {
+		id, err := scion.ParseID(c.Id)
+		if err != nil {
+			return err
+		}
+		if c.Status != pb.ItemStatus_OK {
+			return fmt.Errorf("the server doesn't give the object %s: %s", id.Short(), strings.ToLower(c.Status.String()))
+		}
+		open[id] = append(open[id], c.Data...)
+		if !c.Final {
+			continue
+		}
+		data := open[id]
+		delete(open, id)
+		if c.Encoding == pb.Encoding_ZSTD {
+			if data, err = unzip.DecodeAll(data, nil); err != nil {
 				return err
 			}
 		}
-		if count != len(part) {
-			return errors.New("the server didn't send every object")
+		if scion.HashID(id.Kind(), data) != id {
+			return fmt.Errorf("the object %s is damaged", id.Short())
 		}
+		count++
+		if err := each(id, data); err != nil {
+			return err
+		}
+	}
+	if count != len(ids) {
+		return errors.New("the server didn't send every object")
 	}
 	return nil
 }
@@ -323,8 +348,8 @@ func (r *Remote) Changeset(ctx context.Context, id scion.ID) (*scion.Changeset, 
 }
 
 // Files lists the files of a tree, or the ones a working copy with only some folders has. The trees of
-// the others aren't read.
-func (r *Remote) Files(ctx context.Context, root scion.ID, folders []string) (map[string]scion.Info, error) {
+// the others aren't read, nor the ones which are here already.
+func (r *Remote) Files(ctx context.Context, root scion.ID, folders []string, here map[scion.ID]folder) (map[string]scion.Info, error) {
 	out := map[string]scion.Info{}
 	level := map[scion.ID][]string{root: {""}} // a same tree can be at several places
 	for len(level) > 0 {
@@ -334,6 +359,21 @@ func (r *Remote) Files(ctx context.Context, root scion.ID, folders []string) (ma
 				ids = append(ids, id)
 			}
 		}
+		// What the working copy has isn't asked again.
+		ids = slices.DeleteFunc(ids, func(id scion.ID) bool {
+			f, ok := here[id]
+			for _, dir := range level[id] {
+				if !ok {
+					break
+				}
+				f.each("", func(p string, i scion.Info) {
+					if opened(path.Dir(dir+p), folders) {
+						out[dir+p] = i
+					}
+				})
+			}
+			return ok
+		})
 		next := map[scion.ID][]string{}
 		if err := r.Objects(ctx, ids, func(id scion.ID, data []byte) error {
 			t, err := scion.DecodeTree(data)

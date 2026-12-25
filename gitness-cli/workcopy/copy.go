@@ -3,6 +3,7 @@ package workcopy
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +15,10 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"gitness-cli/scion"
 )
@@ -209,12 +213,17 @@ func (c *Copy) read(p string, m scion.Mode) ([]byte, error) {
 // look reads the state of a file, nil when it isn't there anymore.
 func (c *Copy) look(p string) (*file, error) {
 	i, err := c.root.Lstat(p)
-	if err != nil || i.IsDir() {
-		if err == nil || errors.Is(err, fs.ErrNotExist) || !c.under(p) {
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) || !c.under(p) {
 			return nil, nil
 		}
 		return nil, err
 	}
+	return c.seen(p, i)
+}
+
+// seen compares a file of the disk with what is known of it, and reads it when it may have changed.
+func (c *Copy) seen(p string, i fs.FileInfo) (*file, error) {
 	old, known := c.Files[p]
 	f := &file{Mode: scion.File, Time: i.ModTime().UnixNano()}
 	switch {
@@ -248,49 +257,87 @@ func (c *Copy) under(p string) bool {
 	return err == nil && i.IsDir()
 }
 
-// now lists the files of the working copy, without the ignored ones.
+// now lists the files of the working copy, without the ignored ones. Several directories are read at once.
 func (c *Copy) now() (map[string]file, error) {
-	out, rules := map[string]file{}, map[string][]rule{}
-	add := func(p string) error {
-		f, err := c.look(p)
-		if err == nil && f != nil {
-			out[p] = *f
-		}
-		return err
+	out := make(map[string]file, len(c.Files))
+	var mu sync.Mutex
+	add := func(l map[string]file) {
+		mu.Lock()
+		defer mu.Unlock()
+		maps.Copy(out, l)
 	}
-	err := fs.WalkDir(c.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+	g := crew()
+	var walk func(dir string, rules []rule) error
+	walk = func(dir string, rules []rule) error {
+		l, err := os.ReadDir(filepath.Join(c.Dir, filepath.FromSlash(dir)))
 		if err != nil {
 			return err
 		}
-		parent := rules[path.Dir(p)]
-		if d.IsDir() {
-			if p != "." && (safe(p) != nil || ignored(parent, p, true)) {
-				return fs.SkipDir
-			}
-			dir := strings.TrimPrefix(p, ".")
-			if p != "." {
-				dir = p
-			}
-			text, _ := c.root.ReadFile(path.Join(p, ".gitignore"))
-			rules[p] = append(slices.Clone(parent), ignore(dir, string(text))...)
-			return nil
+		if slices.ContainsFunc(l, func(e fs.DirEntry) bool { return e.Name() == ".gitignore" }) {
+			text, _ := c.root.ReadFile(path.Join(dir, ".gitignore"))
+			rules = append(slices.Clone(rules), ignore(dir, string(text))...)
 		}
-		if _, known := c.Files[p]; safe(p) != nil || !known && ignored(parent, p, false) {
-			return nil
+		found := make(map[string]file, len(l))
+		var inside []string
+		for _, e := range l {
+			p := path.Join(dir, e.Name())
+			if e.IsDir() {
+				if safe(p) == nil && !ignored(rules, p, true) {
+					inside = append(inside, p)
+				}
+				continue
+			}
+			if _, known := c.Files[p]; safe(p) != nil || !known && ignored(rules, p, false) {
+				continue
+			}
+			i, err := e.Info()
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			f, err := c.seen(p, i)
+			if err != nil {
+				return err
+			}
+			if f != nil {
+				found[p] = *f
+			}
 		}
-		return add(p)
-	})
-	if err != nil {
+		add(found)
+		for _, p := range inside {
+			// When everybody is busy, this one does it.
+			if work := func() error { return walk(p, rules) }; !g.TryGo(work) {
+				if err := work(); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := errors.Join(walk("", nil), g.Wait()); err != nil {
 		return nil, err
 	}
 	for p := range c.Files { // the known files of the ignored directories
 		if _, ok := out[p]; !ok {
-			if err := add(p); err != nil {
+			f, err := c.look(p)
+			if err != nil {
 				return nil, err
+			}
+			if f != nil {
+				out[p] = *f
 			}
 		}
 	}
 	return out, nil
+}
+
+// crew works on several files at once.
+func crew() *errgroup.Group {
+	var g errgroup.Group
+	g.SetLimit(max(4, runtime.GOMAXPROCS(0)))
+	return &g
 }
 
 func compare(old, now map[string]file) []Change {
@@ -411,8 +458,7 @@ func (c *Copy) put(p string, m scion.Mode, data []byte) error {
 			return err
 		}
 	}
-	tmp := Folder + "/file.new"
-	_ = c.root.Remove(tmp)
+	tmp := Folder + "/file-" + rand.Text()
 	if m == scion.Symlink {
 		if err := c.root.Symlink(filepath.FromSlash(string(data)), tmp); err != nil {
 			return err
@@ -423,10 +469,13 @@ func (c *Copy) put(p string, m scion.Mode, data []byte) error {
 			perm = 0o755
 		}
 		if err := c.root.WriteFile(tmp, data, perm); err != nil {
-			return err
+			return errors.Join(err, c.root.Remove(tmp))
 		}
 	}
-	return c.root.Rename(tmp, p)
+	if err := c.root.Rename(tmp, p); err != nil {
+		return errors.Join(err, c.root.Remove(tmp))
+	}
+	return nil
 }
 
 func (c *Copy) remove(p string) error {
@@ -453,7 +502,7 @@ func (c *Copy) place(ctx context.Context, to scion.ID, folders []string, must bo
 	if err != nil {
 		return 0, 0, err
 	}
-	files, err := c.Remote.Files(ctx, set.Root, folders)
+	files, err := c.Remote.Files(ctx, set.Root, folders, trees(c.Files))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -487,18 +536,26 @@ func (c *Copy) place(ctx context.Context, to scion.ID, folders []string, must bo
 		}
 		delete(c.Files, p)
 	}
-	if err := c.Remote.Objects(ctx, ids, func(id scion.ID, data []byte) error {
-		for _, p := range places[id] {
-			f := want[p]
-			if err := c.put(p, f.Mode, data); err != nil {
-				return err
+	var mu sync.Mutex
+	g := crew()
+	err = c.Remote.Objects(ctx, ids, func(id scion.ID, data []byte) error {
+		g.Go(func() error {
+			for _, p := range places[id] {
+				f := want[p]
+				if err := c.put(p, f.Mode, data); err != nil {
+					return err
+				}
+				c.stamp(p, &f)
+				mu.Lock()
+				written++
+				c.Files[p] = f
+				mu.Unlock()
 			}
-			written++
-			c.stamp(p, &f)
-			c.Files[p] = f
-		}
+			return nil
+		})
 		return nil
-	}); err != nil {
+	})
+	if err = errors.Join(err, g.Wait()); err != nil {
 		return 0, 0, errors.Join(err, c.Save())
 	}
 	c.Base, c.Folders = to.String(), folders
