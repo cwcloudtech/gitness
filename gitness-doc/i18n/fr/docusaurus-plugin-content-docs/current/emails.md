@@ -56,7 +56,7 @@ Après une migration, les niveaux, les abonnements et les adresses de notificati
 ## Comptes
 
 - **Mot de passe oublié** : le lien est sur la page de connexion. Il fonctionne une fois, pendant six heures, et ferme les autres sessions. Il n'est pas proposé quand la connexion par mot de passe est coupée.
-- **Confirmation de l'adresse** de ceux qui s'inscrivent : aucune, sous trois jours, ou avant la première connexion. C'est le réglage `email_confirmation_setting` de GitLab.
+- **Confirmation de l'adresse** de ceux qui s'inscrivent : aucune, sous trois jours, ou avant la première connexion. C'est le réglage `email_confirmation_setting` de GitLab. Les [rapporteurs externes](sign-in.md#sign-up) confirment toujours la leur avant la première connexion.
 - **Nouvel utilisateur** : un administrateur peut envoyer un lien pour choisir le mot de passe, au lieu d'en donner un.
 - **Changement d'adresse** : dans *Paramètres utilisateur > Profil*. La nouvelle adresse ne remplace l'ancienne qu'une fois ouvert le lien qui y est envoyé, et l'ancienne est prévenue.
 - **Alertes** : nouveau mot de passe, nouvelle clé SSH, nouveau jeton d'accès, nouveau membre d'un projet ou d'un groupe, compte à approuver.

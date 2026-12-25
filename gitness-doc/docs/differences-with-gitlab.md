@@ -66,6 +66,10 @@ GitLab only has git repositories. Gitness has them too, and adds a second type o
 
 The figures with git were measured on a git project of Gitness, not on a GitLab server. The refusals come from git itself, so they are the same on any server. [The tutorial](./scion.md) explains how to work with it.
 
+## More than GitLab: the external reporters {#external-reporters}
+
+GitLab opens the sign-up with all the rights, or as external users. Gitness adds the **external reporter**: anyone can register, confirm their address, then open issues on the public projects, and nothing else. An administrator can give them more rights later. [How to turn it on](./sign-in.md#sign-up).
+
 ## More than GitLab: the GitOps bump rules
 
 When a pipeline is all green, Gitness writes the version of the project in the repository of its deployment. GitLab has no setting for it: each project needs a job, a script and an image with git.

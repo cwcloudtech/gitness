@@ -18,7 +18,7 @@ Gitness n'a aucun fichier de configuration : tout est dans des variables d'envir
 | `GITNESS_DB_KEY_BASE` | aucun, **obligatoire** | Au moins 32 caractères. Elle chiffre les jetons et les variables de CI : `openssl rand -hex 64`, ou le `db_key_base` du GitLab que vous reprenez |
 | `GITNESS_ADMIN_USERNAME`, `GITNESS_ADMIN_EMAIL`, `GITNESS_ADMIN_PASSWORD` | aucun (`admin`, `admin@example.com`, `changeit` dans `.env.example`) | Un administrateur, créé au démarrage quand les trois sont définies et que ni le nom d'utilisateur ni l'adresse ne sont ceux d'un compte. Un compte existant ne change jamais : ni son mot de passe, ni ses droits. Au moins 8 caractères pour le mot de passe |
 | `GITNESS_ROOT_USERNAME`, `GITNESS_ROOT_EMAIL`, `GITNESS_ROOT_PASSWORD` | `root`, `admin@example.com`, tiré au sort et écrit dans les logs | Le premier administrateur, seulement s'il n'y en a toujours aucun |
-| `GITNESS_SIGNUP_ENABLED` | vide | `true` ou `false` permet ou non à n'importe qui de créer un compte. Vide : le réglage de l'administration |
+| `GITNESS_SIGNUP_ENABLED` | vide | `true` ou `false` permet ou non à n'importe qui de créer un compte. Vide : le réglage de l'administration, [avec le rôle des nouveaux comptes](sign-in.md#sign-up) |
 | `GITNESS_SESSION_TTL_HOURS` | `336` | Durée de vie d'une session |
 | `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Permet aux webhooks et à la [synchronisation](./synchronize.md) d'atteindre le réseau local |
 | `GITNESS_REGISTRY` | aucun | Adresse de votre registre de conteneurs, donnée aux jobs dans `CI_REGISTRY` |

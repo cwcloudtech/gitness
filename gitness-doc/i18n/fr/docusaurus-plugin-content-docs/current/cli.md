@@ -94,6 +94,8 @@ Ce qui demande un administrateur est à part, sous `gitness admin` : `user`, `to
 ```shell
 gitness admin user ls --blocked
 gitness admin user approve 12
+gitness admin user memberships 12
+gitness admin user update 12 --instance-role external_reporter
 gitness admin user reset-mfa 12
 gitness admin runner ls --all -o table
 gitness admin runner create --description shared --run-untagged

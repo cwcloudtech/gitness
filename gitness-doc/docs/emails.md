@@ -56,7 +56,7 @@ After a migration, GitLab's levels, subscriptions and notification addresses are
 ## Accounts
 
 - **Forgotten password**: the link is on the sign-in page. It works once, for six hours, and closes the other sessions. It isn't offered when the sign-in with a password is off.
-- **Confirmation of the address** of those who register: none, within three days, or before the first sign-in. It's GitLab's setting `email_confirmation_setting`.
+- **Confirmation of the address** of those who register: none, within three days, or before the first sign-in. It's GitLab's setting `email_confirmation_setting`. The [external reporters](sign-in.md#sign-up) always confirm theirs before the first sign-in.
 - **New user**: an administrator can send a link to choose the password, instead of giving one.
 - **Change of address**: in *User settings > Profile*. The new address only replaces the old one once the link sent to it is opened, and the old one is told.
 - **Notices**: new password, new SSH key, new access token, new member of a project or a group, account to approve.

@@ -10,6 +10,39 @@ tags:
 
 # Sign-in
 
+## Who can register {#sign-up}
+
+An administrator chooses it in *Admin area > Sign-up*:
+
+| Mode | What a new account can do |
+|---|---|
+| **Nobody** (default) | An administrator creates the accounts |
+| **External reporter** | Reads the public projects, opens issues and comments on them. Nothing else: no project, no fork, no group, no comment on the merge requests |
+| **External user** | GitLab's external user: doesn't see the internal projects |
+| **Regular user** | Creates projects and groups, and sees the internal projects |
+
+GitLab doesn't have the external reporter. It suits an instance which hosts open source projects: anyone can report a bug, and nobody can fill your server with repositories.
+
+- Every external reporter confirms their address by e-mail before the first sign-in. The sign-up stays closed until an [e-mail provider](emails.md) is set. The accounts added by an administrator don't have to confirm anything.
+- **Addresses of the regular users** is a regular expression, such as `@example\.com$`: these people register as regular users. In the external reporter mode, they confirm their address too.
+- **An administrator approves each new account** adds a second check, in every mode.
+- The accounts created by Google, GitHub or Keycloak get the same role.
+
+### Change a role later {#change-a-role}
+
+The page of a user, in *Admin area > Users*, has two parts:
+
+- **Role in the instance**: external reporter, external, regular or administrator.
+- **Roles in the groups and the projects**: add the user to a group or a project as a developer, a maintainer or any other role. There, this role wins: an external reporter who is a developer of a project pushes to it.
+
+```shell
+gitness admin settings update --signup-enabled --signup-role external_reporter
+gitness admin user update 12 --instance-role default
+gitness admin user memberships 12
+```
+
+The role is in Gitness's own tables, read before GitLab's settings: the schema of GitLab doesn't change. If you go back to GitLab, it finds these accounts as external users who can't create projects or groups.
+
 ## Two-factor authentication
 
 Each user turns it on in *User settings > Account and two-factor authentication*, with any application which gives TOTP codes. Recovery codes are shown once: keep them.

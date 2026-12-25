@@ -66,6 +66,10 @@ GitLab n'a que des dépôts git. Gitness les a aussi, et ajoute un deuxième typ
 
 Les chiffres avec git ont été mesurés sur un projet git de Gitness, pas sur un serveur GitLab. Les refus viennent de git lui-même : ils sont donc les mêmes sur n'importe quel serveur. [Le tutoriel](./scion.md) explique comment travailler avec.
 
+## Plus que GitLab : les rapporteurs externes {#external-reporters}
+
+GitLab ouvre l'inscription avec tous les droits, ou comme utilisateurs externes. Gitness ajoute le **rapporteur externe** : tout le monde peut s'inscrire, confirmer son adresse, puis ouvrir des tickets sur les projets publics, et rien d'autre. Un administrateur peut lui donner plus de droits ensuite. [Comment l'activer](./sign-in.md#sign-up).
+
 ## Plus que GitLab : les GitOps bump rules
 
 Quand une pipeline est toute verte, Gitness écrit la version du projet dans le dépôt de son déploiement. GitLab n'a pas de réglage pour ça : chaque projet a besoin d'un job, d'un script et d'une image avec git.

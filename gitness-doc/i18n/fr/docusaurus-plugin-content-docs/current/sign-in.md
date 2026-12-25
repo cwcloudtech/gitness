@@ -10,6 +10,39 @@ tags:
 
 # Connexion
 
+## Qui peut s'inscrire {#sign-up}
+
+Un administrateur le choisit dans *Administration > Inscription* :
+
+| Mode | Ce que peut faire un nouveau compte |
+|---|---|
+| **Personne** (par défaut) | Un administrateur crée les comptes |
+| **Rapporteur externe** | Lit les projets publics, ouvre des tickets et les commente. Rien d'autre : ni projet, ni fork, ni groupe, ni commentaire sur les merge requests |
+| **Utilisateur externe** | L'utilisateur externe de GitLab : ne voit pas les projets internes |
+| **Utilisateur normal** | Crée des projets et des groupes, et voit les projets internes |
+
+GitLab n'a pas de rapporteur externe. Ce rôle convient à une instance qui héberge des projets open source : tout le monde peut signaler un bug, et personne ne peut remplir votre serveur de dépôts.
+
+- Chaque rapporteur externe confirme son adresse par e-mail avant la première connexion. L'inscription reste fermée tant qu'aucun [fournisseur d'e-mails](emails.md) n'est configuré. Les comptes ajoutés par un administrateur n'ont rien à confirmer.
+- **Adresses des utilisateurs normaux** est une expression régulière, comme `@example\.com$` : ces personnes s'inscrivent comme utilisateurs normaux. Dans le mode rapporteur externe, elles confirment aussi leur adresse.
+- **Un administrateur approuve chaque nouveau compte** ajoute une deuxième vérification, dans tous les modes.
+- Les comptes créés par Google, GitHub ou Keycloak reçoivent le même rôle.
+
+### Changer un rôle ensuite {#change-a-role}
+
+La page d'un utilisateur, dans *Administration > Utilisateurs*, a deux parties :
+
+- **Rôle dans l'instance** : rapporteur externe, externe, normal ou administrateur.
+- **Rôles dans les groupes et les projets** : ajoutez l'utilisateur à un groupe ou à un projet comme développeur, mainteneur ou tout autre rôle. Là, ce rôle l'emporte : un rapporteur externe qui est développeur d'un projet peut y pousser.
+
+```shell
+gitness admin settings update --signup-enabled --signup-role external_reporter
+gitness admin user update 12 --instance-role default
+gitness admin user memberships 12
+```
+
+Le rôle est dans les tables propres à Gitness, lues avant les réglages de GitLab : le schéma de GitLab ne change pas. Si vous revenez à GitLab, il retrouve ces comptes comme des utilisateurs externes qui ne peuvent créer ni projet ni groupe.
+
 ## Double authentification
 
 Chaque utilisateur l'active dans *Paramètres utilisateur > Compte et double authentification*, avec n'importe quelle application qui donne des codes TOTP. Les codes de secours ne sont affichés qu'une fois : gardez-les.
