@@ -1,6 +1,7 @@
 import { FiCheck } from "react-icons/fi";
 import { Link, Navigate } from "react-router-dom";
 import { t } from "../i18n";
+import { ownsProjects } from "../lib/access";
 import { api } from "../lib/api";
 import { localPath } from "../lib/format";
 import { usePage } from "../lib/page";
@@ -73,7 +74,7 @@ export function ExploreGroups() {
   return <><PageHead title={t("Explore groups")} /><GroupList /></>;
 }
 
-const NewProjectButton = () => <Button kind="confirm" to="/projects/new">{t("New project")}</Button>;
+const NewProjectButton = () => ownsProjects(useUser()) && <Button kind="confirm" to="/projects/new">{t("New project")}</Button>;
 
 export function MyProjects({ rest = "" }) {
   const user = useUser();

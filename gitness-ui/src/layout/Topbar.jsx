@@ -1,6 +1,7 @@
 import { FiCheckSquare, FiGitMerge, FiGlobe, FiHelpCircle, FiInbox, FiMenu, FiMoon, FiPlus, FiSearch, FiSun } from "react-icons/fi";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LANGUAGES, lang, t } from "../i18n";
+import { ownsProjects } from "../lib/access";
 import { brandOf } from "../lib/instance";
 import { setLang, setTheme, theme } from "../lib/preferences";
 import { session, signOut } from "../lib/session";
@@ -45,7 +46,7 @@ export default function Topbar({ onMenu, project, group }) {
             {group && <MenuItem to={`/projects/new?namespace_id=${group.id}`}>{t("New project in this group")}</MenuItem>}
             {group && <MenuItem to={`/groups/new?parent_id=${group.id}`}>{t("New subgroup")}</MenuItem>}
             {(project || group) && <hr />}
-            <MenuItem to="/projects/new">{t("New project")}</MenuItem>
+            {ownsProjects(user) && <MenuItem to="/projects/new">{t("New project")}</MenuItem>}
             {user.can_create_group && <MenuItem to="/groups/new">{t("New group")}</MenuItem>}
           </Dropdown>
         )}

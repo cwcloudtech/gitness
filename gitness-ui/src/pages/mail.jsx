@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { t, tn } from "../i18n";
 import { api } from "../lib/api";
 import { usePage } from "../lib/page";
@@ -86,12 +87,12 @@ export function Mail() {
               </Card>
             )}
             <Card title={t("Confirmation of the addresses")}>
-              <Form values={{ mode: x.email_confirmation_setting }} onSubmit={async ({ mode }) => { await api.put("/application/settings", { email_confirmation_setting: mode }); toast.ok(t("Changes successfully saved")); refresh(); }}
+              {x.signup_role === "external_reporter" ? <p>{t("Each address is confirmed by e-mail before the first sign-in, but for the accounts added by an administrator.")} <Link to="/admin/application_settings/general">{t("Sign-up")}</Link></p> : <Form values={{ mode: x.email_confirmation_setting }} onSubmit={async ({ mode }) => { await api.put("/application/settings", { email_confirmation_setting: mode }); toast.ok(t("Changes successfully saved")); refresh(); }}
                 fields={[{ name: "mode", type: "radio", label: t("When someone registers"), options: [
                   ["off", t("No confirmation")],
                   ["soft", t("Within three days"), t("The account works at once, then stops until the address is confirmed.")],
                   ["hard", t("Before the first sign-in")],
-                ] }]} />
+                ] }]} />}
             </Card>
           </>
         )}

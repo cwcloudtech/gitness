@@ -6,6 +6,12 @@ export const DEVELOPER = 30;
 export const MAINTAINER = 40;
 export const OWNER = 50;
 
+/** An external reporter only opens issues on the public projects: no project, no group and no fork of their own. */
+export const ownsProjects = (user) => !!user && (user.is_admin || user.instance_role !== "external_reporter");
+
+/** Who only opens issues on a project: an external reporter who isn't a member of it. */
+export const onlyIssues = (user, level) => !ownsProjects(user) && !!user && level < GUEST;
+
 /** My role in a project. */
 export const projectLevel = (project, user) => (user?.is_admin ? OWNER : Math.max(project?.permissions?.project_access?.access_level || 0, project?.permissions?.group_access?.access_level || 0));
 

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FiBook, FiCheckSquare, FiCommand, FiCompass, FiMoon, FiPlus, FiSearch, FiSettings, FiSliders, FiUser } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
 import { t } from "../i18n";
+import { ownsProjects } from "../lib/access";
 import { encPath } from "../lib/format";
 import { setTheme, theme } from "../lib/preferences";
 import { session } from "../lib/session";
@@ -29,7 +30,7 @@ const actionsOf = ({ user, project, group }) => {
     user && project?.issues_enabled && { label: t("New issue"), hint: project.name, icon: FiPlus, to: `${at}/issues/new`, words: "" },
     user && project?.merge_requests_enabled && { label: t("New merge request"), hint: project.name, icon: FiPlus, to: `${at}/merge_requests/new`, words: "" },
     user && group && { label: t("New project in this group"), icon: FiPlus, to: `/projects/new?namespace_id=${group.id}` },
-    user && { label: t("New project"), icon: FiPlus, to: "/projects/new" },
+    ownsProjects(user) && { label: t("New project"), icon: FiPlus, to: "/projects/new" },
     user?.can_create_group && { label: t("New group"), icon: FiPlus, to: "/groups/new" },
     { label: t("Light or dark mode"), icon: FiMoon, run: () => setTheme(theme.get() === "dark" ? "light" : "dark") },
     { label: t("Keyboard shortcuts"), icon: FiCommand, run: () => opened.set("keys") },

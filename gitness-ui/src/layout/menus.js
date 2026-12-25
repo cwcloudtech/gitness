@@ -1,4 +1,4 @@
-import { FiActivity, FiBell, FiBox, FiCheckSquare, FiClock, FiCloud, FiCode, FiCpu, FiDownloadCloud, FiFolder, FiGitMerge, FiGrid, FiKey, FiLock, FiMail, FiMapPin, FiMessageSquare, FiMonitor, FiPlay, FiServer, FiSettings, FiShield, FiSliders, FiTag, FiUser, FiUsers, FiZap } from "react-icons/fi";
+import { FiActivity, FiBell, FiBox, FiCheckSquare, FiClock, FiCloud, FiCode, FiCpu, FiDownloadCloud, FiFolder, FiGitMerge, FiGrid, FiKey, FiLock, FiMail, FiMapPin, FiMessageSquare, FiMonitor, FiPlay, FiServer, FiSettings, FiShield, FiSliders, FiTag, FiUser, FiUserPlus, FiUsers, FiZap } from "react-icons/fi";
 import { LuBot, LuPalette } from "react-icons/lu";
 import { t } from "../i18n";
 import { DEVELOPER, MAINTAINER, groupLevel, projectLevel } from "../lib/access";
@@ -48,6 +48,7 @@ export const admin = () => ({
     { label: t("Overview"), icon: FiGrid, to: "/admin" },
     { label: t("Projects"), icon: FiBox, to: "/admin/projects" },
     { label: t("Users"), icon: FiUsers, to: "/admin/users" },
+    { label: t("Sign-up"), icon: FiUserPlus, to: "/admin/application_settings/general" },
     { label: t("Groups"), icon: FiFolder, to: "/admin/groups" },
     { label: t("Runners"), icon: FiServer, to: "/admin/runners" },
     { label: t("Synchronization"), icon: FiDownloadCloud, to: "/admin/synchronization" },

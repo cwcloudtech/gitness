@@ -97,6 +97,7 @@ export const rootRoutes = [
   ["/admin/mail", mail("Mail"), { menu: "admin" }],
   ["/admin/application_settings/integrations/*", integrations("InstanceIntegrations"), { menu: "admin" }],
   ["/admin/application_settings/appearance", appearance("Appearance"), { menu: "admin" }],
+  ["/admin/application_settings/general", admin("SignUps"), { menu: "admin" }],
   ["/admin/application_settings/*", admin("InstanceCi"), { menu: "admin" }],
 ];
 

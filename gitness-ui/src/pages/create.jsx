@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "../i18n";
+import { ownsProjects } from "../lib/access";
 import { api } from "../lib/api";
 import { slug } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useUser } from "../lib/session";
 import { useApi } from "../lib/useApi";
-import { Alert, Card, PageHead, Skeleton } from "../ui/bits";
+import { Alert, Card, Empty, PageHead, Skeleton } from "../ui/bits";
 import { Tabs } from "../ui/controls";
 import { Form, repositoryOptions, visibilityOptions } from "../ui/form";
 import { bucketFields, storageOptions, where } from "../ui/scion-storage";
@@ -14,6 +15,10 @@ import { toast } from "../ui/toast";
 
 /** Follows the name in the path until the path is typed. */
 const withPath = (name, set, form) => (!form.path || form.path === slug(form.name || "")) && set("path", slug(name));
+
+/** The namespaces for a new project: an external reporter has none in their own. */
+const usable = (spaces, user) => (spaces || []).filter((n) => n.kind === "group" || ownsProjects(user));
+const NoRoom = () => <Empty title={t("You can't create projects")}>{t("Your account opens issues on the public projects. Ask an administrator for more rights.")}</Empty>;
 
 export function NewProject() {
   usePage(t("New project"), { crumbs: [[t("Projects"), "/dashboard/projects"], [t("New project")]] });
@@ -25,7 +30,7 @@ export function NewProject() {
   const [scion, setScion] = useState(false);
   const spaces = useApi("/namespaces", { per_page: 100 });
   const wanted = Number(query.get("namespace_id"));
-  const list = spaces.data || [];
+  const list = usable(spaces.data, user);
   const first = list.find((n) => n.id === wanted) || list.find((n) => n.id === user.namespace_id) || list[0];
   const space = list.find((n) => n.id === picked) || first;
   // Only the owners of a group choose where its scion repositories are kept: this refuses the others.
@@ -34,6 +39,7 @@ export function NewProject() {
   const storages = storageOptions().slice(1);
   if (space?.kind === "group") storages.unshift(["inherited", t("Inherit from the parent group"), group.data && t("Now: {place}", { place: where(group.data) })]);
   if (spaces.loading) return <Skeleton />;
+  if (!list.length) return <NoRoom />;
   const usual = (n) => (n?.kind === "group" ? "inherited" : "disk");
   const change = (to) => { setMode(to); setPicked(); setScion(false); };
   const create = async ({ initialize_with_readme, import_url, skills, storage, endpoint, region, bucket, folder, access_key, secret_key, ...form }) => {
@@ -96,11 +102,13 @@ export function NewGroup() {
 }
 
 export function Fork({ project, scope, name }) {
+  const user = useUser();
   usePage([t("Fork project"), name], { crumbs: [[t("Fork project")]] });
   const navigate = useNavigate();
   const spaces = useApi("/namespaces", { per_page: 100 });
   if (spaces.loading) return <Skeleton />;
-  const list = (spaces.data || []).filter((n) => n.id !== project.namespace.id);
+  const list = usable(spaces.data, user).filter((n) => n.id !== project.namespace.id);
+  if (!list.length && !ownsProjects(user)) return <NoRoom />;
   return (
     <>
       <PageHead title={t("Fork project")} sub={t("A fork is a copy: you change it without touching the original, then propose your changes with a merge request.")} />

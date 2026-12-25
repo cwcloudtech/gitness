@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { FiAlertTriangle, FiCheckCircle, FiGitBranch, FiMessageSquare, FiThumbsUp } from "react-icons/fi";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t, tn } from "../i18n";
-import { DEVELOPER, REPORTER } from "../lib/access";
+import { DEVELOPER, REPORTER, onlyIssues } from "../lib/access";
 import { api } from "../lib/api";
 import { encPath } from "../lib/format";
 import { usePage } from "../lib/page";
@@ -248,7 +248,8 @@ function CheckOut({ mr, project, onClose }) {
   return <Modal title={t("Check out branch")} onClose={onClose}><pre className="commands">{commands}</pre><CopyButton text={commands} /></Modal>;
 }
 
-export function MergeRequest({ project, scope, at, name, iid, tab = "", level, user }) {
+export function MergeRequest({ project, scope, at, name, iid, tab = "", level, user: reader }) {
+  const user = onlyIssues(reader, level) ? null : reader;
   const url = `${scope}/merge_requests/${iid}`;
   const request = useApi(url, {}, { poll: 15000 });
   const mr = request.data;

@@ -3,7 +3,7 @@ import { FiBell, FiEye, FiCode, FiDownload, FiGitBranch, FiGitCommit, FiPlus, Fi
 import { LuScale } from "react-icons/lu";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { t, tn } from "../i18n";
-import { DEVELOPER, MAINTAINER } from "../lib/access";
+import { DEVELOPER, MAINTAINER, ownsProjects } from "../lib/access";
 import { api } from "../lib/api";
 import { encPath } from "../lib/format";
 import { languageColor } from "../lib/languages";
@@ -104,7 +104,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
         <div className="actions">
           {user && <NotificationPicker path={`/projects/${project.id}`} />}
           {user && <Action small icon={FiStar} run={toggleStar} done={doneText(isStarred ? t("Unstar") : t("Star"))} aria-pressed={isStarred}>{`${isStarred ? t("Unstar") : t("Star")} · ${project.star_count}`}</Action>}
-          {user && <Button small icon={FiGitBranch} to={`${at}/forks/new`}>{`${t("Fork")} · ${project.forks_count}`}</Button>}
+          {ownsProjects(user) && <Button small icon={FiGitBranch} to={`${at}/forks/new`}>{`${t("Fork")} · ${project.forks_count}`}</Button>}
         </div>
       </div>
       {project.archived && <Alert kind="warning">{t("This project is archived: it's read-only.")}</Alert>}

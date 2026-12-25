@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { t, tn } from "../i18n";
 import { MAINTAINER } from "../lib/access";
 import { api, getAll } from "../lib/api";
+import { useUser } from "../lib/session";
 import { useApi } from "../lib/useApi";
 import { Avatar, Badge, Failure, Skeleton, Time } from "./bits";
 import { Action, Button, copy, Select } from "./controls";
@@ -123,6 +124,7 @@ export function Thread({ thread, talk, project, name, user, level, where }) {
 /** The whole conversation, oldest first, with the form at its end. `extra`: more buttons in the form. */
 export function DiscussionList({ talk, project, name, user, level, extra, where }) {
   const { hash } = useLocation();
+  const me = useUser();
   const [only, setOnly] = useState("all");
   const loaded = !!talk.list;
   useEffect(() => {
@@ -148,7 +150,7 @@ export function DiscussionList({ talk, project, name, user, level, extra, where 
       {user ? (
         <CommentForm project={project} onSend={send(isCommit ? "discussions" : "notes")}
           extra={(run, busy, text) => <>{!isCommit && <Button busy={busy || !text.trim()} onClick={() => run(send("discussions"))}>{t("Start thread")}</Button>}{extra?.(run, busy, text, send("notes"))}</>} />
-      ) : <p className="muted">{t("Sign in to comment.")} <Link to="/users/sign_in" state={{ from: window.location.pathname }}>{t("Sign in")}</Link></p>}
+      ) : me ? <p className="muted">{t("Only the members of the project comment here.")}</p> : <p className="muted">{t("Sign in to comment.")} <Link to="/users/sign_in" state={{ from: window.location.pathname }}>{t("Sign in")}</Link></p>}
     </section>
   );
 }
