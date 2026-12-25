@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FiDownload, FiGitBranch, FiPlay, FiPlus, FiTag, FiUpload } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { t, tn } from "../i18n";
@@ -11,30 +11,53 @@ import { Field, Form } from "./form";
 import { useDebounced } from "./pickers";
 import { attempt, toast } from "./toast";
 
-/** The tags of a rule: a cross removes one, + adds others. */
-function Tags({ tags, onChange }) {
+/**
+ * Names of a rule as badges: a cross removes one once it's confirmed, + adds others.
+ * question(name): what the removal does. children(add, close): what gives the new names.
+ */
+function Names({ names, onChange, question, addTitle, none, children }) {
   const [adding, setAdding] = useState(false);
-  const [text, setText] = useState("");
+  const [leaving, setLeaving] = useState(null);
   const [saving, setSaving] = useState(false);
-  const change = async (next) => { // one at a time: each one starts from the tags it sees
+  const change = async (next) => { // one at a time: each one starts from the names it sees
     setSaving(true);
     await onChange(next);
     setSaving(false);
   };
-  const add = () => {
-    const more = text.split(/[\s,]+/).filter((x) => x && !tags.includes(x));
-    if (more.length) change([...tags, ...new Set(more)]);
-    setText("");
+  const add = (more) => {
+    const added = [...new Set(more)].filter((x) => x && !names.includes(x));
+    if (added.length) change([...names, ...added]);
     setAdding(false);
   };
+  const remove = () => {
+    setLeaving(null);
+    change(names.filter((x) => x !== leaving));
+  };
   return (
-    <div className="badges" inert={saving}>
-      {tags.map((x) => <Label key={x} label={{ name: x }} onRemove={() => change(tags.filter((y) => y !== x))} />)}
-      {adding
-        ? <input className="mono bump-tag" value={text} autoFocus autoComplete="off" spellCheck={false} aria-label={t("Add a tag")} placeholder="app_image_tag" onChange={(e) => setText(e.target.value)} onBlur={add}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } else if (e.key === "Escape") { e.stopPropagation(); setText(""); setAdding(false); } }} />
-        : <Button small kind="ghost" icon={FiPlus} title={t("Add a tag")} aria-label={t("Add a tag")} onClick={() => setAdding(true)} />}
-    </div>
+    <>
+      <div className="badges" inert={saving}>
+        {names.map((x) => <Label key={x} label={{ name: x }} onRemove={() => setLeaving(x)} />)}
+        {!names.length && none}
+        {adding ? children(add, () => setAdding(false)) : <Button small kind="ghost" icon={FiPlus} title={addTitle} aria-label={addTitle} onClick={() => setAdding(true)} />}
+      </div>
+      {leaving !== null && (
+        <Modal title={t("Remove {name}", { name: leaving })} onClose={() => setLeaving(null)}
+          footer={<><Button onClick={() => setLeaving(null)}>{t("Cancel")}</Button><Button kind="danger" autoFocus onClick={remove}>{t("Remove")}</Button></>}>
+          <p>{question(leaving)}</p>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function Tags({ tags, onChange }) {
+  return (
+    <Names names={tags} onChange={onChange} addTitle={t("Add a tag")} question={(name) => t("The rule doesn't bump the tag {name} anymore. The other repository stays as it is.", { name })}>
+      {(add, close) => (
+        <input className="mono bump-tag" autoFocus autoComplete="off" spellCheck={false} aria-label={t("Add a tag")} placeholder="app_image_tag" onBlur={(e) => add(e.target.value.split(/[\s,]+/))}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(e.target.value.split(/[\s,]+/)); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.target.value = ""; close(); } }} />
+      )}
+    </Names>
   );
 }
 
@@ -58,23 +81,61 @@ function Folders({ folders, onChange }) {
   );
 }
 
-/** The branch of the other repository: one of the protected ones, which its server gives. */
-function TargetBranch({ project, form, onChange }) {
-  const [git, variable] = [useDebounced(form.git.trim(), 600), useDebounced(form.variable.trim(), 600)];
-  const found = useApi(git && variable ? `/v1/projects/${project.id}/bump-rules-branches` : null, { git, variable, protocol: form.protocol });
+/** The branches of the repository of a rule, which its server gives. */
+const useBranches = (project, rule, wanted = true) => useApi(wanted && rule.git && rule.variable ? `/v1/projects/${project.id}/bump-rules-branches` : null, { git: rule.git, variable: rule.variable, protocol: rule.protocol });
+
+const aboutBranches = (found) => found.loading ? `${t("Loading")}…`
+  : found.error ? found.error.message
+  : found.data?.protected ? t("Only the protected branches of the repository are listed.")
+  : t("This server doesn't tell which branches are protected: pick one, or type its name.");
+
+/** The branches to bump: the default one of the other repository, until others are chosen. */
+function Branches({ names, found, onChange, onAdding }) {
   const { branches = [], default_branch: main, protected: known } = found.data || {};
-  const hint = !git || !variable ? t("Give the repository and its variable first: its protected branches are listed here.")
-    : found.loading ? `${t("Loading")}…`
-    : found.error ? found.error.message
-    : known ? t("Only the protected branches of the repository are listed.")
-    : t("This server doesn't tell which branches are protected: pick one, or type its name.");
+  const left = branches.filter((b) => !names.includes(b));
   return (
-    <Field label={t("Branch to bump")} hint={hint}>
-      {({ id, "aria-describedby": described }) => (
-        <Select id={id} aria-describedby={described} search free={!known} value={form.target_branch} onChange={onChange}
-          options={[["", main ? t("The default one ({name})", { name: main }) : t("The default one")], ...[...new Set([form.target_branch, ...branches].filter(Boolean))].map((b) => [b, b])]} />
-      )}
-    </Field>
+    <Names names={names} onChange={onChange} addTitle={t("Add a branch")} none={<Badge icon={FiGitBranch}>{main ? t("The default one ({name})", { name: main }) : t("The default one")}</Badge>}
+      question={(name) => names.length > 1 ? t("The rule doesn't bump the branch {name} anymore. The other repository stays as it is.", { name }) : t("The rule doesn't bump the branch {name} anymore, but the default one of the repository.", { name })}>
+      {(add, close) => <PickBranch options={left} free={!known} onPick={(b) => add([b])} onClose={close} onShown={onAdding} />}
+    </Names>
+  );
+}
+
+function PickBranch({ options, free, onPick, onClose, onShown }) {
+  useEffect(() => {
+    onShown?.(true);
+    return () => onShown?.(false);
+  }, []);
+  return (
+    <>
+      <Select className="bump-branch" search free={free} value="" onChange={onPick} aria-label={t("Add a branch")} options={[["", t("Select a branch")], ...options.map((b) => [b, b])]} />
+      <Button small onClick={onClose}>{t("Cancel")}</Button>
+    </>
+  );
+}
+
+/** In the table: the server of the repository is only asked when a branch is added. */
+function RuleBranches({ project, rule, onChange }) {
+  const [adding, setAdding] = useState(false);
+  const found = useBranches(project, rule, adding);
+  return (
+    <>
+      <Branches names={rule.target_branches} found={found} onChange={onChange} onAdding={setAdding} />
+      {adding && <small className="muted">{aboutBranches(found)}</small>}
+    </>
+  );
+}
+
+/** In the form. */
+function TargetBranches({ project, form, onChange }) {
+  const [git, variable] = [useDebounced(form.git.trim(), 600), useDebounced(form.variable.trim(), 600)];
+  const found = useBranches(project, { git, variable, protocol: form.protocol });
+  return (
+    <div className="field">
+      <span className="legend">{t("Branches to bump")}</span>
+      <small>{t("Without any, the default one. Each branch gets its own commit.")} {git && variable ? aboutBranches(found) : t("Give the repository and its variable first: its protected branches are listed here.")}</small>
+      <Branches names={form.target_branches} found={found} onChange={onChange} />
+    </div>
   );
 }
 
@@ -87,7 +148,7 @@ function Last({ rule: r, project }) {
     <>
       <div className="badges"><Badge kind={kind}>{text}</Badge>{r.last_version && <span className="mono">{r.last_version}</span>}</div>
       <small className="muted">{r.last_pipeline_id ? <Link to={`/${project.path_with_namespace}/-/pipelines/${r.last_pipeline_id}`}>#{r.last_pipeline_id}</Link> : r.last_sha && <Link className="mono" to={`/${project.path_with_namespace}/-/commit/${r.last_sha}`}>{r.last_sha.slice(0, 8)}</Link>} <Time at={r.last_at} /></small>
-      {r.last_error && <p className="danger-text">{r.last_error}</p>}
+      {r.last_error?.split("\n").map((x) => <p key={x} className="danger-text">{x}</p>)}
     </>
   );
 }
@@ -126,7 +187,7 @@ function Play({ rule: r, path, project, onStart }) {
   );
 }
 
-const fresh = (branches = [], main) => ({ name: "", enabled: true, branch: branches.includes(main) ? main : branches[0] || "", protected_tag: "", protocol: "git", git: "", variable: "", target_branch: "", file: "", version_file: "VERSION", prefix: "", tags: [], folders: [] });
+const fresh = (branches = [], main) => ({ name: "", enabled: true, branch: branches.includes(main) ? main : branches[0] || "", protected_tag: "", protocol: "git", git: "", variable: "", target_branches: [], file: "", version_file: "VERSION", prefix: "", tags: [], folders: [] });
 
 /** The version of the project, written in the repositories of its deployments once a pipeline is all green. */
 export function BumpRules({ project, scope }) {
@@ -199,7 +260,7 @@ export function BumpRules({ project, scope }) {
                 <tr key={r.id}>
                   <td><input type="checkbox" aria-label={t("Select {name}", { name: r.name })} checked={chosen.includes(r.id)} onChange={() => setPicked(chosen.includes(r.id) ? chosen.filter((id) => id !== r.id) : [...chosen, r.id])} /></td>
                   <td><strong>{r.name}</strong><div className="badges"><Kind tag={!!r.protected_tag} /><span className="mono">{r.protected_tag || r.branch}</span>{!r.enabled && <Badge kind="warning">{t("Disabled")}</Badge>}</div><small className="muted mono">{r.prefix}{!r.protected_tag && r.version_file}</small></td>
-                  <td className="value"><Badge kind="neutral">{r.protocol}</Badge> <span className="mono">{r.git}</span><div><small className="muted mono">$$CREDS = {r.variable}{r.target_branch && ` · ${r.target_branch}`}</small></div>{r.file && <small className="mono">{r.file}</small>}</td>
+                  <td className="value"><Badge kind="neutral">{r.protocol}</Badge> <span className="mono">{r.git}</span><div><small className="muted mono">$$CREDS = {r.variable}</small></div><RuleBranches project={project} rule={r} onChange={(target_branches) => change(r, { target_branches }, t("Branches successfully saved"))} />{r.file && <small className="mono">{r.file}</small>}</td>
                   <td><Tags tags={r.tags} onChange={(tags) => change(r, { tags }, t("Tags successfully saved"))} /></td>
                   <td>{r.folders.map((f, i) => <div key={i} className="mono"><small>{f.source} → {f.target}</small></div>)}</td>
                   <td><Last rule={r} project={project} /></td>
@@ -225,7 +286,7 @@ export function BumpRules({ project, scope }) {
               { name: "protocol", label: t("Protocol"), type: "select", options: [["git", "git"], ["scion", "scion"]], hint: form.protocol === "scion" ? t("The address is the one of a scion project of gitness, or of another scion server. For a project of gitness, the password is an access token with the api scope.") : undefined },
               { name: "git", label: t("Repository to bump"), required: true, className: "mono", autoComplete: "off", placeholder: `https://$$CREDS@git.example.com/infra/playbook${form.protocol === "scion" ? "" : ".git"}`, hint: t("Over HTTPS. $$CREDS is added when it isn't there.") },
               { name: "variable", label: t("CI/CD variable which replaces $$CREDS"), required: true, className: "mono", autoComplete: "off", list: "bump-variables", pattern: "[a-zA-Z0-9_]+", placeholder: "GIT_INFRA_CREDENTIALS", hint: t("Its value must be USERNAME:PASSWORD. It may come from the project, a group above or the instance.") },
-              { name: "target_branch", render: () => <TargetBranch project={project} form={form} onChange={(v) => set("target_branch", v)} /> },
+              { name: "target_branches", render: () => <TargetBranches project={project} form={form} onChange={(v) => set("target_branches", v)} /> },
               { name: "file", label: t("YAML file of the tags"), className: "mono", required: form.tags.length > 0, placeholder: "env/prod.yml" },
               { name: "tags", render: () => <div className="field"><span className="legend">{t("Tags to bump")}</span><small>{t("The keys of the file which get the version. image.tag is the key tag of image.")}</small><Tags tags={form.tags} onChange={(tags) => set("tags", tags)} /></div> },
               { name: "folders", render: () => <Folders folders={form.folders} onChange={(folders) => set("folders", folders)} /> },
