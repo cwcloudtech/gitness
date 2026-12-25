@@ -14,6 +14,7 @@ import (
 	"gitness-api/internal/config"
 	"gitness-api/internal/core"
 	"gitness-api/internal/db"
+	"gitness-api/internal/files"
 	"gitness-api/internal/gitx"
 	"gitness-api/internal/scion"
 )
@@ -67,7 +68,7 @@ func store(t *testing.T) (*Store, *core.Project) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	s := &Store{App: &core.App{Cfg: config.Config{ReposPath: t.TempDir()}, Pool: pool}}
+	s := &Store{App: &core.App{Cfg: config.Config{ReposPath: t.TempDir()}, Pool: pool}, Blocks: files.NewCache(t.TempDir(), 64<<20)}
 	s.App.Scion = s
 	p := &core.Project{ID: 1, FullPath: "a/b"}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return core.SetScion(ctx, tx, p.ID) }); err != nil {

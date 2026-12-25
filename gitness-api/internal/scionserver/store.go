@@ -22,6 +22,7 @@ import (
 
 	"gitness-api/internal/core"
 	"gitness-api/internal/db"
+	"gitness-api/internal/files"
 	"gitness-api/internal/gitn"
 	"gitness-api/internal/gitx"
 	"gitness-api/internal/scion"
@@ -38,6 +39,8 @@ type Store struct {
 	graphs  graphs
 	lines   lines
 	buckets buckets
+	// Blocks keeps what was read in the buckets.
+	Blocks *files.Cache
 }
 
 var errNoProject = gitx.ErrNotFound

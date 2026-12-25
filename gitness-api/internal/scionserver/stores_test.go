@@ -15,6 +15,7 @@ import (
 
 	"gitness-api/internal/core"
 	"gitness-api/internal/crypt"
+	"gitness-api/internal/files"
 	"gitness-api/internal/files/s3test"
 	"gitness-api/internal/gitx"
 	"gitness-api/internal/scion"
@@ -263,5 +264,70 @@ func TestTag(t *testing.T) {
 	}
 	if set, err := r.Resolve(ctx, "dev"); err != nil || set.ID != next.ID {
 		t.Errorf("the tag was read, not the branch: %v", err)
+	}
+}
+
+// Two instances have the same database and the same bucket: each one sees what the other has just written, and
+// only reads the bucket once.
+func TestTwoInstances(t *testing.T) {
+	ctx := context.Background()
+	a, p := store(t)
+	bucket := bucketOf(t, a)
+	if err := a.contents(*p.ScionStore).moveTo(ctx, bucket); err != nil {
+		t.Fatal(err)
+	}
+	p.ScionBucket = bucket
+	fresh := func(dir string) *Store {
+		app := *a.App // which has its own Scion: nothing is shared but the database and the bucket
+		x := &Store{App: &app, Blocks: files.NewCache(dir, 64<<20)}
+		app.Scion = x
+		return x
+	}
+	dirs := []string{t.TempDir(), t.TempDir()}
+	both := []*Store{fresh(dirs[0]), fresh(dirs[1])}
+	ref, err := both[0].Open(p, ByUser(nil)).Ref(ctx, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := ref.Target
+	for i := range 6 {
+		writer, reader := both[i%2], both[1-i%2]
+		big := noise(3<<20 + i)
+		w := writer.Open(p, ByUser(nil))
+		set := w.testCommit(t, last, newChange(), fmt.Sprint("change ", i), "big.bin", big, "small.txt", fmt.Sprint(i))
+		last = set.ID
+		r := reader.Open(p, ByUser(nil))
+		got, err := r.Set(ctx, last)
+		if err != nil {
+			t.Fatalf("%d: the other instance doesn't have the changeset: %v", i, err)
+		}
+		for name, want := range map[string]string{"big.bin": big, "small.txt": fmt.Sprint(i)} {
+			info, err := r.file(ctx, got.Root, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b, err := r.Blob(ctx, info.ID); err != nil || string(b) != want {
+				t.Fatalf("%d: %s is wrong on the other instance: %d bytes, %v", i, name, len(b), err)
+			}
+		}
+	}
+
+	// A restarted instance finds the pack on its disk, without the bucket.
+	if _, err := a.Pool.Exec(ctx, `UPDATE gitness_scion_buckets SET endpoint = 'http://127.0.0.1:1'`); err != nil {
+		t.Fatal(err)
+	}
+	for i, dir := range append(dirs, t.TempDir()) {
+		r := fresh(dir).Open(p, ByUser(nil))
+		set, err := r.Set(ctx, last)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := r.file(ctx, set.Root, "big.bin")
+		if err == nil {
+			_, err = r.Blob(ctx, info.ID)
+		}
+		if known := i == 0; known != (err == nil) { // the last change was written by the second one
+			t.Errorf("instance %d without the bucket: %v", i, err)
+		}
 	}
 }

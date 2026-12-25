@@ -136,20 +136,21 @@ func (c *contents) raw(ctx context.Context, shas []string) (map[string]gitn.Raw,
 	if len(shas) == 0 {
 		return out, nil
 	}
-	rows, err := c.q.Query(ctx, `SELECT x.sha, x.kind, x.size, x.data, x.base, x.position, x.length, f.name`+lookup+` LEFT JOIN gitness_scion_packs f ON f.id = x.pack_id`, c.store, ids(shas))
+	rows, err := c.q.Query(ctx, `SELECT x.sha, x.kind, x.size, x.data, x.base, x.position, x.length, f.name, f.size`+lookup+` LEFT JOIN gitness_scion_packs f ON f.id = x.pack_id`, c.store, ids(shas))
 	if err != nil {
 		return nil, err
 	}
-	packs := map[string][]part{}
+	packs, sizes := map[string][]part{}, map[string]int64{}
 	var sha, data, base []byte
 	var kind int16
 	var size int64
-	var at, length *int64
+	var at, length, whole *int64
 	var name *string
-	if _, err := pgx.ForEachRow(rows, []any{&sha, &kind, &size, &data, &base, &at, &length, &name}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&sha, &kind, &size, &data, &base, &at, &length, &name, &whole}, func() error {
 		r := gitn.Raw{SHA: hex.EncodeToString(sha), Kind: kindName(kind), Size: size, Base: hex.EncodeToString(base), Zip: data}
 		if name != nil {
 			packs[*name] = append(packs[*name], part{r.SHA, *at, *length})
+			sizes[*name] = *whole
 		}
 		out[r.SHA] = r
 		data = nil
@@ -160,6 +161,12 @@ func (c *contents) raw(ctx context.Context, shas []string) (map[string]gitn.Raw,
 	store, err := c.place(ctx)
 	if err != nil {
 		return nil, err
+	}
+	read := store.Range
+	if _, far := store.(restored); far {
+		read = func(ctx context.Context, name string, at, length int64) ([]byte, error) {
+			return c.s.Blocks.Range(ctx, store, name, sizes[name], at, length)
+		}
 	}
 	var mu sync.Mutex
 	g, ctx := errgroup.WithContext(ctx)
@@ -173,7 +180,7 @@ func (c *contents) raw(ctx context.Context, shas []string) (map[string]gitn.Raw,
 			}
 			group := l[from:i]
 			g.Go(func() error {
-				b, err := store.Range(ctx, name, group[0].at, end-group[0].at)
+				b, err := read(ctx, name, group[0].at, end-group[0].at)
 				if err != nil {
 					return fmt.Errorf("the pack %s can't be read: %w", name, err)
 				}

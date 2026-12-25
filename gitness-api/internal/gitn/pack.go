@@ -14,6 +14,8 @@ import (
 	"io"
 	"runtime"
 	"sync"
+
+	fast "github.com/klauspost/compress/zlib"
 )
 
 // MaxObject is the biggest object which is taken.
@@ -48,15 +50,28 @@ func Zip(data []byte) []byte {
 	return b.Bytes()
 }
 
+// readers are the ones of a library which opens the files about twice as fast as the standard one.
+var readers sync.Pool
+
 // Unzip reads what Zip has written. size is only a help.
 func Unzip(data []byte, size int64) ([]byte, error) {
-	z, err := zlib.NewReader(bytes.NewReader(data))
+	var err error
+	in := bytes.NewReader(data)
+	z, ok := readers.Get().(io.ReadCloser)
+	if ok {
+		err = z.(fast.Resetter).Reset(in, nil)
+	} else {
+		z, err = fast.NewReader(in)
+	}
 	if err != nil {
 		return nil, err
 	}
 	out := bytes.NewBuffer(make([]byte, 0, min(max(size, 0), 1<<26)+bytes.MinRead))
 	if _, err = out.ReadFrom(io.LimitReader(z, MaxObject+1)); err == nil && out.Len() > MaxObject {
 		err = errors.New("an object is too big")
+	}
+	if err == nil {
+		readers.Put(z)
 	}
 	return out.Bytes(), err
 }
