@@ -251,6 +251,8 @@ Une instance garde sur son propre disque ce qu'elle a lu dans un bucket, pour ne
 
 À côté, depuis la version 1.12.6 et pour tous les projets scion, une instance garde **les fichiers qu'elle a envoyés, compressés en zstd**, jusqu'à 1 Go de plus. Les packs sont ceux de git, que les clients de scion ne lisent pas : sans cette copie, le serveur les rouvre à chaque lecture. La première lecture part comme avant, et les fichiers sont compressés après elle, en arrière-plan. Les suivantes sont envoyées telles qu'elles sont gardées. Cette copie est vidée au démarrage de l'instance, rien ne change dans les dépôts, et les clients n'ont rien à mettre à jour.
 
+En tout, prévoyez [3 Go de disque par instance](./installation.md#la-place-sur-le-disque) avec un bucket, 1 Go sans.
+
 ### Passer à l'échelle, sans aucun état
 
 La vitesse des agents n'est pas le seul gain. Avec ses projets scion dans un bucket, `gitness-api` est **pour de vrai stateless**, et se multiplie horizontalement comme n'importe quel autre service web :

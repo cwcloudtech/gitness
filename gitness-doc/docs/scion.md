@@ -251,6 +251,8 @@ An instance keeps on its own disk what it has read from a bucket, to not ask for
 
 Beside it, since version 1.12.6 and for all the scion projects, an instance keeps **the files which it has sent, compressed with zstd**, up to 1 GB more. The packs are the ones of git, which the clients of scion don't read: without this copy, the server opens them again for each read. The first read is sent as it was before, and the files are compressed after it, in the background. The next ones are sent as they are kept. It's emptied when the instance starts, nothing changes in the repositories, and the clients have nothing to update.
 
+In all, plan [3 GB of disk for each instance](./installation.md#the-room-on-the-disk) with a bucket, 1 GB without.
+
 ### Scale out, without any state
 
 The speed of the agents isn't the only gain. With its scion projects in a bucket, `gitness-api` is **really stateless**, and scales out as any other web service:

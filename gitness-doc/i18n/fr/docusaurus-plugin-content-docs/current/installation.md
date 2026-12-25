@@ -129,6 +129,19 @@ helm upgrade --install gitness ./helm -n gitness --create-namespace -f values-pr
 - `storage.s3.bucket`, avec ses `endpoint`, `region`, `access_key` et `secret_key`, met les fichiers dans un [stockage objet](./configuration.md#stockage-objet). Les dépôts restent sur le volume.
 - `runner.enabled: true` et `runner.token` lancent les jobs dans des pods du même namespace.
 
+## La place sur le disque
+
+En plus des données, chaque instance de l'API garde des copies des [projets scion](./scion.md#la-copie-sur-le-disque) dans son dossier temporaire, pour répondre plus vite :
+
+| | Au maximum | Variable |
+|---|---|---|
+| Packs lus dans un bucket | 2 Go | `GITNESS_SCION_CACHE_MB` |
+| Fichiers compressés pour les clients scion | 1 Go | `GITNESS_SCION_ZSTD_CACHE_MB` |
+
+Prévoyez donc **3 Go par instance** quand des projets scion sont dans un bucket, et 1 Go quand ils sont sur le disque. Sans aucun projet scion, rien n'y est écrit. [Les deux tailles se changent](./configuration.md#scion), et `0` ne garde rien.
+
+Sur Kubernetes, c'est le stockage éphémère du pod. Si vous le limitez dans `api.resources`, laissez plus que ces 3 Go : un pod qui dépasse sa limite est expulsé.
+
 ## Sur CWCloud
 
 Sur [CWCloud](https://console.cwcloud.tech), Gitness est un environnement du [déploiement en tant que service (DaaS)](https://www.cwcloud.tech/fr/docs/tutorials/daas) : la machine, son nom de domaine et le déploiement sont faits pour vous.
