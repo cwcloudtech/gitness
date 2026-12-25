@@ -88,6 +88,9 @@ func (s *API) SystemRoutes(metrics http.Handler, samples func() ([]telemetry.Sam
 		return httpx.Slice(c, telemetry.LabelValues(list, c.P.Str("search")))
 	}))
 	s.Add("GET", "/openapi.json", tag, "This documentation, in OpenAPI 3", "", "object", func(c *C) error {
+		if c.W.Header().Get("Access-Control-Allow-Origin") == "" {
+			c.W.Header().Set("Access-Control-Allow-Origin", "*") // it's public: a site of documentation shows it
+		}
 		routes := make([]openapi.Route, 0, len(s.docs))
 		for _, d := range s.docs {
 			path := d.Path
