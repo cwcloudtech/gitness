@@ -68,7 +68,8 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	if err := git.ListenSSH(ctx, ":"+cfg.SSHPort); err != nil {
 		return nil, nil, fmt.Errorf("SSH: %w", err)
 	}
-	changesets := &scionserver.Store{App: app, Access: git.Access, Blocks: files.NewCache(app.Cfg.ScionCache, app.Cfg.ScionCacheSize)}
+	changesets := &scionserver.Store{App: app, Access: git.Access, Blocks: files.NewCache(app.Cfg.ScionCache, app.Cfg.ScionCacheSize),
+		Frames: scionserver.NewFrames(app.Cfg.ScionCache, app.Cfg.ScionFrames)}
 	app.Scion = changesets
 	app.Conversions(changesets.Convert, changesets.Undo)
 	changesets.StorageJobs()

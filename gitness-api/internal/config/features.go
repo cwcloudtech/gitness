@@ -29,6 +29,8 @@ type Features struct {
 	// ScionCache is where the packs which were read in the buckets are kept, and ScionCacheSize how many bytes at most.
 	ScionCache     string
 	ScionCacheSize int64
+	// ScionFrames is how many bytes of compressed files are kept there at most, for the clients.
+	ScionFrames int64
 
 	// Audit records who changed what, AuditDays is how long it's kept (0: for ever).
 	Audit     bool
@@ -67,6 +69,7 @@ func loadFeatures() Features {
 		S3AllowPrivate: EnvBool("GITNESS_SCION_S3_ALLOW_PRIVATE_NETWORK", true),
 		ScionCache:     Env("GITNESS_SCION_CACHE_PATH", filepath.Join(os.TempDir(), "gitness-scion-cache")),
 		ScionCacheSize: int64(EnvInt("GITNESS_SCION_CACHE_MB", 2048)) << 20,
+		ScionFrames:    int64(EnvInt("GITNESS_SCION_ZSTD_CACHE_MB", 1024)) << 20,
 		Audit:          EnvBool("GITNESS_AUDIT_ENABLED", true),
 		AuditDays:      EnvInt("GITNESS_AUDIT_RETENTION_DAYS", 365),
 		IPGuard:        EnvBool("GITNESS_IP_GUARD_ENABLED", true),

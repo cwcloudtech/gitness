@@ -319,8 +319,10 @@ func (r *Repo) content(ctx context.Context, id scion.ID, data bool) ([]byte, uin
 	return b, uint64(len(b)), err
 }
 
-// prepare reads together what content will need, one id after the other.
-func (r *Repo) prepare(ctx context.Context, ids []scion.ID, data bool) error {
+// prepare reads together what content will need, one id after the other. With whole, the files which are asked for
+// from their start to their end are found in r.frames, as they are sent.
+func (r *Repo) prepare(ctx context.Context, ids []scion.ID, data, whole bool) error {
+	r.frames = nil
 	var sets, objects []scion.ID
 	for _, id := range ids {
 		if id.Kind() == scion.ChangesetKind {
@@ -335,17 +337,32 @@ func (r *Repo) prepare(ctx context.Context, ids []scion.ID, data bool) error {
 	if err := r.load(ctx, objects...); err != nil || !data {
 		return err
 	}
-	var shas []string
-	var blobs []scion.ID
+	whole = whole && r.s.Frames.usable()
+	var blobs []scion.ID // the ones of the project
 	for _, id := range objects {
-		if o, ok := r.objects[id]; ok && id.Kind() == scion.Blob && o.data == nil {
-			shas, blobs = append(shas, o.sha), append(blobs, id)
+		if _, ok := r.objects[id]; ok && id.Kind() == scion.Blob {
+			blobs = append(blobs, id)
+		}
+	}
+	if whole {
+		r.frames = r.s.Frames.Get(blobs)
+	}
+	var shas []string
+	var closed, known []scion.ID
+	for _, id := range blobs {
+		if _, ok := r.frames[id]; ok {
+			continue
+		}
+		if o := r.objects[id]; o.data == nil {
+			shas, closed = append(shas, o.sha), append(closed, id)
+		} else {
+			known = append(known, id)
 		}
 	}
 	if err := r.ask(ctx, shas); err != nil {
 		return err
 	}
-	if err := together(blobs, func(id scion.ID) error {
+	if err := together(closed, func(id scion.ID) error {
 		if o, ok := r.ahead[r.objects[id].sha]; ok {
 			return intact(id, o.Data)
 		}
@@ -353,15 +370,43 @@ func (r *Repo) prepare(ctx context.Context, ids []scion.ID, data bool) error {
 	}); err != nil {
 		return err
 	}
-	for _, id := range blobs {
+	for _, id := range closed {
 		r.checked[id] = true
 	}
+	if !whole {
+		return nil
+	}
+	fresh := make(map[scion.ID][]byte, len(closed)+len(known))
+	for _, id := range closed {
+		if o, ok := r.ahead[r.objects[id].sha]; ok {
+			fresh[id] = o.Data
+		}
+	}
+	for _, id := range known {
+		fresh[id] = r.objects[id].data
+	}
+	r.s.Frames.Later(fresh)
 	return nil
 }
 
 func isMissing(err error) bool {
 	var e *scion.Error
 	return errors.As(err, &e) && e.Code == scion.NotFound
+}
+
+func sendFrame(out grpc.ServerStreamingServer[pb.ObjectChunk], id scion.ID, f frame) error {
+	encoding := pb.Encoding_RAW
+	if f.zstd {
+		encoding = pb.Encoding_ZSTD
+	}
+	for at := 0; at == 0 || at < len(f.data); at += chunk {
+		end := min(at+chunk, len(f.data))
+		if err := out.Send(&pb.ObjectChunk{Id: id[:], Status: pb.ItemStatus_OK, Encoding: encoding, TotalSize: f.size, AccessClass: pb.AccessClass_ROOT,
+			Offset: uint64(at), Data: f.data[at:end], Final: end == len(f.data)}); err != nil { // #nosec G115 -- not negative
+			return err
+		}
+	}
+	return nil
 }
 
 func (x *rpc) GetObjects(in *pb.GetObjectsRequest, out grpc.ServerStreamingServer[pb.ObjectChunk]) error {
@@ -372,14 +417,21 @@ func (x *rpc) GetObjects(in *pb.GetObjectsRequest, out grpc.ServerStreamingServe
 	if err != nil {
 		return err
 	}
-	whole := in.Length == nil || in.GetLength() > 0
+	read := in.Length == nil || in.GetLength() > 0
+	whole := in.Length == nil && in.GetOffset() == 0
 	for i, id := range ids {
 		if i%1000 == 0 {
-			if err := r.prepare(ctx, ids[i:min(i+1000, len(ids))], whole); err != nil {
+			if err := r.prepare(ctx, ids[i:min(i+1000, len(ids))], read, whole); err != nil {
 				return err
 			}
 		}
-		data, total, err := r.content(ctx, id, whole)
+		if f, ok := r.frames[id]; ok {
+			if err := sendFrame(out, id, f); err != nil {
+				return err
+			}
+			continue
+		}
+		data, total, err := r.content(ctx, id, read)
 		if isMissing(err) {
 			if err := out.Send(&pb.ObjectChunk{Id: id[:], Status: pb.ItemStatus_NOT_FOUND, Final: true}); err != nil {
 				return err

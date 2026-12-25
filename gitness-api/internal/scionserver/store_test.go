@@ -68,7 +68,7 @@ func store(t *testing.T) (*Store, *core.Project) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	s := &Store{App: &core.App{Cfg: config.Config{ReposPath: t.TempDir()}, Pool: pool}, Blocks: files.NewCache(t.TempDir(), 64<<20)}
+	s := &Store{App: &core.App{Cfg: config.Config{ReposPath: t.TempDir()}, Pool: pool}, Blocks: files.NewCache(t.TempDir(), 64<<20), Frames: NewFrames(t.TempDir(), 64<<20)}
 	s.App.Scion = s
 	p := &core.Project{ID: 1, FullPath: "a/b"}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return core.SetScion(ctx, tx, p.ID) }); err != nil {

@@ -41,6 +41,8 @@ type Store struct {
 	buckets buckets
 	// Blocks keeps what was read in the buckets.
 	Blocks *files.Cache
+	// Frames keeps the files as they are sent. nil: they are sent without compression.
+	Frames *Frames
 }
 
 var errNoProject = gitx.ErrNotFound
@@ -119,6 +121,8 @@ type Repo struct {
 	ahead map[string]gitn.Object
 	// checked has the files whose content was already compared with their id.
 	checked map[scion.ID]bool
+	// frames has the files of a call which are sent as they are kept.
+	frames map[scion.ID]frame
 }
 
 // Open prepares the repository. Close it at the end.
