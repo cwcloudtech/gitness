@@ -31,7 +31,7 @@ func adminCmd() *cobra.Command {
 }
 
 func adminUserCmd() *cobra.Command {
-	fields := []string{"admin bool An administrator", "external bool Only sees the projects it's a member of", "can-create-group bool May create groups", "projects-limit int How many projects it can have", "password The password"}
+	fields := []string{"admin bool An administrator", "external bool Only sees the projects it's a member of", "instance-role external_reporter (only opens issues on the public projects) or default", "can-create-group bool May create groups", "projects-limit int How many projects it can have", "password The password"}
 	list := []op{
 		{use: "ls", short: "List the users, with their address and their state", path: "/users", list: true, cols: userCols[:6],
 			fields: []string{"search The text to find", "username The exact name", "active bool Only the active ones", "blocked bool Only the blocked ones", "admins bool Only the administrators"}},
@@ -50,6 +50,8 @@ func adminUserCmd() *cobra.Command {
 		list = append(list, op{use: action[0] + " <id>", short: action[1], method: "POST", path: "/users/{id}/" + action[0], done: action[2]})
 	}
 	cmd := ops("user", "Manage the users", append(list,
+		op{use: "memberships <id>", short: "List the groups and the projects of a user, with their role", path: "/users/{id}/memberships", list: true,
+			cols: []string{"Type:source_type", "ID:source_id", "Path:source_full_path", "Role:access_level", "Expires:expires_at"}, fields: []string{"type Project or Namespace"}},
 		op{use: "delete <id>", short: "Delete a user", method: "DELETE", path: "/users/{id}", done: "User deleted", fields: []string{"hard-delete bool With its contributions"}})...)
 	reset := &cobra.Command{Use: "reset-mfa <id>", Short: "Remove the second factors of a user", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -103,6 +105,7 @@ func adminSettingsCmd() *cobra.Command {
 		op{use: "get", short: "Show the settings", path: "/application/settings"},
 		op{use: "update", short: "Change the settings (gitness api -X PUT /application/settings -f name=value for the others)", method: "PUT", path: "/application/settings", fields: []string{
 			"signup-enabled bool Anyone can create an account",
+			"signup-role external_reporter (the new accounts only open issues on the public projects, once their address is confirmed) or default",
 			"require-admin-approval=require_admin_approval_after_user_signup bool An administrator approves the new accounts",
 			"password-web=password_authentication_enabled_for_web bool Sign in with a password",
 			"password-git=password_authentication_enabled_for_git bool Use git over HTTP with a password",
