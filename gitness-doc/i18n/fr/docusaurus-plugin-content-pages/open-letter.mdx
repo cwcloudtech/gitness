@@ -1,0 +1,38 @@
+---
+title: Lettre ouverte aux forges open source
+description: À GitLab, Gitea, Forgejo et Gogs, et à celles et ceux qui les font vivre. Merci, pourquoi nous avons quand même fait Gitness, et ce que nous pourrions faire ensemble.
+wrapperClassName: cwl-page
+hide_table_of_contents: true
+---
+
+<div style={{maxWidth: '46rem', margin: '0 auto', padding: '2.5rem 1.25rem 3rem'}}>
+
+# Lettre ouverte aux forges open source
+
+*À [GitLab](https://about.gitlab.com), [Gitea](https://about.gitea.com), [Forgejo](https://forgejo.org) et [Gogs](https://gogs.io), et à celles et ceux qui les font vivre.*
+
+Le 1er janvier 2027
+
+Bonjour,
+
+Nous venons de publier [Gitness](/), une forge open source écrite en Go. La première question qu'on nous a posée est : « pourquoi pas Gitea ou Forgejo ? ». Vous méritez une réponse directe. Mais d'abord, nous vous devons des remerciements.
+
+**Merci à GitLab.** Vous avez eu le mérite de faire une Community Edition, vraiment open source, et de la faire vivre année après année. Pendant des années, elle a été la seule solution open source viable. Notre propre instance, hébergée chez nous, tournait depuis 2016. Elle nous a suivis à travers plusieurs entreprises, qui se sont transformées avec le temps, avant même la naissance de CWCloud, qui s'est ensuite construit dessus. Nous avons beaucoup appris avec elle, et Gitness n'existerait pas sans elle : c'est de votre travail que nous sommes partis.
+
+**Merci à Gogs, Gitea et Forgejo.** Vous avez prouvé qu'une forge pouvait être légère, s'installer en quelques minutes et tenir sur une petite machine. Pour qui part de zéro et aime la façon de travailler de GitHub, vous restez un excellent choix, et nous le disons publiquement.
+
+Notre besoin était différent. Nous avions ce GitLab, avec ses dix ans d'historique, ses groupes imbriqués, ses pipelines, ses runners et les projets de nos clients. Nous ne voulions pas déménager, mais garder la même maison en changeant le moteur. Gitness reprend donc la base de données, les fichiers, l'API et les runners d'un GitLab existant. Ce n'est pas un jugement sur votre travail : c'est un autre problème.
+
+Nous ne nous voyons pas comme vos concurrents. Chaque équipe qui héberge elle-même son code, chez vous ou chez nous, est une bonne nouvelle pour le logiciel libre.
+
+Gitness est sous licence MIT. Si quelque chose vous est utile, prenez-le : la lecture de la base d'un GitLab, le moteur de `.gitlab-ci.yml`, ou les [projets Scion](/docs/scion), pensés pour que beaucoup d'agents travaillent sur la même branche. Et si vous voyez une erreur ou avez une meilleure idée, [nos tickets](https://gitness.cwcloud.tech/oss/gitness) vous sont ouverts.
+
+Un sujet nous concerne tous : les agents écrivent de plus en plus de code, et nos forges n'ont pas été conçues pour ce rythme. Anthropic a déjà [évoqué le sujet](https://www.anthropic.com/research/redesigning-source-control) pour ses propres agents. Nous pensons qu'il ne restera pas longtemps le problème de quelques grandes entreprises : il va bientôt se généraliser à toutes les organisations qui veulent passer à l'échelle avec leurs agents de code.
+
+Nous aimerions en parler avec vous, et pourquoi pas nous accorder sur un protocole commun plutôt que d'inventer chacun le nôtre. [Notre page sur Scion](/docs/scion) dit où nous en sommes, avec les chiffres et les limites.
+
+Bonne année 2027, et longue vie aux forges open source.
+
+*Idriss Neumann, CEO de [cwcloud.tech](https://www.cwcloud.tech/fr/)*
+
+</div>
