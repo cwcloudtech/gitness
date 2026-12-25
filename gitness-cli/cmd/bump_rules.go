@@ -14,8 +14,8 @@ import (
 
 func bumpRuleCmd() *cobra.Command {
 	const base = "/v1/projects/{project}/bump-rules"
-	cols := []string{"Id:id", "Name:name", "Branch:branch", "Tag:protected_tag", "Enabled:enabled", "Protocol:protocol", "Repository:git", "Tags:tags", "Last:last_status", "Version:last_version", "Variable:variable", "File:file", "Version file:version_file", "Prefix:prefix", "Branch there:target_branch", "Error:last_error"}
-	fields := []string{"protected-tag The protected tag to follow in place of a branch, or a pattern with *: its name is the version, 1.2.3 or v1.2.3", "protocol The one of the repository to change: git, by default, or scion", "target-branch The branch to change there, the default one without it", "file The YAML file which has the tags", "tags list The keys which get the version", "version-file The file which has the version, for a branch: VERSION by default", "prefix Written before the version", "enabled bool Bumps, true by default"}
+	cols := []string{"Id:id", "Name:name", "Branch:branch", "Tag:protected_tag", "Enabled:enabled", "Protocol:protocol", "Repository:git", "Tags:tags", "Last:last_status", "Version:last_version", "Variable:variable", "File:file", "Version file:version_file", "Prefix:prefix", "Branches there:target_branches", "Error:last_error"}
+	fields := []string{"protected-tag The protected tag to follow in place of a branch, or a pattern with *: its name is the version, 1.2.3 or v1.2.3", "protocol The one of the repository to change: git, by default, or scion", "target-branch=target_branches list The branches to change there, the default one without any", "file The YAML file which has the tags", "tags list The keys which get the version", "version-file The file which has the version, for a branch: VERSION by default", "prefix Written before the version", "enabled bool Bumps, true by default"}
 	cmd := ops("bump-rule", "Manage the GitOps bump rules: the version of a project, written in the repositories of its deployments",
 		op{use: "ls", short: "List the bump rules, with their last bump", path: base, list: true, cols: cols[:10]},
 		op{use: "get <id>", short: "Show a bump rule", path: base + "/{id}", cols: cols},
