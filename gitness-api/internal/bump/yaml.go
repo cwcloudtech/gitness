@@ -91,6 +91,23 @@ func SetTags(data []byte, tags []string, value string) ([]byte, error) {
 	return []byte(out), nil
 }
 
+// Values are the ones which these keys have now. The missing ones are left out.
+func Values(data []byte, tags []string) ([]string, error) {
+	docs, err := parse(data)
+	if err != nil {
+		return nil, err
+	}
+	values := []string{}
+	for _, tag := range tags {
+		for _, x := range lookup(docs, tag) {
+			if x.value.Kind == yaml.ScalarNode {
+				values = append(values, x.value.Value)
+			}
+		}
+	}
+	return values, nil
+}
+
 func parse(data []byte) ([]*yaml.Node, error) {
 	var docs []*yaml.Node
 	for d := yaml.NewDecoder(bytes.NewReader(data)); ; {

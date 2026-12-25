@@ -69,6 +69,7 @@ func TestRequests(t *testing.T) {
 		{"variable update -p 1 A --new-key B", `PUT /projects/1/variables/A {"new_key":"B"}`},
 		{"variable group create -g a/b --key K --value v", `POST /groups/a%2Fb/variables {"key":"K","value":"v"}`},
 		{"bump-rule create -p 1 --name prod --branch main --git https://h/a.git --variable V --file a.yml --tags x,image.tag", `POST /v1/projects/1/bump-rules {"branch":"main","file":"a.yml","git":"https://h/a.git","name":"prod","tags":["x","image.tag"],"variable":"V"}`},
+		{"bump-rule create -p 1 --name prod --protected-tag v* --git https://h/a.git --variable V --file a.yml --tags x", `POST /v1/projects/1/bump-rules {"file":"a.yml","git":"https://h/a.git","name":"prod","protected_tag":"v*","tags":["x"],"variable":"V"}`},
 		{"bump-rule update -p a/b 4 --enabled=false", `PUT /v1/projects/a%2Fb/bump-rules/4 {"enabled":false}`},
 		{"bump-rule run -p 1 4 --ref main --force", `POST /v1/projects/1/bump-rules/4/run {"force":true,"ref":"main"}`},
 		{"bump-rule export -p 1 --ids 4,5", "GET /v1/projects/1/bump-rules-export?ids=4%2C5"},

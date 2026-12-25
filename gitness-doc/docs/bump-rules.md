@@ -12,7 +12,7 @@ tags:
 
 With GitOps, a repository describes what is deployed: an Ansible playbook, a Helm chart, an ArgoCD application. When a new version of your application is built, somebody has to write it there. It's often a job, with a script and a JSON file in each project.
 
-A **bump rule** does it without any job nor script. When a pipeline of a protected branch is all green, Gitness reads the version of the project and commits it in the other repository.
+A **bump rule** does it without any job nor script. When a pipeline of a protected branch or of a protected tag is all green, Gitness takes the version of the project and commits it in the other repository.
 
 In this page, the project `team/shop` has its version in a file `VERSION`, and `infra/playbook` deploys it. Its file `env/prod.yml` has the tags of the images:
 
@@ -26,6 +26,8 @@ shop_ui_tag: "1.4.0"
 Only a **protected** branch can bump. The default branch is protected from the start. For another one: *Settings > Repository > Protected branches*.
 
 The branch has to be protected when the pipeline begins, and still be when it ends.
+
+If your versions are git tags, protect them instead, such as `v*`: *Settings > Repository > Protected tags*. [See below](#versions-from-the-tags).
 
 ## 2. Give the credentials
 
@@ -47,7 +49,7 @@ In `team/shop`: *Settings > Repository > GitOps bump rules > Add bump rule*.
 | Field | Example | |
 |---|---|---|
 | Name | `production` | Unique in the project |
-| Protected branch | `main` | Its pipelines bump |
+| Protected branch or tag | `main` | Its pipelines bump. The list has the branches, then the tags, each one with its badge |
 | Protocol | `git` | `git` or `scion`, the one of the **other** repository |
 | Repository to bump | `https://git.example.com/infra/playbook.git` | Over HTTPS. `$$CREDS@` is added when you didn't write it |
 | Variable which replaces `$$CREDS` | `GIT_INFRA_CREDENTIALS` | |
@@ -55,7 +57,7 @@ In `team/shop`: *Settings > Repository > GitOps bump rules > Add bump rule*.
 | YAML file of the tags | `env/prod.yml` | It must exist |
 | Tags to bump | `shop_api_tag`, `shop_ui_tag` | |
 | Folders to override | | [See below](#copy-folders-and-sql-migrations) |
-| Version file | `VERSION` | Its first line is the version |
+| Version file | `VERSION` | Its first line is the version. Only for a branch |
 | Prefix | | `ee-` writes `ee-1.5.0` |
 
 A project can have several rules, for the same branch or for others: one for the staging, one for the production.
@@ -73,13 +75,31 @@ shop_ui_tag: "1.5.0"
 
 The comments and the order of the file stay. ArgoCD, Flux or the pipeline of `infra/playbook` does the rest.
 
+## Versions from the tags
+
+Choose a protected tag in place of a branch, such as `v*`, when a project releases its versions with git tags. There is no version file then: **the name of the tag is the version**.
+
+| Tag | Version |
+|---|---|
+| `1.5.0` | `1.5.0` |
+| `v1.5.0` | `1.5.0`, without its `v` |
+| `v1.5.0-rc.1` | `1.5.0-rc.1` |
+| `latest`, `v1.5`, `release-1.5.0` | None: these tags don't bump |
+
+The names follow [semver](https://semver.org). A tag bumps when it matches the one of the rule **and** is protected.
+
+Push `v1.5.0`: once its pipeline is green, so once its images are published, `infra/playbook` gets `1.5.0`. If it already has a newer version, nothing changes: you can release `v1.4.1` after `v1.5.0`.
+
+A version such as `1.5.0-rc.1` bumps too. To keep them out of the production, give them another name, such as `rc-1.5.0`, or protect and choose other tags.
+
 ## When does it bump?
 
-When the pipeline of the branch is **all green**. There is no bump when:
+When the pipeline of the branch or of the tag is **all green**. There is no bump when:
 
 - a job failed or was canceled, **even with `allow_failure: true`**;
 - a manual job which blocks the pipeline still waits;
-- it's the pipeline of a tag, of a merge request, or a child pipeline.
+- it's the pipeline of a merge request, or a child pipeline;
+- it's the pipeline of a tag which isn't protected, or whose name isn't a version.
 
 The bump is a background task: neither the pipeline nor the push waits for it. If it fails, it's tried again, three times in all. If someone pushes to the other repository at the same moment, the bump starts again from the new commit: it never forces a push.
 
@@ -91,14 +111,16 @@ The column *Last bump* tells how it went:
 |---|---|
 | Running | The task works or waits for its next try |
 | Bumped | The other repository has a new commit |
-| Up to date | It already had this version and these files: no commit |
+| Up to date | It already had this version and these files, or a newer version than the tag: no commit |
 | Failed | The reason is below |
 
 ### Bump by hand
 
-The button with a triangle, next to *Edit* and *Delete*, bumps now from the **last commit** of the branch. It's useful for a new rule, or once you have repaired what failed. It works for a disabled rule too.
+The button with a triangle, next to *Edit* and *Delete*, bumps now from the **last commit** of the branch, or from the tag which has the **latest version**: `v1.10.0` comes after `v1.9.0`. It's useful for a new rule, or once you have repaired what failed. It works for a disabled rule too.
 
-If the last pipeline isn't all green, or if this commit has none, Gitness asks you to confirm first: some images of this version may be missing.
+If its last pipeline isn't all green, or if there is none, Gitness asks you to confirm first: some images of this version may be missing.
+
+To go back to an older tag, name it on the command line: `gitness bump-rule run 4 --ref v1.4.0`.
 
 ## The tags
 
@@ -155,6 +177,7 @@ The protocol is only about the repository to bump. Your own project can be of an
       "name": "production",
       "enabled": true,
       "branch": "main",
+      "protected_tag": "",
       "version_file": "VERSION",
       "prefix": "",
       "protocol": "git",
@@ -171,7 +194,9 @@ The protocol is only about the repository to bump. Your own project can be of an
 }
 ```
 
-The file has the name of the variable, never its value. The branch must be protected and the variable must exist in the project which imports it.
+For a tag, `branch` is empty and `protected_tag` has its name, such as `v*`.
+
+The file has the name of the variable, never its value. The branch or the tag must be protected and the variable must exist in the project which imports it.
 
 ## On the command line
 
@@ -180,7 +205,10 @@ gitness bump-rule ls
 gitness bump-rule create --name production --branch main \
   --git https://git.example.com/infra/playbook.git --variable GIT_INFRA_CREDENTIALS \
   --file env/prod.yml --tags shop_api_tag,shop_ui_tag
-gitness bump-rule run 4          # now, from the last commit; --force when the pipeline isn't green
+gitness bump-rule create --name cli --protected-tag 'v*' \
+  --git https://git.example.com/infra/playbook.git --variable GIT_INFRA_CREDENTIALS \
+  --file env/prod.yml --tags shop_cli_version
+gitness bump-rule run 4          # now, from the last commit or the latest version of the tags; --force when the pipeline isn't green
 gitness bump-rule export > rules.json
 gitness bump-rule import rules.json --project team/other
 ```
@@ -191,7 +219,8 @@ The [API](./api.md) has the same routes, under `/v1/projects/:id/bump-rules`. Th
 
 | Message | What to do |
 |---|---|
-| The branch isn't protected | Protect it, then run a new pipeline |
+| The branch or the tag isn't protected | Protect it, then run a new pipeline |
+| The tag isn't a version | Name it like `1.2.3` or `v1.2.3` |
 | The variable doesn't exist for all the environments | Create it with the scope *All* (`*`) |
 | The variable must be `USERNAME:PASSWORD` | Add the username before the token, with a colon |
 | The repository refuses the credentials | Check the token: its expiry date and its scopes |

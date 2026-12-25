@@ -12,7 +12,7 @@ tags:
 
 En GitOps, un dépôt décrit ce qui est déployé : un playbook Ansible, un chart Helm, une application ArgoCD. Quand une nouvelle version de votre application est construite, il faut l'y écrire. C'est souvent un job, avec un script et un fichier JSON dans chaque projet.
 
-Une **bump rule** le fait sans job ni script. Quand une pipeline d'une branche protégée est toute verte, Gitness lit la version du projet et la committe dans l'autre dépôt.
+Une **bump rule** le fait sans job ni script. Quand une pipeline d'une branche ou d'un tag protégé est toute verte, Gitness prend la version du projet et la committe dans l'autre dépôt.
 
 Dans cette page, le projet `team/shop` a sa version dans un fichier `VERSION`, et `infra/playbook` le déploie. Son fichier `env/prod.yml` contient les tags des images :
 
@@ -26,6 +26,8 @@ shop_ui_tag: "1.4.0"
 Seule une branche **protégée** peut bumper. La branche par défaut est protégée dès le départ. Pour une autre : *Paramètres > Dépôt > Branches protégées*.
 
 La branche doit être protégée quand la pipeline commence, et l'être encore quand elle finit.
+
+Si vos versions sont des tags git, ce sont eux qu'il faut protéger, par exemple `v*` : *Paramètres > Dépôt > Tags protégés*. [Voir plus bas](#versions-from-the-tags).
 
 ## 2. Donner les identifiants {#2-give-the-credentials}
 
@@ -47,7 +49,7 @@ Dans `team/shop` : *Paramètres > Dépôt > GitOps bump rules > Ajouter une règ
 | Champ | Exemple | |
 |---|---|---|
 | Nom | `production` | Unique dans le projet |
-| Branche protégée | `main` | Ce sont ses pipelines qui bumpent |
+| Branche ou tag protégé | `main` | Ce sont ses pipelines qui bumpent. La liste contient les branches, puis les tags, chacun avec son badge |
 | Protocole | `git` | `git` ou `scion`, celui de l'**autre** dépôt |
 | Dépôt à bumper | `https://git.example.com/infra/playbook.git` | En HTTPS. `$$CREDS@` est ajouté si vous ne l'avez pas écrit |
 | Variable qui remplace `$$CREDS` | `GIT_INFRA_CREDENTIALS` | |
@@ -55,7 +57,7 @@ Dans `team/shop` : *Paramètres > Dépôt > GitOps bump rules > Ajouter une règ
 | Fichier YAML des tags | `env/prod.yml` | Il doit exister |
 | Tags à bumper | `shop_api_tag`, `shop_ui_tag` | |
 | Dossiers à écraser | | [Voir plus bas](#copy-folders-and-sql-migrations) |
-| Fichier de version | `VERSION` | Sa première ligne est la version |
+| Fichier de version | `VERSION` | Sa première ligne est la version. Seulement pour une branche |
 | Préfixe | | `ee-` écrit `ee-1.5.0` |
 
 Un projet peut avoir plusieurs règles, pour la même branche ou pour d'autres : une pour la préproduction, une pour la production.
@@ -73,13 +75,31 @@ shop_ui_tag: "1.5.0"
 
 Les commentaires et l'ordre du fichier restent. ArgoCD, Flux ou la pipeline de `infra/playbook` fait le reste.
 
+## Des versions à partir des tags {#versions-from-the-tags}
+
+Choisissez un tag protégé à la place d'une branche, par exemple `v*`, quand un projet sort ses versions avec des tags git. Il n'y a alors pas de fichier de version : **le nom du tag est la version**.
+
+| Tag | Version |
+|---|---|
+| `1.5.0` | `1.5.0` |
+| `v1.5.0` | `1.5.0`, sans son `v` |
+| `v1.5.0-rc.1` | `1.5.0-rc.1` |
+| `latest`, `v1.5`, `release-1.5.0` | Aucune : ces tags ne bumpent pas |
+
+Les noms suivent [semver](https://semver.org/lang/fr/). Un tag bumpe quand il correspond à celui de la règle **et** qu'il est protégé.
+
+Poussez `v1.5.0` : une fois sa pipeline verte, donc une fois ses images publiées, `infra/playbook` reçoit `1.5.0`. S'il a déjà une version plus récente, rien ne change : vous pouvez sortir `v1.4.1` après `v1.5.0`.
+
+Une version comme `1.5.0-rc.1` bumpe aussi. Pour la garder hors de la production, donnez-lui un autre nom, comme `rc-1.5.0`, ou protégez et choisissez d'autres tags.
+
 ## Quand est-ce que ça bumpe ? {#when-does-it-bump}
 
-Quand la pipeline de la branche est **toute verte**. Il n'y a pas de bump quand :
+Quand la pipeline de la branche ou du tag est **toute verte**. Il n'y a pas de bump quand :
 
 - un job a échoué ou a été annulé, **même avec `allow_failure: true`** ;
 - un job manuel qui bloque la pipeline attend encore ;
-- c'est la pipeline d'un tag, d'une merge request, ou une pipeline enfant.
+- c'est la pipeline d'une merge request, ou une pipeline enfant ;
+- c'est la pipeline d'un tag qui n'est pas protégé, ou dont le nom n'est pas une version.
 
 Le bump est une tâche de fond : ni la pipeline ni le push ne l'attendent. S'il échoue, il est retenté, trois fois en tout. Si quelqu'un pousse dans l'autre dépôt au même moment, le bump repart du nouveau commit : il ne force jamais un push.
 
@@ -91,14 +111,16 @@ La colonne *Dernier bump* dit comment ça s'est passé :
 |---|---|
 | En cours | La tâche travaille ou attend son prochain essai |
 | Bumpé | L'autre dépôt a un nouveau commit |
-| À jour | Il avait déjà cette version et ces fichiers : pas de commit |
+| À jour | Il avait déjà cette version et ces fichiers, ou une version plus récente que le tag : pas de commit |
 | Échoué | La raison est en dessous |
 
 ### Bumper à la main {#bump-by-hand}
 
-Le bouton avec un triangle, à côté de *Modifier* et *Supprimer*, bumpe tout de suite depuis le **dernier commit** de la branche. C'est utile pour une nouvelle règle, ou une fois réparé ce qui a échoué. Il marche aussi pour une règle désactivée.
+Le bouton avec un triangle, à côté de *Modifier* et *Supprimer*, bumpe tout de suite depuis le **dernier commit** de la branche, ou depuis le tag de la **version la plus récente** : `v1.10.0` vient après `v1.9.0`. C'est utile pour une nouvelle règle, ou une fois réparé ce qui a échoué. Il marche aussi pour une règle désactivée.
 
-Si la dernière pipeline n'est pas toute verte, ou si ce commit n'en a pas, Gitness vous demande d'abord de confirmer : il manque peut-être des images pour cette version.
+Si sa dernière pipeline n'est pas toute verte, ou s'il n'y en a pas, Gitness vous demande d'abord de confirmer : il manque peut-être des images pour cette version.
+
+Pour revenir à un tag plus ancien, nommez-le en ligne de commande : `gitness bump-rule run 4 --ref v1.4.0`.
 
 ## Les tags {#the-tags}
 
@@ -155,6 +177,7 @@ Le protocole ne concerne que le dépôt à bumper. Votre propre projet peut êtr
       "name": "production",
       "enabled": true,
       "branch": "main",
+      "protected_tag": "",
       "version_file": "VERSION",
       "prefix": "",
       "protocol": "git",
@@ -171,7 +194,9 @@ Le protocole ne concerne que le dépôt à bumper. Votre propre projet peut êtr
 }
 ```
 
-Le fichier contient le nom de la variable, jamais sa valeur. La branche doit être protégée et la variable doit exister dans le projet qui l'importe.
+Pour un tag, `branch` est vide et `protected_tag` contient son nom, par exemple `v*`.
+
+Le fichier contient le nom de la variable, jamais sa valeur. La branche ou le tag doit être protégé et la variable doit exister dans le projet qui l'importe.
 
 ## En ligne de commande {#on-the-command-line}
 
@@ -180,7 +205,10 @@ gitness bump-rule ls
 gitness bump-rule create --name production --branch main \
   --git https://git.example.com/infra/playbook.git --variable GIT_INFRA_CREDENTIALS \
   --file env/prod.yml --tags shop_api_tag,shop_ui_tag
-gitness bump-rule run 4          # tout de suite, depuis le dernier commit ; --force si la pipeline n'est pas verte
+gitness bump-rule create --name cli --protected-tag 'v*' \
+  --git https://git.example.com/infra/playbook.git --variable GIT_INFRA_CREDENTIALS \
+  --file env/prod.yml --tags shop_cli_version
+gitness bump-rule run 4          # tout de suite, depuis le dernier commit ou la dernière version des tags ; --force si la pipeline n'est pas verte
 gitness bump-rule export > rules.json
 gitness bump-rule import rules.json --project team/other
 ```
@@ -191,7 +219,8 @@ L'[API](./api.md) a les mêmes routes, sous `/v1/projects/:id/bump-rules`. Les m
 
 | Message | Que faire |
 |---|---|
-| La branche n'est pas protégée | Protégez-la, puis lancez une nouvelle pipeline |
+| La branche ou le tag n'est pas protégé | Protégez-le, puis lancez une nouvelle pipeline |
+| Le tag n'est pas une version | Nommez-le comme `1.2.3` ou `v1.2.3` |
 | La variable n'existe pas pour tous les environnements | Créez-la avec la portée *Tous* (`*`) |
 | La variable doit être `USERNAME:PASSWORD` | Ajoutez le nom d'utilisateur devant le jeton, avec deux-points |
 | Le dépôt refuse les identifiants | Vérifiez le jeton : sa date d'expiration et ses scopes |

@@ -1348,8 +1348,9 @@ BumpRule
   id integer Identifier = 1
   name string Name = production
   enabled boolean = true
-  branch string Protected branch, or a pattern with * = main
-  version_file string The file which has the version = VERSION
+  branch string Protected branch, or a pattern with *. Empty when the rule follows a tag = main
+  protected_tag string Protected tag, or a pattern with *, whose name is the version (1.2.3 or v1.2.3). Empty when the rule follows a branch
+  version_file string The file which has the version, for a branch = VERSION
   prefix string Written before the version = ee-
   protocol git|scion The protocol of the repository to change = git
   git string Repository to change. $$CREDS stands for the credentials = https://$$CREDS@gitness.example.com/infra/playbook.git
@@ -1362,7 +1363,7 @@ BumpRule
   last_version string? = 1.2.3
   last_commit string? The commit made in the other repository
   last_error string? Why it failed
-  last_ref string? The branch it read
+  last_ref string? The branch or the tag it read
   last_sha string? The commit it read
   last_pipeline_id integer? The green pipeline, null when the commit had none
   last_at datetime?

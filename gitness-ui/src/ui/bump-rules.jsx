@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FiDownload, FiPlay, FiPlus, FiUpload } from "react-icons/fi";
+import { FiDownload, FiGitBranch, FiPlay, FiPlus, FiTag, FiUpload } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { t, tn } from "../i18n";
 import { api } from "../lib/api";
@@ -92,6 +92,9 @@ function Last({ rule: r, project }) {
   );
 }
 
+/** What a rule follows: a protected branch, or protected tags. */
+const Kind = ({ tag }) => <Badge kind={tag ? "neutral" : "info"} icon={tag ? FiTag : FiGitBranch}>{tag ? t("Tag") : t("Branch")}</Badge>;
+
 /** Bumps now. When the last pipeline isn't all green, a dialog asks first. */
 function Play({ rule: r, path, project, onStart }) {
   const [asking, setAsking] = useState(null);
@@ -106,22 +109,24 @@ function Play({ rule: r, path, project, onStart }) {
     }
     setAsking(null);
   };
-  const { pipeline_id: id, pipeline_status: status } = asking || {};
+  const { pipeline_id: id, pipeline_status: status, ref } = asking || {};
+  const tag = !!r.protected_tag;
+  const title = t(tag ? "Bump now, from the tag which has the latest version" : "Bump now, from the last commit of the branch");
   return (
     <>
-      <Action small icon={FiPlay} title={t("Bump now, from the last commit of the branch")} aria-label={t("Bump now, from the last commit of the branch")} disabled={r.last_status === "running" || undefined} done="" run={() => run(false)} />
+      <Action small icon={FiPlay} title={title} aria-label={title} disabled={r.last_status === "running" || undefined} done="" run={() => run(false)} />
       {asking && (
         <Modal title={t("Bump even so?")} onClose={() => setAsking(null)}
           footer={<><Button onClick={() => setAsking(null)}>{t("Cancel")}</Button><Action kind="danger" done="" autoFocus run={() => run(true)}>{t("Bump even so")}</Action></>}>
-          {id ? <p className="badges"><Link to={`/${project.path_with_namespace}/-/pipelines/${id}`}>#{id}</Link> <CiBadge status={status} /></p> : null}
-          <p>{id ? t("The pipeline of the last commit isn't all green. The version may not have all its images.") : t("The last commit has no pipeline. The version may not have all its images.")}</p>
+          <p className="badges"><Kind tag={tag} /><span className="mono">{ref}</span>{id && <><Link to={`/${project.path_with_namespace}/-/pipelines/${id}`}>#{id}</Link> <CiBadge status={status} /></>}</p>
+          <p>{id ? t("Its pipeline isn't all green. The version may not have all its images.") : t("It has no pipeline. The version may not have all its images.")}</p>
         </Modal>
       )}
     </>
   );
 }
 
-const fresh = (branches = [], main) => ({ name: "", enabled: true, branch: branches.includes(main) ? main : branches[0] || "", protocol: "git", git: "", variable: "", target_branch: "", file: "", version_file: "VERSION", prefix: "", tags: [], folders: [] });
+const fresh = (branches = [], main) => ({ name: "", enabled: true, branch: branches.includes(main) ? main : branches[0] || "", protected_tag: "", protocol: "git", git: "", variable: "", target_branch: "", file: "", version_file: "VERSION", prefix: "", tags: [], folders: [] });
 
 /** The version of the project, written in the repositories of its deployments once a pipeline is all green. */
 export function BumpRules({ project, scope }) {
@@ -131,6 +136,13 @@ export function BumpRules({ project, scope }) {
   const variables = useApi(`${scope}/variables`, { per_page: 100 });
   const guarded = useApi(`${scope}/protected_branches`, { per_page: 100 });
   const branches = (guarded.data || []).map((b) => b.name);
+  const guardedTags = useApi(`${scope}/protected_tags`, { per_page: 100 });
+  const tagNames = (guardedTags.data || []).map((x) => x.name);
+  // What a rule may follow, the branches first: the value of a choice begins with its kind.
+  const refs = (form) => [
+    ...[...new Set([form.branch, ...branches].filter(Boolean))].map((b) => [`branch:${b}`, b, <Kind key="kind" />]),
+    ...[...new Set([form.protected_tag, ...tagNames].filter(Boolean))].map((x) => [`tag:${x}`, x, <Kind key="kind" tag />]),
+  ];
   const [editing, setEditing] = useState(null);
   const [picked, setPicked] = useState([]);
   const rules = list.data || [];
@@ -169,7 +181,7 @@ export function BumpRules({ project, scope }) {
   }, "");
 
   return (
-    <Card id="bump-rules" title={t("GitOps bump rules")} sub={t("When a pipeline of the branch is all green, the version of the project is written in the repository of a deployment.")} flush
+    <Card id="bump-rules" title={t("GitOps bump rules")} sub={t("When a pipeline of the branch or of the tag is all green, the version of the project is written in the repository of a deployment.")} flush
       actions={<>
         {rules.length > 0 && <Action small icon={FiDownload} done="" run={exportRules}>{chosen.length ? tn(chosen.length, "Export {n} rule", "Export {n} rules") : t("Export")}</Action>}
         <span className="btn btn-default btn-sm pick-file"><FiUpload aria-hidden />{t("Import")}<input type="file" accept=".json,application/json" aria-label={t("Import bump rules")} onChange={(e) => { const [file] = e.target.files; e.target.value = ""; if (file) importRules(file); }} /></span>
@@ -186,7 +198,7 @@ export function BumpRules({ project, scope }) {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td><input type="checkbox" aria-label={t("Select {name}", { name: r.name })} checked={chosen.includes(r.id)} onChange={() => setPicked(chosen.includes(r.id) ? chosen.filter((id) => id !== r.id) : [...chosen, r.id])} /></td>
-                  <td><strong>{r.name}</strong><div className="badges"><Badge kind="info">{r.branch}</Badge>{!r.enabled && <Badge kind="warning">{t("Disabled")}</Badge>}</div><small className="muted mono">{r.prefix}{r.version_file}</small></td>
+                  <td><strong>{r.name}</strong><div className="badges"><Kind tag={!!r.protected_tag} /><span className="mono">{r.protected_tag || r.branch}</span>{!r.enabled && <Badge kind="warning">{t("Disabled")}</Badge>}</div><small className="muted mono">{r.prefix}{!r.protected_tag && r.version_file}</small></td>
                   <td className="value"><Badge kind="neutral">{r.protocol}</Badge> <span className="mono">{r.git}</span><div><small className="muted mono">$$CREDS = {r.variable}{r.target_branch && ` · ${r.target_branch}`}</small></div>{r.file && <small className="mono">{r.file}</small>}</td>
                   <td><Tags tags={r.tags} onChange={(tags) => change(r, { tags }, t("Tags successfully saved"))} /></td>
                   <td>{r.folders.map((f, i) => <div key={i} className="mono"><small>{f.source} → {f.target}</small></div>)}</td>
@@ -205,7 +217,11 @@ export function BumpRules({ project, scope }) {
             values={Object.fromEntries(Object.keys(fresh()).map((k) => [k, editing[k]]))}
             fields={(form, set) => [
               { name: "name", label: t("Name"), required: true, autoFocus: !editing.id, placeholder: "production" },
-              { name: "branch", label: t("Protected branch"), type: "select", search: true, required: true, options: [...new Set([form.branch, ...branches].filter(Boolean))].map((b) => [b, b]), hint: branches.length ? undefined : t("Only a protected branch can bump: protect one first.") },
+              { name: "ref", render: () => (
+                <Field label={t("Protected branch or tag")} type="select" search required options={refs(form)} value={form.protected_tag ? `tag:${form.protected_tag}` : form.branch && `branch:${form.branch}`}
+                  onChange={(v) => { const at = v.indexOf(":"), tag = v.slice(0, at) === "tag", name = v.slice(at + 1); set("branch", tag ? "" : name); set("protected_tag", tag ? name : ""); }}
+                  hint={form.protected_tag ? t("The version is the name of the tag, without its v: v1.2.3 makes 1.2.3. A tag which isn't a version doesn't bump.") : refs(form).length ? undefined : t("Only a protected branch or tag can bump: protect one first.")} />
+              ) },
               { name: "protocol", label: t("Protocol"), type: "select", options: [["git", "git"], ["scion", "scion"]], hint: form.protocol === "scion" ? t("The address is the one of a scion project of gitness, or of another scion server. For a project of gitness, the password is an access token with the api scope.") : undefined },
               { name: "git", label: t("Repository to bump"), required: true, className: "mono", autoComplete: "off", placeholder: `https://$$CREDS@git.example.com/infra/playbook${form.protocol === "scion" ? "" : ".git"}`, hint: t("Over HTTPS. $$CREDS is added when it isn't there.") },
               { name: "variable", label: t("CI/CD variable which replaces $$CREDS"), required: true, className: "mono", autoComplete: "off", list: "bump-variables", pattern: "[a-zA-Z0-9_]+", placeholder: "GIT_INFRA_CREDENTIALS", hint: t("Its value must be USERNAME:PASSWORD. It may come from the project, a group above or the instance.") },
@@ -213,7 +229,7 @@ export function BumpRules({ project, scope }) {
               { name: "file", label: t("YAML file of the tags"), className: "mono", required: form.tags.length > 0, placeholder: "env/prod.yml" },
               { name: "tags", render: () => <div className="field"><span className="legend">{t("Tags to bump")}</span><small>{t("The keys of the file which get the version. image.tag is the key tag of image.")}</small><Tags tags={form.tags} onChange={(tags) => set("tags", tags)} /></div> },
               { name: "folders", render: () => <Folders folders={form.folders} onChange={(folders) => set("folders", folders)} /> },
-              { name: "version_file", label: t("Version file"), className: "mono", required: true, hint: t("The file of this project whose first line is the version.") },
+              !form.protected_tag && { name: "version_file", label: t("Version file"), className: "mono", required: true, hint: t("The file of this project whose first line is the version.") },
               { name: "prefix", label: t("Prefix"), className: "mono", placeholder: "ee-", hint: t("Written before the version: ee- makes ee-1.2.3.") },
               { name: "enabled", label: t("Enabled"), type: "checkbox" },
             ]} />

@@ -169,6 +169,7 @@ export function Dropdown({ label, icon: Icon, title, align = "left", kind = "def
  * One choice in a list, instead of <select>, which each system draws its own way.
  * options: [[value, label]]. onChange gets the value. prefix: a word before the choice. A long list has a search.
  * icon and heading: on the button, and as the title of the list. search: a search even in a short list.
+ * options: [[value, label, badge]], where badge, the element which tells the kind of a choice, may be missing.
  * free: a text which isn't in the list can be chosen too.
  */
 export function Select({ value, onChange, options, prefix, search, free, icon: Icon, heading, required, name, id, disabled, className = "", ...rest }) {
@@ -197,16 +198,16 @@ export function Select({ value, onChange, options, prefix, search, free, icon: I
   return (
     <div className={`select ${className}`} ref={box}>
       <Dropdown wide panelClass="panel-select" button={{ id, disabled, role: "combobox", "aria-haspopup": "listbox", "aria-controls": list, "aria-required": required || undefined, title: undefined, ...rest }}
-        label={<>{Icon && <Icon className="select-icon" aria-hidden />}{prefix && <span className="muted">{prefix} </span>}{chosen?.[1] ?? ""}</>}>
+        label={<>{Icon && <Icon className="select-icon" aria-hidden />}{prefix && <span className="muted">{prefix} </span>}{chosen?.[2]}{chosen?.[2] && " "}{chosen?.[1] ?? ""}</>}>
         {(close) => (
           <div>
             {heading && <MenuTitle icon={Icon}>{heading}</MenuTitle>}
             {long && <div className="search"><FiSearch aria-hidden /><input type="search" value={text} placeholder={t("Search")} aria-label={t("Search")} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (found.length) pick(found[0][0], close); } }} /></div>}
             <div className="choices" role="listbox" id={list} onKeyDown={letter}>
-              {found.map(([v, l]) => (
+              {found.map(([v, l, badge]) => (
                 <button key={v} type="button" role="option" aria-selected={same(v)} className="menu-item" onClick={() => pick(v, close)}>
-                  <span>{l}</span>{same(v) && <FiCheck className="push" aria-hidden />}
+                  {badge}<span>{l}</span>{same(v) && <FiCheck className="push" aria-hidden />}
                 </button>
               ))}
               {!found.length && <p className="muted pad">{t("Nothing found")}</p>}
