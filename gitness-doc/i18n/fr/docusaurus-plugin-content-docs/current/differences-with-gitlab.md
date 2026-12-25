@@ -57,7 +57,7 @@ GitLab n'a que des dépôts git. Gitness les a aussi, et ajoute un deuxième typ
 | | GitLab | Gitness, projet scion |
 |---|---|---|
 | `main` a bougé depuis votre dernier fetch | Le push est refusé : fetch, rebase, puis nouveau push | Le serveur rebase le changement et le met sur la branche |
-| 20 agents qui envoient 60 changements sur `main` en même temps | [23 à 29 s avec git, presque 800 push refusés](./scion.md#benchmark) | 2,4 à 2,6 s, aucun refus |
+| 20 agents qui envoient 60 changements sur `main` en même temps, dans les sources de Linux | [77 à 83 s avec git, environ 380 push refusés](./scion.md#benchmark) | 3 à 3,4 s, aucun refus |
 | Un changement corrigé | De nouveaux commits ou un push forcé | Une nouvelle révision du même changement |
 | Merge requests, diffs, commentaires, pipelines | Oui | Les mêmes |
 | `git clone`, `git fetch` | Oui | Oui, et `git push` aussi |

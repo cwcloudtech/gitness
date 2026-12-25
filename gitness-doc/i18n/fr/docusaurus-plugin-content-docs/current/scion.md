@@ -276,12 +276,12 @@ Quand le projet est gros et que vous travaillez sur une partie :
 gitness scion clone team/shop --sparse web/app --sparse docs
 ```
 
-Vous obtenez ces dossiers, et les fichiers placés directement dans les dossiers au-dessus (`README.md`, `web/package.json`), comme avec `git sparse-checkout`. Le reste demeure sur le serveur : il n'est pas téléchargé, et vos changesets n'y touchent pas. Avec les 11 964 fichiers des sources de Go, sur un seul ordinateur :
+Vous obtenez ces dossiers, et les fichiers placés directement dans les dossiers au-dessus (`README.md`, `web/package.json`), comme avec `git sparse-checkout`. Le reste demeure sur le serveur : il n'est pas téléchargé, et vos changesets n'y touchent pas. Avec les sources de Linux, sur un seul ordinateur :
 
 | | Fichiers | Taille | Temps |
 |---|---|---|---|
-| Tout le projet | 11 964 | 158 Mo | 3,8 s |
-| `--sparse net/http` | 411 | 4,8 Mo | 0,3 s |
+| Tout le projet | 97 314 | 1,7 Go | 32 à 34 s |
+| `--sparse net/ipv4` | 161 | 4,7 Mo | 0,35 s |
 
 Vous pouvez changer d'avis à tout moment :
 
@@ -485,17 +485,13 @@ Ils sont les mêmes que dans un projet git. Les runners clonent avec git, les jo
 
 ## Benchmark
 
-:::note
-Ces chiffres sont ceux des versions 1.9.5 et 1.10.0, quand un projet scion avait encore un dépôt git sur le serveur. Les nouveaux, sur les sources de Linux, arrivent.
-:::
-
 import ScionBench from '@site/src/components/ScionBench';
 
-Est-ce que ça tient quand beaucoup d'agents envoient sur la même branche ? Nous l'avons mesuré sur un seul ordinateur : Apple M1, des conteneurs avec 8 CPU et 8 Go pour les clients, le serveur et PostgreSQL 13 ensemble. Le projet est le code source de Gitness, 768 fichiers et 11,5 Mo. Ses pipelines sont désactivés.
+Est-ce que ça tient avec un gros projet, et quand beaucoup d'agents envoient sur la même branche ? Nous l'avons mesuré avec **les sources de Linux 7.4** : 97 000 fichiers et 1,7 Go, en un seul commit sans l'historique d'avant. Tout tourne sur un seul ordinateur : Apple M1, avec le serveur et PostgreSQL 13 dans des conteneurs avec 8 CPU et 8 Go. Les pipelines sont désactivés.
 
 ### Face à git
 
-Le même serveur, un projet git et un projet scion, et les vrais clients : `git` et `gitness scion`. Chaque agent a sa copie, modifie ses propres fichiers, donc sans jamais de conflit, et les envoie sur `main` en même temps que les autres. Quand git refuse un push, l'agent fait `git pull --rebase` et pousse à nouveau.
+Le même serveur en version 1.12.1, un projet git et un projet scion, et les vrais clients : `git` et `gitness scion`. Chaque agent a sa copie, avec seulement le dossier `net/ipv4` car vingt copies entières ne tiennent pas sur cet ordinateur. Il modifie ses propres fichiers, donc sans jamais de conflit, et les envoie sur `main` en même temps que les autres. Quand git refuse un push, l'agent fait `git pull --rebase` et pousse à nouveau.
 
 <ScionBench of="git" />
 
@@ -504,44 +500,56 @@ Le même serveur, un projet git et un projet scion, et les vrais clients : `git`
 
 | Agents × changements | | Jusqu'à ce que tout soit sur `main` | Médiane pour un changement | 95 % des changements sous | Push refusés |
 |---|---|---|---|---|---|
-| 1 × 10 | git | 1,5 s | 0,13 s | 0,22 s | 0 |
-| | scion | 1,2 à 1,3 s | 0,13 à 0,14 s | 0,16 s | 0 |
-| 10 × 3 | git | 7,5 à 8,5 s | 1,4 à 1,8 s | 5,2 à 6,4 s | 172 à 201 |
-| | **scion** | **1,2 à 1,3 s** | **0,4 s** | **0,6 s** | **0** |
-| 20 × 3 | git | 23 à 29 s | 3,7 à 4,4 s | 19 à 22 s | 777 à 790 |
-| | **scion** | **2,4 à 2,6 s** | **0,7 à 0,8 s** | **1,2 s** | **0** |
+| 1 × 10 | git | 2,9 à 3,9 s | 0,29 à 0,34 s | 0,3 à 0,4 s | 0 |
+| | scion | 4,3 à 4,9 s | 0,43 à 0,46 s | 0,5 à 0,6 s | 0 |
+| 10 × 3 | git | 22,9 à 25,4 s | 0,79 à 0,84 s | 19,7 à 22,1 s | 91 à 95 |
+| | **scion** | **1,7 à 1,9 s** | **0,53 à 0,58 s** | **0,6 à 0,8 s** | **0** |
+| 20 × 3 | git | 76,8 à 83,3 s | 1,51 à 1,86 s | 70,6 à 74,9 s | 357 à 406 |
+| | **scion** | **3 à 3,4 s** | **0,95 à 1,02 s** | **1,1 à 1,3 s** | **0** |
+
+Trois mesures de chaque.
 
 </details>
 
-Un agent seul va aussi vite avec les deux. Ensemble, les agents avec git passent leur temps à recommencer, car un seul push gagne à chaque fois. Avec scion, c'est le serveur qui rebase : chaque changement est envoyé une seule fois.
+**Seul, git est un peu plus rapide.** Ensemble, les agents avec git passent leur temps à recommencer, car un seul push gagne à chaque fois. Avec scion, c'est le serveur qui rebase : chaque changement est envoyé une seule fois, et 20 agents ont fini environ 25 fois plus tôt.
+
+Pour obtenir une copie, et y travailler seul :
+
+| | git | scion |
+|---|---|---|
+| Tout le projet, 97 000 fichiers | 27 à 28 s | 32 à 34 s |
+| Seulement `net/ipv4` | 0,65 s | 0,35 s |
+| Un changement dans une copie entière, médiane | 0,40 à 0,42 s | 1,6 à 1,7 s |
+
+Dans une copie entière, `gitness scion` est quatre fois plus lent que git pour un changement : chaque commande regarde à nouveau les 97 000 fichiers. Avec un projet de cette taille, [ne prenez donc que les dossiers utiles](#ne-récupérer-que-certains-dossiers).
 
 ### Le serveur seul
 
-Un petit programme envoie les messages du protocole sans copie de travail, pour charger davantage le serveur. La version 1.9.5 garde en mémoire les objets qui ne changent pas, lance moins de processus git et ne verrouille que la branche qui bouge, au lieu de tout le projet :
+Un petit programme envoie les messages du protocole sans copie de travail, pour charger davantage le serveur. Depuis la version 1.12.0, un projet scion n'a plus de dépôt git sur le serveur. Est-ce que ça coûte quelque chose ?
 
 <ScionBench of="server" />
 
 <details>
 <summary>Tous les chiffres</summary>
 
-| | 1.9.4 | 1.9.5 |
+| | 1.11.4 | 1.12.1 |
 |---|---|---|
-| Lire tous les fichiers, un client | 223 à 231 ms | 54 à 67 ms |
-| Lire tous les fichiers, 8 clients à la fois, médiane pour chacun | 512 à 571 ms | 146 à 235 ms |
-| 50 agents, 400 changements sur `main` | 6,2 à 6,4 s | 2,8 à 3,8 s |
-| 50 agents, chacun sur sa branche, 400 changements | 3,9 à 4,1 s | 1,5 à 1,7 s |
-| 50 agents sur `main`, médiane d'un commit | 451 à 452 ms | 14 à 15 ms |
-| 50 agents sur `main`, médiane d'un land | 281 à 299 ms | 335 à 362 ms |
+| Lire tous les fichiers, un client | 8,2 à 9,3 s | 6,6 à 6,8 s |
+| Lire tous les fichiers, 8 clients à la fois, médiane pour chacun | 28 à 35 s | 29 à 32 s |
+| 50 agents, 400 changements sur `main` | 3,2 à 4,2 s | 2,7 à 3 s |
+| 50 agents, chacun sur sa branche, 400 changements | 1,6 à 1,8 s | 1,4 à 1,7 s |
+| 50 agents sur `main`, médiane d'un commit | 14 à 18 ms | 14 à 15 ms |
+| 50 agents sur `main`, médiane d'un land | 352 à 405 ms | 281 à 307 ms |
 
 </details>
 
-Avec 50 agents sur `main`, un land seul prend un peu plus longtemps : les commits n'attendent presque plus, donc plus de changements sont en même temps dans la file de la branche. Un changement, commit et land ensemble, arrive quand même environ deux fois plus vite.
+Non : un client seul lit plus vite, et les agents sur `main` envoient un peu plus vite. Avec 8 clients qui lisent tout le projet à la fois, ou une branche par agent, la différence reste dans ce qui varie d'une mesure à l'autre : là, c'est le processeur de cet ordinateur qui limite.
 
-Chaque chiffre est l'intervalle de deux à quatre mesures, et chaque barre en est le milieu. Après chacune, tous les changements étaient sur `main`, aucun perdu.
+Chaque chiffre est l'intervalle de trois mesures, en alternant les versions, et chaque barre en est le milieu. Après chacune, tous les changements étaient sur `main`, aucun perdu.
 
 ### Disque ou stockage objet
 
-Est-ce qu'un stockage objet accélère Gitness ? **Non : il sert à se multiplier horizontalement et à réduire le coût, pas à aller plus vite.** Le même serveur, en version 1.10.0, une fois sur son disque local et une fois avec un bucket de SeaweedFS sur le même ordinateur :
+Est-ce qu'un stockage objet accélère Gitness ? **Non : il sert à se multiplier horizontalement et à réduire le coût, pas à aller plus vite.** Le même serveur, en version 1.12.1, une fois sur son disque local et une fois avec un bucket de SeaweedFS sur le même ordinateur :
 
 <ScionBench of="storage" />
 
@@ -550,26 +558,26 @@ Est-ce qu'un stockage objet accélère Gitness ? **Non : il sert à se multiplie
 
 | | Disque | S3 (SeaweedFS) |
 |---|---|---|
-| Lire tous les fichiers, un client | 58 à 71 ms | 53 à 81 ms |
-| Lire tous les fichiers, 8 clients à la fois, médiane pour chacun | 160 à 216 ms | 152 à 189 ms |
-| 50 agents, 400 changements sur `main` | 2,9 à 3,4 s | 4,3 à 4,8 s |
-| 50 agents, chacun sur sa branche, 400 changements | 1,5 à 1,8 s | 3,3 à 3,6 s |
-| Un agent sur `main`, médiane d'un commit | 7,1 à 7,7 ms | 8,6 à 9,1 ms |
-| Un agent sur `main`, médiane d'un land | 6,0 à 6,4 ms | 6,5 à 7,0 ms |
-| Un agent, un commit avec un fichier de 1 Mo | 12 à 14 ms | 25 à 26 ms |
+| Lire tous les fichiers, un client | 6,6 à 6,8 s | 7,9 à 8,6 s |
+| Lire tous les fichiers, 8 clients à la fois, médiane pour chacun | 29 à 32 s | 38 à 52 s |
+| 50 agents, 400 changements sur `main` | 2,7 à 3 s | 3,4 à 6,1 s |
+| 50 agents, chacun sur sa branche, 400 changements | 1,4 à 1,7 s | 1,6 s |
+| Un agent sur `main`, médiane d'un commit | 8,5 à 9 ms | 8,7 à 9,9 ms |
+| Un agent sur `main`, médiane d'un land | 6,6 à 7,4 ms | 7,1 à 7,9 ms |
+| Un agent, un commit avec un fichier de 1 Mo | 26 à 29 ms | 26 ms |
 
 Trois mesures, deux pour le fichier de 1 Mo.
 
 </details>
 
-* **Lire** coûte pareil : les fichiers viennent de la copie ou de la mémoire.
-* **Un agent seul** ne voit presque pas de différence, car les petits changements n'attendent pas le bucket.
-* **Beaucoup d'agents sur un projet** attendent plus, car tous ses changements passent par un seul journal, même sur des branches différentes. Deux projets ne s'attendent pas.
-* **Une instance au disque vide** a mis 1,4 s pour sa première lecture d'un dépôt de 15 Mo en un seul pack, et 4,7 s pour un autre avec presque 8 000 changements pas encore regroupés. La lecture suivante a pris 20 à 40 ms.
+* **Lire** tout le projet prend plus de temps depuis le bucket, surtout avec plusieurs clients à la fois.
+* **Un agent seul** ne voit presque pas de différence, car ses changements vont dans PostgreSQL et n'attendent pas le bucket.
+* **Beaucoup d'agents sur un projet** non plus, quand chacun a sa branche. Sur `main`, deux des trois mesures étaient un peu plus lentes que le disque, et la première deux fois plus lente.
+* **Une instance au disque vide** n'a rien à reconstruire : sa première lecture de Linux a pris 10 à 13 s, et la suivante 9 à 10 s.
 
-Un SeaweedFS ou un MinIO **sur la même machine que Gitness n'apporte donc rien** : c'est un programme de plus, qui écrit sur le même disque. Il est utile quand il y a plusieurs machines, et il doit alors être sur les siennes. Nous avons aussi tué une instance au milieu des envois : rien n'a été perdu, et les deux instances avaient les mêmes branches.
+Un SeaweedFS ou un MinIO **sur la même machine que Gitness n'apporte donc rien** : c'est un programme de plus, qui écrit sur le même disque. Il est utile quand il y a plusieurs machines, et il doit alors être sur les siennes.
 
-Ces chiffres viennent d'un seul ordinateur. Avec un bucket plus loin, les changements de plus de 128 Ko et la première lecture prennent plus de temps. Les deux instances partageaient son processeur : le gain de plusieurs machines n'a donc pas été mesuré.
+Ces chiffres viennent d'un seul ordinateur. Avec un bucket plus loin, les lectures prennent plus de temps, comme les changements qui vont directement dans un pack. Le gain de plusieurs machines n'a pas été mesuré.
 
 ### Ce que coûte le stockage
 
@@ -583,15 +591,15 @@ Les prix publics d'AWS à Paris, en décembre 2026 et hors taxes, pour 100 Go de
 | Disque partagé, pour plusieurs machines (EFS Standard) | 0,33 $ par Go, plus 0,03 $ par Go lu et 0,07 $ par Go écrit | 33 $, plus le trafic |
 | Bucket (S3 Standard) | 0,024 $ par Go, 0,0053 $ les 1 000 écritures, 0,42 $ le million de lectures | 2,40 $, plus les requêtes |
 
-Les requêtes pèsent peu : un projet qui ne s'arrête jamais envoie environ un pack toutes les dix minutes, donc 4 300 par mois, pour 2 centimes. Les changements de plus de 128 Ko ajoutent une écriture chacun, et chaque nouvelle instance lit une fois chaque dépôt.
+Les requêtes pèsent peu : les petits changements attendent dans PostgreSQL et partent ensemble dans un pack, au plus toutes les dix minutes. Même 10 000 écritures par mois font 5 centimes. Les lectures de ce qu'une instance n'a pas en mémoire vont au bucket.
 
-Les packs sont aussi plus petits que les fichiers que git écrit un par un : après 26 900 entrées dans son journal, notre dépôt de test prenait 15,8 Mo dans le bucket, et 418 Mo dans le dossier d'une instance, avant tout `git gc`.
+Les packs sont compressés : les 1,7 Go de Linux prennent 288 Mo.
 
-Ce qui ne change pas : PostgreSQL a les objets de scion dans les deux cas, et aussi le journal tant qu'il n'est pas regroupé. Chaque instance a besoin d'un petit disque local pour ses copies. Les autres fournisseurs ont d'autres prix : regardez celui du Go, mais aussi ceux des requêtes et du trafic sortant.
+Ce qui ne change pas : PostgreSQL a les changements dans les deux cas, jusqu'à leur mise en pack. Les autres fournisseurs ont d'autres prix : regardez celui du Go, mais aussi ceux des requêtes et du trafic sortant.
 
 ### Ce que ça ne dit pas
 
-* C'est un seul ordinateur et un petit dépôt. Anthropic parle d'un historique de 100 Go et de millions de checkouts par jour, sur une base de données distribuée : Gitness n'a pas été mesuré à cette échelle, et ne le prétend pas.
+* C'est un seul ordinateur, et Linux sans son historique. Anthropic parle d'un historique de 100 Go et de millions de checkouts par jour, sur une base de données distribuée : Gitness n'a pas été mesuré à cette échelle, et ne le prétend pas.
 * Les envois sur une même branche passent l'un après l'autre. Plus de serveurs ne rendent pas une seule branche plus rapide.
 * Les changements des mêmes lignes restent en conflit, et quelqu'un doit choisir.
 
