@@ -45,18 +45,22 @@ type Rebase struct {
 	Current   string   `json:"current"` // the changeset being moved
 	Rest      []string `json:"rest"`
 	Conflicts []string `json:"conflicts"`
+	// Outside are the files which are there for this rebase only.
+	Outside []string `json:"outside,omitempty"`
 }
 
 type state struct {
-	Endpoint string          `json:"endpoint"`
-	Project  string          `json:"project"`
-	Ref      string          `json:"ref"`
-	Base     string          `json:"base"`
-	Saved    int64           `json:"saved"`
-	Token    string          `json:"token"`
-	Expires  time.Time       `json:"expires"`
-	Rebase   *Rebase         `json:"rebase,omitempty"`
-	Files    map[string]file `json:"files"`
+	Endpoint string    `json:"endpoint"`
+	Project  string    `json:"project"`
+	Ref      string    `json:"ref"`
+	Base     string    `json:"base"`
+	Saved    int64     `json:"saved"`
+	Token    string    `json:"token"`
+	Expires  time.Time `json:"expires"`
+	Rebase   *Rebase   `json:"rebase,omitempty"`
+	// Folders are the ones the working copy has. Empty: the whole repository.
+	Folders []string        `json:"folders,omitempty"`
+	Files   map[string]file `json:"files"`
 }
 
 // Copy is a working copy.
@@ -440,17 +444,27 @@ func (c *Copy) remove(p string) error {
 // Goto writes the files of a changeset. The working copy must be clean: the files the server
 // doesn't know are never replaced.
 func (c *Copy) Goto(ctx context.Context, to scion.ID) (written, removed int, err error) {
+	return c.place(ctx, to, c.Folders, false)
+}
+
+// place writes the files of some folders of a changeset. must: these folders have to exist.
+func (c *Copy) place(ctx context.Context, to scion.ID, folders []string, must bool) (written, removed int, err error) {
 	set, err := c.Remote.Changeset(ctx, to)
 	if err != nil {
 		return 0, 0, err
 	}
-	files, err := c.Remote.Files(ctx, set.Root)
+	files, err := c.Remote.Files(ctx, set.Root, folders)
 	if err != nil {
 		return 0, 0, err
 	}
+	if must {
+		if err := c.exist(folders, files); err != nil {
+			return 0, 0, err
+		}
+	}
 	want := map[string]file{}
 	for p, i := range files {
-		want[p] = file{Mode: i.Mode, ID: i.ID.String(), Size: i.Size}
+		want[p] = known(i)
 	}
 	places, ids := map[scion.ID][]string{}, []scion.ID{}
 	var gone []string
@@ -487,7 +501,7 @@ func (c *Copy) Goto(ctx context.Context, to scion.ID) (written, removed int, err
 	}); err != nil {
 		return 0, 0, errors.Join(err, c.Save())
 	}
-	c.Base = to.String()
+	c.Base, c.Folders = to.String(), folders
 	return written, len(gone), c.Save()
 }
 

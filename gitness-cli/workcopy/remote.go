@@ -322,8 +322,9 @@ func (r *Remote) Changeset(ctx context.Context, id scion.ID) (*scion.Changeset, 
 	return scion.DecodeChangeset(b)
 }
 
-// Files lists the files of a tree.
-func (r *Remote) Files(ctx context.Context, root scion.ID) (map[string]scion.Info, error) {
+// Files lists the files of a tree, or the ones a working copy with only some folders has. The trees of
+// the others aren't read.
+func (r *Remote) Files(ctx context.Context, root scion.ID, folders []string) (map[string]scion.Info, error) {
 	out := map[string]scion.Info{}
 	level := map[scion.ID][]string{root: {""}} // a same tree can be at several places
 	for len(level) > 0 {
@@ -346,6 +347,9 @@ func (r *Remote) Files(ctx context.Context, root scion.ID) (map[string]scion.Inf
 						return err
 					}
 					if e.Mode == scion.Dir {
+						if !opened(path, folders) {
+							continue
+						}
 						next[e.ID] = append(next[e.ID], path+"/")
 					} else {
 						out[path] = e.Info

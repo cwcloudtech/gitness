@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -32,8 +33,9 @@ func newMeta(author, message string) scion.Meta {
 	return scion.Meta{Author: []byte(author), AuthorTime: scion.Time{Seconds: now.Unix(), Zone: int64(zone / 60)}, Message: []byte(strings.TrimRight(message, "\n") + "\n")}
 }
 
-// record sends the files as a changeset on a parent, and makes it the base. onlyPaths limits the files.
-func (c *Copy) record(ctx context.Context, parents []scion.ID, before map[string]file, onlyPaths []string, m scion.Meta, change scion.ChangeID, empty bool) (*Done, error) {
+// record sends the files as a changeset on a parent, and makes it the base. more are changes of files the
+// working copy doesn't have. onlyPaths limits the files.
+func (c *Copy) record(ctx context.Context, parents []scion.ID, before map[string]file, more []scion.Change, onlyPaths []string, m scion.Meta, change scion.ChangeID, empty bool) (*Done, error) {
 	now, err := c.now()
 	if err != nil {
 		return nil, err
@@ -54,11 +56,17 @@ func (c *Copy) record(ctx context.Context, parents []scion.ID, before map[string
 	var ids []scion.ID
 	where := map[scion.ID]string{}
 	for _, x := range compare(before, now) {
+		// The server may have another file there, which this would replace.
+		if x.Old == nil && !c.has(x.Path) && (c.Rebase == nil || !slices.Contains(c.Rebase.Outside, x.Path)) {
+			return nil, fmt.Errorf("%s isn't in the folders of this working copy: gitness scion sparse add %s", x.Path, path.Dir(x.Path))
+		}
 		delta = append(delta, scion.Change{Path: x.Path, File: x.New})
 		if x.New != nil {
 			ids, where[x.New.ID] = append(ids, x.New.ID), x.Path
 		}
 	}
+	delta = append(delta, more...)
+	slices.SortFunc(delta, func(a, b scion.Change) int { return strings.Compare(a.Path, b.Path) })
 	if len(delta) == 0 && !empty {
 		return nil, ErrNothing
 	}
@@ -84,7 +92,7 @@ func (c *Copy) Commit(ctx context.Context, author, message string, paths []strin
 	}
 	var change scion.ChangeID
 	_, _ = rand.Read(change[:])
-	return c.record(ctx, []scion.ID{c.Head()}, c.Files, paths, newMeta(author, message), change, false)
+	return c.record(ctx, []scion.ID{c.Head()}, c.Files, nil, paths, newMeta(author, message), change, false)
 }
 
 func (c *Copy) tree(ctx context.Context, id scion.ID) (map[string]file, error) {
@@ -92,10 +100,10 @@ func (c *Copy) tree(ctx context.Context, id scion.ID) (map[string]file, error) {
 	if err != nil {
 		return nil, err
 	}
-	l, err := c.Remote.Files(ctx, s.Root)
+	l, err := c.Remote.Files(ctx, s.Root, c.Folders)
 	out := map[string]file{}
 	for p, i := range l {
-		out[p] = file{Mode: i.Mode, ID: i.ID.String(), Size: i.Size}
+		out[p] = known(i)
 	}
 	return out, err
 }
@@ -135,7 +143,7 @@ func (c *Copy) Amend(ctx context.Context, message string) (*Done, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.record(ctx, set.Parents, before, nil, e.author, set.Change, true)
+	return c.record(ctx, set.Parents, before, c.outside(set.Delta), nil, e.author, set.Change, true)
 }
 
 func (c *Copy) isIn(ctx context.Context, id, tip scion.ID) (bool, error) {
@@ -221,13 +229,30 @@ func (c *Copy) pause(ctx context.Context, from string, onto scion.ID, stack []sc
 	if _, _, err := c.Goto(ctx, onto); err != nil {
 		return err
 	}
+	// A change may touch files which this working copy doesn't have: they come for the time of the rebase.
+	var outside []string
+	for _, x := range e.Conflicts.CleanEntries {
+		outside = append(outside, string(x.Path))
+	}
+	for _, x := range e.Conflicts.Conflicts {
+		outside = append(outside, string(x.Path))
+	}
+	if outside = slices.DeleteFunc(outside, c.has); len(outside) > 0 {
+		set, err := c.Remote.Changeset(ctx, onto)
+		if err != nil {
+			return err
+		}
+		if err := c.bring(ctx, set.Root, outside); err != nil {
+			return errors.Join(err, c.leave(), c.Save())
+		}
+	}
 	for _, x := range e.Conflicts.CleanEntries {
 		p, i := string(x.Path), info(x.Entry)
 		if err := c.take(ctx, p, i); err != nil {
 			return err
 		}
 	}
-	c.Rebase = &Rebase{From: from, Current: stack[0].String()}
+	c.Rebase = &Rebase{From: from, Current: stack[0].String(), Outside: outside}
 	for _, id := range stack[1:] {
 		c.Rebase.Rest = append(c.Rebase.Rest, id.String())
 	}
@@ -314,7 +339,7 @@ func (c *Copy) carryOn(ctx context.Context) (*Done, error) {
 		if err != nil {
 			return nil, err
 		}
-		made, err := c.record(ctx, []scion.ID{c.Head()}, c.Files, nil, e.author, e.change, false)
+		made, err := c.record(ctx, []scion.ID{c.Head()}, c.Files, nil, nil, e.author, e.change, false)
 		if err != nil && !errors.Is(err, ErrNothing) {
 			return nil, err
 		}
@@ -343,7 +368,7 @@ func (c *Copy) carryOn(ctx context.Context) (*Done, error) {
 		done = moved
 	}
 	done.Changeset, c.Rebase = c.Base, nil
-	return done, c.Save()
+	return done, errors.Join(c.leave(), c.Save())
 }
 
 // Abort goes back to where the rebase began. The changes made to solve it are lost.

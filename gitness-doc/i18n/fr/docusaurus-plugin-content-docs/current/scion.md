@@ -242,6 +242,37 @@ shop: c12597b62a1634 of main, 0 files
 
 La copie de travail suit `main`, ou la branche donnée avec `--ref`. Elle n'a pas d'historique : c'est le serveur qui l'a. Les fichiers `.gitignore` comptent, comme avec git.
 
+### Ne récupérer que certains dossiers
+
+Quand le projet est gros et que vous travaillez sur une partie :
+
+```shell
+gitness scion clone team/shop --sparse web/app --sparse docs
+```
+
+Vous obtenez ces dossiers, et les fichiers placés directement dans les dossiers au-dessus (`README.md`, `web/package.json`), comme avec `git sparse-checkout`. Le reste demeure sur le serveur : il n'est pas téléchargé, et vos changesets n'y touchent pas. Avec les 11 964 fichiers des sources de Go, sur un seul ordinateur :
+
+| | Fichiers | Taille | Temps |
+|---|---|---|---|
+| Tout le projet | 11 964 | 158 Mo | 3,8 s |
+| `--sparse net/http` | 411 | 4,8 Mo | 0,3 s |
+
+Vous pouvez changer d'avis à tout moment :
+
+```shell
+gitness scion sparse               # ce que vous avez
+gitness scion sparse add api       # un dossier de plus
+gitness scion sparse remove docs   # un de moins
+gitness scion sparse set web       # seulement celui-ci
+gitness scion sparse off           # tout le projet
+```
+
+* Un dossier avec des modifications qui ne sont pas dans un changeset ne peut pas être fermé : faites d'abord un `commit`.
+* Un nouveau fichier en dehors de vos dossiers est refusé par `commit`, car le projet en a peut-être déjà un à cet endroit : ouvrez son dossier avec `sparse add`.
+* Si un rebase a un conflit dans un fichier que vous n'avez pas, le fichier arrive pour que vous le régliez, puis repart avec le `commit` qui termine le rebase.
+
+Le client Rust a la même chose : `scion checkout main shop --sparse web/app`, puis `scion sparse add` et `scion sparse remove`. Il ne prend pas les fichiers des dossiers au-dessus.
+
 ### Envoyer un changement
 
 ```shell
@@ -357,6 +388,7 @@ Une révision est le nom d'une branche, le début d'un id, `main~1` pour celle d
 | `git push origin HEAD:main` | `gitness scion land` |
 | `git switch`, `git checkout <sha>` | `gitness scion goto` |
 | `git restore` | `gitness scion restore` |
+| `git clone --sparse` + `git sparse-checkout set` | `gitness scion clone --sparse`, `gitness scion sparse` |
 
 Vous débutez aussi avec git ? Il y a [un tutoriel](./git.md).
 
@@ -517,7 +549,6 @@ Ce qui ne change pas : PostgreSQL a les objets de scion dans les deux cas, et au
 
 * C'est un seul ordinateur et un petit dépôt. Anthropic parle d'un historique de 100 Go et de millions de checkouts par jour, sur une base de données distribuée : Gitness n'a pas été mesuré à cette échelle, et ne le prétend pas.
 * Les envois sur une même branche passent l'un après l'autre. Plus de serveurs ne rendent pas une seule branche plus rapide. Dans un bucket, c'est le cas de toutes les branches d'un projet.
-* Un clone prend tous les fichiers de la branche : `gitness scion` n'a pas de checkout partiel.
 * Les changements des mêmes lignes restent en conflit, et quelqu'un doit choisir.
 
 ## Limites

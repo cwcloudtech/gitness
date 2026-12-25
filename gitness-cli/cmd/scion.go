@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -198,11 +199,12 @@ func scionClone(cmd *cobra.Command, args []string) error {
 	if os.Getenv("SCION_TOKEN") == "" {
 		c.Token, c.Expires = token, expires
 	}
-	n, _, err := c.Goto(ctx, id)
+	folders, _ := cmd.Flags().GetStringSlice("sparse")
+	n, err := c.Clone(ctx, id, folders)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s of %s, %s\n", dir, id.Short(), ref, count(n, "file"))
+	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s of %s, %s%s\n", dir, id.Short(), ref, count(n, "file"), only(c))
 	return nil
 }
 
@@ -226,6 +228,14 @@ func toPaths(c *workcopy.Copy, args []string) ([]string, error) {
 	return out, nil
 }
 
+// only tells which folders a working copy has, when it doesn't have them all.
+func only(c *workcopy.Copy) string {
+	if len(c.Folders) == 0 {
+		return ""
+	}
+	return ", only " + strings.Join(c.Folders, ", ")
+}
+
 func printEntry(w io.Writer, e *workcopy.Entry) {
 	fmt.Fprintf(w, "changeset %s\nchange    %s\nAuthor:   %s\nDate:     %s\n\n", short(e.ID), e.ChangeID, e.Author, e.Date.Format("2006-01-02 15:04:05 -0700"))
 	for line := range strings.Lines(strings.TrimRight(e.Message, "\n")) {
@@ -244,14 +254,15 @@ func scionCmd() *cobra.Command {
 	}
 	clone := local("clone <project> [directory]", "Make a working copy of a scion project, or of another scion server (https://host)", cobra.RangeArgs(1, 2), scionClone)
 	clone.Flags().String("ref", "", "The branch to follow (default: the default branch)")
+	clone.Flags().StringSlice("sparse", nil, "Only this folder, with the files of the folders above it. It can be repeated (default: the whole project)")
 
 	status := local("status", "Show what changed in the files", cobra.NoArgs, onCopy(false, func(cmd *cobra.Command, c *workcopy.Copy, _ []string) error {
 		l, err := c.Status()
 		if err != nil {
 			return err
 		}
-		return tell(cmd, client.Object{"changeset": c.Base, "ref": c.Ref, "changes": l, "rebase": c.Rebase}, func(w io.Writer) {
-			fmt.Fprintf(w, "On %s, following %s\n", short(c.Base), c.Ref)
+		return tell(cmd, client.Object{"changeset": c.Base, "ref": c.Ref, "folders": append([]string{}, c.Folders...), "changes": l, "rebase": c.Rebase}, func(w io.Writer) {
+			fmt.Fprintf(w, "On %s, following %s%s\n", short(c.Base), c.Ref, only(c))
 			for _, x := range l {
 				fmt.Fprintln(w, x.Kind, x.Path)
 			}
@@ -342,6 +353,58 @@ func scionCmd() *cobra.Command {
 		}
 		return moved(cmd, &workcopy.Done{Changeset: c.Base, Files: written + removed}, fmt.Sprintf("On %s: %s written, %d removed", short(c.Base), count(written, "file"), removed))
 	}))
+
+	choose := func(use, help string, args cobra.PositionalArgs, pick func(c *workcopy.Copy, paths []string) ([]string, error)) *cobra.Command {
+		return local(use, help, args, onCopy(true, func(cmd *cobra.Command, c *workcopy.Copy, args []string) error {
+			paths, err := toPaths(c, args)
+			if err != nil {
+				return err
+			}
+			if paths, err = pick(c, paths); err != nil {
+				return err
+			}
+			written, removed, err := c.Choose(cmd.Context(), paths)
+			if err != nil {
+				return err
+			}
+			return tell(cmd, client.Object{"folders": append([]string{}, c.Folders...), "written": written, "removed": removed}, func(w io.Writer) {
+				fmt.Fprintf(w, "%s written, %d removed%s\n", count(written, "file"), removed, only(c))
+			})
+		}))
+	}
+	sparse := local("sparse", "Show the folders the working copy has, when it doesn't have the whole project", cobra.NoArgs, onCopy(false, func(cmd *cobra.Command, c *workcopy.Copy, _ []string) error {
+		return tell(cmd, client.Object{"folders": append([]string{}, c.Folders...)}, func(w io.Writer) {
+			if len(c.Folders) == 0 {
+				fmt.Fprintln(w, "The whole project")
+			}
+			for _, p := range c.Folders {
+				fmt.Fprintln(w, p)
+			}
+		})
+	}))
+	sparse.AddCommand(
+		choose("set <folder>...", "Only have these folders, with the files of the folders above them", cobra.MinimumNArgs(1), func(_ *workcopy.Copy, paths []string) ([]string, error) { return paths, nil }),
+		choose("add <folder>...", "Also have these folders", cobra.MinimumNArgs(1), func(c *workcopy.Copy, paths []string) ([]string, error) {
+			if len(c.Folders) == 0 {
+				return nil, errors.New("the working copy already has the whole project")
+			}
+			return append(paths, c.Folders...), nil
+		}),
+		choose("remove <folder>...", "Close these folders", cobra.MinimumNArgs(1), func(c *workcopy.Copy, paths []string) ([]string, error) {
+			left := slices.Clone(c.Folders)
+			for _, p := range paths {
+				i := slices.Index(left, p)
+				if i < 0 {
+					return nil, fmt.Errorf("%s isn't one of the folders of the working copy", p)
+				}
+				left = slices.Delete(left, i, i+1)
+			}
+			if len(left) == 0 {
+				return nil, errors.New("this would leave no folder: choose another one with gitness scion sparse set <folder>, or have the whole project with gitness scion sparse off")
+			}
+			return left, nil
+		}),
+		choose("off", "Have the whole project", cobra.NoArgs, func(*workcopy.Copy, []string) ([]string, error) { return nil, nil }))
 
 	rebase := local("rebase", "Move your changesets on top of the latest version of a branch", cobra.NoArgs, onCopy(true, func(cmd *cobra.Command, c *workcopy.Copy, _ []string) error {
 		if abort, _ := cmd.Flags().GetBool("abort"); abort {
@@ -511,7 +574,7 @@ func scionCmd() *cobra.Command {
 	out := ops("scion", "Work on a scion project, without git",
 		op{use: "changes", short: "List the changes which were sent and aren't on a branch yet", path: base, list: true, cols: []string{"Change:change_id", "Title:title", "Author:author_name", "Revisions:revisions", "Files:files_count", "Date:created_at"}},
 		op{use: "branch <change>", short: "Make the branch of a change, for its merge request", method: "POST", path: base + "/{change}/branch", cols: []string{"Branch:branch", "Commit:commit_id"}})
-	out.AddCommand(clone, status, diff, commit, amend, restore, goTo, rebase, resolve, land, log, showOne, blame, cat, mr, token)
+	out.AddCommand(clone, status, diff, commit, amend, restore, goTo, sparse, rebase, resolve, land, log, showOne, blame, cat, mr, token)
 	return out
 }
 

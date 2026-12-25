@@ -86,7 +86,7 @@ gitness issue ls --all -o json | jq '.[].title'
 gitness api /projects/{project}/languages # n'importe quelle autre route
 ```
 
-Pour les [projets scion](./scion.md), `gitness scion` est un client complet : `clone`, `commit`, `amend`, `rebase`, `land`, `mr`…
+Pour les [projets scion](./scion.md), `gitness scion` est un client complet : `clone` (entier, ou [seulement certains dossiers](./scion.md#ne-récupérer-que-certains-dossiers)), `commit`, `amend`, `rebase`, `land`, `mr`…
 
 Dans un clone, le projet est celui d'`origin` ; ailleurs, `--project groupe/nom`. Les commandes : `project`, `group`, `issue` (les tickets), `label`, `milestone`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `skill`, `runner`, `schedule`, `webhook`, `integration`, `user`, `token` et `api`. `--help` donne le reste.
 

@@ -242,6 +242,37 @@ shop: c12597b62a1634 of main, 0 files
 
 The working copy follows `main`, or the branch given with `--ref`. It has no history: the server does. The `.gitignore` files count, as with git.
 
+### Get only some folders
+
+When the project is big and you work on a part of it:
+
+```shell
+gitness scion clone team/shop --sparse web/app --sparse docs
+```
+
+You get these folders, and the files which are directly in the folders above them (`README.md`, `web/package.json`), as `git sparse-checkout` does. The rest stays on the server: it isn't downloaded, and your changesets don't touch it. With the 11,964 files of the sources of Go, on one computer:
+
+| | Files | Size | Time |
+|---|---|---|---|
+| The whole project | 11,964 | 158 MB | 3.8 s |
+| `--sparse net/http` | 411 | 4.8 MB | 0.3 s |
+
+You can change your mind at any time:
+
+```shell
+gitness scion sparse               # what you have
+gitness scion sparse add api       # one more folder
+gitness scion sparse remove docs   # one less
+gitness scion sparse set web       # only this one
+gitness scion sparse off           # the whole project
+```
+
+* A folder with changes which aren't in a changeset can't be closed: commit them first.
+* A new file outside of your folders is refused by `commit`, since the project may already have one there: open its folder with `sparse add`.
+* If a rebase has a conflict in a file you don't have, the file comes for you to solve it, then leaves with the `commit` which ends the rebase.
+
+The Rust client has the same: `scion checkout main shop --sparse web/app`, then `scion sparse add` and `scion sparse remove`. It doesn't take the files of the folders above.
+
 ### Send a change
 
 ```shell
@@ -357,6 +388,7 @@ A revision is the name of a branch, the beginning of an id, `main~1` for the one
 | `git push origin HEAD:main` | `gitness scion land` |
 | `git switch`, `git checkout <sha>` | `gitness scion goto` |
 | `git restore` | `gitness scion restore` |
+| `git clone --sparse` + `git sparse-checkout set` | `gitness scion clone --sparse`, `gitness scion sparse` |
 
 New to git too? There's [a tutorial](./git.md).
 
@@ -517,7 +549,6 @@ What doesn't change: PostgreSQL has the objects of scion in both cases, and the 
 
 * It's a single computer and a small repository. Anthropic writes about a history of 100 GB and millions of checkouts a day, on a distributed database: Gitness hasn't been measured there, and doesn't claim it.
 * The landings on a same branch go one after the other. More servers don't make a single branch faster. In a bucket, it's the case of all the branches of a project.
-* A clone takes all the files of the branch: there is no partial checkout with `gitness scion`.
 * Changes of the same lines still conflict, and somebody has to choose.
 
 ## Limits
