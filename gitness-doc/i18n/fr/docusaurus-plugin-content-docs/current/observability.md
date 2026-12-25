@@ -80,5 +80,5 @@ curl --request PUT --header "PRIVATE-TOKEN: <token>" \
 ```
 
 :::note
-Jusqu'à Gitness 1.5, les messages de l'instance utilisaient la variable `DISCORD_TOKEN`. Elle n'est plus lue : réglez Discord dans l'administration.
+Si Discord n'est pas réglé dans l'administration, les messages de l'instance utilisent la variable [`DISCORD_TOKEN`](./configuration.md), si elle est définie. Les événements des projets ne l'utilisent jamais. Le réglage de l'administration l'emporte, même quand il désactive Discord.
 :::

@@ -80,5 +80,5 @@ curl --request PUT --header "PRIVATE-TOKEN: <token>" \
 ```
 
 :::note
-Up to Gitness 1.5, the notices of the instance used the variable `DISCORD_TOKEN`. It isn't read anymore: set Discord in the administration.
+If Discord isn't set in the administration, the notices of the instance use the variable [`DISCORD_TOKEN`](./configuration.md), when it's there. The events of the projects never use it. What the administration says wins, even when it turns Discord off.
 :::

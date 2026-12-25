@@ -27,6 +27,7 @@ Gitness has no configuration file: everything is in environment variables. Those
 | `GITNESS_AUDIT_ENABLED`, `GITNESS_IP_GUARD_ENABLED`... | | See [Audit trail and IP addresses](audit.md) |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `PORT` | `8080` | HTTP port of the API |
+| `DISCORD_TOKEN` | empty | Discord webhook (`id/token`) of the [notices of the instance](./observability.md), such as each start, when Discord isn't set in the administration |
 
 ## Database
 
