@@ -1355,13 +1355,13 @@ BumpRule
   protocol git|scion The protocol of the repository to change = git
   git string Repository to change. $$CREDS stands for the credentials = https://$$CREDS@gitness.example.com/infra/playbook.git
   variable string The CI/CD variable which has the credentials, as USERNAME:PASSWORD = GIT_INFRA_CREDENTIALS
-  target_branch string The branch to change there, the default one when it's empty
+  target_branches string[] The branches to change there, the default one when it's empty
   file string The YAML file which has the tags = env/prod.yml
   tags string[] The keys which get the version. image.tag is the key tag of image
   folders object[] {source, target, keep}: the folders to copy. With keep, a file which is already there never changes
   last_status string? running, success, unchanged or failed
   last_version string? = 1.2.3
-  last_commit string? The commit made in the other repository
+  last_commit string? The commit made in the other repository, or the ones of its branches: a, b
   last_error string? Why it failed
   last_ref string? The branch or the tag it read
   last_sha string? The commit it read
@@ -1376,7 +1376,7 @@ BumpRuleExport
 
 BumpRuleBranches
   branches string[] Their names
-  default_branch string The one which is bumped when the rule doesn't name any
+  default_branch string The one which is bumped when the rule doesn't name any branch
   protected boolean Only the protected branches are listed. False when the server doesn't tell which they are: all are listed
 
 BumpRuleImport

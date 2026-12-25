@@ -39,7 +39,8 @@ type bumpRule struct {
 	VersionFile, Prefix     string
 	Protocol                string // git or scion
 	Git, Variable           string
-	TargetBranch, File      string
+	TargetBranches          []string // the default one without any
+	File                    string
 	Tags                    []string
 	Folders                 []bump.Folder
 	LastStatus, LastVersion *string
@@ -52,11 +53,11 @@ type bumpRule struct {
 	CreatedAt, UpdatedAt    time.Time
 }
 
-const bumpColumns = `id, project_id, name, branch, protected_tag, enabled, version_file, prefix, protocol, git, variable, target_branch, file, tags, folders, last_status, last_version, last_commit, last_error, last_ref, last_sha, last_pipeline_id, last_turn, last_at, created_at, updated_at`
+const bumpColumns = `id, project_id, name, branch, protected_tag, enabled, version_file, prefix, protocol, git, variable, target_branches, file, tags, folders, last_status, last_version, last_commit, last_error, last_ref, last_sha, last_pipeline_id, last_turn, last_at, created_at, updated_at`
 
 // config is what a file of rules has.
 func (r *bumpRule) config() M {
-	return M{"name": r.Name, "enabled": r.Enabled, "branch": r.Branch, "protected_tag": r.ProtectedTag, "version_file": r.VersionFile, "prefix": r.Prefix, "protocol": r.Protocol, "git": r.Git, "variable": r.Variable, "target_branch": r.TargetBranch,
+	return M{"name": r.Name, "enabled": r.Enabled, "branch": r.Branch, "protected_tag": r.ProtectedTag, "version_file": r.VersionFile, "prefix": r.Prefix, "protocol": r.Protocol, "git": r.Git, "variable": r.Variable, "target_branches": append([]string{}, r.TargetBranches...),
 		"file": r.File, "tags": append([]string{}, r.Tags...), "folders": append([]bump.Folder{}, r.Folders...)}
 }
 
@@ -96,7 +97,7 @@ func (r *bumpRule) follows(name string, tag bool) bool {
 
 // read takes the parameters over what the rule has.
 func (r *bumpRule) read(p httpx.Params) error {
-	for name, field := range map[string]*string{"name": &r.Name, "branch": &r.Branch, "protected_tag": &r.ProtectedTag, "version_file": &r.VersionFile, "prefix": &r.Prefix, "protocol": &r.Protocol, "git": &r.Git, "variable": &r.Variable, "target_branch": &r.TargetBranch, "file": &r.File} {
+	for name, field := range map[string]*string{"name": &r.Name, "branch": &r.Branch, "protected_tag": &r.ProtectedTag, "version_file": &r.VersionFile, "prefix": &r.Prefix, "protocol": &r.Protocol, "git": &r.Git, "variable": &r.Variable, "file": &r.File} {
 		if p.Has(name) {
 			*field = strings.TrimSpace(p.Str(name))
 		}
@@ -110,6 +111,14 @@ func (r *bumpRule) read(p httpx.Params) error {
 	r.Enabled = p.Bool("enabled", r.Enabled)
 	if p.Has("tags") {
 		r.Tags = p.List("tags")
+	}
+	if p.Has("target_branches") {
+		r.TargetBranches = p.List("target_branches")
+	} else if p.Has("target_branch") { // the exports of the first versions
+		r.TargetBranches = nil
+		if b := strings.TrimSpace(p.Str("target_branch")); b != "" {
+			r.TargetBranches = []string{b}
+		}
 	}
 	if p.Has("folders") {
 		r.Folders = nil
@@ -136,9 +145,17 @@ func (r *bumpRule) check() (err error) {
 		return httpx.Invalid("variable: the name of the CI/CD variable which has the credentials")
 	case !bump.ValidPrefix(r.Prefix):
 		return httpx.Invalid("prefix: letters, digits, '.', '_', '+' and '-' only")
-	case strings.HasPrefix(r.TargetBranch, "-") || strings.ContainsAny(r.TargetBranch, " :*?[\\^~\x00\n"):
-		return httpx.Invalid("target_branch: this isn't the name of a branch")
 	}
+	branches := []string{}
+	for _, b := range r.TargetBranches {
+		if strings.HasPrefix(b, "-") || strings.ContainsAny(b, " :*?[\\^~\x00\n") {
+			return httpx.Invalid("target_branches: " + b + " isn't the name of a branch")
+		}
+		if !slices.Contains(branches, b) {
+			branches = append(branches, b)
+		}
+	}
+	r.TargetBranches = branches
 	if r.Protocol == "" {
 		r.Protocol = core.GitRepository
 	}
@@ -191,10 +208,10 @@ func (s *API) saveBumpRule(ctx context.Context, r *bumpRule) (*bumpRule, error) 
 	if err != nil {
 		return nil, err
 	}
-	args := []any{r.ProjectID, r.Name, r.Branch, r.Enabled, r.VersionFile, r.Prefix, r.Git, r.Variable, r.TargetBranch, r.File, r.Tags, folders, r.Protocol, r.ProtectedTag}
-	sql := `INSERT INTO gitness_bump_rules (project_id, name, branch, enabled, version_file, prefix, git, variable, target_branch, file, tags, folders, protocol, protected_tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING ` + bumpColumns
+	args := []any{r.ProjectID, r.Name, r.Branch, r.Enabled, r.VersionFile, r.Prefix, r.Git, r.Variable, r.TargetBranches, r.File, r.Tags, folders, r.Protocol, r.ProtectedTag}
+	sql := `INSERT INTO gitness_bump_rules (project_id, name, branch, enabled, version_file, prefix, git, variable, target_branches, target_branch, file, tags, folders, protocol, protected_tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text[], coalesce(($9::text[])[1], ''), $10, $11, $12, $13, $14) RETURNING ` + bumpColumns
 	if r.ID != 0 {
-		sql = `UPDATE gitness_bump_rules SET name = $2, branch = $3, enabled = $4, version_file = $5, prefix = $6, git = $7, variable = $8, target_branch = $9, file = $10, tags = $11, folders = $12, protocol = $13, protected_tag = $14, updated_at = now() WHERE project_id = $1 AND id = $15 RETURNING ` + bumpColumns
+		sql = `UPDATE gitness_bump_rules SET name = $2, branch = $3, enabled = $4, version_file = $5, prefix = $6, git = $7, variable = $8, target_branches = $9::text[], target_branch = coalesce(($9::text[])[1], ''), file = $10, tags = $11, folders = $12, protocol = $13, protected_tag = $14, updated_at = now() WHERE project_id = $1 AND id = $15 RETURNING ` + bumpColumns
 		args = append(args, r.ID)
 	}
 	saved, err := core.Row[bumpRule](ctx, s.Pool, sql, args...)
@@ -213,7 +230,7 @@ func (s *API) BumpRoutes() {
 		tag    = "GitOps bump rules"
 		base   = "/v1/projects/:id/bump-rules"
 		fields = "protocol git|scion The protocol of the repository to change, git by default\nenabled boolean Bumps, true by default\nprotected_tag string Protected tag to follow in place of a branch, * is a wildcard. Its name is the version: 1.2.3 or v1.2.3, the other tags don't bump\nversion_file string The file which has the version, VERSION by default. Not read with a protected_tag\nprefix string Written before the version: ee- makes ee-1.2.3\n" +
-			"target_branch string The branch to change there, the default one without it\nfile string The YAML file which has the tags\ntags string[] The keys which get the version. image.tag is the key tag of image\n" +
+			"target_branches string[] The branches to change there, each one with its own commit. Optional: the default branch of the repository, such as main, without any\nfile string The YAML file which has the tags\ntags string[] The keys which get the version. image.tag is the key tag of image\n" +
 			"folders object[] The folders to copy, {source, target, keep}: their files replace the ones of the other repository, except the versioned migrations of Flyway (V1__name.sql), which are only added. With keep, no file is ever replaced"
 		git = "Address of the repository to change, over HTTPS, or of a scion server. $$CREDS stands for the credentials, and is added when it isn't there"
 	)
@@ -533,10 +550,34 @@ func (s *API) bump(ctx context.Context, p *core.Project, id int64, x bumpRun) er
 		r.ID, x.Turn, status, version, commit, why, x.SHA, x.Ref); e != nil {
 		return e
 	}
-	if errors.As(err, new(core.InputError)) {
+	if final(err) {
 		return core.Final{Err: err} // another try would say the same thing
 	}
 	return err
+}
+
+// branchError is why a branch of the other repository wasn't bumped, when the rule has several ones.
+type branchError struct {
+	branch string
+	err    error
+}
+
+func (e branchError) Error() string { return e.branch + ": " + e.err.Error() }
+
+// branchErrors are the ones of a bump. The branches which aren't there have it.
+type branchErrors []branchError
+
+func (l branchErrors) Error() string {
+	return strings.Join(views(l, func(e branchError) string { return e.Error() }), ", ")
+}
+
+// final reports what another try wouldn't change.
+func final(err error) bool {
+	var list branchErrors
+	if errors.As(err, &list) {
+		return !slices.ContainsFunc(list, func(e branchError) bool { return !final(e.err) })
+	}
+	return errors.As(err, new(core.InputError))
 }
 
 var errSuperseded = errors.New("a newer pipeline does this bump")
@@ -546,7 +587,10 @@ func bumpProblem(err error, r *bumpRule) string {
 	var said core.InputError
 	var e *gitx.Error
 	var x *scionclient.Error
+	var list branchErrors
 	switch {
+	case errors.As(err, &list):
+		return strings.Join(views(list, func(e branchError) string { return e.branch + ": " + bumpProblem(e.err, r) }), "\n")
 	case errors.As(err, &said):
 		return string(said)
 	case scionclient.Is(err, scion.Unauthenticated):
@@ -649,7 +693,7 @@ func (s *API) bumpVersion(ctx context.Context, p *core.Project, repo gitx.Repo, 
 	return version, nil
 }
 
-// runBump gives the version, and the commit it made: none when the other repository is up to date.
+// runBump gives the version, and the commits it made, one by branch: none when the other repository is up to date.
 func (s *API) runBump(ctx context.Context, p *core.Project, r *bumpRule, x bumpRun) (version, commit string, err error) {
 	repo := s.Repo(p)
 	if version, err = s.bumpVersion(ctx, p, repo, r, x); err != nil {
@@ -669,49 +713,79 @@ func (s *API) runBump(ctx context.Context, p *core.Project, r *bumpRule, x bumpR
 		from = s.WebURL("%s/-/pipelines/%d", p.FullPath, x.Pipeline)
 	}
 	message := fmt.Sprintf("Bump %s to %s\n\n%s\n", p.Path, version, from)
-	var other bumpTarget
-	if r.Protocol == core.ScionRepository {
-		other, err = s.scionTarget(ctx, bump.Link(r.Git), user, password, r.TargetBranch)
-	} else {
-		other, err = s.gitTarget(ctx, bump.Link(r.Git), user, password, r.TargetBranch)
+	one := func(branch string) (string, error) {
+		var other bumpTarget
+		var err error
+		if r.Protocol == core.ScionRepository {
+			other, err = s.scionTarget(ctx, bump.Link(r.Git), user, password, branch)
+		} else {
+			other, err = s.gitTarget(ctx, bump.Link(r.Git), user, password, branch)
+		}
+		if err != nil {
+			return "", err
+		}
+		defer other.close()
+		return s.bumpBranch(ctx, repo, r, x, other, version, by, message)
 	}
-	if err != nil {
-		return version, "", err
+	if len(r.TargetBranches) < 2 {
+		commit, err = one(strings.Join(r.TargetBranches, ""))
+		return version, commit, err
 	}
-	defer other.close()
+	commits, failed := []string{}, branchErrors{}
+	for _, b := range r.TargetBranches { // one which fails doesn't stop the others
+		commit, err := one(b)
+		switch {
+		case errors.Is(err, errSuperseded):
+			return version, "", err
+		case err != nil:
+			failed = append(failed, branchError{b, err})
+		case commit != "":
+			commits = append(commits, commit)
+		}
+	}
+	commit = strings.Join(commits, ", ")
+	if len(failed) > 0 {
+		return version, commit, failed
+	}
+	return version, commit, nil
+}
+
+// bumpBranch gives the commit made on a branch of the other repository: none when it's up to date.
+func (s *API) bumpBranch(ctx context.Context, repo gitx.Repo, r *bumpRule, x bumpRun, other bumpTarget, version string, by gitx.Signature, message string) (string, error) {
 	for try := 1; ; try++ {
 		there, err := other.last(ctx)
 		if err != nil {
-			return version, "", err
+			return "", err
 		}
 		if x.Tag && !x.Manual { // a fix of an old version, or its pipeline again, leaves the newer one there
 			if newer, err := hasNewer(ctx, other, there, r, version); err != nil || newer {
-				return version, "", err
+				return "", err
 			}
 		}
 		files, err := s.bumpFiles(ctx, repo, x.SHA, other, there, r, version)
 		if err != nil {
-			return version, "", err
+			return "", err
 		}
 		if len(files) == 0 {
-			return version, "", nil
+			return "", nil
 		}
 		if changes, err := other.commit(ctx, files, by, message); err != nil || !changes {
-			return version, "", err
+			return "", err
 		}
 		// Read after the last state of the branch: a newer pipeline which bumps from now on makes this one be refused.
 		mine, err := core.One[bool](ctx, s.Pool, `SELECT EXISTS (SELECT 1 FROM gitness_bump_rules WHERE id = $1 AND last_turn = $2 AND last_sha = $3)`, r.ID, x.Turn, x.SHA)
 		if err != nil {
-			return version, "", err
+			return "", err
 		}
 		if !mine && !x.Tag {
-			return version, "", errSuperseded
+			return "", errSuperseded
 		}
-		if commit, err = other.send(ctx); err == nil {
-			return version, commit, nil
+		commit, err := other.send(ctx)
+		if err == nil {
+			return commit, nil
 		}
 		if !errors.Is(err, gitx.ErrMoved) || try == 5 {
-			return version, "", err
+			return "", err
 		}
 	}
 }
