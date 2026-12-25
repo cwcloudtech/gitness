@@ -1,14 +1,14 @@
 # Each push to main is first mirrored on GitHub.
 # On a push to main: lint, unit tests and gosec. When VERSION has changed as well, the
-# images of the API, the interface, the runner and the documentation whose sources have changed are delivered,
-# with the tags <version> and latest, then the deployments of ci/app/upgrades are upgraded.
+# images of the API, the interface, the runner and the documentation are delivered with the tags <version> and
+# latest: the ones whose sources haven't changed only get the new tag. Once the pipeline is all green, the GitOps
+# bump rules of the project write the version in the infrastructure repositories.
 # On a tag: the binaries and the packages of the CLI and of the runner, in a release.
 
 stages:
   - publish
   - validate
   - deliver
-  - deploy
   - release
 
 mirror:
@@ -104,19 +104,6 @@ deliver:
   script:
     - setsid ./ci/app/prune.sh
     - setsid ./ci/app/deliver.sh "${APP}"
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes: [VERSION]
-  tags:
-    - imagesbuilder
-
-# Sets the tags of the images in the infrastructure repositories, and pushes them the
-# migrations they miss: none for now.
-deploy:
-  stage: deploy
-  resource_group: deploy
-  script:
-    - setsid ./ci/app/deploy.sh
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       changes: [VERSION]

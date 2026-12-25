@@ -2,6 +2,7 @@
 
 #? deliver.sh {api|ui|runner|doc}: builds, pushes and scans an image, when what it's made of
 #? has changed since the last one that was delivered (its revision is one of its labels).
+#? Otherwise the last image gets the tag of the version: the bump rules write it for every image.
 #? FORCE_DELIVER=true builds it anyway.
 
 set -e
@@ -20,7 +21,8 @@ delivered="$(docker buildx imagetools inspect "${image}:latest" --format '{{json
 if [[ "${FORCE_DELIVER}" != "true" && -n "${delivered}" ]] && git cat-file -e "${delivered}^{commit}" 2>/dev/null; then
   # shellcheck disable=SC2086
   if git diff --quiet "${delivered}" HEAD -- ${sources}; then
-    echo "⏭️  ${app}: nothing has changed since ${delivered:0:8}, no image for ${VERSION}"
+    echo "⏭️  ${app}: nothing has changed since ${delivered:0:8}, the last image gets the tag ${VERSION}"
+    docker buildx imagetools create --tag "${image}:${VERSION}" "${image}:latest"
     exit 0
   fi
 fi
