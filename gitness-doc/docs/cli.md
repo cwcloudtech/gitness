@@ -69,6 +69,7 @@ gitness project clone team/demo && cd demo
 gitness issue create --title "It's broken" --labels bug --assignees ada
 gitness mr create --draft                 # from the current branch
 gitness commit ls --author Alice --every-branch   # in the project
+gitness commit count main                # how many commits it has
 gitness commit contributors               # the biggest first
 gitness mr checkout 12
 gitness mr merge 12 --squash

@@ -83,6 +83,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
   const starred = useApi(user && "/projects", { starred: true, search: project.path, per_page: 100, simple: true });
   const [star, setStar] = useState(null);
   const isStarred = star ?? !!starred.data?.some((p) => p.id === project.id);
+  const commits = useApi(!project.empty_repo && `${scope}/repository/commits/${encodeURIComponent(ref)}/sequence`).data?.count;
   const branches = useApi(!project.empty_repo && `${scope}/repository/branches`, { per_page: 1 }).page?.total;
   const tags = useApi(!project.empty_repo && `${scope}/repository/tags`, { per_page: 1 }).page?.total;
   const scion = project.repository_type === "scion";
@@ -115,7 +116,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }) 
       {project.empty_repo ? <EmptyRepository project={project} at={at} level={level} /> : (
         <>
           <ul className="stats">
-            <li><Link to={`${at}/commits/${encPath(ref)}`}><FiGitCommit aria-hidden /> {t("Commits")}</Link></li>
+            <li><Link to={`${at}/commits/${encPath(ref)}`}><FiGitCommit aria-hidden /> {commits == null ? t("Commits") : tn(commits, "{n} commit", "{n} commits")}</Link></li>
             <li><Link to={`${at}/branches`}><FiGitBranch aria-hidden /> {branches == null ? t("Branches") : tn(branches, "{n} branch", "{n} branches")}</Link></li>
             <li><Link to={`${at}/tags`}><FiTag aria-hidden /> {tags == null ? t("Tags") : tn(tags, "{n} tag", "{n} tags")}</Link></li>
             {waiting > 0 && <li><Link to={`${at}/changes`}><FiEye aria-hidden /> {tn(waiting, "{n} change to review", "{n} changes to review")}</Link></li>}

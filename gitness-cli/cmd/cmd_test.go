@@ -61,6 +61,7 @@ func TestRequests(t *testing.T) {
 		{"scion changes -p 1", "GET /projects/1/scion/changes?page=1&per_page=20"},
 		{"scion branch -p 1 1fcb6fba535a", "POST /projects/1/scion/changes/1fcb6fba535a/branch {}"},
 		{"mr merge -p 1 3 --remove-source-branch --message m", `PUT /projects/1/merge_requests/3/merge {"merge_commit_message":"m","should_remove_source_branch":true}`},
+		{"commit count -p 1 feat/x", "GET /projects/1/repository/commits/feat%2Fx/sequence"},
 		{"branch delete -p 1 feat/x", "DELETE /projects/1/repository/branches/feat%2Fx"},
 		{"pipeline run -p 1 --ref main -V A=1 -V B=x=y", `POST /projects/1/pipeline {"ref":"main","variables":[{"key":"A","value":"1"},{"key":"B","value":"x=y"}]}`},
 		{"job ls -p 1 --scope failed,success", "GET /projects/1/jobs?page=1&per_page=20&scope%5B%5D=failed&scope%5B%5D=success"},

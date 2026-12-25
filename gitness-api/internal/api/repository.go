@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 
@@ -411,6 +412,18 @@ func (s *API) RepositoryRoutes() {
 			m["status"], m["last_pipeline"] = pl["status"], pl
 		}
 		return c.OK(m)
+	}))
+	s.Add("GET", base+"/commits/:sha/sequence", "Repository", "The number of commits up to this one, itself included", "first_parent boolean Only follow the first parent of the merges", "CommitSequence", s.project(ReadCode, func(c *C, p *Project) error {
+		ctx, repo := c.R.Context(), s.Repo(p.Project)
+		sha, err := repo.Resolve(ctx, c.Param("sha"))
+		if err != nil {
+			return httpx.NotFound("Commit")
+		}
+		n, err := sequenceOf(ctx, repo, sha, c.P.Bool("first_parent", false))
+		if err != nil {
+			return err
+		}
+		return c.OK(M{"count": n})
 	}))
 	s.Add("GET", base+"/commits/:sha/diff", "Repository", "The changes of a commit", "", "Diff[]", s.project(ReadCode, func(c *C, p *Project) error {
 		ctx, repo := c.R.Context(), s.Repo(p.Project)
@@ -931,4 +944,36 @@ func findFiles(list []gitx.TreeEntry, words []string) []gitx.TreeEntry {
 		return cmp.Or(cmp.Compare(elsewhere(a), elsewhere(b)), cmp.Compare(len(a.Path), len(b.Path)))
 	})
 	return list
+}
+
+type sequenceKey struct {
+	sha         string
+	firstParent bool
+}
+
+// sequences keeps the counts: the one of a commit never changes, and takes seconds in a very big repository.
+var sequences = struct {
+	sync.Mutex
+	of map[sequenceKey]int
+}{of: map[sequenceKey]int{}}
+
+func sequenceOf(ctx context.Context, repo gitx.Repo, sha string, firstParent bool) (int, error) {
+	key := sequenceKey{sha, firstParent}
+	sequences.Lock()
+	n, known := sequences.of[key]
+	sequences.Unlock()
+	if known {
+		return n, nil
+	}
+	n, err := repo.Sequence(ctx, sha, firstParent)
+	if err != nil {
+		return 0, err
+	}
+	sequences.Lock()
+	defer sequences.Unlock()
+	if len(sequences.of) >= 5000 {
+		clear(sequences.of)
+	}
+	sequences.of[key] = n
+	return n, nil
 }

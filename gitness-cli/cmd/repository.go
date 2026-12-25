@@ -49,6 +49,7 @@ func commitCmd() *cobra.Command {
 	return ops("commit", "Read the commits and their authors",
 		op{use: "ls", short: "List the commits of a project", path: base + "/commits", list: true, cols: commitCols, fields: append([]string{"ref=ref_name The branch, the tag or a range", "author The author", "search The text to find in the messages", "path The file or the folder", "every-branch=all bool The commits of every branch"}, period...)},
 		op{use: "get <sha>", short: "Show a commit", path: base + "/commits/{sha}", cols: append([]string{"Message:message", "URL:web_url"}, commitCols...)},
+		op{use: "count <ref>", short: "Count the commits of a branch, of a tag or up to a commit", path: base + "/commits/{ref}/sequence", cols: []string{"Commits:count"}, fields: []string{"first-parent bool Only follow the first parent of the merges"}},
 		op{use: "contributors", short: "List the authors of a project with their number of commits, the biggest first", path: base + "/contributors", list: true, fixed: client.Object{"order_by": "commits", "sort": "desc"}, cols: []string{"Name:name", "E-mail:email", "Commits:commits"}, fields: append([]string{"ref The branch or the tag"}, period...)},
 	)
 }

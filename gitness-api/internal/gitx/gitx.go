@@ -333,6 +333,19 @@ func (r Repo) Count(ctx context.Context, rev string) int {
 	return n
 }
 
+// Sequence is the number of commits up to a commit, itself included.
+func (r Repo) Sequence(ctx context.Context, sha string, firstParent bool) (int, error) {
+	args := []string{"rev-list", "--count"}
+	if firstParent {
+		args = append(args, "--first-parent")
+	}
+	out, err := r.Git(ctx, append(args, "--end-of-options", sha)...)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(out)
+}
+
 // Ref is a branch or a tag.
 type RefInfo struct {
 	Name, Target, Message, TagObject string

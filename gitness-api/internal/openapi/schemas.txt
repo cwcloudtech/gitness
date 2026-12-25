@@ -201,6 +201,9 @@ Namespace
   parent_id integer?
   web_url string Page of the interface = https://gitness.example.com/root
 
+CommitSequence
+  count integer Number of commits = 142
+
 Membership
   source_id integer Identifier of the project or of the group = 1
   source_name string = website

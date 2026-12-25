@@ -31,6 +31,7 @@ Access levels: 10 guest, 15 planner, 20 reporter, 30 developer, 40 maintainer, 5
 | The text of a file | `GET /api/v4/projects/:id/repository/files/:file_path/raw?ref=main` |
 | The branches, the tags | `GET /api/v4/projects/:id/repository/branches`, `…/repository/tags` |
 | The commits | `GET /api/v4/projects/:id/repository/commits?ref_name=main&since=2025-01-01T00:00:00Z&path=…` |
+| How many commits a branch, a tag or a commit has | `GET /api/v4/projects/:id/repository/commits/:sha/sequence` |
 | What a commit changes | `GET /api/v4/projects/:id/repository/commits/:sha/diff` |
 | The difference of two references | `GET /api/v4/projects/:id/repository/compare?from=main&to=branch` |
 | A search in the code | `GET /api/v4/projects/:id/search?scope=blobs&search=…` |
