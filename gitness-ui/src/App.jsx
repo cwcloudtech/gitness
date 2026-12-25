@@ -92,7 +92,7 @@ function ProjectArea({ full, rest, fallback }) {
   }
   const at = `/${full}/-`;
   return (
-    <Layout menu={projectMenu(project, user)} project={project} base={[...trail(project.namespace.full_path, project.namespace.name), [project.name, `/${full}`]]}>
+    <Layout menu={projectMenu(project, user)} project={project} base={[...(project.namespace.kind === "user" ? [[project.namespace.name, `/${project.namespace.full_path}`]] : trail(project.namespace.full_path, project.namespace.name)), [project.name, `/${full}`]]}>
       <Show found={find(projectRoutes, rest)} project={project} scope={`/projects/${project.id}`} at={at} name={full} level={projectLevel(project, user)} user={user} reloadProject={reload} setProject={setData} />
     </Layout>
   );
@@ -102,7 +102,10 @@ function GroupArea({ full, rest }) {
   const user = useUser();
   const { data: group, error, reload } = useApi(`/groups/${enc(full)}`, { with_projects: false });
   const mine = useApi(group && user && !user.is_admin && `/groups/${group.id}/members/all`, { query: user?.username });
-  if (error) return <Unknown error={error} />;
+  // The space of a person isn't a group: its page is /name.
+  const person = useApi(error?.status === 404 && !full.includes("/") ? "/users" : null, { username: full });
+  if (person.data?.[0]) return <Navigate replace to={`/${person.data[0].username}`} />;
+  if (error) return person.loading ? <Loading /> : <Unknown error={error} />;
   if (!group) return <Loading />;
   const member = mine.data?.find((m) => m.id === user.id);
   return (
