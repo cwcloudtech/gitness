@@ -41,6 +41,7 @@ type Notifier struct {
 
 	mu   sync.Mutex
 	last map[string]string // the webhooks of the instance, for when the database is down
+	kept []string          // the notices which wait for these webhooks
 
 	// Addresses are the webhooks of a project, or of the instance for 0, by chat.
 	Addresses func(ctx context.Context, projectID int64) (map[string]string, error)
@@ -81,6 +82,10 @@ func (d *Notifier) Notify(text string) {
 	defer cancel()
 	addresses, err := d.addresses(ctx, 0)
 	if len(addresses) == 0 {
+		if err != nil {
+			slog.Warn("the chats of the instance can't be read yet, the notice waits", "error", err)
+			d.keep(text)
+		}
 		return
 	}
 	if !strings.HasPrefix(text, "[") {
@@ -95,6 +100,52 @@ func (d *Notifier) Notify(text string) {
 		}
 		d.Send(m)
 	}
+}
+
+// keep holds a notice until the chats of the instance can be read: the database may not be ready
+// for that yet at the start, when no address is known.
+func (d *Notifier) keep(text string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.kept) == cap(d.queue) {
+		slog.Warn("too many notices wait for the database, this one is dropped")
+		return
+	}
+	if d.kept = append(d.kept, text); len(d.kept) == 1 {
+		go d.release()
+	}
+}
+
+func (d *Notifier) release() {
+	for wait := time.Second; ; wait = min(2*wait, time.Minute) {
+		time.Sleep(wait)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_, err := d.addresses(ctx, 0)
+		cancel()
+		if err == nil {
+			break
+		}
+	}
+	d.mu.Lock()
+	kept := d.kept
+	d.kept = nil
+	d.mu.Unlock()
+	for _, text := range kept {
+		d.Notify(text)
+	}
+}
+
+// DiscordWebhook is the address made from a token ("id/token") or from a whole address, empty when
+// it isn't one.
+func DiscordWebhook(token string) string {
+	token = strings.TrimSpace(token)
+	if token != "" && !strings.Contains(token, "://") {
+		token = "https://discord.com/api/webhooks/" + token
+	}
+	if !Webhook(token) || strings.Contains(token, "changeit") {
+		return ""
+	}
+	return token
 }
 
 // addresses falls back on the last known ones for the instance, with the error.

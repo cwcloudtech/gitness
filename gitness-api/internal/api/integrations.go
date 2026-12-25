@@ -114,6 +114,12 @@ func (s *API) chatAddresses(ctx context.Context, projectID int64) (map[string]st
 			out[c.Slug] = webhook
 		}
 	}
+	// The settings of the administration win, even turned off. The projects never use the token.
+	if projectID == 0 && found[notify.ChatOf("discord").Type] == nil {
+		if webhook := notify.DiscordWebhook(s.Cfg.DiscordToken); webhook != "" {
+			out["discord"] = webhook
+		}
+	}
 	return out, nil
 }
 
@@ -277,8 +283,9 @@ func (s *API) IntegrationRoutes(n *notify.Notifier) {
 		if err != nil {
 			return err
 		}
-		// Without a row of its own, the project would follow its groups or the instance again.
-		if d := found[x.Type]; d != nil && (d.wider || !d.Own) {
+		// Without a row of its own, the project would follow its groups or the instance again, and the
+		// instance would follow DISCORD_TOKEN.
+		if d := found[x.Type]; d != nil && (d.wider || !d.Own || projectID == 0 && x.Slug == "discord" && s.Cfg.DiscordToken != "") {
 			err = s.saveIntegration(ctx, projectID, x, false, map[string]any{}, d.events())
 		} else {
 			err = s.forgetIntegration(ctx, projectID, x)

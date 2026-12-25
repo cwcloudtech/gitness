@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestSplit(t *testing.T) {
@@ -96,6 +98,39 @@ func TestNotify(t *testing.T) {
 	d.Notify("[AI] :robot: nobody listens")
 	if len(stored) != 2 || len(d.queue) != 2 {
 		t.Error("a notice without a chat")
+	}
+}
+
+// The notices sent before the chats can be read reach them all later.
+func TestNotifyEarly(t *testing.T) {
+	d, stored, tries := New(), make(chan Message, 10), atomic.Int32{}
+	d.Addresses = func(context.Context, int64) (map[string]string, error) {
+		if tries.Add(1) <= 2 {
+			return nil, errors.New("the database isn't ready")
+		}
+		return map[string]string{"slack": "https://x", "pumble": "https://y"}, nil
+	}
+	d.Enqueue = func(m Message) error { stored <- m; return nil }
+	d.Notify("[START] :rocket: one")
+	d.Notify("[ERROR] :fire: two")
+	for _, want := range []string{"pumble one", "slack one", "pumble two", "slack two"} {
+		select {
+		case m := <-stored:
+			if m.Chat+" "+m.Text != want {
+				t.Errorf("%v, not %s", m, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s is lost", want)
+		}
+	}
+}
+
+func TestDiscordWebhook(t *testing.T) {
+	const whole = "https://discord.com/api/webhooks/1/abc"
+	for token, want := range map[string]string{"1/abc": whole, " 1/abc\n": whole, whole: whole, "": "", "changeit": "", "../../x": "", "https://example.com/api/webhooks/1/abc": ""} {
+		if got := DiscordWebhook(token); got != want {
+			t.Errorf("%q: %q", token, got)
+		}
 	}
 }
 

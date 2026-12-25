@@ -33,6 +33,8 @@ type Features struct {
 	// Geo asks ip-api.com and ipinfo.io where the addresses are.
 	Geo         bool
 	IPInfoToken string
+	// DiscordToken ("id/token") gives the notices of the instance to Discord when the administration doesn't.
+	DiscordToken string
 }
 
 // OIDCProvider is a sign-in provider: Google and Keycloak speak OIDC, GitHub OAuth2 only.
@@ -63,6 +65,7 @@ func loadFeatures() Features {
 		IPGuard:        EnvBool("GITNESS_IP_GUARD_ENABLED", true),
 		Geo:            EnvBool("GITNESS_GEO_ENRICH_ENABLED", true),
 		IPInfoToken:    Env("GITNESS_IPINFO_TOKEN", ""),
+		DiscordToken:   Env("DISCORD_TOKEN", ""),
 	}
 	if Env("GITNESS_SIGNUP_ENABLED", "") != "" {
 		open := EnvBool("GITNESS_SIGNUP_ENABLED", false)
