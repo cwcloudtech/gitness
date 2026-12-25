@@ -43,6 +43,7 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 
 * [Travailler avec git](./git.md)
 * [Travailler avec scion](./scion.md) : l'autre type de dépôt, et son protocole
+* [GitOps bump rules](./bump-rules.md) : la version d'un projet, écrite dans le dépôt de son déploiement
 
 ## Connaître ses limites
 

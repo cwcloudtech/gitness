@@ -63,6 +63,10 @@ deploy:
 - the older pipelines of a branch are canceled by a new commit, unless the project turns it off: `interruptible` and `workflow:auto_cancel` decide for the jobs which have started
 - the jobs of `parallel` and `matrix` are one line of the graph, which opens with a click
 
+## Deploy with GitOps
+
+When a pipeline is all green, a [bump rule](./bump-rules.md) writes the version in the repository of the deployment, without any job.
+
 ## Auto DevOps
 
 A project without any configuration file uses GitLab's Auto DevOps template, if Auto DevOps is on in the project, its group or the instance. Its jobs push images: they need a container registry, whose address is `GITNESS_REGISTRY`, and its `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD` variables.

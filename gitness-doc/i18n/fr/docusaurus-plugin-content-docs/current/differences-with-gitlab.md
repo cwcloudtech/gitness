@@ -66,6 +66,20 @@ GitLab n'a que des dépôts git. Gitness les a aussi, et ajoute un deuxième typ
 
 Les chiffres avec git ont été mesurés sur un projet git de Gitness, pas sur un serveur GitLab. Les refus viennent de git lui-même : ils sont donc les mêmes sur n'importe quel serveur. [Le tutoriel](./scion.md) explique comment travailler avec.
 
+## Plus que GitLab : les GitOps bump rules
+
+Quand une pipeline est toute verte, Gitness écrit la version du projet dans le dépôt de son déploiement. GitLab n'a pas de réglage pour ça : chaque projet a besoin d'un job, d'un script et d'une image avec git.
+
+| | GitLab | Gitness |
+|---|---|---|
+| Tags d'images dans un fichier YAML | Un job et un script à écrire | Une [bump rule](./bump-rules.md) dans les paramètres, avec les tags en badges |
+| Dossiers à copier, comme les migrations SQL | Dans le script | Dans la règle : une migration Flyway déjà présente n'est jamais réécrite |
+| Un push au même moment, deux pipelines dans le désordre | Dans le script | Nouvel essai sur le nouveau commit, et la version ne recule jamais |
+| Réutilisation dans un autre projet | Copier le job et son script | Export et import en JSON |
+| Dépôts à bumper | Git | Git, sur n'importe quel serveur, ou [scion](./scion.md) |
+
+[Le tutoriel](./bump-rules.md) l'explique pas à pas.
+
 ## CI/CD
 
 - `run` (steps) et `secrets` (coffres-forts) rendent la configuration invalide, comme un mot-clé inconnu.

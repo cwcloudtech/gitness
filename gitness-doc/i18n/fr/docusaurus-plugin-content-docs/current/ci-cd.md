@@ -63,6 +63,10 @@ L'*Éditeur de pipeline* vérifie un fichier avant de le commiter. `POST /projec
 - un nouveau commit annule les pipelines plus anciens de la branche, sauf si le projet le désactive : `interruptible` et `workflow:auto_cancel` décident pour les jobs déjà commencés
 - les jobs de `parallel` et `matrix` forment une seule ligne du graphe, qui se déplie au clic
 
+## Déployer en GitOps {#deploy-with-gitops}
+
+Quand une pipeline est toute verte, une [bump rule](./bump-rules.md) écrit la version dans le dépôt du déploiement, sans aucun job.
+
 ## Auto DevOps
 
 Un projet sans fichier de configuration utilise le modèle Auto DevOps de GitLab, si Auto DevOps est activé dans le projet, son groupe ou l'instance. Ses jobs poussent des images : il leur faut un registre de conteneurs, dont l'adresse est `GITNESS_REGISTRY`, et les variables `CI_REGISTRY_USER` et `CI_REGISTRY_PASSWORD`.

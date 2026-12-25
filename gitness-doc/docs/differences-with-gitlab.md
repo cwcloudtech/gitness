@@ -66,6 +66,20 @@ GitLab only has git repositories. Gitness has them too, and adds a second type o
 
 The figures with git were measured on a git project of Gitness, not on a GitLab server. The refusals come from git itself, so they are the same on any server. [The tutorial](./scion.md) explains how to work with it.
 
+## More than GitLab: the GitOps bump rules
+
+When a pipeline is all green, Gitness writes the version of the project in the repository of its deployment. GitLab has no setting for it: each project needs a job, a script and an image with git.
+
+| | GitLab | Gitness |
+|---|---|---|
+| Image tags in a YAML file | A job and a script to write | A [bump rule](./bump-rules.md) in the settings, with the tags as badges |
+| Folders to copy, such as SQL migrations | In the script | In the rule: a Flyway migration which is already there is never rewritten |
+| A push at the same moment, two pipelines in the wrong order | In the script | Tried again on the new commit, and the version never goes back |
+| Reuse in another project | Copy the job and its script | Export and import in JSON |
+| Repositories to bump | Git | Git, on any server, or [scion](./scion.md) |
+
+[The tutorial](./bump-rules.md) explains it step by step.
+
 ## CI/CD
 
 - `run` (steps) and `secrets` (vaults) make the configuration invalid, as an unknown keyword would.

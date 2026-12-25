@@ -79,6 +79,7 @@ gitness job log 345 --follow
 gitness job artifacts 345
 
 gitness variable create --key TOKEN --value ... --masked --protected
+gitness bump-rule ls                      # les GitOps bump rules
 gitness skill sync                        # les skills des agents IA
 gitness issue ls --all -o json | jq '.[].title'
 gitness api /projects/{project}/languages # n'importe quelle autre route
