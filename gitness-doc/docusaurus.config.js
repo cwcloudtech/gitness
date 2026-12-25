@@ -86,6 +86,7 @@ export default {
         logo: {alt: 'gitness', src: 'img/logo.svg', width: 86, height: 46},
         items: [
           {to: '/docs', activeBaseRegex: '/docs(?!/contact)', label: 'Documentation', position: 'left', className: 'cwc-nav-ic cwc-nav-ic-docs'},
+          {to: '/open-letter', label: 'Open letter', position: 'left', className: 'cwc-nav-ic cwc-nav-ic-letter'},
           {to: '/docs/contact', label: 'Contact', position: 'left', className: 'cwc-nav-ic cwc-nav-ic-contact'},
           {type: 'localeDropdown', position: 'right'},
           {label: 'Sources', href: 'https://gitness.cwcloud.tech/oss/gitness', position: 'right', className: 'cwc-nav-ic cwc-nav-ic-sources cwc-nav-cta'},

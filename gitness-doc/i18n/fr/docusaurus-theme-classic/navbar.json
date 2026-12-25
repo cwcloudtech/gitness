@@ -1,6 +1,7 @@
 {
   "logo.alt": {"message": "gitness"},
   "item.label.Documentation": {"message": "Documentation"},
+  "item.label.Open letter": {"message": "Lettre ouverte"},
   "item.label.Contact": {"message": "Contact"},
   "item.label.Sources": {"message": "Sources"}
 }
