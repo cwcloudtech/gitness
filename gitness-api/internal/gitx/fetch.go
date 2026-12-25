@@ -3,8 +3,10 @@ package gitx
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,13 +15,14 @@ import (
 // Remote is a repository on another server.
 type Remote struct {
 	URL, Token string
+	User       string // oauth2 when it's empty
 	VerifyTLS  bool
 }
 
 // env gives the token to git without writing it anywhere: neither in the arguments, which every
 // process may read, nor in the configuration. A redirection is refused, it would get the token.
 func (m Remote) env() []string {
-	basic := base64.StdEncoding.EncodeToString([]byte("oauth2:" + m.Token))
+	basic := base64.StdEncoding.EncodeToString([]byte(cmp.Or(m.User, "oauth2") + ":" + m.Token))
 	return []string{"GIT_CONFIG_COUNT=7", "GIT_CONFIG_KEY_2=http.extraHeader", "GIT_CONFIG_VALUE_2=Authorization: Basic " + basic,
 		"GIT_CONFIG_KEY_3=http.followRedirects", "GIT_CONFIG_VALUE_3=false",
 		"GIT_CONFIG_KEY_4=http.sslVerify", fmt.Sprintf("GIT_CONFIG_VALUE_4=%t", m.VerifyTLS),
@@ -127,7 +130,62 @@ func (r Repo) FetchCommits(ctx context.Context, m Remote, shas ...string) error 
 	return err
 }
 
+// FetchLast copies the last commit of a branch, without its history. An empty branch is the default one: its name is given back.
+func (r Repo) FetchLast(ctx context.Context, m Remote, branch string) (name, sha string, err error) {
+	if branch == "" {
+		out, err := r.run(ctx, nil, m.env(), append(onlyHTTP(), "ls-remote", "--symref", "--", m.URL, "HEAD")...)
+		if err != nil {
+			return "", "", err
+		}
+		ref, _, _ := strings.Cut(strings.TrimPrefix(string(out), "ref: "), "\t")
+		if branch = strings.TrimPrefix(ref, "refs/heads/"); branch == ref {
+			return "", "", fmt.Errorf("%w: the default branch", ErrNotFound)
+		}
+	}
+	const here = "refs/heads/fetched"
+	args := append(fetchArgs(m), "+refs/heads/"+branch+":"+here)
+	args = slices.Insert(args, slices.Index(args, "fetch")+1, "--depth=1")
+	if _, err := r.run(ctx, nil, m.env(), args...); err != nil {
+		return "", "", err
+	}
+	sha, err = r.Resolve(ctx, here)
+	return branch, sha, err
+}
+
+// RemoteBranches are the branches of another repository, and its default one.
+func (r Repo) RemoteBranches(ctx context.Context, m Remote) (names []string, head string, err error) {
+	out, err := r.run(ctx, nil, m.env(), append(onlyHTTP(), "ls-remote", "--symref", "--", m.URL, "HEAD", "refs/heads/*")...)
+	if err != nil {
+		return nil, "", err
+	}
+	for line := range strings.Lines(string(out)) {
+		left, ref, _ := strings.Cut(strings.TrimSpace(line), "\t")
+		if target, ok := strings.CutPrefix(left, "ref: refs/heads/"); ok {
+			head = target
+		} else if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+			names = append(names, name)
+		}
+	}
+	return names, head, nil
+}
+
+// ErrMoved is a push refused because the branch has other commits.
+var ErrMoved = errors.New("the branch has moved")
+
+// PushTo sends a commit to a branch of another repository, never by force.
+func (r Repo) PushTo(ctx context.Context, m Remote, sha, branch string) error {
+	_, err := r.run(ctx, nil, m.env(), append(onlyHTTP(), "push", "--quiet", "--no-verify", "--", m.URL, sha+":refs/heads/"+branch)...)
+	var e *Error
+	if errors.As(err, &e) && (strings.Contains(e.Stderr, "(fetch first)") || strings.Contains(e.Stderr, "(non-fast-forward)") || strings.Contains(e.Stderr, "cannot lock ref")) {
+		return fmt.Errorf("%w: %w", ErrMoved, err)
+	}
+	return err
+}
+
+func onlyHTTP() []string {
+	return []string{"-c", "protocol.allow=never", "-c", "protocol.http.allow=always", "-c", "protocol.https.allow=always"}
+}
+
 func fetchArgs(m Remote) []string {
-	return []string{"-c", "protocol.allow=never", "-c", "protocol.http.allow=always", "-c", "protocol.https.allow=always",
-		"fetch", "--quiet", "--force", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--", m.URL}
+	return append(onlyHTTP(), "fetch", "--quiet", "--force", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--", m.URL)
 }

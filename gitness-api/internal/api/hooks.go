@@ -149,6 +149,13 @@ var errLocal = errors.New("requests to the local network are not allowed")
 // outbound is a client for the addresses given by users: no local network, unless the
 // administrator allows it.
 func (s *API) outbound(ctx context.Context, verify bool) *http.Client {
+	// #nosec G402 -- the "SSL verification" option of each webhook.
+	return &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{DialContext: s.dialer(ctx).DialContext, TLSClientConfig: &tls.Config{InsecureSkipVerify: !verify}, TLSHandshakeTimeout: 10 * time.Second, DisableKeepAlives: true}, //nolint:gosec // the user's choice, like in GitLab
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+// dialer refuses the local network, unless the administrator allows it.
+func (s *API) dialer(ctx context.Context) *net.Dialer {
 	type settings struct {
 		Allowed bool
 		List    []string
@@ -156,7 +163,7 @@ func (s *API) outbound(ctx context.Context, verify bool) *http.Client {
 	set, err := core.Row[settings](ctx, s.Pool, `SELECT allow_local_requests_from_web_hooks_and_services allowed, coalesce(outbound_local_requests_whitelist, '{}')::text[] list FROM application_settings ORDER BY id DESC LIMIT 1`)
 	s.Warn("outbound settings", err)
 	allowed := s.Cfg.AllowLocalHooks || set != nil && set.Allowed
-	dial := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+	return &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
 			return err
@@ -173,9 +180,6 @@ func (s *API) outbound(ctx context.Context, verify bool) *http.Client {
 		}
 		return nil
 	}}
-	// #nosec G402 -- the "SSL verification" option of each webhook.
-	return &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{DialContext: dial.DialContext, TLSClientConfig: &tls.Config{InsecureSkipVerify: !verify}, TLSHandshakeTimeout: 10 * time.Second, DisableKeepAlives: true}, //nolint:gosec // the user's choice, like in GitLab
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 var templateRe = regexp.MustCompile(`\{\{\s*([\w.]+)\s*\}\}`)

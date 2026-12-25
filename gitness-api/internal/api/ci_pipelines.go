@@ -1111,6 +1111,9 @@ func (s *API) pipelineChanged(ctx context.Context, p *core.Project, id int64, st
 			}
 		}
 		s.mergeWaiting(ctx, p, x)
+		if err := s.queueBumps(ctx, p, x); err != nil {
+			return err
+		}
 	}
 	if status == "failed" && core.Deref(x.ConfigSource) == configAutoDevOps && p.AutoDevops == nil {
 		// Like GitLab: Auto DevOps goes when nobody asked for it and it doesn't suit the project.

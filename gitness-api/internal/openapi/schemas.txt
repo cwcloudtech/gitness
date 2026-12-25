@@ -1328,3 +1328,42 @@ ScionDevice
   verification_uri string
   expires_in integer
   interval integer
+
+BumpRule
+  id integer Identifier = 1
+  name string Name = production
+  enabled boolean = true
+  branch string Protected branch, or a pattern with * = main
+  version_file string The file which has the version = VERSION
+  prefix string Written before the version = ee-
+  protocol git|scion The protocol of the repository to change = git
+  git string Repository to change. $$CREDS stands for the credentials = https://$$CREDS@gitness.example.com/infra/playbook.git
+  variable string The CI/CD variable which has the credentials, as USERNAME:PASSWORD = GIT_INFRA_CREDENTIALS
+  target_branch string The branch to change there, the default one when it's empty
+  file string The YAML file which has the tags = env/prod.yml
+  tags string[] The keys which get the version. image.tag is the key tag of image
+  folders object[] {source, target, keep}: the folders to copy. With keep, a file which is already there never changes
+  last_status string? running, success, unchanged or failed
+  last_version string? = 1.2.3
+  last_commit string? The commit made in the other repository
+  last_error string? Why it failed
+  last_ref string? The branch it read
+  last_sha string? The commit it read
+  last_pipeline_id integer? The green pipeline, null when the commit had none
+  last_at datetime?
+  created_at datetime
+  updated_at datetime
+
+BumpRuleExport
+  kind string = gitness_bump_rules
+  bump_rules object[] The rules, without their identifier nor their last bump
+
+BumpRuleBranches
+  branches string[] Their names
+  default_branch string The one which is bumped when the rule doesn't name any
+  protected boolean Only the protected branches are listed. False when the server doesn't tell which they are: all are listed
+
+BumpRuleImport
+  created string[] The names of the new rules
+  replaced string[] The names of the ones which were already there
+  errors object[] {index, name, error}
