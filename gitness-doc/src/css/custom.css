@@ -588,6 +588,7 @@ html[data-theme='dark'] .cwc-cookies-button { color: #18171d; }
 .bench-scale svg polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
 .bench-scale svg .scale-far { stroke-dasharray: 2 5; stroke-linecap: round; }
 .bench-scale svg .scale-git polyline { stroke: #89888d; }
+.bench-scale svg text.scale-label { stroke: var(--ifm-background-surface-color); stroke-width: 5; paint-order: stroke; }
 .bench-scale svg .scale-git circle { fill: #89888d; }
 .bench-scale svg .scale-ours polyline { stroke: #fc6d26; }
 .bench-scale svg .scale-ours circle { fill: #fc6d26; }

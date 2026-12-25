@@ -249,6 +249,8 @@ Une instance garde sur son propre disque ce qu'elle a lu dans un bucket, pour ne
 
 [Sa place et sa taille](./configuration.md#scion) se changent. Donnez-lui autant que les packs des projets souvent lus, et vérifiez que le disque a la place : dans Kubernetes, elle compte dans le stockage éphémère du pod. Ce qu'un projet supprimé y avait s'en va avec le temps, comme le reste.
 
+À côté, depuis la version 1.12.6 et pour tous les projets scion, une instance garde **les fichiers qu'elle a envoyés, compressés en zstd**, jusqu'à 1 Go de plus. Les packs sont ceux de git, que les clients de scion ne lisent pas : sans cette copie, le serveur les rouvre à chaque lecture. La première lecture part comme avant, et les fichiers sont compressés après elle, en arrière-plan. Les suivantes sont envoyées telles qu'elles sont gardées. Cette copie est vidée au démarrage de l'instance, rien ne change dans les dépôts, et les clients n'ont rien à mettre à jour.
+
 ### Passer à l'échelle, sans aucun état
 
 La vitesse des agents n'est pas le seul gain. Avec ses projets scion dans un bucket, `gitness-api` est **pour de vrai stateless**, et se multiplie horizontalement comme n'importe quel autre service web :
@@ -493,6 +495,7 @@ Ils sont les mêmes que dans un projet git. Les runners clonent avec git, les jo
 
 import ScionBench from '@site/src/components/ScionBench';
 import ScionScale from '@site/src/components/ScionScale';
+import ScionNeeds from '@site/src/components/ScionNeeds';
 
 Est-ce que ça tient avec un gros projet, et quand beaucoup d'agents envoient sur la même branche ? Nous l'avons mesuré avec **les sources de Linux 7.4** : 97 000 fichiers et 1,7 Go, en un seul commit sans l'historique d'avant. Tout tourne sur un seul ordinateur : Apple M1, avec le serveur et PostgreSQL 13 dans des conteneurs avec 8 CPU et 8 Go. Les pipelines sont désactivés.
 
@@ -623,6 +626,31 @@ Une fois la copie faite, un bucket lointain se lit à peu près aussi vite que l
 
 Tout ceci vient d'un seul ordinateur, et la distance est simulée. Les changements qui vont directement dans un pack attendent toujours le bucket. Le gain de plusieurs machines n'a pas été mesuré.
 
+#### Envoyer les fichiers compressés
+
+Depuis la version 1.12.6, une instance [garde les fichiers compressés comme les clients les prennent](#la-copie-sur-le-disque), et n'ouvre plus les packs à chaque lecture :
+
+<ScionBench of="zstd" />
+
+<details>
+<summary>Tous les chiffres</summary>
+
+| Lire tous les fichiers | 1.12.5 | 1.12.6 |
+|---|---|---|
+| Packs sur le disque, 8 clients à la fois, médiane pour chacun | 20,9 à 23 s | 15,4 à 17,5 s |
+| Bucket à 10 ms, 8 clients à la fois, médiane pour chacun | 23,7 à 29,2 s | 15,2 à 15,4 s |
+| Packs sur le disque, processeurs du serveur pour une lecture | 11,7 à 12,5 s | 5 à 5,7 s |
+| Bucket à 10 ms, processeurs du serveur pour une lecture | 13,2 à 15,5 s | 4,7 à 4,9 s |
+| Packs sur le disque, un client, première lecture | 5,6 à 6,3 s | 6,3 à 7,7 s |
+| Packs sur le disque, un client, deuxième lecture | 5,6 à 6,1 s | 5,1 à 5,4 s |
+| Envoyé à un client | 1 680 Mo | 442 Mo |
+
+Deux à quatre mesures, en alternant les versions. Le projet a été créé avec la version 1.12.1.
+
+</details>
+
+La première lecture coûte un peu plus, car les fichiers sont compressés après elle. Il faut deux ou trois lectures pour que tout y soit. Ensuite, le serveur travaille deux à trois fois moins, et envoie quatre fois moins. Les clients sont sur le même ordinateur et ouvrent eux-mêmes les fichiers : avec leurs propres machines, 8 clients en laisseraient davantage au serveur.
+
 ### Ce que coûte le stockage
 
 Les prix publics d'AWS à Paris, en décembre 2026 et hors taxes, pour 100 Go de dépôts pendant un mois :
@@ -640,6 +668,18 @@ Les requêtes pèsent peu : les petits changements attendent dans PostgreSQL et 
 Les packs sont compressés : les 1,7 Go de Linux prennent 288 Mo.
 
 Ce qui ne change pas : PostgreSQL a les changements dans les deux cas, jusqu'à leur mise en pack. Les autres fournisseurs ont d'autres prix : regardez celui du Go, mais aussi ceux des requêtes et du trafic sortant.
+
+### Et à la taille d'Anthropic ?
+
+[Son article](https://www.anthropic.com/research/redesigning-source-control) donne deux chiffres, pour septembre 2026 : plus de 30 000 changements fusionnés par jour, et environ 25 millions de checkouts, rien que pour sa CI. Voici ce qu'un seul ordinateur, un Apple M1 à 8 cœurs, ferait en une journée :
+
+<ScionNeeds />
+
+* **Les changements** passeraient. 20 agents en ont envoyé 60 en 3 à 3,4 s, soit environ 1,6 million par jour, sur une seule branche. C'est une moyenne : quand tout le monde envoie en même temps, les derniers attendent.
+* **Les lectures** non, pas avec un seul ordinateur : 8 clients à la fois ont obtenu 8 copies en 15,4 à 17,5 s, soit environ 42 000 par jour. Il faudrait à peu près 600 ordinateurs comme celui-ci, si PostgreSQL suit, et nous n'avons pas essayé plus de deux instances.
+* **Les projets ne sont pas comparables.** Compressé, Linux fait moins de 0,5 Go. La copie de travail d'Anthropic fait plus de 25 Go, et son historique presque 100 Go. Des copies de cette taille demanderaient environ 60 fois plus.
+
+Anthropic n'envoie pas non plus des copies complètes à tout le monde : ses jobs ne prennent que les dossiers utiles, et un cache sur chaque machine et dans chaque région répond à plus de 99 % des demandes. Gitness sait [n'envoyer que certains dossiers](#ne-récupérer-que-certains-dossiers), mais n'a pas de tels caches, et rien ici n'a été mesuré avec un historique.
 
 ### Ce que ça ne dit pas
 
