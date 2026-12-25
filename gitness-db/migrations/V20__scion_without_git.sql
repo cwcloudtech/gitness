@@ -1,6 +1,6 @@
 -- The scion projects without a git repository. Their commits, their files and their references are here, and
 -- gitness speaks the protocol of git from them. A project without a row in gitness_scion_stores still has the
--- git repository of the versions before: the server moves it here when it starts.
+-- git repository of the versions before: the end of this file plans its conversion.
 
 CREATE TABLE IF NOT EXISTS gitness_scion_stores (
   id bigserial PRIMARY KEY,

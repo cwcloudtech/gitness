@@ -114,11 +114,13 @@ type Repo struct {
 	bulk  bool
 	shas  map[string]scion.ID
 	ahead map[string]gitn.Object
+	// checked has the files whose content was already compared with their id.
+	checked map[scion.ID]bool
 }
 
 // Open prepares the repository. Close it at the end.
 func (s *Store) Open(p *core.Project, by By) *Repo {
-	return &Repo{s: s, p: p, git: s.Repo(p), q: s.Pool, by: by, objects: map[scion.ID]object{}, sets: map[scion.ID]*Set{}}
+	return &Repo{s: s, p: p, git: s.Repo(p), q: s.Pool, by: by, objects: map[scion.ID]object{}, sets: map[scion.ID]*Set{}, checked: map[scion.ID]bool{}}
 }
 
 type birth struct {
@@ -260,8 +262,10 @@ func (r *Repo) Blob(ctx context.Context, id scion.ID) ([]byte, error) {
 	if errors.Is(err, gitx.ErrNotFound) {
 		return nil, missing("blob", id)
 	}
-	if err == nil && scion.HashID(scion.Blob, data) != id {
-		return nil, scion.Errorf(scion.Integrity, "the content of %s is damaged", id)
+	if err == nil && !r.checked[id] {
+		if err := intact(id, data); err != nil {
+			return nil, err
+		}
 	}
 	if err == nil && 0 < len(data) && len(data) <= cacheBlob {
 		if k, ok := r.key(id); ok && !r.dry && !r.tx {
@@ -270,6 +274,14 @@ func (r *Repo) Blob(ctx context.Context, id scion.ID) ([]byte, error) {
 		}
 	}
 	return data, err
+}
+
+// intact compares the content of a file with its id.
+func intact(id scion.ID, data []byte) error {
+	if scion.HashID(scion.Blob, data) != id {
+		return scion.Errorf(scion.Integrity, "the content of %s is damaged", id)
+	}
+	return nil
 }
 
 func (r *Repo) write(kind string, data []byte) string {

@@ -336,12 +336,27 @@ func (r *Repo) prepare(ctx context.Context, ids []scion.ID, data bool) error {
 		return err
 	}
 	var shas []string
+	var blobs []scion.ID
 	for _, id := range objects {
 		if o, ok := r.objects[id]; ok && id.Kind() == scion.Blob && o.data == nil {
-			shas = append(shas, o.sha)
+			shas, blobs = append(shas, o.sha), append(blobs, id)
 		}
 	}
-	return r.ask(ctx, shas)
+	if err := r.ask(ctx, shas); err != nil {
+		return err
+	}
+	if err := together(blobs, func(id scion.ID) error {
+		if o, ok := r.ahead[r.objects[id].sha]; ok {
+			return intact(id, o.Data)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, id := range blobs {
+		r.checked[id] = true
+	}
+	return nil
 }
 
 func isMissing(err error) bool {

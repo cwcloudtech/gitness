@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -347,42 +349,92 @@ func (c *contents) Read(ctx context.Context, shas []string) (map[string]gitn.Obj
 	if wanted == 0 {
 		return out, nil
 	}
-	var open func(sha string, depth int) (gitn.Object, error)
-	open = func(sha string, depth int) (gitn.Object, error) {
-		if o, ok := out[sha]; ok {
-			return o, nil
+	return out, unpack(rows, out, c.remember)
+}
+
+// unpack opens the rows with all the processors, and adds them to out, which has the bases which were already known.
+func unpack(rows map[string]gitn.Raw, out map[string]gitn.Object, done func(gitn.Object)) error {
+	type slot struct {
+		once sync.Once
+		o    gitn.Object
+		err  error
+	}
+	slots := make(map[string]*slot, len(rows))
+	for s, r := range rows {
+		slots[s] = &slot{}
+		// A row which would wait for itself is refused.
+		for n := 0; r.Base != ""; n++ {
+			if _, ok := out[r.Base]; ok {
+				break
+			}
+			next, ok := rows[r.Base]
+			if !ok || n > 10_000 {
+				return fmt.Errorf("the base %s of an object is missing", r.Base)
+			}
+			r = next
 		}
-		r, ok := rows[sha]
-		if !ok || depth > 10_000 {
-			return gitn.Object{}, fmt.Errorf("the base %s of an object is missing", sha)
+	}
+	var open func(sha string) (gitn.Object, error)
+	open = func(sha string) (gitn.Object, error) {
+		x, ok := slots[sha]
+		if !ok {
+			return out[sha], nil
 		}
-		data, err := gitn.Unzip(r.Zip, r.Size)
-		if err != nil {
-			return gitn.Object{}, fmt.Errorf("object %s: %w", sha, err)
-		}
-		if r.Base != "" {
-			base, err := open(r.Base, depth+1)
+		x.once.Do(func() {
+			r := rows[sha]
+			data, err := gitn.Unzip(r.Zip, r.Size)
+			if err == nil && r.Base != "" {
+				var base gitn.Object
+				if base, x.err = open(r.Base); x.err != nil {
+					return
+				}
+				data, err = gitn.Patch(base.Data, data)
+			}
 			if err != nil {
-				return base, err
+				x.err = fmt.Errorf("object %s: %w", sha, err)
+				return
 			}
-			if data, err = gitn.Patch(base.Data, data); err != nil {
-				return gitn.Object{}, fmt.Errorf("object %s: %w", sha, err)
+			x.o = gitn.Object{SHA: sha, Kind: r.Kind, Data: data}
+			if gitn.ID(x.o.Kind, x.o.Data) != sha {
+				x.err = fmt.Errorf("the content of %s is damaged", sha)
+			}
+		})
+		return x.o, x.err
+	}
+	if err := together(slices.Collect(maps.Keys(rows)), func(s string) error { _, err := open(s); return err }); err != nil {
+		return err
+	}
+	for s, x := range slots {
+		out[s] = x.o
+		done(x.o)
+	}
+	return nil
+}
+
+// together calls f for each value, on several processors when there are enough values.
+func together[T any](l []T, f func(T) error) error {
+	const few = 16
+	if len(l) <= few {
+		for _, x := range l {
+			if err := f(x); err != nil {
+				return err
 			}
 		}
-		o := gitn.Object{SHA: sha, Kind: r.Kind, Data: data}
-		if gitn.ID(o.Kind, o.Data) != sha {
-			return o, fmt.Errorf("the content of %s is damaged", sha)
-		}
-		out[sha] = o
-		c.remember(o)
-		return o, nil
+		return nil
 	}
-	for s := range rows {
-		if _, err := open(s, 0); err != nil {
-			return nil, err
-		}
+	var g errgroup.Group
+	g.SetLimit(runtime.GOMAXPROCS(0))
+	for part := range slices.Chunk(l, few) {
+		g.Go(func() error {
+			for _, x := range part {
+				if err := f(x); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
 	}
-	return out, nil
+	return g.Wait()
 }
 
 // remember keeps an object for the next calls, unless its transaction may still be cancelled.

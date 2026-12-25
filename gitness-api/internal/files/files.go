@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"gitness-api/internal/config"
@@ -226,16 +227,55 @@ func (d disk) Range(_ context.Context, key string, at, length int64) ([]byte, er
 
 func (d disk) Put(_ context.Context, key, src string) error {
 	to := d.path(key)
+	if err := settle(src); err != nil {
+		return err
+	}
 	for i := 0; ; i++ {
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			return err
 		}
 		err := os.Rename(src, to)
+		if errors.Is(err, syscall.EXDEV) { // a temporary directory is often on another disk
+			err = beside(src, to)
+		}
+		if err == nil {
+			return settle(filepath.Dir(to))
+		}
 		// Remove may have just taken the empty directory away.
-		if err == nil || i == 3 || !errors.Is(err, fs.ErrNotExist) {
+		if i == 3 || !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
+}
+
+// settle makes the disk write a file or a directory for good: a power cut doesn't lose what the database refers to.
+func settle(name string) error {
+	f, err := os.Open(name)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
+}
+
+// beside copies a file from another disk: nobody sees it under its name before it's whole.
+func beside(src, to string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	f, err := os.CreateTemp(filepath.Dir(to), ".new-*")
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, in)
+	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
+		err = os.Rename(f.Name(), to)
+	}
+	if err != nil {
+		return errors.Join(err, os.Remove(f.Name()))
+	}
+	return os.Remove(src)
 }
 
 func (d disk) Remove(_ context.Context, key string) error {
