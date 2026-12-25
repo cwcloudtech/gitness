@@ -28,8 +28,9 @@ const CloneMenu = ({ project, gitRef }) => (
   <Dropdown kind="confirm" label={t("Code")} icon={FiCode} align="right" panelClass="panel-clone">
     {() => (
       <>
-        {project.repository_type === "scion" ? <CopyField label={t("Clone with the gitness CLI")} value={`gitness scion clone ${project.path_with_namespace}`} /> : <CopyField label={t("Clone with SSH")} value={project.ssh_url_to_repo} />}
-        <CopyField label={project.repository_type === "scion" ? t("Clone with git, read-only") : t("Clone with HTTP")} value={project.http_url_to_repo} />
+        {project.repository_type === "scion" && <CopyField label={t("Clone with the gitness CLI")} value={`gitness scion clone ${project.path_with_namespace}`} />}
+        <CopyField label={t("Clone with SSH")} value={project.ssh_url_to_repo} />
+        <CopyField label={t("Clone with HTTP")} value={project.http_url_to_repo} />
         {gitRef && <p className="muted">{t("Download source code")}</p>}
         {gitRef && <div className="actions">{["zip", "tar.gz", "tar"].map((f) => <Button key={f} small icon={FiDownload} href={`/${project.path_with_namespace}/-/archive/${encPath(gitRef)}/${project.path}-${gitRef.replaceAll("/", "-")}.${f}`} download>{f}</Button>)}</div>}
       </>

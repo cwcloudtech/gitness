@@ -95,10 +95,10 @@ Si le bucket de l'instance est toujours là avec ses fichiers, il n'y a rien à 
 
 ### Avec des dépôts scion dans un bucket
 
-Si le bucket est toujours là, il n'y a rien à faire. Les packs remplacés depuis la sauvegarde ont cependant disparu : si un projet ne peut pas être lu, ou si le bucket est perdu ou utilisé par une autre instance, dites à la base de prendre les dépôts de l'archive, avant le premier démarrage :
+Si le bucket est toujours là, il n'y a rien à faire : Gitness cherche aussi dans les fichiers de l'archive un pack qui a quitté le bucket depuis. Si le bucket est perdu, ou utilisé par une autre instance, dites à la base de prendre l'archive, avant le premier démarrage :
 
 ```sql
-DELETE FROM gitness_scion_places;
+UPDATE gitness_scion_stores SET bucket_id = NULL;
 DELETE FROM gitness_scion_storages;
 ```
 

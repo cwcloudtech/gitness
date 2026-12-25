@@ -158,7 +158,7 @@ Avec un autre outil que Flyway (Alembic, Liquibase, des fichiers numérotés com
 
 ## Un dépôt scion {#a-scion-repository}
 
-Choisissez le protocole **scion** quand le dépôt à bumper est un [projet scion](./scion.md), puisqu'un push de git y est refusé. Le bump envoie un changeset et le fait atterrir sur la branche.
+Choisissez le protocole **scion** quand le dépôt à bumper est un [projet scion](./scion.md). Le bump envoie un changeset et le fait atterrir sur la branche, même quand elle a bougé entre-temps. Pour un projet de Gitness, `git` marche aussi.
 
 - Sur Gitness, l'adresse est celle du projet, comme `https://gitness.example.com/infra/playbook`, et le mot de passe est un jeton d'accès.
 - Sur un autre serveur scion, l'adresse est celle du serveur, comme `https://scion.example.com`. La variable contient le nom et le secret d'un service. Ce serveur ne liste pas ses branches : tapez le nom, `main` par défaut.

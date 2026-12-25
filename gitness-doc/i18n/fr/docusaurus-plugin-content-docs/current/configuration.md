@@ -109,7 +109,7 @@ Les fichiers joints des groupes et des snippets, que GitLab a et que Gitness ne 
 
 ## Scion
 
-Pour les [projets scion](./scion.md), qui se travaillent avec un client scion à la place de `git push`.
+Pour les [projets scion](./scion.md), qui se travaillent avec un client scion, ou avec git.
 
 | Variable | Défaut | |
 |---|---|---|

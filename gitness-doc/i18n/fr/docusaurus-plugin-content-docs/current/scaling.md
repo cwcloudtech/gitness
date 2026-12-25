@@ -36,7 +36,7 @@ Les instances ne partagent aucun dossier quand tout ceci est vrai :
 2. les fichiers joints, les objets LFS, les artefacts et les journaux sont dans un [stockage objet](./configuration.md#stockage-objet) ;
 3. `GITNESS_SSH_HOST_KEY_DIR` donne les mêmes clés d'hôte à toutes.
 
-Elles sont alors stateless : chacune n'a besoin que d'un disque local vide, et vous pouvez en ajouter ou en retirer selon la charge. Une instance reconstruit sa copie d'un dépôt à la première requête. Nous avons testé deux instances avec chacune son disque, sur un seul ordinateur, et tué l'une d'elles pendant les changements.
+Elles sont alors stateless : chacune n'a besoin que d'un disque local vide, et vous pouvez en ajouter ou en retirer selon la charge. Avec la version 1.10, nous avons testé deux instances avec chacune son disque, sur un seul ordinateur, et tué l'une d'elles pendant les changements.
 
 ## Le dossier des données
 

@@ -109,7 +109,7 @@ The attached files of the groups and of the snippets, which GitLab has and Gitne
 
 ## Scion
 
-For the [scion projects](./scion.md), which work with a scion client instead of `git push`.
+For the [scion projects](./scion.md), which work with a scion client, or with git.
 
 | Variable | Default | |
 |---|---|---|

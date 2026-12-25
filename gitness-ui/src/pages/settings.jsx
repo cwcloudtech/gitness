@@ -67,9 +67,7 @@ function RepositoryType({ project, scope, reloadProject }) {
   };
   const frozen = c.read_only_branches;
   const risks = scion ? [
-    t("git push is refused from then on, for everyone, and for the scripts and the jobs which push. The contributors need a scion client, such as the gitness CLI. Git can still clone and fetch."),
-    t("What the contributors haven't pushed yet must be pushed before."),
-    t("The project can't be synchronized from another instance anymore."),
+    t("Git still clones, fetches and pushes. But only a scion client, such as the gitness CLI, corrects a change without losing its history, and lets the server do the rebase."),
     frozen.length > 0 && t("These branches have a name that scion doesn't have, and can only be read: {names}. Rename them before.", { names: frozen.slice(0, 10).join(", ") + (frozen.length > 10 ? "…" : "") }),
   ] : [
     t("The scion clients stop working on this project: the contributors must clone it again with git, and what they haven't sent yet must be sent before."),

@@ -158,7 +158,7 @@ With another tool than Flyway (Alembic, Liquibase, numbered files such as `001_i
 
 ## A scion repository
 
-Choose the protocol **scion** when the repository to bump is a [scion project](./scion.md), since a push of git is refused there. The bump sends a changeset and lands it on the branch.
+Choose the protocol **scion** when the repository to bump is a [scion project](./scion.md). The bump sends a changeset and lands it on the branch, even when the branch moved meanwhile. For a project of Gitness, `git` works too.
 
 - On Gitness, the address is the one of the project, such as `https://gitness.example.com/infra/playbook`, and the password is an access token.
 - On another scion server, the address is the one of the server, such as `https://scion.example.com`. The variable has the name and the secret of a service. This server doesn't list its branches: type the name, `main` by default.

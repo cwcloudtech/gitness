@@ -95,10 +95,10 @@ If the bucket of the instance is still there with its files, there is nothing to
 
 ### With scion repositories in a bucket
 
-If the bucket is still there, there is nothing to do. The packs which were replaced after the backup are gone, though: if a project can't be read, or if the bucket is lost or used by another instance, tell the database to use the repositories of the archive, before the first start:
+If the bucket is still there, there is nothing to do: Gitness also looks in the files of the archive for a pack which left the bucket since. If the bucket is lost, or used by another instance, tell the database to use the archive, before the first start:
 
 ```sql
-DELETE FROM gitness_scion_places;
+UPDATE gitness_scion_stores SET bucket_id = NULL;
 DELETE FROM gitness_scion_storages;
 ```
 

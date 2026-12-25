@@ -60,7 +60,7 @@ GitLab only has git repositories. Gitness has them too, and adds a second type o
 | 20 agents landing 60 changes on `main` at once | [23 to 29 s with git, almost 800 refused pushes](./scion.md#benchmark) | 2.4 to 2.6 s, no refusal |
 | A corrected change | New commits or a forced push | A new revision of the same change |
 | Merge requests, diffs, comments, pipelines | Yes | The same ones |
-| `git clone`, `git fetch` | Yes | Yes, read only |
+| `git clone`, `git fetch` | Yes | Yes, and `git push` too |
 | Several servers | A shared disk, or Gitaly with its own disks | [Stateless instances](./scion.md#scale-out-without-any-state), with PostgreSQL and a bucket |
 | Going from one type to the other | | In the settings, [both ways](./scion.md#convert-an-existing-project) |
 

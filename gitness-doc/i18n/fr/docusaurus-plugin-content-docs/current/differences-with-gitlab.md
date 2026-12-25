@@ -60,7 +60,7 @@ GitLab n'a que des dépôts git. Gitness les a aussi, et ajoute un deuxième typ
 | 20 agents qui envoient 60 changements sur `main` en même temps | [23 à 29 s avec git, presque 800 push refusés](./scion.md#benchmark) | 2,4 à 2,6 s, aucun refus |
 | Un changement corrigé | De nouveaux commits ou un push forcé | Une nouvelle révision du même changement |
 | Merge requests, diffs, commentaires, pipelines | Oui | Les mêmes |
-| `git clone`, `git fetch` | Oui | Oui, en lecture seule |
+| `git clone`, `git fetch` | Oui | Oui, et `git push` aussi |
 | Plusieurs serveurs | Un disque partagé, ou Gitaly avec ses propres disques | [Des instances stateless](./scion.md#passer-à-léchelle-sans-aucun-état), avec PostgreSQL et un bucket |
 | Passer d'un type à l'autre | | Dans les paramètres, [dans les deux sens](./scion.md#convertir-un-projet-existant) |
 

@@ -72,24 +72,24 @@ flowchart TB
     store["Changesets, changes, merges"]
   end
   db[("PostgreSQL<br/>gitness_scion_*")]
-  repo[("Git repository<br/>disk, or copy of a bucket")]
+  repo[("Packs<br/>disk or S3 bucket")]
   cli -- "gRPC, HTTP/2, TLS" --> proxy
   rust -- "gRPC, HTTP/2, TLS" --> proxy
   cli -- "REST: merge requests" --> proxy
   web --> proxy
-  git -- "clone, fetch" --> proxy
+  git -- "clone, fetch, push" --> proxy
   proxy -- "/scion.v1.*" --> rpc
   proxy -- "/api/v4" --> rest
   proxy --> http
   rpc --> store
   rest --> store
-  store -- "ids, changesets, branches" --> db
-  store -- "files, commits" --> repo
-  http --> repo
+  http --> store
+  store -- "ids, changesets, branches, commits" --> db
+  store -- "files" --> repo
 ```
 
 * The ids are BLAKE3 hashes of the content. The same content has the same id everywhere, so that a client checks what it receives and only sends what is missing.
-* Each changeset is also a commit in the git repository of the project. That's how the merge requests, the search and the pipelines work as usual, and how `git clone` still works.
+* Each changeset is also a commit of git, with its sha. That's how the merge requests, the search and the pipelines work as usual, and how git still works, although [there is no git repository](#git-without-git).
 * The tables of scion are beside the ones of GitLab, which don't change.
 
 From a change to `main`:
@@ -99,7 +99,7 @@ sequenceDiagram
   autonumber
   participant W as Working copy
   participant S as gitness (scion.v1)
-  participant D as PostgreSQL + git
+  participant D as PostgreSQL + packs
   W->>S: clone: Resolve main, GetObjects
   S-->>W: trees and files
   Note over W: You change files
@@ -124,46 +124,56 @@ sequenceDiagram
 flowchart LR
   subgraph disk["By default: the disk"]
     direction TB
-    a1["gitness-api"] & a2["gitness-api"] --> d1[("PostgreSQL")]
-    a1 & a2 --> v[("Directory of the data<br/>shared by all")]
+    a1["gitness-api"] & a2["gitness-api"] --> d1[("PostgreSQL<br/>branches, commits, small files")]
+    a1 & a2 --> v[("Directory of the data<br/>packs, shared by all")]
   end
   subgraph s3["Option: an object storage"]
     direction TB
-    b1["gitness-api<br/>copy, may be lost"] & b2["gitness-api<br/>copy, may be lost"] --> d2[("PostgreSQL<br/>objects, branches, journal")]
-    b1 & b2 --> o[("S3 bucket<br/>packs of git")]
+    b1["gitness-api"] & b2["gitness-api"] --> d2[("PostgreSQL<br/>branches, commits, small files")]
+    b1 & b2 --> o[("S3 bucket<br/>packs")]
   end
 ```
 
-A git project is always on the disk. A scion one is there too by default, or in an **object storage** which you choose [for a group or for a project](#storage-in-a-bucket).
+A git project is a git repository on the disk. A scion one isn't: it's rows in PostgreSQL, and packs, which are files that never change. The packs are on the disk by default, or in an **object storage** which you choose [for a group or for a project](#storage-in-a-bucket).
 
-In a bucket, a repository is a journal. Each change adds its objects and the references which move, in the same transaction as the tables of scion:
+* A change writes its commit, its files and the branch which moves in one transaction. It doesn't write on the disk, nor in the bucket.
+* What is big goes straight to a pack: a file of more than 1 MB, or a push of more than 4 MB, once compressed.
+* Every ten minutes, when the files in the database take more than 8 MB, they leave it for a pack, with only the differences between their versions.
 
-* a small change (128 KB at most, compressed) is only written in PostgreSQL. It doesn't wait for the bucket;
-* a bigger one is first sent to the bucket, as a pack of git;
-* every ten minutes, the long journals become a single pack in the bucket, and leave the database.
+No instance has a copy of its own, and no lock covers a whole project: two branches move at the same time, and sending a change waits for nobody. The landings on one branch go one after the other, since each one begins where the last one ended.
 
-Each instance has a git repository on its own disk, which is only a copy. Before it reads or writes, it takes from the journal what it misses. When the copy is lost, the next request builds it again.
+### Git, without git
+
+The server doesn't run `git` for a scion project, and has no git repository for it. Yet `git clone` works. How?
+
+**A git repository is only a set of objects, and git never looks at how the server keeps them.** It asks for them with a protocol, and checks the answer with their sha. So it's enough to give the right bytes:
+
+1. **The objects.** A commit, a directory and a file have an exact format, and their sha is the SHA-1 of it. When a changeset arrives, Gitness writes the commit which git would have written, byte for byte, and keeps its sha beside the id of scion. A project has two names for the same content: BLAKE3 for scion, SHA-1 for git.
+2. **The branches and the tags** are rows in PostgreSQL. To list them is a query.
+3. **The protocol.** Gitness answers `git-upload-pack` (clone, fetch) and `git-receive-pack` (push) itself, over HTTP and SSH. To clone, git says what it wants and what it has. Gitness walks the commits, finds what is missing and sends it in a pack.
+4. **The packs** are in the format of git. What was compressed once is sent as it is, without opening it.
+5. **A push** goes the other way: Gitness reads the pack, checks each object, and makes changesets from the commits. Then the branch moves in a transaction, with the same rules as a landing: the rights, the protected branches, the merge requests and the pipelines.
 
 ```mermaid
 sequenceDiagram
   autonumber
-  participant W as Agent
-  participant A as Instance A
+  participant G as git
+  participant A as gitness-api
   participant P as PostgreSQL
-  participant S as S3 bucket
-  participant B as Instance B
-  W->>A: land main
-  opt More than 128 KB
-    A->>S: pack
-  end
-  A->>P: version 42: objects + main, one transaction
-  A-->>W: new tip
-  W->>B: read main
-  B->>P: anything after version 41?
-  P-->>B: version 42
-  B->>S: its pack, if it has one
-  B-->>W: the files
+  participant S as Packs
+  G->>A: which branches?
+  A->>P: names of the project
+  A-->>G: main = 4f2a…
+  G->>A: I want 4f2a…, I have 91c0…
+  A->>P: commits between the two, and what they bring
+  A->>S: these parts of the packs
+  A-->>G: a pack
+  Note over G: git checks every sha
 ```
+
+The merges, the diffs, the blame and the archives are computed in the same way, in Go. We compared them with git 2.56 on thousands of commits. Two things aren't always the same: a diff may be cut in other places, and still apply, and a file added in a folder which the other side renamed stays where it was added.
+
+The program `git` stays in the image for what is really git: the git projects, the conversions, and the exchanges with the other servers, such as an import by URL.
 
 ## Create the project
 
@@ -182,7 +192,7 @@ With *Scion*, an owner of the group also chooses the *Storage* of the new projec
 
 An owner of the project changes its type, from git to scion or back, in *Settings > General*, under the visibility. The commits keep their sha, and the issues, the merge requests, the comments and the pipelines stay. It's still risky for the contributors: warn them first.
 
-* **From git to scion**: `git push` is refused from then on, so the contributors push what they have before, then work with a scion client. The scripts and the jobs which push stop working. A branch whose name scion doesn't have, `Feature/A` for example, can only be read: rename it before. The default branch must have a valid name.
+* **From git to scion**: the clones of git go on working, with the same shas. A branch whose name scion doesn't have, `Feature/A` for example, can only be read: rename it before. The default branch must have a valid name.
 * **From scion to git**: the scion clients stop working on the project, and their working copies are of no more use: the contributors send what they have before, then clone again with git. A change which is on no branch gets its own, `changes/<id>`. The identity of the changes, their revisions and the history of the branches in scion are lost: converting the project back doesn't bring them back.
 
 If the project becomes a scion one again, `gitness scion` signs in by itself, but the changesets have new ids. In a working copy without any modification, go on with the current version of the branch:
@@ -195,7 +205,23 @@ If it has modifications, clone the project again in another directory, and copy 
 
 The server converts the repository in the background, which may take several minutes for a long history. Until the end, the repository is locked: everyone can read it, and nobody can change its branches nor its tags. When the conversion fails, the settings tell why, and the project stays as it was.
 
+The old git repository stays seven days on the disk of the server, then it's deleted.
+
 With the API: `POST /api/v4/projects/:id/conversion` with the `repository_type`, then `GET` on the same address to follow it.
+
+### Update from a version before 1.12.0
+
+Until 1.11, a scion project had a git repository on the server. The update converts them by itself:
+
+1. The migration of the database plans it, and it begins five minutes later. Stop the instances of the version before.
+2. Until its conversion ends, a project is read-only. The branches, the tags, the merge requests, the comments and the changes which wait stay.
+3. The working copies of scion must be cloned again: the changesets have new ids. The ones of git don't change.
+
+:::warning
+The projects which are **in a bucket** with a version before must be converted to git before the update, then back to scion after it. Otherwise the migration stops, gives their names and changes nothing.
+:::
+
+[Make a backup](./backup.md) before, as for any update.
 
 ### Storage in a bucket
 
@@ -223,7 +249,7 @@ The speed of the agents isn't the only gain. With its scion projects in a bucket
 
 * start as many instances as you want, on any machine, with no NFS nor any other shared disk;
 * each one reads and writes all the scion projects. There is no primary, nor a server which owns a repository;
-* an instance can be stopped, replaced or lose its disk at any time: PostgreSQL and the bucket have everything.
+* an instance can be stopped, replaced or lose its disk at any time: PostgreSQL and the bucket have everything, and it has no copy to build again.
 
 For the whole instance to be stateless, three more things: the other files also go to an [object storage](./configuration.md#object-storage), the [SSH host keys](./scaling.md#the-ssh-host-keys) are given to all the instances, and no project uses git. **The git projects still need a directory which all the instances share.**
 
@@ -441,9 +467,27 @@ A session is for one project, with your rights on it. The working copies of the 
 
 ## With git
 
-`git clone` and `git fetch` work, so the pipelines do too. `git push` is refused, since git doesn't know the changes: its message says so.
+A scion project is also a git one for those who prefer it: `git clone`, `git fetch` and `git push` work, over HTTP and SSH, with the tags, the partial clones and the shallow ones. A push follows the rules of git: when `main` moved, it's refused, and you rebase. Only a scion client lets the server do it.
+
+* Each commit you push becomes a changeset, with the same sha.
+* A commit you amend is another change. With `gitness scion amend`, it's a new revision of the same one.
+* The name of a branch must be one that [scion has](#limits), otherwise the push is refused.
+
+[How it works without any git repository](#git-without-git).
+
+### Tags, releases and pipelines
+
+They are the same as in a git project. The runners clone with git, the jobs upload their artifacts, and a job can create a release with its token, with the artifacts as assets.
+
+* A tag is created with git, the API or the interface. The scion clients read it by its name: `gitness scion clone team/shop --ref v1.0`, `gitness scion goto v1.0`. They don't land on it, as a tag doesn't move.
+* The tags, the releases and the artifacts stay when a project changes its type.
+* The archives of the sources have the same files, but not always the same bytes as the ones of a git project. Don't compare their checksums after a conversion.
 
 ## Benchmark
+
+:::note
+These figures are the ones of versions 1.9.5 and 1.10.0, when a scion project still had a git repository on the server. The new ones, on the sources of Linux, are coming.
+:::
 
 import ScionBench from '@site/src/components/ScionBench';
 
@@ -548,7 +592,7 @@ What doesn't change: PostgreSQL has the objects of scion in both cases, and the 
 ### What it doesn't say
 
 * It's a single computer and a small repository. Anthropic writes about a history of 100 GB and millions of checkouts a day, on a distributed database: Gitness hasn't been measured there, and doesn't claim it.
-* The landings on a same branch go one after the other. More servers don't make a single branch faster. In a bucket, it's the case of all the branches of a project.
+* The landings on a same branch go one after the other. More servers don't make a single branch faster.
 * Changes of the same lines still conflict, and somebody has to choose.
 
 ## Limits
@@ -556,7 +600,7 @@ What doesn't change: PostgreSQL has the objects of scion in both cases, and the 
 * The compatibility is the one with CarterT27/scion. As Anthropic hasn't published its protocol, nobody can promise more.
 * The names of the branches only have lowercase letters, digits, `.`, `_`, `-` and `/`.
 * A changeset doesn't carry the signature of a git commit. A project imported by Gitness keeps its signed commits. With `scion-import`, they get another sha.
-* A scion project can't be [synchronised](./synchronize.md) from another instance.
+* A file added in a folder which was renamed meanwhile stays under the old name when it lands.
 * The administration of the protocol (`scion redact`) isn't available.
 
 The server needs HTTP/2 up to the API: see [the configuration](./configuration.md#scion).

@@ -36,7 +36,7 @@ The instances share no directory when all this is true:
 2. the uploads, the LFS objects, the artifacts and the logs are in an [object storage](./configuration.md#object-storage);
 3. `GITNESS_SSH_HOST_KEY_DIR` gives the same host keys to all of them.
 
-They are then stateless: each one only needs an empty local disk, and you can add or remove some with the load. An instance rebuilds its copy of a repository at the first request. We tested two instances with a disk each, on one computer, and killed one of them during the changes.
+They are then stateless: each one only needs an empty local disk, and you can add or remove some with the load. With version 1.10, we tested two instances with a disk each, on one computer, and killed one of them during the changes.
 
 ## The directory of the data
 
