@@ -7,6 +7,7 @@ import { usePage } from "../lib/page";
 import { useApi, usePaged } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Failure, Loaded, PageHead, Pager, Time } from "../ui/bits";
 import { Action, Button, Modal } from "../ui/controls";
+import { BumpRules } from "../ui/bump-rules";
 import { Form, repositoryOptions, visibilityOptions } from "../ui/form";
 import { ScionStorage } from "../ui/scion-storage";
 import { RefPicker } from "../ui/pickers";
@@ -248,6 +249,7 @@ export function Repository({ project, scope, name, level, reloadProject }) {
       {!project.empty_repo && <Card title={t("Default branch")} sub={t("The branch shown first, and the target of the merge requests.")}><div className="toolbar"><RefPicker project={project} value={branch} tags={false} onPick={setBranch} /><Action kind="confirm" done={t("Changes successfully saved")} run={async () => { await api.put(scope, { default_branch: branch }); reloadProject(); }}>{t("Save changes")}</Action></div></Card>}
       <Protected project={project} scope={scope} kind="branches" />
       <Protected project={project} scope={scope} kind="tags" />
+      <BumpRules project={project} scope={scope} />
       <DeployKeys scope={scope} />
     </>
   );

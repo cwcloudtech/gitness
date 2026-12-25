@@ -168,16 +168,19 @@ export function Dropdown({ label, icon: Icon, title, align = "left", kind = "def
 /**
  * One choice in a list, instead of <select>, which each system draws its own way.
  * options: [[value, label]]. onChange gets the value. prefix: a word before the choice. A long list has a search.
- * icon and heading: on the button, and as the title of the list.
+ * icon and heading: on the button, and as the title of the list. search: a search even in a short list.
+ * free: a text which isn't in the list can be chosen too.
  */
-export function Select({ value, onChange, options, prefix, icon: Icon, heading, required, name, id, disabled, className = "", ...rest }) {
+export function Select({ value, onChange, options, prefix, search, free, icon: Icon, heading, required, name, id, disabled, className = "", ...rest }) {
   const [text, setText] = useState("");
   const list = useId();
   const box = useRef(null);
   const same = (v) => String(v) === String(value ?? "");
-  const long = options.length > 10;
-  const found = text ? options.filter(([, l]) => String(l).toLowerCase().includes(text.trim().toLowerCase())) : options;
-  const chosen = options.find(([v]) => same(v)) || options[0];
+  const long = search || free || options.length > 10;
+  const typed = text.trim();
+  const listed = typed ? options.filter(([, l]) => String(l).toLowerCase().includes(typed.toLowerCase())) : options;
+  const found = free && typed && !options.some(([v]) => v === typed) ? [...listed, [typed, typed]] : listed;
+  const chosen = options.find(([v]) => same(v)) || (free && value ? [value, value] : options[0]);
   const pick = (v, close) => {
     close();
     setText("");
