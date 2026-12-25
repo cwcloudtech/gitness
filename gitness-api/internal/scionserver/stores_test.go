@@ -226,3 +226,42 @@ func TestNames(t *testing.T) {
 		}
 	}
 }
+
+// The scion clients read a tag by its name. A branch comes first.
+func TestTag(t *testing.T) {
+	ctx := context.Background()
+	s, p := store(t)
+	r := s.Open(p, ByUser(nil))
+	defer r.Close()
+	git := s.Repo(p)
+	root := git.Ref(ctx, "refs/heads/main")
+	if err := git.CreateTag(ctx, "V1", root, "one", gitx.Signature{Name: "Ann", Email: "a@b.c"}); err != nil {
+		t.Fatal(err)
+	}
+	want, err := r.Ref(ctx, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rev := range []string{"V1", "V1~0"} {
+		if set, err := r.Resolve(ctx, rev); err != nil || set.ID != want.Target {
+			t.Errorf("%s: %v, %v", rev, set, err)
+		}
+	}
+	if _, err := r.Resolve(ctx, "V2"); err == nil {
+		t.Error("a tag which doesn't exist was found")
+	}
+	ref, err := r.Ref(ctx, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := r.testCommit(t, ref.Target, newChange(), "x", "x", "x\n")
+	if err := git.UpdateRef(ctx, "refs/tags/dev", root, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.CreateRef(ctx, "dev", next.ID); err != nil {
+		t.Fatal(err)
+	}
+	if set, err := r.Resolve(ctx, "dev"); err != nil || set.ID != next.ID {
+		t.Errorf("the tag was read, not the branch: %v", err)
+	}
+}

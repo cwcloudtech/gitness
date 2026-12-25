@@ -543,10 +543,27 @@ func (r *Repo) resolveBase(ctx context.Context, rev string) (*Set, error) {
 		}
 		return nil, &scion.Error{Code: scion.InvalidArgument, Message: fmt.Sprintf("%s is the beginning of several changesets", rev), Payload: ids}
 	}
+	if set, err := r.Tag(ctx, rev); set != nil || err != nil {
+		return set, err
+	}
 	if !scion.ValidRef(rev) {
 		return nil, badRevision(rev)
 	}
 	return nil, noRef(rev)
+}
+
+// Tag is the changeset of a tag, nil when there's none. The protocol of scion has branches only: its clients
+// read a tag by its name, where they would give a branch, and a branch of the same name comes first.
+func (r *Repo) Tag(ctx context.Context, name string) (*Set, error) {
+	sha := r.git.Ref(ctx, "refs/tags/"+name)
+	if sha == "" {
+		return nil, nil
+	}
+	l, err := gitn.Repo{DB: r.git.Native}.CommitsOf(ctx, []string{sha})
+	if err != nil || len(l) == 0 {
+		return nil, err // on a file or a directory
+	}
+	return r.Adopt(ctx, l[0])
 }
 
 // At is where a branch was.

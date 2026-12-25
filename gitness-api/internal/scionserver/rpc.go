@@ -439,7 +439,13 @@ func (x *rpc) ResolveRef(ctx context.Context, in *pb.ResolveRefRequest) (*pb.Res
 	}
 	ref, err := r.Ref(ctx, in.Name)
 	if err == nil && ref == nil {
-		err = noRef(in.Name)
+		set, e := r.Tag(ctx, in.Name)
+		if set != nil {
+			return &pb.ResolveRefResponse{Target: set.ID[:]}, nil
+		}
+		if err = e; err == nil {
+			err = noRef(in.Name)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -1007,6 +1013,9 @@ func (x *rpc) Merge(ctx context.Context, in *pb.MergeRequest) (*pb.MergeResponse
 
 // allowed applies the rules of the protected branches.
 func (x *rpc) allowed(ctx context.Context, c *Session, r *Repo, name string, cur *Ref, target scion.ID, force bool) error {
+	if cur == nil && !target.IsZero() && r.git.Ref(ctx, "refs/tags/"+name) != "" { // checked out by its name
+		return scion.Invalid("ref_exists", "%s is a tag, which doesn't move: give a branch", name)
+	}
 	change := core.RefChange{Old: strings.Repeat("0", 40), New: strings.Repeat("0", 40), Ref: "refs/heads/" + name}
 	if cur != nil {
 		change.Old = strings.Repeat("1", 40)
