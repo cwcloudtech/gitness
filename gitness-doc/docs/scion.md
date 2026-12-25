@@ -311,7 +311,7 @@ The Rust client has the same: `scion checkout main shop --sparse web/app`, then 
 
 ### Download the files only once
 
-Since version 1.12.8, `gitness scion` keeps on your machine the files which it has received, for all your working copies. The next clone, of an agent or of a job for example, only asks the server for the branch, and for the files which changed. If several clones begin together, one downloads and the others wait for it.
+Since version 1.12.9, `gitness scion` keeps on your machine the files which it has received, for all your working copies. The next clone, of an agent or of a job for example, only asks the server for the branch, and for the files which changed. If several clones begin together, one downloads and the others wait for it.
 
 The server then sends almost nothing: see [what we measured](#with-the-cache-of-the-cli).
 
@@ -689,7 +689,7 @@ The first read costs a little more, as the files are compressed after it. Two or
 
 #### With the cache of the CLI
 
-Since version 1.12.8, `gitness scion` [downloads the files only once for each machine](#download-the-files-only-once). Here with the sources of Go (15,575 files), a server 10 ms away (simulated), and everything on the same computer:
+Since version 1.12.9, `gitness scion` [downloads the files only once for each machine](#download-the-files-only-once). Here with the sources of Go (15,575 files), a server 10 ms away (simulated), and everything on the same computer:
 
 <ScionBench of="node" />
 
@@ -739,7 +739,7 @@ What doesn't change: PostgreSQL has the changes in both cases until they are pac
 * **The reads** wouldn't, not with one computer: 8 clients at once got 8 copies in 15.4 to 17.5 s, about 42,000 in a day. It would take about 600 computers like this one, if PostgreSQL follows, and we haven't tried more than two instances.
 * **The projects aren't comparable.** Compressed, Linux is less than 0.5 GB. Anthropic's working copy is more than 25 GB, and its history almost 100 GB. Copies of that size would ask for some 60 times more.
 
-Anthropic doesn't send whole copies to everybody either: its jobs only take the folders they need, and a cache on each machine and in each region answers more than 99% of the requests. Gitness can [send only some folders](#get-only-some-folders), and has [a cache on each machine](#download-the-files-only-once) since version 1.12.8. The figures above are without it. If it answered 99% of the reads, the server would have a hundred times less to send, but that's a calculation: it depends on how long the machines live, and we haven't measured it with many of them. Gitness has no cache for a region, and nothing here was measured with a history.
+Anthropic doesn't send whole copies to everybody either: its jobs only take the folders they need, and a cache on each machine and in each region answers more than 99% of the requests. Gitness can [send only some folders](#get-only-some-folders), and has [a cache on each machine](#download-the-files-only-once) since version 1.12.9. The figures above are without it. If it answered 99% of the reads, the server would have a hundred times less to send, but that's a calculation: it depends on how long the machines live, and we haven't measured it with many of them. Gitness has no cache for a region, and nothing here was measured with a history.
 
 ### What it doesn't say
 

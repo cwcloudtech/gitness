@@ -311,7 +311,7 @@ Le client Rust a la même chose : `scion checkout main shop --sparse web/app`, p
 
 ### Ne télécharger les fichiers qu'une fois
 
-Depuis la version 1.12.8, `gitness scion` garde sur votre machine les fichiers qu'il a reçus, pour toutes vos copies de travail. Le clone suivant, celui d'un agent ou d'un job par exemple, ne demande au serveur que la branche et les fichiers qui ont changé. Si plusieurs clones commencent ensemble, un seul télécharge et les autres l'attendent.
+Depuis la version 1.12.9, `gitness scion` garde sur votre machine les fichiers qu'il a reçus, pour toutes vos copies de travail. Le clone suivant, celui d'un agent ou d'un job par exemple, ne demande au serveur que la branche et les fichiers qui ont changé. Si plusieurs clones commencent ensemble, un seul télécharge et les autres l'attendent.
 
 Le serveur n'envoie alors presque plus rien : voir [nos mesures](#avec-le-cache-de-la-cli).
 
@@ -689,7 +689,7 @@ La première lecture coûte un peu plus, car les fichiers sont compressés aprè
 
 #### Avec le cache de la CLI
 
-Depuis la version 1.12.8, `gitness scion` [ne télécharge les fichiers qu'une fois par machine](#ne-télécharger-les-fichiers-quune-fois). Ici avec les sources de Go (15 575 fichiers), un serveur à 10 ms (simulé), et tout sur le même ordinateur :
+Depuis la version 1.12.9, `gitness scion` [ne télécharge les fichiers qu'une fois par machine](#ne-télécharger-les-fichiers-quune-fois). Ici avec les sources de Go (15 575 fichiers), un serveur à 10 ms (simulé), et tout sur le même ordinateur :
 
 <ScionBench of="node" />
 
@@ -739,7 +739,7 @@ Ce qui ne change pas : PostgreSQL a les changements dans les deux cas, jusqu'à 
 * **Les lectures** non, pas avec un seul ordinateur : 8 clients à la fois ont obtenu 8 copies en 15,4 à 17,5 s, soit environ 42 000 par jour. Il faudrait à peu près 600 ordinateurs comme celui-ci, si PostgreSQL suit, et nous n'avons pas essayé plus de deux instances.
 * **Les projets ne sont pas comparables.** Compressé, Linux fait moins de 0,5 Go. La copie de travail d'Anthropic fait plus de 25 Go, et son historique presque 100 Go. Des copies de cette taille demanderaient environ 60 fois plus.
 
-Anthropic n'envoie pas non plus des copies complètes à tout le monde : ses jobs ne prennent que les dossiers utiles, et un cache sur chaque machine et dans chaque région répond à plus de 99 % des demandes. Gitness sait [n'envoyer que certains dossiers](#ne-récupérer-que-certains-dossiers), et a [un cache sur chaque machine](#ne-télécharger-les-fichiers-quune-fois) depuis la version 1.12.8. Les chiffres ci-dessus sont sans lui. S'il répondait à 99 % des lectures, le serveur aurait cent fois moins à envoyer, mais c'est un calcul : cela dépend de la durée de vie des machines, et nous ne l'avons pas mesuré avec beaucoup d'entre elles. Gitness n'a pas de cache pour une région, et rien ici n'a été mesuré avec un historique.
+Anthropic n'envoie pas non plus des copies complètes à tout le monde : ses jobs ne prennent que les dossiers utiles, et un cache sur chaque machine et dans chaque région répond à plus de 99 % des demandes. Gitness sait [n'envoyer que certains dossiers](#ne-récupérer-que-certains-dossiers), et a [un cache sur chaque machine](#ne-télécharger-les-fichiers-quune-fois) depuis la version 1.12.9. Les chiffres ci-dessus sont sans lui. S'il répondait à 99 % des lectures, le serveur aurait cent fois moins à envoyer, mais c'est un calcul : cela dépend de la durée de vie des machines, et nous ne l'avons pas mesuré avec beaucoup d'entre elles. Gitness n'a pas de cache pour une région, et rien ici n'a été mesuré avec un historique.
 
 ### Ce que ça ne dit pas
 
