@@ -313,18 +313,7 @@ Le client Rust a la même chose : `scion checkout main shop --sparse web/app`, p
 
 Depuis la version 1.12.8, `gitness scion` garde sur votre machine les fichiers qu'il a reçus, pour toutes vos copies de travail. Le clone suivant, celui d'un agent ou d'un job par exemple, ne demande au serveur que la branche et les fichiers qui ont changé. Si plusieurs clones commencent ensemble, un seul télécharge et les autres l'attendent.
 
-Nous avons cloné les sources de Go (15 575 fichiers), avec un serveur à 10 ms (simulé) et tout sur le même ordinateur :
-
-| | Envoyé par le serveur | Processeur du serveur | Temps |
-|---|---|---|---|
-| 1 clone, sans le cache | 45,9 Mo | 0,34 s | 1,1 s |
-| 1 clone, le premier avec le cache | 45,9 Mo | 0,34 s | 1,1 s |
-| 1 clone, les suivants | moins de 0,1 Mo | 0,01 s au plus | 0,8 s |
-| 8 clones à la fois, sans le cache | 366,8 Mo | 3,7 s | 6,2 s |
-| 8 clones à la fois, cache vide | 46,2 Mo | 0,55 s | 7,1 s |
-| 8 clones à la fois, cache rempli | moins de 0,1 Mo | 0,03 s | 5,6 s |
-
-Ce sont surtout le serveur et le réseau qui y gagnent : ici, l'essentiel du temps passe à écrire les copies de travail.
+Le serveur n'envoie alors presque plus rien : voir [nos mesures](#avec-le-cache-de-la-cli).
 
 Il n'y a rien à lancer ni à configurer. Deux [réglages](./cli.md#les-réglages-du-cache) changent sa place et sa taille, 2 Go par défaut : au-delà, ce qui a servi il y a le plus longtemps s'en va.
 
@@ -697,6 +686,30 @@ Deux à quatre mesures, en alternant les versions. Le projet a été créé avec
 </details>
 
 La première lecture coûte un peu plus, car les fichiers sont compressés après elle. Il faut deux ou trois lectures pour que tout y soit. Ensuite, le serveur travaille deux à trois fois moins, et envoie quatre fois moins. Les clients sont sur le même ordinateur et ouvrent eux-mêmes les fichiers : avec leurs propres machines, 8 clients en laisseraient davantage au serveur.
+
+#### Avec le cache de la CLI
+
+Depuis la version 1.12.8, `gitness scion` [ne télécharge les fichiers qu'une fois par machine](#ne-télécharger-les-fichiers-quune-fois). Ici avec les sources de Go (15 575 fichiers), un serveur à 10 ms (simulé), et tout sur le même ordinateur :
+
+<ScionBench of="node" />
+
+<details>
+<summary>Tous les chiffres</summary>
+
+| | Envoyé par le serveur | Processeur du serveur | Temps |
+|---|---|---|---|
+| 1 clone, sans le cache | 45,9 Mo | 0,34 s | 1,1 s |
+| 1 clone, le premier avec le cache | 45,9 Mo | 0,34 s | 1,1 s |
+| 1 clone, les suivants | moins de 0,1 Mo | 0,01 s au plus | 0,8 s |
+| 8 clones à la fois, sans le cache | 366,8 Mo | 3,7 s | 6,2 s |
+| 8 clones à la fois, cache vide | 46,2 Mo | 0,55 s | 7,1 s |
+| 8 clones à la fois, cache rempli | moins de 0,1 Mo | 0,03 s | 5,6 s |
+
+Deux mesures pour un clone, une seule pour 8 clones.
+
+</details>
+
+Ce sont surtout le serveur et le réseau qui y gagnent : ici, l'essentiel du temps passe à écrire les copies de travail. Quand le cache est vide, 8 clones à la fois sont un peu plus lents, car sept attendent le premier.
 
 ### Ce que coûte le stockage
 

@@ -313,18 +313,7 @@ The Rust client has the same: `scion checkout main shop --sparse web/app`, then 
 
 Since version 1.12.8, `gitness scion` keeps on your machine the files which it has received, for all your working copies. The next clone, of an agent or of a job for example, only asks the server for the branch, and for the files which changed. If several clones begin together, one downloads and the others wait for it.
 
-We cloned the sources of Go (15,575 files), with a server 10 ms away (simulated) and everything on the same computer:
-
-| | Sent by the server | CPU of the server | Time |
-|---|---|---|---|
-| 1 clone, without the cache | 45.9 MB | 0.34 s | 1.1 s |
-| 1 clone, the first with the cache | 45.9 MB | 0.34 s | 1.1 s |
-| 1 clone, the next ones | less than 0.1 MB | 0.01 s or less | 0.8 s |
-| 8 clones at once, without the cache | 366.8 MB | 3.7 s | 6.2 s |
-| 8 clones at once, the cache is empty | 46.2 MB | 0.55 s | 7.1 s |
-| 8 clones at once, the cache is full | less than 0.1 MB | 0.03 s | 5.6 s |
-
-It's mostly the server and the network which gain: here, most of the time goes in writing the working copies.
+The server then sends almost nothing: see [what we measured](#with-the-cache-of-the-cli).
 
 There is nothing to run nor to configure. Two [settings](./cli.md#settings-of-the-cache) change its place and its size, 2 GB by default: beyond it, what was used the longest ago leaves.
 
@@ -697,6 +686,30 @@ Two to four runs, one version after the other. The project was created with vers
 </details>
 
 The first read costs a little more, as the files are compressed after it. Two or three reads are needed before everything is there. Then the server works two to three times less, and sends four times less. The clients are on the same computer and open the files themselves: with their own machines, 8 of them would leave more to the server.
+
+#### With the cache of the CLI
+
+Since version 1.12.8, `gitness scion` [downloads the files only once for each machine](#download-the-files-only-once). Here with the sources of Go (15,575 files), a server 10 ms away (simulated), and everything on the same computer:
+
+<ScionBench of="node" />
+
+<details>
+<summary>All the figures</summary>
+
+| | Sent by the server | CPU of the server | Time |
+|---|---|---|---|
+| 1 clone, without the cache | 45.9 MB | 0.34 s | 1.1 s |
+| 1 clone, the first with the cache | 45.9 MB | 0.34 s | 1.1 s |
+| 1 clone, the next ones | less than 0.1 MB | 0.01 s or less | 0.8 s |
+| 8 clones at once, without the cache | 366.8 MB | 3.7 s | 6.2 s |
+| 8 clones at once, the cache is empty | 46.2 MB | 0.55 s | 7.1 s |
+| 8 clones at once, the cache is full | less than 0.1 MB | 0.03 s | 5.6 s |
+
+Two runs for one clone, one for 8 clones.
+
+</details>
+
+It's mostly the server and the network which gain: here, most of the time goes in writing the working copies. When the cache is empty, 8 clones at once are a little slower, as seven wait for the first one.
 
 ### What the storage costs
 
