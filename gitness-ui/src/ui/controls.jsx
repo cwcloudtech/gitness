@@ -64,6 +64,7 @@ export function Modal({ title, onClose, footer, wide, plain, children }) {
   return (
     <dialog ref={ref} className={`modal${wide ? " modal-wide" : ""}${plain ? " modal-top" : ""}`} aria-labelledby={plain ? undefined : id} aria-label={plain ? title : undefined}
       onCancel={(e) => {
+        if (e.target !== ref.current) return; // of a dialog opened from this one, or of a file picker
         e.preventDefault();
         onClose();
       }}
