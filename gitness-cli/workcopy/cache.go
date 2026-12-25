@@ -245,7 +245,7 @@ func (c *Cache) keep(id scion.ID, data, sent []byte, zipped bool) {
 	_, w.err = w.to.Write(sent)
 	w.index = append(w.index, id[:]...)
 	w.index = binary.LittleEndian.AppendUint64(w.index, uint64(w.at))
-	w.index = binary.LittleEndian.AppendUint32(w.index, uint32(len(sent)&math.MaxUint32)) // at most scion.MaxBlob
+	w.index = binary.LittleEndian.AppendUint32(w.index, uint32(len(sent))) // #nosec G115 -- at most scion.MaxBlob
 	w.index = append(w.index, map[bool]byte{true: 1}[zipped])
 	w.at += int64(len(sent))
 }
