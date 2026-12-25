@@ -50,7 +50,7 @@ func (s *API) SystemRoutes(metrics http.Handler, samples func() ([]telemetry.Sam
 		if err != nil {
 			return err
 		}
-		return c.OK(M{"version": s.Cfg.Version, "appearance": l.public(), "mail_enabled": mail, "password_reset": mail && set.PasswordAuthenticationEnabledForWeb, "signup_enabled": set.SignupEnabled && set.PasswordAuthenticationEnabledForWeb, "password_enabled": set.PasswordAuthenticationEnabledForWeb, "oidc": providers})
+		return c.OK(M{"version": s.Cfg.Version, "appearance": l.public(), "mail_enabled": mail, "password_reset": mail && set.PasswordAuthenticationEnabledForWeb, "signup_enabled": set.SignupOpen(mail), "password_enabled": set.PasswordAuthenticationEnabledForWeb, "oidc": providers})
 	})
 	s.Add("GET", "/v1/health", tag, "Healthcheck", "", "Health", func(c *C) error { return c.OK(M{"status": "ok"}) })
 	s.Add("GET", "/v1/manifest", tag, "Version of the deployed image", "", "Manifest", func(c *C) error {

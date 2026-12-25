@@ -63,13 +63,13 @@ var confirmations = []string{"off", "soft", "hard"}
 
 const settingSSO = "disable_password_authentication_for_users_with_sso_identities"
 
-func settingsView(s *core.SignInSettings) M {
+func (s *API) settingsView(set *core.SignInSettings) M {
 	list := func(l []string) []string { return append([]string{}, l...) }
-	return M{"signup_enabled": s.SignupEnabled, "require_admin_approval_after_user_signup": s.RequireAdminApprovalAfterUserSignup, "password_authentication_enabled_for_web": s.PasswordAuthenticationEnabledForWeb,
-		"password_authentication_enabled_for_git": s.PasswordAuthenticationEnabledForGit, settingSSO: s.DisablePasswordAuthenticationForUsersWithSsoIdentities,
-		"email_confirmation_setting": confirmations[s.EmailConfirmationSetting], "require_two_factor_authentication": s.RequireTwoFactorAuthentication, "require_admin_two_factor_authentication": s.RequireAdminTwoFactorAuthentication, "two_factor_grace_period": s.TwoFactorGracePeriod,
-		"disabled_oauth_sign_in_sources": list(s.DisabledOauthSignInSources), "domain_allowlist": list(s.DomainAllowlist), "domain_denylist": list(s.DomainDenylist), "domain_denylist_enabled": s.DomainDenylistEnabled,
-		"email_restrictions_enabled": s.EmailRestrictionsEnabled, "email_restrictions": s.EmailRestrictions, "user_default_external": s.UserDefaultExternal, "user_default_internal_regex": s.UserDefaultInternalRegex}
+	return M{"signup_enabled": set.SignupEnabled, "signup_set_by_environment": s.Cfg.Signup != nil, "signup_role": set.SignupRole, "require_admin_approval_after_user_signup": set.RequireAdminApprovalAfterUserSignup, "password_authentication_enabled_for_web": set.PasswordAuthenticationEnabledForWeb,
+		"password_authentication_enabled_for_git": set.PasswordAuthenticationEnabledForGit, settingSSO: set.DisablePasswordAuthenticationForUsersWithSsoIdentities,
+		"email_confirmation_setting": confirmations[set.EmailConfirmationSetting], "require_two_factor_authentication": set.RequireTwoFactorAuthentication, "require_admin_two_factor_authentication": set.RequireAdminTwoFactorAuthentication, "two_factor_grace_period": set.TwoFactorGracePeriod,
+		"disabled_oauth_sign_in_sources": list(set.DisabledOauthSignInSources), "domain_allowlist": list(set.DomainAllowlist), "domain_denylist": list(set.DomainDenylist), "domain_denylist_enabled": set.DomainDenylistEnabled,
+		"email_restrictions_enabled": set.EmailRestrictionsEnabled, "email_restrictions": set.EmailRestrictions, "user_default_external": set.UserDefaultExternal, "user_default_internal_regex": set.UserDefaultInternalRegex}
 }
 
 // SignInRoutes adds the settings of the sign-in, with the names of GitLab's API.
@@ -80,9 +80,9 @@ func (s *API) SignInRoutes() {
 		if err != nil {
 			return err
 		}
-		return c.OK(settingsView(set))
+		return c.OK(s.settingsView(set))
 	}))
-	doc := "email_confirmation_setting off|soft|hard The address of a new account: never confirmed, within three days, or before the first sign-in\ntwo_factor_grace_period integer Hours left to add a second factor once it's required\n" + settingSSO + " boolean No password for the accounts linked to a sign-in provider"
+	doc := "signup_role default|external_reporter What a new account may do: external_reporter only opens issues on the public projects, and comes before user_default_external\nemail_confirmation_setting off|soft|hard The address of a new account: never confirmed, within three days, or before the first sign-in\ntwo_factor_grace_period integer Hours left to add a second factor once it's required\n" + settingSSO + " boolean No password for the accounts linked to a sign-in provider"
 	for _, k := range settingBooleans {
 		doc += "\n" + k + " boolean " + strings.ReplaceAll(k, "_", " ")
 	}
@@ -110,7 +110,18 @@ func (s *API) SignInRoutes() {
 			if n < 0 {
 				return httpx.Invalid("email_confirmation_setting must be off, soft or hard")
 			}
+			reporters := set.SignupRole == core.RoleExternalReporter
+			if v := c.P.Str("signup_role"); v != "" {
+				reporters = v == core.RoleExternalReporter
+			}
+			if reporters && n != core.ConfirmHard {
+				return httpx.Invalid("email_confirmation_setting must be hard: the external reporters always confirm their address")
+			}
 			add("email_confirmation_setting", n)
+		}
+		role := c.P.Str("signup_role")
+		if role != "" && role != core.RoleDefault && role != core.RoleExternalReporter {
+			return httpx.Invalid("signup_role must be default or external_reporter")
 		}
 		if c.P.Has("two_factor_grace_period") {
 			hours := c.P.Int("two_factor_grace_period", -1)
@@ -163,6 +174,11 @@ func (s *API) SignInRoutes() {
 			if err := up.run(ctx, tx); err != nil {
 				return err
 			}
+			if role != "" {
+				if _, err := tx.Exec(ctx, `INSERT INTO gitness_sign_up (role) VALUES (nullif($1, $2)) ON CONFLICT (id) DO UPDATE SET role = excluded.role, updated_at = now()`, role, core.RoleDefault); err != nil {
+					return err
+				}
+			}
 			if c.P.Has(settingSSO) {
 				_, err = tx.Exec(ctx, `UPDATE application_settings SET sign_in_restrictions = sign_in_restrictions || jsonb_build_object($2::text, $3::boolean) WHERE id = $1`, id, settingSSO, c.P.Bool(settingSSO, false))
 			}
@@ -175,6 +191,6 @@ func (s *API) SignInRoutes() {
 			return err
 		}
 		s.Notify("[SECURITY] :gear: sign-in settings changed, user = " + u.Username)
-		return c.OK(settingsView(set))
+		return c.OK(s.settingsView(set))
 	}))
 }

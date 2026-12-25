@@ -104,8 +104,8 @@ func (s *API) GroupRoutes() {
 				return httpx.Forbidden("")
 			}
 			g.Parent = parent.Namespace
-		} else if !u.CanCreateGroup && !u.Admin {
-			return httpx.Forbidden("")
+		} else if !u.OwnsGroups() {
+			return httpx.Forbidden("you can't create a group")
 		}
 		n, err := s.CreateGroup(c.R.Context(), u, g)
 		if err != nil {

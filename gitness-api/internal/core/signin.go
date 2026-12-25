@@ -16,19 +16,21 @@ import (
 // A database without them (GitLab writes the row when it starts) has GitLab's defaults, with
 // the sign-up closed.
 type SignInSettings struct {
-	SignupEnabled                                                           bool
-	RequireAdminApprovalAfterUserSignup                                     bool
-	PasswordAuthenticationEnabledForWeb                                     bool
-	PasswordAuthenticationEnabledForGit                                     bool
-	DisablePasswordAuthenticationForUsersWithSsoIdentities                  bool
-	EmailConfirmationSetting                                                int
-	RequireTwoFactorAuthentication                                          bool
-	RequireAdminTwoFactorAuthentication                                     bool
-	TwoFactorGracePeriod                                                    int
-	DisabledOauthSignInSources, DomainAllowlist, DomainDenylist             []string `db:"-"`
-	DomainDenylistEnabled, EmailRestrictionsEnabled                         bool
-	EmailRestrictions, UserDefaultInternalRegex                             string
-	UserDefaultExternal                                                     bool
+	SignupEnabled                                               bool
+	RequireAdminApprovalAfterUserSignup                         bool
+	PasswordAuthenticationEnabledForWeb                         bool
+	PasswordAuthenticationEnabledForGit                         bool
+	DisablePasswordAuthenticationForUsersWithSsoIdentities      bool
+	EmailConfirmationSetting                                    int
+	RequireTwoFactorAuthentication                              bool
+	RequireAdminTwoFactorAuthentication                         bool
+	TwoFactorGracePeriod                                        int
+	DisabledOauthSignInSources, DomainAllowlist, DomainDenylist []string `db:"-"`
+	DomainDenylistEnabled, EmailRestrictionsEnabled             bool
+	EmailRestrictions, UserDefaultInternalRegex                 string
+	UserDefaultExternal                                         bool
+	// SignupRole is the role of the new accounts in gitness: it comes before UserDefaultExternal.
+	SignupRole                                                              string `db:"-"`
 	DisabledOauthSignInSourcesYAML, DomainAllowlistYAML, DomainDenylistYAML string
 }
 
@@ -49,6 +51,12 @@ func (a *App) SignInSettings(ctx context.Context) (*SignInSettings, error) {
 	if s == nil {
 		s = &SignInSettings{PasswordAuthenticationEnabledForWeb: true, PasswordAuthenticationEnabledForGit: true, TwoFactorGracePeriod: 48}
 	}
+	if s.SignupRole, err = One[string](ctx, a.Pool, `SELECT coalesce((SELECT role FROM gitness_sign_up), '`+RoleDefault+`')`); err != nil {
+		return nil, err
+	}
+	if s.SignupRole == RoleExternalReporter {
+		s.EmailConfirmationSetting = ConfirmHard // anyone can register: the address is always proved
+	}
 	if a.Cfg.Signup != nil {
 		s.SignupEnabled = *a.Cfg.Signup
 	}
@@ -59,6 +67,12 @@ func (a *App) SignInSettings(ctx context.Context) (*SignInSettings, error) {
 		}
 	}
 	return s, nil
+}
+
+// SignupOpen reports that a visitor can register. The external reporters have to confirm their
+// address: without an e-mail provider, they can't.
+func (s *SignInSettings) SignupOpen(mail bool) bool {
+	return s.SignupEnabled && s.PasswordAuthenticationEnabledForWeb && (mail || s.SignupRole != RoleExternalReporter)
 }
 
 // EmailAllowed applies the domains and the pattern to the address of a new account.
@@ -83,10 +97,11 @@ func (s *SignInSettings) EmailAllowed(email string) (bool, error) {
 	return true, nil
 }
 
-// External reports that a new account is an external user.
+// External reports that a new account is an external user, or an external reporter.
 func (s *SignInSettings) External(email string) (bool, error) {
-	if !s.UserDefaultExternal || s.UserDefaultInternalRegex == "" {
-		return s.UserDefaultExternal, nil
+	limited := s.UserDefaultExternal || s.SignupRole == RoleExternalReporter
+	if !limited || s.UserDefaultInternalRegex == "" {
+		return limited, nil
 	}
 	internal, err := regexp.MatchString("(?i)"+s.UserDefaultInternalRegex, email)
 	return !internal, err
@@ -113,7 +128,8 @@ func (a *App) NewAccount(ctx context.Context, s *SignInSettings, n NewUser) (*Us
 	if n.External, err = s.External(n.Email); err != nil {
 		return nil, errors.Join(ErrSettings, err)
 	}
-	n.CanCreateGroup, n.ProjectsLimit = true, 100000
+	n.ExternalReporter = n.External && s.SignupRole == RoleExternalReporter
+	n.CanCreateGroup, n.ProjectsLimit = true, defaultProjectsLimit
 	return a.CreateUser(ctx, n)
 }
 
@@ -138,7 +154,7 @@ func (a *App) Unconfirmed(ctx context.Context, u *User) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	return s.EmailConfirmationSetting != ConfirmSoft || u.CreatedAt == nil || time.Since(*u.CreatedAt) > confirmGrace, nil
+	return u.ExternalReporter || s.EmailConfirmationSetting != ConfirmSoft || u.CreatedAt == nil || time.Since(*u.CreatedAt) > confirmGrace, nil
 }
 
 // SignUp creates the account of a visitor. Until they open the link sent to it, nothing proves
@@ -148,15 +164,15 @@ func (a *App) SignUp(ctx context.Context, n NewUser) (*User, error) {
 	if err != nil {
 		return nil, errors.Join(ErrSettings, err)
 	}
-	if !s.SignupEnabled || !s.PasswordAuthenticationEnabledForWeb {
+	mail, err := a.MailReady(ctx)
+	if err != nil {
+		return nil, errors.Join(ErrSettings, err)
+	}
+	if !s.SignupOpen(mail) {
 		return nil, ErrSignupClosed
 	}
 	if s.RequireAdminApprovalAfterUserSignup {
 		n.State = "blocked_pending_approval"
-	}
-	mail, err := a.MailReady(ctx)
-	if err != nil {
-		return nil, errors.Join(ErrSettings, err)
 	}
 	n.Confirmed = !mail || s.EmailConfirmationSetting == ConfirmOff
 	u, err := a.NewAccount(ctx, s, n)

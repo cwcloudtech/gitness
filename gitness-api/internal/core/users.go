@@ -25,11 +25,13 @@ const (
 
 // User is a row of users.
 type User struct {
-	ID                 int64
-	Username, Name     string
-	Email              string
-	State              string
-	Admin, External    bool
+	ID              int64
+	Username, Name  string
+	Email           string
+	State           string
+	Admin, External bool
+	// ExternalReporter only opens issues on the public projects, but where it is a member.
+	ExternalReporter   bool
 	Avatar             *string
 	UserType           int16
 	CanCreateGroup     bool
@@ -57,7 +59,7 @@ type User struct {
 	NamespaceID        *int64
 }
 
-const userColumns = `u.id, u.username, u.name, u.email, u.state, u.admin, u.external, u.avatar, u.user_type, u.can_create_group,
+const userColumns = `u.id, u.username, u.name, u.email, u.state, u.admin, (u.external OR r.role IS NOT NULL) AS external, (r.role IS NOT NULL) AS external_reporter, u.avatar, u.user_type, u.can_create_group,
 	u.projects_limit, u.organization_id, coalesce(u.public_email, '') public_email, u.commit_email, u.preferred_language,
 	coalesce(u.encrypted_password, '') encrypted_password, u.failed_attempts, u.locked_at, u.created_at, u.last_sign_in_at,
 	u.current_sign_in_at, u.confirmed_at, u.last_activity_on, (coalesce(u.otp_required_for_login, false)
@@ -68,13 +70,58 @@ const userColumns = `u.id, u.username, u.name, u.email, u.state, u.admin, u.exte
 	d.bio, d.location, d.job_title job, d.website_url,
 	(SELECT id FROM namespaces n WHERE n.owner_id = u.id AND n.type = 'User' LIMIT 1) namespace_id`
 
-const userFrom = ` FROM users u LEFT JOIN user_details d ON d.user_id = u.id `
+const userFrom = ` FROM users u LEFT JOIN user_details d ON d.user_id = u.id LEFT JOIN gitness_user_roles r ON r.user_id = u.id `
 
 // IsBot reports the users behind the project, group and service tokens.
 func (u *User) IsBot() bool { return u.UserType != 0 }
 
 // Active reports an account which may be used.
 func (u *User) Active() bool { return u.State == "active" }
+
+// The roles of an account. GitLab's columns (admin, external) tell the ones of RoleDefault.
+const (
+	RoleDefault          = "default"
+	RoleExternalReporter = "external_reporter"
+)
+
+// Role is the role of the account in the instance.
+func (u *User) Role() string {
+	if u.ExternalReporter {
+		return RoleExternalReporter
+	}
+	return RoleDefault
+}
+
+// OwnsProjects reports who may have projects in their own namespace: an external reporter can't.
+func (u *User) OwnsProjects() bool { return u.Admin || !u.ExternalReporter }
+
+// OwnsGroups reports who may create a group which isn't in another one.
+func (u *User) OwnsGroups() bool { return u.Admin || !u.ExternalReporter && u.CanCreateGroup }
+
+// defaultProjectsLimit is GitLab's: in fact, no limit.
+const defaultProjectsLimit = 100000
+
+// ChangeRole makes an external reporter, or gives the rights of the others back. GitLab's columns
+// follow: with them, GitLab has the same account as an external user who creates nothing.
+func (u *User) ChangeRole(reporter bool) {
+	if reporter != u.ExternalReporter {
+		u.External, u.CanCreateGroup, u.ProjectsLimit = reporter, !reporter, defaultProjectsLimit
+		if reporter {
+			u.ProjectsLimit = 0
+		}
+	}
+	u.ExternalReporter = reporter
+}
+
+// SaveRole writes the role of an account in the table of gitness.
+func SaveRole(ctx context.Context, q db.Q, id int64, reporter bool) error {
+	sql, args := `DELETE FROM gitness_user_roles WHERE user_id = $1`, []any{id}
+	if reporter {
+		sql, args = `INSERT INTO gitness_user_roles (user_id, role) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET role = excluded.role`, append(args, RoleExternalReporter)
+	}
+	_, err := q.Exec(ctx, sql, args...)
+	return err
+}
 
 // GitEmail is the address written in the commits made from the interface.
 func (u *User) GitEmail() string {
@@ -142,6 +189,7 @@ func (a *App) UserView(u *User) map[string]any {
 type NewUser struct {
 	Username, Name, Email, Password string
 	Admin, External                 bool
+	ExternalReporter                bool
 	CanCreateGroup                  bool
 	ProjectsLimit                   int
 	Type                            int16
@@ -180,6 +228,9 @@ func (a *App) CreateUser(ctx context.Context, n NewUser) (*User, error) {
 	if n.State == "" {
 		n.State = "active"
 	}
+	if n.ExternalReporter {
+		n.External, n.CanCreateGroup, n.ProjectsLimit = true, false, 0
+	}
 	var id int64
 	err = a.Tx(ctx, func(tx pgx.Tx) error {
 		if taken, err := One[bool](ctx, tx, `SELECT EXISTS (SELECT 1 FROM routes WHERE lower(path) = lower($1))
@@ -198,6 +249,11 @@ func (a *App) CreateUser(ctx context.Context, n NewUser) (*User, error) {
 			n.Username, n.Name, strings.ToLower(n.Email), hash, n.Admin, n.External, n.CanCreateGroup, n.ProjectsLimit, n.Type, n.State, confirmed, now,
 			crypt.RandomToken("glft-", 20)).Scan(&id); err != nil {
 			return err
+		}
+		if n.ExternalReporter {
+			if err := SaveRole(ctx, tx, id, true); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO user_details (user_id, bio, location) VALUES ($1, '', '') ON CONFLICT DO NOTHING`, id); err != nil {
 			return err
@@ -417,7 +473,7 @@ func (a *App) EnsureAdmin(ctx context.Context) error {
 		return err
 	}
 	if _, err = a.CreateUser(ctx, NewUser{Username: name, Name: "Administrator", Email: email, Password: password,
-		Admin: true, CanCreateGroup: true, ProjectsLimit: 100000, Confirmed: true, Configured: true}); err != nil {
+		Admin: true, CanCreateGroup: true, ProjectsLimit: defaultProjectsLimit, Confirmed: true, Configured: true}); err != nil {
 		return err
 	}
 	slog.Info("administrator created", "username", name)
@@ -438,6 +494,6 @@ func (a *App) EnsureRoot(ctx context.Context) error {
 		slog.Warn("first administrator created: change this password", "username", a.Cfg.RootUsername, "password", password)
 	}
 	_, err := a.CreateUser(ctx, NewUser{Username: a.Cfg.RootUsername, Name: "Administrator", Email: a.Cfg.RootEmail, Password: password,
-		Admin: true, CanCreateGroup: true, ProjectsLimit: 100000, Confirmed: true})
+		Admin: true, CanCreateGroup: true, ProjectsLimit: defaultProjectsLimit, Confirmed: true})
 	return err
 }

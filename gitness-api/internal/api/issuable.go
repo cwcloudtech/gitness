@@ -743,6 +743,9 @@ func (s *API) anIssuable(kind string, h func(c *C, p *Project, i *Issuable) erro
 		ability, param, name = ReadMRs, "merge_request_iid", "Merge Request"
 	}
 	return s.project(ability, func(c *C, p *Project) error {
+		if kind == mrKind && c.R.Method != "GET" && c.R.Method != "HEAD" && p.User != nil && p.User.ExternalReporter && p.Level < core.Guest {
+			return httpx.Forbidden("you can only open issues on this project")
+		}
 		iid, err := c.ID(param)
 		if err != nil {
 			return err

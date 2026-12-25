@@ -33,6 +33,8 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
   (nil when there's none), `core.One[T]` and `core.Col[T]` run the queries. `app.Go(name, f)` runs a
   background task. `app.Hook(…)` calls the webhooks, `app.Notify(text)` writes in the chats of the
   instance (`internal/notify`).
+* The external reporter (`gitness_user_roles`, `gitness_sign_up`) is a role which GitLab doesn't have: `User.ExternalReporter`
+  is read before `external`, and `User.OwnsProjects` is what stops the projects, the forks and the groups.
 * `internal/gitx`: the git binary. `internal/gitserver`: git over HTTP and SSH.
 * `internal/scion`: the formats and the merges of the scion protocol, without network nor database. `gitness-cli/scion` is
   a copy of it. `internal/scionserver`: the scion projects. Each changeset is also a commit of the git repository.

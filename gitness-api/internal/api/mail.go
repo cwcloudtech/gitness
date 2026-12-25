@@ -197,7 +197,7 @@ func (s *API) mailView(ctx context.Context) (M, error) {
 		list = append(list, v)
 	}
 	return M{"active": active, "providers": list, "from_email": from.FromEmail, "from_name": from.FromName, "reply_to": from.ReplyTo, "default_from": "gitness@" + s.mailHost(),
-		"email_confirmation_setting": confirmations[rules.EmailConfirmationSetting], "waiting": n.Waiting, "failed": n.Failed,
+		"email_confirmation_setting": confirmations[rules.EmailConfirmationSetting], "signup_role": rules.SignupRole, "waiting": n.Waiting, "failed": n.Failed,
 		"failures": views(failures, func(f failure) M {
 			return M{"error": core.Deref(f.LastError), "failed_at": httpx.Time(f.FailedAt)}
 		})}, nil

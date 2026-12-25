@@ -19,6 +19,7 @@
 | Groups, and their projects | `GET /api/v4/groups?search=…`, `GET /api/v4/groups/:id/projects?include_subgroups=true` |
 | A user | `GET /api/v4/users?username=…` or `?search=…` |
 | The members, with the inherited ones | `GET /api/v4/projects/:id/members/all` |
+| The groups and the projects of a user, with their role (administrators) | `GET /api/v4/users/:id/memberships` |
 
 Access levels: 10 guest, 15 planner, 20 reporter, 30 developer, 40 maintainer, 50 owner.
 

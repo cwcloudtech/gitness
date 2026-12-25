@@ -202,10 +202,16 @@ func (s *API) namespaceFor(c *C, u *core.User, ref string) (*core.Namespace, err
 		return nil, httpx.NotFound("Namespace")
 	}
 	if n.Type != "Group" {
-		if n.OwnerID != nil && *n.OwnerID == u.ID || u.Admin {
+		if u.Admin {
 			return n, nil
 		}
-		return nil, httpx.Forbidden("")
+		if n.OwnerID == nil || *n.OwnerID != u.ID {
+			return nil, httpx.Forbidden("")
+		}
+		if !u.OwnsProjects() {
+			return nil, httpx.Forbidden("you can't have projects in your own namespace")
+		}
+		return n, nil
 	}
 	level, err := s.GroupAccess(ctx, u, n.ID)
 	if err != nil {

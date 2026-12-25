@@ -40,6 +40,7 @@ User
   discord string
   email string = ann@example.com
   external boolean
+  instance_role default|external_reporter = default
   followers integer
   following integer
   github string
@@ -199,6 +200,14 @@ Namespace
   kind user|group
   parent_id integer?
   web_url string Page of the interface = https://gitness.example.com/root
+
+Membership
+  source_id integer Identifier of the project or of the group = 1
+  source_name string = website
+  source_type string Project, or Namespace for a group = Project
+  source_full_path string = acme/website
+  access_level integer 10 guest, 15 planner, 20 reporter, 30 developer, 40 maintainer, 50 owner = 30
+  expires_at date?
 
 Member
   id integer Identifier = 1
@@ -784,6 +793,8 @@ GitLabAppearance
 
 ApplicationSettings
   signup_enabled boolean = false
+  signup_role default|external_reporter = external_reporter
+  signup_set_by_environment boolean GITNESS_SIGNUP_ENABLED is set = false
   email_confirmation_setting off|soft|hard = off
   require_admin_approval_after_user_signup boolean = true
   password_authentication_enabled_for_web boolean = true
@@ -1126,6 +1137,7 @@ MailSettings
   reply_to string
   default_from string The sender without from_email = gitness@gitness.example.com
   email_confirmation_setting off|soft|hard
+  signup_role default|external_reporter
   waiting integer E-mails which wait
   failed integer E-mails which gave up
   failures MailFailure[]

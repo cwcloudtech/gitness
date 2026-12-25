@@ -13,6 +13,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/jackc/pgx/v5"
+
 	"gitness-api/internal/core"
 	"gitness-api/internal/crypt"
 	"gitness-api/internal/db"
@@ -28,8 +30,8 @@ func (s *API) fullUser(u *core.User, private bool) M {
 		"bot": u.IsBot(), "pronouns": nil, "work_information": nil, "followers": 0, "following": 0, "is_followed": false, "local_time": nil, "linkedin": "", "twitter": "", "discord": "", "github": "", "organization": ""})
 	if private {
 		merge(m, M{"email": u.Email, "commit_email": u.GitEmail(), "last_sign_in_at": httpx.Time(u.LastSignInAt), "current_sign_in_at": httpx.Time(u.CurrentSignInAt), "confirmed_at": httpx.Time(u.ConfirmedAt),
-			"last_activity_on": httpx.Date(u.LastActivityOn), "projects_limit": u.ProjectsLimit, "can_create_group": u.CanCreateGroup, "can_create_project": u.ProjectsLimit > 0, "two_factor_enabled": u.OtpRequired,
-			"external": u.External, "private_profile": false, "is_admin": u.Admin, "namespace_id": u.NamespaceID, "theme_id": themeOf(u), "color_scheme_id": u.ColorSchemeID, "identities": []any{}, "note": nil,
+			"last_activity_on": httpx.Date(u.LastActivityOn), "projects_limit": u.ProjectsLimit, "can_create_group": u.OwnsGroups(), "can_create_project": u.OwnsProjects() && u.ProjectsLimit > 0, "two_factor_enabled": u.OtpRequired,
+			"external": u.External, "instance_role": u.Role(), "private_profile": false, "is_admin": u.Admin, "namespace_id": u.NamespaceID, "theme_id": themeOf(u), "color_scheme_id": u.ColorSchemeID, "identities": []any{}, "note": nil,
 			"preferred_language": core.Deref(u.PreferredLanguage), "color_mode_id": u.ColorModeID, "dark_color_scheme_id": darkSchemeOf(u)})
 	}
 	return m
@@ -175,7 +177,7 @@ func (s *API) UserRoutes() {
 		s.accountMail(c.R.Context(), u.ID, mailPassword, "")
 		return c.NoContent()
 	}))
-	s.Add("GET", "/users", "Users", "List the users", "search string Name, username or e-mail\nusername string Exact username\nactive boolean Only the active ones\nblocked boolean Only the blocked ones", "User[]", func(c *C) error {
+	s.Add("GET", "/users", "Users", "List the users", "search string Name, username or e-mail\nusername string Exact username\nactive boolean Only the active ones\nblocked boolean Only the blocked ones\nadmins boolean Only the administrators\nexternal boolean Only the external users and the external reporters", "User[]", func(c *C) error {
 		me := core.AuthOf(c).User
 		if me == nil && c.P.Str("username") == "" {
 			return httpx.Forbidden("")
@@ -192,6 +194,12 @@ func (s *API) UserRoutes() {
 		}
 		if c.P.Bool("blocked", false) {
 			w.Add("u.state = 'blocked'")
+		}
+		if me != nil && me.Admin && c.P.Bool("admins", false) {
+			w.Add("u.admin")
+		}
+		if me != nil && me.Admin && c.P.Bool("external", false) {
+			w.Add("u.external OR EXISTS (SELECT 1 FROM gitness_user_roles r WHERE r.user_id = u.id)")
 		}
 		if me == nil || !me.Admin || c.P.Bool("humans", false) {
 			w.Add("u.user_type = 0")
@@ -215,6 +223,15 @@ func (s *API) UserRoutes() {
 		}
 		return c.Paginated(p, total, out)
 	})
+	instanceRole := func(c *C, now bool) (bool, error) {
+		switch v := c.P.Str("instance_role"); v {
+		case "":
+			return now, nil
+		case core.RoleExternalReporter, core.RoleDefault:
+			return v == core.RoleExternalReporter, nil
+		}
+		return false, httpx.Invalid("instance_role must be external_reporter or default")
+	}
 	s.Add("GET", "/users/:id", "Users", "A user", "", "User", func(c *C) error {
 		u, err := s.userParam(c)
 		if err != nil {
@@ -223,7 +240,33 @@ func (s *API) UserRoutes() {
 		me := core.AuthOf(c).User
 		return c.OK(s.fullUser(u, me != nil && me.Admin))
 	})
-	s.Add("POST", "/users", "Users", "Create a user (administrators)", "username* string Username\nemail* string E-mail\nname* string Full name\npassword string Password\nreset_password boolean Send the user a link to choose their password\nadmin boolean Administrator\nexternal boolean External user\ncan_create_group boolean May create groups\nskip_confirmation boolean Confirmed at once", "User", s.admin(func(c *C, _ *core.User) error {
+	s.Add("GET", "/users/:id/memberships", "Users", "The groups and the projects of which a user is a member, with their role (administrators)", "type Project|Namespace Only the projects, or only the groups", "Membership[]", s.admin(func(c *C, _ *core.User) error {
+		u, err := s.userParam(c)
+		if err != nil {
+			return err
+		}
+		type membership struct {
+			SourceID                         int64
+			SourceName, SourceType, FullPath string
+			AccessLevel                      int
+			ExpiresAt                        *time.Time
+		}
+		list, err := core.Rows[membership](c.R.Context(), s.Pool, `SELECT m.source_id, coalesce(p.name, n.name, '') AS source_name, m.source_type, r.path AS full_path, m.access_level, m.expires_at
+			FROM members m JOIN routes r ON r.source_type = m.source_type AND r.source_id = m.source_id
+			LEFT JOIN projects p ON m.source_type = 'Project' AND p.id = m.source_id LEFT JOIN namespaces n ON m.source_type = 'Namespace' AND n.id = m.source_id
+			WHERE m.user_id = $1 AND m.requested_at IS NULL AND ($2 = '' OR m.source_type = $2) ORDER BY lower(r.path)`, u.ID, c.P.Str("type"))
+		if err != nil {
+			return err
+		}
+		return httpx.Slice(c, views(list, func(m membership) M {
+			return M{"source_id": m.SourceID, "source_name": m.SourceName, "source_type": m.SourceType, "source_full_path": m.FullPath, "access_level": m.AccessLevel, "expires_at": httpx.Date(m.ExpiresAt)}
+		}))
+	}))
+	s.Add("POST", "/users", "Users", "Create a user (administrators)", "username* string Username\nemail* string E-mail\nname* string Full name\npassword string Password\nreset_password boolean Send the user a link to choose their password\nadmin boolean Administrator\nexternal boolean External user\ninstance_role default|external_reporter An external reporter only opens issues on the public projects, but where it is a member\ncan_create_group boolean May create groups\nskip_confirmation boolean Confirmed at once", "User", s.admin(func(c *C, _ *core.User) error {
+		reporter, err := instanceRole(c, false)
+		if err != nil {
+			return err
+		}
 		password, invite := c.P.Str("password"), c.P.Bool("reset_password", false)
 		if invite {
 			ready, err := s.MailReady(c.R.Context())
@@ -238,7 +281,7 @@ func (s *API) UserRoutes() {
 			}
 		}
 		u, err := s.CreateUser(c.R.Context(), core.NewUser{Username: c.P.Str("username"), Name: c.P.Str("name"), Email: c.P.Str("email"), Password: password, Admin: c.P.Bool("admin", false),
-			External: c.P.Bool("external", false), CanCreateGroup: c.P.Bool("can_create_group", true), ProjectsLimit: c.P.Int("projects_limit", 100000), Confirmed: true})
+			External: c.P.Bool("external", false), ExternalReporter: reporter, CanCreateGroup: c.P.Bool("can_create_group", true), ProjectsLimit: c.P.Int("projects_limit", 100000), Confirmed: true})
 		if err != nil {
 			return inputOr(err)
 		}
@@ -248,7 +291,7 @@ func (s *API) UserRoutes() {
 		}
 		return c.Created(s.fullUser(u, true))
 	}))
-	s.Add("PUT", "/users/:id", "Users", "Change a user (administrators)", "name string Full name\nemail string E-mail\npassword string Password\nadmin boolean Administrator\nexternal boolean External user\ncan_create_group boolean May create groups\nprojects_limit integer Projects limit\n"+appearance, "User", s.admin(func(c *C, me *core.User) error {
+	s.Add("PUT", "/users/:id", "Users", "Change a user (administrators)", "name string Full name\nemail string E-mail\npassword string Password\nadmin boolean Administrator\nexternal boolean External user\ninstance_role default|external_reporter An external reporter only opens issues on the public projects, but where it is a member\ncan_create_group boolean May create groups\nprojects_limit integer Projects limit\n"+appearance, "User", s.admin(func(c *C, me *core.User) error {
 		u, err := s.userParam(c)
 		if err != nil {
 			return err
@@ -259,9 +302,23 @@ func (s *API) UserRoutes() {
 		if err := s.setAppearance(c, u.ID); err != nil {
 			return err
 		}
+		reporter, err := instanceRole(c, u.ExternalReporter)
+		if err != nil {
+			return err
+		}
+		u.ChangeRole(reporter)
+		if !reporter {
+			u.External, u.CanCreateGroup, u.ProjectsLimit = c.P.Bool("external", u.External), c.P.Bool("can_create_group", u.CanCreateGroup), c.P.Int("projects_limit", u.ProjectsLimit)
+		}
 		ctx := c.R.Context()
-		if _, err := s.Pool.Exec(ctx, `UPDATE users SET name = coalesce(nullif($2, ''), name), email = coalesce(nullif(lower($3), ''), email), admin = $4, external = $5, can_create_group = $6, projects_limit = $7, updated_at = now() WHERE id = $1`,
-			u.ID, c.P.Str("name"), c.P.Str("email"), c.P.Bool("admin", u.Admin), c.P.Bool("external", u.External), c.P.Bool("can_create_group", u.CanCreateGroup), c.P.Int("projects_limit", u.ProjectsLimit)); err != nil {
+		if err := s.Tx(ctx, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE users SET name = coalesce(nullif($2, ''), name), email = coalesce(nullif(lower($3), ''), email), admin = $4, external = $5, can_create_group = $6, projects_limit = $7, updated_at = now() WHERE id = $1`,
+				u.ID, c.P.Str("name"), c.P.Str("email"), c.P.Bool("admin", u.Admin), u.External, u.CanCreateGroup, u.ProjectsLimit)
+			if err == nil {
+				err = core.SaveRole(ctx, tx, u.ID, reporter)
+			}
+			return err
+		}); err != nil {
 			if db.UniqueViolation(err) {
 				return httpx.Conflict("Email has already been taken")
 			}
