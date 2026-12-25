@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"gitness-api/internal/core"
+	"gitness-api/internal/gitn"
 	"gitness-api/internal/scion"
 )
 
@@ -52,6 +53,7 @@ func TestParallelLandings(t *testing.T) {
 	for err := range refused {
 		t.Error(err)
 	}
+	git := exported(t, s, p)
 	for name, want := range map[string]int{"main": 16, "agent/0": 4, "agent/3": 4} {
 		ref, err := r.Ref(ctx, name)
 		if err != nil || ref == nil {
@@ -61,16 +63,13 @@ func TestParallelLandings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := s.Repo(p).Ref(ctx, "refs/heads/"+name); got != tip.SHA {
+		if got := git.Ref(ctx, "refs/heads/"+name); got != tip.SHA {
 			t.Errorf("%s is %s in git, not %s", name, got, tip.SHA)
 		}
-		out, err := s.Repo(p).Git(ctx, "ls-tree", "-r", "--name-only", name, "dir/")
+		out, err := git.Git(ctx, "ls-tree", "-r", "--name-only", name, "dir/")
 		if n := len(strings.Fields(out)); err != nil || n != want {
 			t.Errorf("%s has %d files, not %d (%v)", name, n, want, err)
 		}
-	}
-	if out, err := s.Repo(p).Git(ctx, "fsck", "--full"); err != nil {
-		t.Errorf("git fsck: %v %s", err, out)
 	}
 
 	// Two changes of a same line: only one lands.
@@ -112,10 +111,14 @@ func TestAncestor(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := r.testCommit(t, m.ID, newChange(), "d", "d.txt", "d\n")
+	if err := s.contents(*p.ScionStore).setNames(ctx, []gitn.Update{{Ref: "refs/heads/d", New: d.SHA}}); err != nil {
+		t.Fatal(err)
+	}
+	git := exported(t, s, p)
 	all := []*Set{a, b, c, m, d}
 	for i, x := range all {
 		for j, y := range all {
-			if got, want := r.ancestor(ctx, x, y), s.Repo(p).IsAncestor(ctx, x.SHA, y.SHA); got != want {
+			if got, want := r.ancestor(ctx, x, y), git.IsAncestor(ctx, x.SHA, y.SHA); got != want {
 				t.Errorf("ancestor(%d, %d) is %v", i, j, got)
 			}
 		}

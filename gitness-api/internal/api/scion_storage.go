@@ -58,18 +58,26 @@ func (s *API) projectScionStorage(ctx context.Context, p *core.Project) (M, erro
 		if err != nil {
 			return nil, err
 		}
-		if use == nil {
-			m["current"] = M{"type": onDisk}
-		} else {
-			b, err := s.Changesets.BucketByID(ctx, use.BucketID)
-			if err != nil {
-				return nil, err
+		if use != nil {
+			now := M{"type": onDisk}
+			if use.BucketID != nil {
+				b, err := s.Changesets.BucketByID(ctx, *use.BucketID)
+				if err != nil {
+					return nil, err
+				}
+				now = showBucket(b)
 			}
-			now := showBucket(b)
 			merge(now, M{"packs": use.Packs, "packs_size": use.PackBytes, "journal_rows": use.Rows, "journal_size": use.RowsBytes})
 			m["current"] = now
 		}
-		m["settled"] = use == nil && (want == nil || want.BucketID == nil) || use != nil && want != nil && want.BucketID != nil && *want.BucketID == use.BucketID
+		var wanted, now *int64
+		if want != nil {
+			wanted = want.BucketID
+		}
+		if use != nil {
+			now = use.BucketID
+		}
+		m["settled"] = (wanted == nil) == (now == nil) && core.Deref(wanted) == core.Deref(now)
 	}
 	c, err := s.Conversion(ctx, p.ID)
 	if err == nil && c != nil && c.Target == core.ScionStorage {

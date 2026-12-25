@@ -5,23 +5,24 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"gitness-api/internal/gitn"
 	"gitness-api/internal/gitx"
 )
 
-// ScionStore keeps the repositories of the scion projects, beside their git repository.
+// ScionStore keeps the repositories of the scion projects: in the database, without any git repository.
 type ScionStore interface {
-	// Create makes the repository of a new project: from its git branches when it has some, or
-	// with a first empty changeset on the default branch.
-	Create(ctx context.Context, p *Project, u *User, defaultBranch string) error
-	// Move changes a branch, to a commit which is already in the git repository.
+	// Create makes the repository of a new project, from another one when there's one, or with a first empty
+	// changeset on the default branch. It gives the project with its repository.
+	Create(ctx context.Context, p *Project, u *User, defaultBranch string, from *gitx.Repo) (*Project, error)
+	// Move changes a branch, to a commit which is already in the repository.
 	Move(ctx context.Context, p *Project, u *User, c RefChange) error
-	// Settle puts a new repository where the settings want it, and reads the project again.
-	Settle(ctx context.Context, p *Project) (*Project, error)
-	// Shared is the repository of a project, or its wiki, which is in an object storage.
-	Shared(p *Project, wiki bool, copied gitx.Repo) gitx.Shared
-	// Refresh brings the copies of the disk up to date, for a backup.
+	// MoveRefs changes branches and tags, all or none.
+	MoveRefs(ctx context.Context, p *Project, u *User, list []RefChange) error
+	// Native is the repository of a project, or its wiki, as git sees it.
+	Native(p *Project, wiki bool) gitn.Database
+	// Refresh brings on the disk the packs of the object storages, for a backup.
 	Refresh(ctx context.Context) error
-	// Forget deletes later what a project which is being deleted has in an object storage.
+	// Forget deletes later the packs of a project which is being deleted.
 	Forget(ctx context.Context, p *Project) error
 }
 

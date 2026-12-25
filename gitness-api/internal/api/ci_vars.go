@@ -353,8 +353,7 @@ func (r *ciRun) predefine(ctx context.Context) error {
 		}
 	}
 	if pipe.Tag {
-		note, _ := s.Repo(p).Git(ctx, "for-each-ref", "--format=%(if:equals=tag)%(objecttype)%(then)%(contents)%(end)", "refs/tags/"+pipe.Ref)
-		note = strings.TrimRight(strings.TrimSpace(note), "\n")
+		note := strings.TrimSpace(s.Repo(p).TagMessage(ctx, pipe.Ref))
 		l.add("CI_COMMIT_TAG", pipe.Ref, "CI_COMMIT_TAG_MESSAGE", cutBytes(note))
 	}
 	l = append(l, r.mrExtra...)

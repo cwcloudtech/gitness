@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -46,11 +47,16 @@ func store(t *testing.T) (*Store, *core.Project) {
 			exec(`ALTER TABLE ` + schema + `.gitness_scion_` + table + ` ADD FOREIGN KEY (project_id) REFERENCES ` + schema + `.gitness_scion_repositories (project_id) ON DELETE CASCADE`)
 		}
 	}
-	for _, table := range []string{"scion_buckets", "scion_places", "scion_journal", "jobs"} {
+	for _, table := range []string{"scion_buckets", "scion_storages", "scion_stores", "scion_packs", "scion_contents", "scion_names", "scion_waiting", "jobs"} {
 		exec(`CREATE TABLE ` + schema + `.gitness_` + table + ` (LIKE public.gitness_` + table + ` INCLUDING ALL)`)
 	}
-	exec(`ALTER TABLE ` + schema + `.gitness_scion_places ADD FOREIGN KEY (project_id) REFERENCES ` + schema + `.gitness_scion_repositories (project_id) ON DELETE CASCADE`)
-	exec(`ALTER TABLE ` + schema + `.gitness_scion_journal ADD FOREIGN KEY (project_id, wiki) REFERENCES ` + schema + `.gitness_scion_places (project_id, wiki) ON DELETE CASCADE`)
+	for _, table := range []string{"stores", "waiting"} {
+		exec(`ALTER TABLE ` + schema + `.gitness_scion_` + table + ` ADD FOREIGN KEY (project_id) REFERENCES ` + schema + `.gitness_scion_repositories (project_id) ON DELETE CASCADE`)
+	}
+	for _, table := range []string{"packs", "contents", "names"} {
+		exec(`ALTER TABLE ` + schema + `.gitness_scion_` + table + ` ADD FOREIGN KEY (store_id) REFERENCES ` + schema + `.gitness_scion_stores (id) ON DELETE CASCADE`)
+	}
+	exec(`ALTER TABLE ` + schema + `.gitness_scion_contents ADD FOREIGN KEY (pack_id) REFERENCES ` + schema + `.gitness_scion_packs (id)`)
 	exec(`CREATE TABLE ` + schema + `.gitness_conversions (LIKE public.gitness_conversions INCLUDING ALL)`)
 	sep := "?"
 	if strings.Contains(url, "?") {
@@ -62,22 +68,29 @@ func store(t *testing.T) (*Store, *core.Project) {
 	}
 	t.Cleanup(pool.Close)
 	s := &Store{App: &core.App{Cfg: config.Config{ReposPath: t.TempDir()}, Pool: pool}}
-	p := &core.Project{ID: 1, FullPath: "a/b", Scion: true}
-	if _, err := gitx.Init(ctx, s.Repo(p).Dir, "main"); err != nil {
-		t.Fatal(err)
-	}
+	s.App.Scion = s
+	p := &core.Project{ID: 1, FullPath: "a/b"}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return core.SetScion(ctx, tx, p.ID) }); err != nil {
 		t.Fatal(err)
 	}
-	since, err := core.One[time.Time](ctx, pool, `SELECT created_at FROM gitness_scion_repositories WHERE project_id = $1`, p.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.ScionSince = &since
-	if err := s.Create(ctx, p, nil, "main"); err != nil {
+	if p, err = s.Create(ctx, p, nil, "main", nil); err != nil {
 		t.Fatal(err)
 	}
 	return s, p
+}
+
+// exported is the repository as a real git reads it, which finds it sound.
+func exported(t *testing.T, s *Store, p *core.Project) gitx.Repo {
+	t.Helper()
+	ctx := context.Background()
+	git, err := s.Repo(p).Export(ctx, filepath.Join(t.TempDir(), "x.git"), "refs/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := git.Git(ctx, "fsck", "--full", "--strict"); err != nil || strings.Contains(out, "missing") {
+		t.Fatalf("git fsck: %v %s", err, out)
+	}
+	return git
 }
 
 // commit writes files on top of a changeset. An empty text removes the file.
@@ -108,11 +121,12 @@ func (r *Repo) testCommit(t *testing.T, parent scion.ID, change scion.ChangeID, 
 
 func (r *Repo) testShow(t *testing.T, what string) string {
 	t.Helper()
-	out, err := r.git.Git(context.Background(), "show", what)
+	rev, path, _ := strings.Cut(what, ":")
+	out, err := r.git.ReadFile(context.Background(), rev, path, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out
+	return strings.TrimSuffix(string(out), "\n")
 }
 
 // Two stacked changes, one of them amended, land on a branch which has moved. Git sees the result.
@@ -159,14 +173,12 @@ func TestLand(t *testing.T) {
 	if got := r.testShow(t, "refs/heads/main:a"); got != "ONE\n2\n3\n4\nfive" {
 		t.Errorf("a is %q", got)
 	}
-	if got, err := r.git.Git(ctx, "log", "-1", "--format=%s|%an <%ae>|%H", "refs/heads/main"); err != nil || strings.TrimSpace(got) != "high|Ann <ann@example.com>|"+tip.SHA {
+	git := exported(t, s, p)
+	if got, err := git.Git(ctx, "log", "-1", "--format=%s|%an <%ae>|%H", "refs/heads/main"); err != nil || strings.TrimSpace(got) != "high|Ann <ann@example.com>|"+tip.SHA {
 		t.Errorf("the commit is %q, %v", got, err)
 	}
-	if out, err := r.git.Git(ctx, "log", "--format=%s", "refs/heads/main"); err != nil || strings.TrimSpace(out) != "high\nlow, again\nother\nstart\nroot" {
+	if out, err := git.Git(ctx, "log", "--format=%s", "refs/heads/main"); err != nil || strings.TrimSpace(out) != "high\nlow, again\nother\nstart\nroot" {
 		t.Errorf("the history is %q, %v", out, err)
-	}
-	if out, err := r.git.Git(ctx, "fsck", "--strict"); err != nil {
-		t.Errorf("git fsck: %s %v", out, err)
 	}
 
 	// A second landing changes nothing, and a conflict neither.

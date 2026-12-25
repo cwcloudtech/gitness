@@ -18,7 +18,9 @@ type LogOptions struct {
 	Since, Until        time.Time
 	Skip, Limit         int
 	FirstParent, ByDate bool // ByDate: never a parent before its children
-	NoMerges            bool
+	// ByGeneration doesn't put a parent before its children either, without reading the whole history.
+	ByGeneration bool
+	NoMerges     bool
 }
 
 // Span splits a revision: a..b has what is in b but not in a.
@@ -50,14 +52,18 @@ func (r Repo) Span(ctx context.Context, rev string) (tips, not []string, err err
 
 // Tips are the commits of the references under some prefixes.
 func (r Repo) Tips(ctx context.Context, prefixes ...string) ([]string, error) {
-	refs, err := r.DB.Refs(ctx)
-	if err != nil {
-		return nil, err
-	}
+	refs := map[string]string{}
 	names := []string{}
-	for name := range refs {
-		if name != "HEAD" && slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(name, p) }) {
-			names = append(names, name)
+	for _, p := range prefixes {
+		l, err := r.DB.Refs(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		for name, sha := range l {
+			if refs[name] == "" {
+				names = append(names, name)
+			}
+			refs[name] = sha
 		}
 	}
 	slices.Sort(names)
@@ -150,6 +156,9 @@ func (r Repo) Log(ctx context.Context, tips, not []string, o LogOptions) ([]*Inf
 		}
 	}
 	q, seen := &queue{less: byDate}, map[string]bool{}
+	if o.ByGeneration {
+		q.less = byGeneration
+	}
 	add := func(l []string) error {
 		for _, sha := range l {
 			if seen[sha] || w.in != nil && !w.in[sha] {
@@ -341,4 +350,32 @@ func (r Repo) FirstParents(ctx context.Context, sha string) (int, error) {
 		}
 		sha = x.parents[0]
 	}
+}
+
+// Order lists the commits of a history, never a commit before its parents.
+func (r Repo) Order(ctx context.Context, tips, not []string) ([]string, error) {
+	in, err := r.Ahead(ctx, tips, not)
+	if err != nil {
+		return nil, err
+	}
+	type place struct {
+		sha string
+		n   *node
+	}
+	l := make([]place, 0, len(in))
+	for sha := range in {
+		n, err := r.node(ctx, sha)
+		if err != nil {
+			return nil, err
+		}
+		l = append(l, place{sha, n})
+	}
+	slices.SortFunc(l, func(a, b place) int {
+		return cmp.Or(cmp.Compare(a.n.generation, b.n.generation), cmp.Compare(a.n.at, b.n.at), strings.Compare(a.sha, b.sha))
+	})
+	out := make([]string, len(l))
+	for i := range l {
+		out[i] = l[i].sha
+	}
+	return out, nil
 }

@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"gitness-api/internal/core"
+	"gitness-api/internal/gitn"
 	"gitness-api/internal/scion"
 	pb "gitness-api/internal/scion/scionpb"
 )
@@ -560,22 +561,25 @@ func (x *rpc) Log(ctx context.Context, in *pb.LogRequest) (*pb.LogResponse, erro
 			return nil, scion.Invalid("bad_page_token", "invalid page token")
 		}
 	}
-	args := []string{"--literal-pathspecs", "rev-list", "--topo-order", "--skip=" + strconv.Itoa(skip), "--max-count=" + strconv.Itoa(limit+1)}
-	if in.FirstParentOnly {
-		args = append(args, "--first-parent")
-	}
-	args = append(args, from.SHA, "--")
 	if len(in.Path) > 0 {
 		if err := scion.CheckPath(string(in.Path)); err != nil {
 			return nil, err
 		}
-		args = append(args, string(in.Path))
 	}
-	text, err := r.git.Git(ctx, args...)
+	c, err := r.contents()
 	if err != nil {
 		return nil, err
 	}
-	shas, out := strings.Fields(text), &pb.LogResponse{}
+	history := gitn.Repo{DB: c}
+	l, err := history.Log(ctx, []string{from.SHA}, nil, gitn.LogOptions{Path: string(in.Path), Skip: skip, Limit: limit + 1, FirstParent: in.FirstParentOnly, ByGeneration: true})
+	if err != nil {
+		return nil, err
+	}
+	var shas []string
+	for _, x := range l {
+		shas = append(shas, x.SHA)
+	}
+	out := &pb.LogResponse{}
 	if len(shas) > limit {
 		shas, out.NextPageToken = shas[:limit], []byte(strconv.Itoa(skip+limit))
 	}
@@ -615,7 +619,12 @@ func (x *rpc) Blame(ctx context.Context, in *pb.BlameRequest) (*pb.BlameResponse
 	if err != nil {
 		return nil, err
 	}
-	text, err := r.git.Git(ctx, "blame", "--porcelain", s.SHA, "--", string(in.Path))
+	c, err := r.contents()
+	if err != nil {
+		return nil, err
+	}
+	history := gitn.Repo{DB: c}
+	lines, err := history.Blame(ctx, s.SHA, string(in.Path))
 	if err != nil {
 		return nil, err
 	}
@@ -625,16 +634,13 @@ func (x *rpc) Blame(ctx context.Context, in *pb.BlameRequest) (*pb.BlameResponse
 	}
 	var spans []span
 	var shas []string
-	for line := range strings.SplitSeq(text, "\n") {
-		f := strings.Fields(line)
-		if strings.HasPrefix(line, "\t") || len(f) != 4 || len(f[0]) != 40 || !scion.IsHex(f[0]) {
-			continue // only the first line of each group has its length
-		}
-		n := func(i int) uint32 { return uint32(min(uint64(max(number(f[i]), 0)), math.MaxUint32)) } // #nosec G115 -- bounded
-		if n(1) == 0 || n(2) == 0 {
+	for i, l := range lines {
+		from, to := uint32(l.Line-1), uint32(i) // #nosec G115 -- the lines of a file
+		if n := len(spans); n > 0 && spans[n-1].sha == l.SHA && spans[n-1].from+spans[n-1].len == from {
+			spans[n-1].len++
 			continue
 		}
-		spans, shas = append(spans, span{f[0], n(1) - 1, n(2) - 1, n(3)}), append(shas, f[0])
+		spans, shas = append(spans, span{l.SHA, from, to, 1}), append(shas, l.SHA)
 	}
 	found, err := r.BySHA(ctx, shas...)
 	if err != nil {
@@ -791,7 +797,7 @@ func (x *rpc) UploadObjects(in grpc.ClientStreamingServer[pb.UploadItem, pb.Uplo
 			res.Status, res.ErrorCode, res.Message = pb.ItemStatus_ITEM_STATUS_UNSPECIFIED, e.Code, e.Message
 		}
 		out.Results = append(out.Results, res)
-		if len(r.pending) >= 1000 {
+		if len(r.pending) >= 1000 || r.size >= 4*looseBatch {
 			if err := r.flush(ctx); err != nil {
 				return err
 			}

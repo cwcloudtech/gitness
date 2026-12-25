@@ -72,11 +72,7 @@ func (x *ciSource) List(ctx context.Context, at ci.Place) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.Git(ctx, "ls-tree", "-r", "-z", "--name-only", at.SHA)
-	if err != nil {
-		return nil, err
-	}
-	return strings.Split(strings.Trim(out, "\x00"), "\x00"), nil
+	return r.Names(ctx, at.SHA)
 }
 
 func (x *ciSource) find(ctx context.Context, path string) (*core.Project, error) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"gitness-api/internal/core"
-	"gitness-api/internal/gitx"
+	"gitness-api/internal/gitn"
 	"gitness-api/internal/scion"
 )
 
@@ -24,38 +24,43 @@ func (r *Repo) Adopt(ctx context.Context, sha string) (*Set, error) {
 	if err != nil || known[sha] != nil {
 		return known[sha], err
 	}
-	if m := r.shared(); m != nil { // git has made it here
-		packs, err := m.pack(ctx, nil, []gitx.RefUpdate{{New: sha}})
-		if err != nil {
-			return nil, err
-		}
-		r.packs = append(r.packs, packs...)
+	c, err := r.contents()
+	if err != nil {
+		return nil, err
 	}
-	args := []string{"rev-list", "--topo-order", "--reverse", sha}
 	rows, err := core.Col[string](ctx, r.q, `SELECT DISTINCT c.git_sha FROM gitness_scion_refs f JOIN gitness_scion_changesets c ON c.project_id = f.project_id AND c.id = f.target WHERE f.project_id = $1`, r.p.ID)
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) > 0 {
-		args = append(append(args, "--not"), rows...)
-	}
-	out, err := r.git.Git(ctx, args...)
+	history := gitn.Repo{DB: c}
+	list, err := history.Order(ctx, []string{sha}, rows)
 	if err != nil {
 		return nil, err
 	}
+	r.bulk, r.shas = true, map[string]scion.ID{}
+	defer func() { r.bulk, r.shas = false, nil }()
 	trees := map[string]scion.ID{} // what was converted, by git id: not the ones with submodules
-	for part := range slices.Chunk(strings.Fields(out), 500) {
+	for part := range slices.Chunk(list, 200) {
 		if known, err = r.BySHA(ctx, part...); err != nil {
 			return nil, err
 		}
+		if r.ahead, err = c.Read(ctx, part); err != nil {
+			return nil, err
+		}
+		commits := r.ahead
 		for _, id := range part {
 			if known[id] != nil {
 				continue
 			}
+			r.ahead = map[string]gitn.Object{id: commits[id]}
 			if _, err := r.adoptOne(ctx, id, trees); err != nil {
 				return nil, fmt.Errorf("commit %s: %w", id, err)
 			}
 		}
+		if err := r.flush(ctx); err != nil {
+			return nil, err
+		}
+		clear(r.shas)
 		if len(r.objects) > 200_000 || len(trees) > 100_000 {
 			clear(r.objects)
 			clear(trees)
@@ -196,9 +201,25 @@ func (r *Repo) adoptTree(ctx context.Context, sha, path string, trees map[string
 	if err != nil {
 		return scion.ID{}, err
 	}
+	var fresh []string
+	for _, e := range entries {
+		if _, ok := known[e.sha]; !ok && e.mode != "160000" && trees[e.sha].IsZero() {
+			fresh = append(fresh, e.sha)
+		}
+	}
+	var ahead map[string]gitn.Object
+	if len(fresh) > 1 {
+		if err := r.ask(ctx, fresh); err != nil {
+			return scion.ID{}, err
+		}
+		ahead, r.ahead = r.ahead, nil
+	}
 	t, before := &scion.Tree{}, len(*links)
 	for _, e := range entries {
 		x := scion.Entry{Name: e.name}
+		if o, ok := ahead[e.sha]; ok {
+			r.ahead = map[string]gitn.Object{e.sha: o}
+		}
 		if err := scion.CheckPath(path + e.name); err != nil {
 			return scion.ID{}, core.InputError("scion can't have the file " + path + e.name + ": " + err.Error())
 		}
@@ -256,6 +277,9 @@ func (r *Repo) adoptBlob(ctx context.Context, sha, path string) (scion.ID, error
 	id := scion.HashID(scion.Blob, data)
 	if _, ok := r.objects[id]; !ok {
 		r.add(row{id: id, sha: sha, size: uint64(len(data))}, nil)
+		if r.shas != nil {
+			r.shas[sha] = id
+		}
 	}
 	return id, nil
 }
@@ -268,6 +292,11 @@ func (r *Repo) knownObjects(ctx context.Context, shas []string) (map[string]scio
 	}
 	defer rows.Close()
 	out := map[string]scion.ID{}
+	for _, sha := range shas { // not written yet
+		if id, ok := r.shas[sha]; ok {
+			out[sha] = id
+		}
+	}
 	for rows.Next() {
 		var sha string
 		var b []byte

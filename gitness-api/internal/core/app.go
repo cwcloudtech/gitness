@@ -202,15 +202,19 @@ func (a *App) Repo(p *Project) gitx.Repo { return a.repoAt(p, ".git") }
 func (a *App) WikiRepo(p *Project) gitx.Repo { return a.repoAt(p, ".wiki.git") }
 
 func (a *App) repoAt(p *Project, suffix string) gitx.Repo {
+	if p.Scion && a.Scion != nil {
+		return gitx.Repo{Native: a.Scion.Native(p, suffix != ".git")}
+	}
+	return gitx.Repo{Dir: a.GitDir(p, suffix), HooksDir: a.HooksDir}
+}
+
+// GitDir is the directory of the git repository of a project: .git, or .wiki.git. A scion project has none.
+func (a *App) GitDir(p *Project, suffix string) string {
 	rel := p.FullPath // the projects created before the hashed storage
-	if p.StorageVersion != nil && *p.StorageVersion >= 1 || p.ScionBucket != nil {
+	if p.StorageVersion != nil && *p.StorageVersion >= 1 {
 		rel = HashedDir("@hashed", p.ID)
 	}
-	r := gitx.Repo{Dir: filepath.Join(a.Cfg.ReposPath, rel+suffix), HooksDir: a.HooksDir}
-	if p.ScionBucket != nil && a.Scion != nil {
-		r.Shared = a.Scion.Shared(p, suffix != ".git", r)
-	}
-	return r
+	return filepath.Join(a.Cfg.ReposPath, rel+suffix)
 }
 
 // WebURL is an address of the interface.

@@ -1,6 +1,7 @@
 package scionserver
 
 import (
+	"cmp"
 	"container/list"
 	"sync"
 
@@ -23,7 +24,7 @@ type cacheKey struct {
 }
 
 type cached struct {
-	key   cacheKey
+	key   any
 	value any
 	size  int
 }
@@ -34,10 +35,11 @@ type cache struct {
 	lock    sync.Mutex
 	size    int
 	order   list.List
-	entries map[cacheKey]*list.Element
+	entries map[any]*list.Element
+	room    int // cacheSize when it is 0
 }
 
-func (c *cache) get(k cacheKey) any {
+func (c *cache) get(k any) any {
 	c.lock.Lock()
 	defer c.lock.Unlock()
 	e := c.entries[k]
@@ -48,12 +50,12 @@ func (c *cache) get(k cacheKey) any {
 	return e.Value.(*cached).value
 }
 
-func (c *cache) put(k cacheKey, value any, size int) {
+func (c *cache) put(k any, value any, size int) {
 	size += cacheEntry
 	c.lock.Lock()
 	defer c.lock.Unlock()
 	if c.entries == nil {
-		c.entries = map[cacheKey]*list.Element{}
+		c.entries = map[any]*list.Element{}
 	}
 	if e := c.entries[k]; e != nil {
 		old := e.Value.(*cached)
@@ -64,7 +66,7 @@ func (c *cache) put(k cacheKey, value any, size int) {
 		c.entries[k] = c.order.PushFront(&cached{k, value, size})
 		c.size += size
 	}
-	for c.size > cacheSize {
+	for c.size > cmp.Or(c.room, cacheSize) {
 		last := c.order.Back()
 		old := last.Value.(*cached)
 		c.order.Remove(last)

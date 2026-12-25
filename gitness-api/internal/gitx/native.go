@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os/exec"
 	"path"
 	"regexp"
@@ -68,12 +69,12 @@ func (n native) resolve(ctx context.Context, rev string) (string, error) {
 }
 
 func (n native) head(ctx context.Context) string {
-	refs, _ := n.DB.Refs(ctx)
+	refs, _ := n.DB.Find(ctx, "HEAD")
 	return strings.TrimPrefix(strings.TrimPrefix(refs["HEAD"], "ref: "), "refs/heads/")
 }
 
 func (n native) refs(ctx context.Context, prefix string) (map[string]string, error) {
-	refs, err := n.DB.Refs(ctx)
+	refs, err := n.DB.Refs(ctx, strings.TrimSuffix(prefix, "/"))
 	if err != nil {
 		return nil, err
 	}
@@ -1066,29 +1067,29 @@ func (r Repo) MergeBases(ctx context.Context, a, b string) ([]string, error) {
 	return strings.Fields(out), err
 }
 
-// OnBranch tells whether a branch has a commit.
-func (r Repo) OnBranch(ctx context.Context, sha string) (bool, error) {
+// BranchOf is a branch which has a commit, the first by its name. Empty: there's none.
+func (r Repo) BranchOf(ctx context.Context, sha string) (string, error) {
 	if r.Native != nil {
-		tips, err := r.native().Tips(ctx, "refs/heads/")
+		const heads = "refs/heads/"
+		refs, err := r.Native.Refs(ctx, heads)
 		if err != nil {
-			return false, nativeError(err)
+			return "", nativeError(err)
 		}
-		for _, t := range tips {
-			if ok, err := r.native().IsAncestor(ctx, sha, t); ok || err != nil {
-				return ok, nativeError(err)
+		for _, name := range slices.Sorted(maps.Keys(refs)) {
+			if ok, err := r.native().IsAncestor(ctx, sha, refs[name]); ok || err != nil {
+				return strings.TrimPrefix(name, heads), nativeError(err)
 			}
 		}
-		return false, nil
+		return "", nil
 	}
-	out, err := r.Git(ctx, "for-each-ref", "--contains", sha, "--format=%(refname:short)", "--count=1", "refs/heads/")
-	return out != "", err
+	return r.Git(ctx, "for-each-ref", "--contains", sha, "--format=%(refname:short)", "--count=1", "refs/heads/")
 }
 
 // TagMessage is the message of an annotated tag, empty for a light one.
 func (r Repo) TagMessage(ctx context.Context, name string) string {
 	if r.Native != nil {
 		n := r.native()
-		refs, _ := n.DB.Refs(ctx)
+		refs, _ := n.DB.Find(ctx, "refs/tags/"+name)
 		if o, err := n.One(ctx, gitn.Tag, refs["refs/tags/"+name]); err == nil {
 			return strings.TrimRight(gitn.ParseTag(o.Data).Message, "\n")
 		}
@@ -1106,4 +1107,28 @@ func (n native) mergeBases(ctx context.Context, a, b string) ([]string, error) {
 		}
 	}
 	return n.MergeBases(ctx, a, b)
+}
+
+func (n native) authors(ctx context.Context) ([]Signature, error) {
+	tips, err := n.Tips(ctx, "refs/heads/")
+	if err != nil {
+		return nil, err
+	}
+	shas, err := n.Order(ctx, tips, nil)
+	if err != nil {
+		return nil, err
+	}
+	counts := map[Signature]int{}
+	for part := range slices.Chunk(shas, 2000) {
+		l, err := n.Commits(ctx, part)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range l {
+			counts[Signature{Name: strings.TrimSpace(c.Author.Name), Email: strings.ToLower(c.Author.Email)}]++
+		}
+	}
+	return slices.SortedFunc(maps.Keys(counts), func(a, b Signature) int {
+		return cmp.Or(counts[b]-counts[a], strings.Compare(a.Name, b.Name), strings.Compare(a.Email, b.Email))
+	}), nil
 }

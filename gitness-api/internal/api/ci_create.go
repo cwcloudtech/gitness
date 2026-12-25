@@ -338,11 +338,15 @@ func (x *seed) info(u *core.User) jobInfo {
 func (s *API) changedFiles(ctx context.Context, n *newPipeline, since string) ([]string, bool, error) {
 	repo := s.Repo(n.Project)
 	list := func(from, to string) ([]string, bool, error) {
-		out, err := repo.Git(ctx, "diff-tree", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", from, to)
+		l, err := repo.Changed(ctx, from, to)
 		if err != nil {
 			return nil, false, nil // the old commit is gone: a forced push
 		}
-		return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), true, nil
+		out := make([]string, 0, len(l))
+		for _, x := range l {
+			out = append(out, x.Path)
+		}
+		return out, true, nil
 	}
 	if since != "" {
 		sha, err := repo.Resolve(ctx, since)

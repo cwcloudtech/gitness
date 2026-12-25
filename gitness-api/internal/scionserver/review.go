@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gitness-api/internal/core"
+	"gitness-api/internal/gitn"
 	"gitness-api/internal/gitx"
 	"gitness-api/internal/scion"
 )
@@ -196,11 +197,29 @@ type Change struct {
 	Revision int
 }
 
+// unlanded are the commits which were sent, and are neither on a branch nor under a tag.
+func (r *Repo) unlanded(ctx context.Context) ([]string, error) {
+	c, err := r.contents()
+	if err != nil {
+		return nil, err
+	}
+	tips, err := core.Col[string](ctx, r.q, `SELECT sha FROM gitness_scion_waiting WHERE project_id = $1 LIMIT 5000`, r.p.ID)
+	if err != nil || len(tips) == 0 {
+		return nil, err
+	}
+	history := gitn.Repo{DB: c}
+	not, err := history.Tips(ctx, "refs/heads/", "refs/tags/")
+	if err != nil {
+		return nil, err
+	}
+	return history.Order(ctx, tips, not)
+}
+
 // Changes lists the last revision of the changes which wait, the latest first.
 func (s *Store) Changes(ctx context.Context, p *core.Project) ([]Change, error) {
 	r := s.Open(p, ByUser(nil))
 	defer r.Close()
-	text, err := r.git.Git(ctx, "rev-list", "--max-count=5000", "--glob=refs/keep-around/*", "--not", "--branches", "--tags")
+	shas, err := r.unlanded(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -214,11 +233,11 @@ func (s *Store) Changes(ctx context.Context, p *core.Project) ([]Change, error) 
 	rows, err := core.Rows[row](ctx, s.Pool, `SELECT * FROM (SELECT DISTINCT ON (c.change_id) c.git_sha, c.change_id, c.user_id, c.created_at, count(*) OVER (PARTITION BY c.change_id)::int revisions
 		FROM gitness_scion_changesets c WHERE c.project_id = $1 AND c.change_id IN (SELECT change_id FROM gitness_scion_changesets WHERE project_id = $1 AND git_sha = ANY($2) AND user_id IS NOT NULL)
 		AND NOT EXISTS (SELECT 1 FROM gitness_scion_landed l WHERE l.project_id = $1 AND l.change_id = c.change_id) ORDER BY c.change_id, c.created_at DESC) x
-		WHERE git_sha = ANY($2) ORDER BY created_at DESC LIMIT 500`, p.ID, strings.Fields(text))
+		WHERE git_sha = ANY($2) ORDER BY created_at DESC LIMIT 500`, p.ID, shas)
 	if err != nil || len(rows) == 0 {
 		return []Change{}, err
 	}
-	var shas []string
+	shas = shas[:0]
 	for _, w := range rows {
 		shas = append(shas, w.GitSha)
 	}

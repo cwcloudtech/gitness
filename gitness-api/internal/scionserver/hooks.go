@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -27,43 +29,68 @@ func Refusal(err error) error {
 	return core.InputError(e.Message)
 }
 
-// Create makes the repository of a new project. A fork keeps the changesets of its origin.
-func (s *Store) Create(ctx context.Context, p *core.Project, u *core.User, defaultBranch string) error {
+// Create implements core.ScionStore.
+func (s *Store) Create(ctx context.Context, p *core.Project, u *core.User, defaultBranch string, from *gitx.Repo) (*core.Project, error) {
+	bucket, err := s.wanted(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	main, wiki, err := s.newStores(ctx, p, bucket)
+	if err != nil {
+		return nil, err
+	}
+	if from != nil {
+		if source, ok := from.Native.(*contents); ok {
+			err = main.loadStore(ctx, source)
+		} else {
+			err = s.loadGit(ctx, *from, main, "refs/heads/", "refs/tags/")
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return s.begin(ctx, p, u, defaultBranch, main, wiki)
+}
+
+// begin gives their changesets to the branches of a repository which has just been filled.
+func (s *Store) begin(ctx context.Context, project *core.Project, u *core.User, defaultBranch string, main, wiki *contents) (*core.Project, error) {
+	copied := *project
+	p := &copied
+	p.Scion, p.ScionStore, p.ScionWiki = true, &main.store, &wiki.store
+	since, err := core.One[time.Time](ctx, s.Pool, `SELECT created_at FROM gitness_scion_repositories WHERE project_id = $1`, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	p.ScionSince = &since
 	r := s.Open(p, ByUser(u))
 	defer r.Close()
 	branches, err := r.git.RefMap(ctx, "refs/heads/")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(branches) == 0 {
+		if err := r.git.SetDefaultBranch(ctx, defaultBranch); err != nil {
+			return nil, err
+		}
 		root, err := r.first(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		_, _, err = r.CreateRef(ctx, defaultBranch, root.ID)
-		return Refusal(err)
+		return p, Refusal(err)
 	}
 	if p.ForkedFromID != nil {
 		if err := r.copyHistory(ctx, *p.ForkedFromID); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if head := r.git.DefaultBranch(ctx); !scion.ValidRef(head) {
-		return core.InputError(fmt.Sprintf("the default branch %q can't be the one of a scion project: only lowercase letters, digits, '.', '_', '-' and '/'", head))
+		return nil, core.InputError(fmt.Sprintf("the default branch %q can't be the one of a scion project: only lowercase letters, digits, '.', '_', '-' and '/'", head))
 	}
-	for name, sha := range branches {
-		if !scion.ValidRef(name) {
-			continue // it stays in the git repository, which can still be read
-		}
-		set, err := r.Adopt(ctx, sha)
-		if err != nil {
-			return Refusal(err)
-		}
-		if _, _, err := r.CreateRef(ctx, name, set.ID); err != nil {
-			return Refusal(err)
-		}
+	if err := s.follow(ctx, p, u, r.git); err != nil {
+		return nil, Refusal(err)
 	}
-	return nil
+	return p, nil
 }
 
 // first is the changeset every new repository starts from: the same everywhere.
@@ -74,19 +101,14 @@ func (r *Repo) first(ctx context.Context) (*Set, error) {
 
 // copyHistory takes the changesets of another project whose commits are in this repository.
 func (r *Repo) copyHistory(ctx context.Context, origin int64) error {
-	out, err := r.git.Git(ctx, "rev-list", "--objects", "--no-object-names", "--branches")
-	if err != nil {
-		return err
-	}
-	shas := strings.Fields(out)
 	return r.s.Tx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO gitness_scion_objects (project_id, id, git_sha, size, data) SELECT $1, id, git_sha, size, data FROM gitness_scion_objects
-			WHERE project_id = $2 AND (git_sha = ANY($3) OR get_byte(id, 1) = $4) ON CONFLICT DO NOTHING`, r.p.ID, origin, shas, int(scion.MetaKind)); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO gitness_scion_objects (project_id, id, git_sha, size, data) SELECT $1, o.id, o.git_sha, o.size, o.data FROM gitness_scion_objects o
+			WHERE o.project_id = $2 AND (get_byte(o.id, 1) = $4 OR EXISTS (SELECT 1 FROM gitness_scion_contents c WHERE c.store_id = $3 AND c.sha = decode(o.git_sha, 'hex'))) ON CONFLICT DO NOTHING`, r.p.ID, origin, *r.p.ScionStore, int(scion.MetaKind)); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO gitness_scion_changesets (project_id, id, git_sha, change_id, generation, encoded, user_id, created_at)
-			SELECT $1, id, git_sha, change_id, generation, encoded, user_id, created_at FROM gitness_scion_changesets WHERE project_id = $2 AND git_sha = ANY($3)
-			ON CONFLICT DO NOTHING`, r.p.ID, origin, shas)
+			SELECT $1, id, git_sha, change_id, generation, encoded, user_id, created_at FROM gitness_scion_changesets x WHERE project_id = $2
+			AND EXISTS (SELECT 1 FROM gitness_scion_contents c WHERE c.store_id = $3 AND c.sha = decode(x.git_sha, 'hex')) ON CONFLICT DO NOTHING`, r.p.ID, origin, *r.p.ScionStore)
 		return err
 	})
 }
@@ -97,15 +119,65 @@ type landedKey struct{}
 func (s *Store) Move(ctx context.Context, p *core.Project, u *core.User, c core.RefChange) error {
 	r := s.Open(p, ByUser(u))
 	defer r.Close()
-	target := scion.ID{}
-	if c.New = strings.TrimSpace(c.New); strings.Trim(c.New, "0") != "" {
-		set, err := r.Adopt(ctx, c.New)
-		if err != nil {
+	target, err := r.targetOf(ctx, c)
+	if err != nil {
+		return Refusal(err)
+	}
+	_, _, err = r.move(ctx, c.Name(), r.from(c, target))
+	return Refusal(err)
+}
+
+// MoveRefs implements core.ScionStore: all the branches and the tags move, or none.
+func (s *Store) MoveRefs(ctx context.Context, p *core.Project, u *core.User, list []core.RefChange) error {
+	r := s.Open(p, ByUser(u))
+	defer r.Close()
+	list = slices.SortedFunc(slices.Values(list), func(a, b core.RefChange) int { return strings.Compare(a.Ref, b.Ref) })
+	targets := make([]scion.ID, len(list))
+	for i, c := range list {
+		if !c.IsBranch() {
+			continue
+		}
+		if !scion.ValidRef(c.Name()) {
+			return errBranch
+		}
+		var err error
+		if targets[i], err = r.targetOf(ctx, c); err != nil {
 			return Refusal(err)
 		}
-		target = set.ID
 	}
-	_, _, err := r.move(ctx, c.Name(), func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error) {
+	return Refusal(r.within(ctx, func(tx pgx.Tx, in *contents) error {
+		for i, c := range list {
+			var err error
+			if c.IsBranch() {
+				_, _, err = r.moveIn(ctx, tx, in, c.Name(), r.from(c, targets[i]))
+			} else {
+				git := r.git
+				git.Native = in
+				err = git.UpdateRefs(ctx, gitx.RefUpdate{Ref: c.Ref, New: c.New, Old: c.Old})
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
+// targetOf is the changeset of the new commit of a branch, zero when it's deleted.
+func (r *Repo) targetOf(ctx context.Context, c core.RefChange) (scion.ID, error) {
+	if strings.Trim(strings.TrimSpace(c.New), "0") == "" {
+		return scion.ID{}, nil
+	}
+	set, err := r.Adopt(ctx, strings.TrimSpace(c.New))
+	if err != nil {
+		return scion.ID{}, err
+	}
+	return set.ID, nil
+}
+
+// from moves a branch to a changeset, if it's still where the change begins.
+func (r *Repo) from(c core.RefChange, target scion.ID) func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error) {
+	return func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error) {
 		old := gitx.ZeroSHA
 		if cur != nil {
 			set, err := r.Set(ctx, cur.Target)
@@ -119,8 +191,7 @@ func (s *Store) Move(ctx context.Context, p *core.Project, u *core.User, c core.
 		}
 		landed, _ := ctx.Value(landedKey{}).([]Landed)
 		return target, landed, nil
-	})
-	return Refusal(err)
+	}
 }
 
 func newChange() (c scion.ChangeID) {

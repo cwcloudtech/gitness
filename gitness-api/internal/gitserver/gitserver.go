@@ -39,8 +39,6 @@ type push struct {
 	level   int
 	wiki    bool
 	repo    gitx.Repo
-	// done ends what the hook of a shared repository has begun.
-	done func()
 }
 
 // New installs the hooks and listens to them on a Unix socket.
@@ -138,23 +136,11 @@ func (s *Server) serveHook(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	if p.wiki {
-		if req.Name == "pre-receive" && p.repo.Shared != nil {
-			s.shareWiki(ctx, w, p, &req)
-		}
 		return
 	}
 	if req.Name == "post-receive" {
 		for _, c := range req.Changes {
-			s.App.AfterPush(context.WithoutCancel(ctx), p.project, p.user, c)
-			if c.IsBranch() && !c.Deleted() && c.Name() != p.repo.DefaultBranch(ctx) {
-				var iid int64
-				iid, _ = core.One[int64](ctx, s.App.Pool, `SELECT iid FROM merge_requests WHERE source_project_id = $1 AND source_branch = $2 AND state_id = 1 ORDER BY id DESC LIMIT 1`, p.project.ID, c.Name())
-				if iid > 0 {
-					fmt.Fprintf(w, "\nView merge request for %s:\n  %s\n\n", c.Name(), s.App.WebURL("%s/-/merge_requests/%d", p.project.FullPath, iid))
-				} else {
-					fmt.Fprintf(w, "\nTo create a merge request for %s, visit:\n  %s\n\n", c.Name(), s.App.WebURL("%s/-/merge_requests/new?merge_request%%5Bsource_branch%%5D=%s", p.project.FullPath, strings.ReplaceAll(c.Name(), "/", "%2F")))
-				}
-			}
+			s.pushed(context.WithoutCancel(ctx), w, p.project, p.user, p.repo, c)
 		}
 		return
 	}
@@ -175,21 +161,18 @@ func (s *Server) serveHook(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// shareWiki sends a push of a wiki to its object storage, before git accepts it.
-func (s *Server) shareWiki(ctx context.Context, w http.ResponseWriter, p *push, req *hookRequest) {
-	var list []gitx.RefUpdate
-	for _, c := range req.Changes {
-		list = append(list, gitx.RefUpdate{Ref: c.Ref, New: c.New, Old: c.Old})
+// pushed does what follows the push of a reference, and proposes a merge request.
+func (s *Server) pushed(ctx context.Context, w io.Writer, p *core.Project, u *core.User, repo gitx.Repo, c core.RefChange) {
+	s.App.AfterPush(ctx, p, u, c)
+	if c.IsBranch() && !c.Deleted() && c.Name() != repo.DefaultBranch(ctx) {
+		var iid int64
+		iid, _ = core.One[int64](ctx, s.App.Pool, `SELECT iid FROM merge_requests WHERE source_project_id = $1 AND source_branch = $2 AND state_id = 1 ORDER BY id DESC LIMIT 1`, p.ID, c.Name())
+		if iid > 0 {
+			fmt.Fprintf(w, "\nView merge request for %s:\n  %s\n\n", c.Name(), s.App.WebURL("%s/-/merge_requests/%d", p.FullPath, iid))
+		} else {
+			fmt.Fprintf(w, "\nTo create a merge request for %s, visit:\n  %s\n\n", c.Name(), s.App.WebURL("%s/-/merge_requests/new?merge_request%%5Bsource_branch%%5D=%s", p.FullPath, strings.ReplaceAll(c.Name(), "/", "%2F")))
+		}
 	}
-	done, err := p.repo.Shared.Receive(ctx, list, req.Env)
-	if err != nil {
-		slog.Error("the push of a wiki wasn't kept", "project", p.project.ID, "error", err)
-		http.Error(w, "GitLab: The wiki has just changed, or its storage doesn't answer: fetch, then try again.", 403)
-		return
-	}
-	s.mu.Lock()
-	p.done = done
-	s.mu.Unlock()
 }
 
 // target is a repository asked by a client.
@@ -200,26 +183,18 @@ type target struct {
 	level   int
 }
 
-// open finds the repository and checks the rights. The missing and the forbidden ones are
-// answered the same way.
-func (s *Server) open(ctx context.Context, x *core.Auth, path string, write bool) (*target, error) {
-	t, err := s.find(ctx, x, path, write)
-	if err == nil && write && t.project.Scion && !t.wiki {
-		return nil, errScion
-	}
-	return t, err
-}
-
 // Access finds a project for another protocol than git, with the same rights.
 func (s *Server) Access(ctx context.Context, x *core.Auth, project string, write bool) (*core.Project, int, error) {
-	t, err := s.find(ctx, x, project, write)
+	t, err := s.open(ctx, x, project, write)
 	if err != nil {
 		return nil, 0, err
 	}
 	return t.project, t.level, nil
 }
 
-func (s *Server) find(ctx context.Context, x *core.Auth, path string, write bool) (*target, error) {
+// open finds the repository and checks the rights. The missing and the forbidden ones are
+// answered the same way.
+func (s *Server) open(ctx context.Context, x *core.Auth, path string, write bool) (*target, error) {
 	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
 	wiki := strings.HasSuffix(path, ".wiki")
 	p, err := s.App.ProjectByRef(ctx, strings.TrimSuffix(path, ".wiki"))
@@ -287,27 +262,17 @@ func (s *Server) find(ctx context.Context, x *core.Auth, path string, write bool
 
 var errForbidden = errors.New("You are not allowed to push code to this project.") //revive:disable-line:error-strings GitLab's text
 
-// errScion refuses a git push: git can only read these projects.
-const errScion = forbidden("This is a scion project: git can clone and fetch it, but the changes are sent with a scion client.")
-
-type forbidden string
-
-func (f forbidden) Error() string        { return string(f) }
-func (f forbidden) Is(target error) bool { return target == errForbidden }
-
 // begin registers a push, for its hooks. The returned function ends it.
 func (s *Server) begin(t *target, u *core.User) (env []string, end func()) {
 	id := httpx.NewID() + httpx.NewID()
 	s.mu.Lock()
-	p := &push{project: t.project, user: u, level: t.level, wiki: t.wiki, repo: t.repo, done: func() {}}
+	p := &push{project: t.project, user: u, level: t.level, wiki: t.wiki, repo: t.repo}
 	s.pushes[id] = p
 	s.mu.Unlock()
 	return []string{"GITNESS_PUSH=" + id, "GITNESS_SOCK=" + s.sock}, func() {
 		s.mu.Lock()
 		delete(s.pushes, id)
-		done := p.done
 		s.mu.Unlock()
-		done()
 	}
 }
 
@@ -378,15 +343,19 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 		challenge()
 		return
 	}
-	env := []string{}
-	if v := r.Header.Get("Git-Protocol"); v != "" && !strings.ContainsAny(v, "\n\x00") {
-		env = append(env, "GIT_PROTOCOL="+v)
+	env, protocol := []string{}, r.Header.Get("Git-Protocol")
+	if protocol != "" && !strings.ContainsAny(protocol, "\n\x00") {
+		env = append(env, "GIT_PROTOCOL="+protocol)
 	}
 	w.Header().Set("Cache-Control", "no-cache, max-age=0, must-revalidate")
 	if action == "info/refs" {
 		w.Header().Set("Content-Type", "application/x-git-"+service+"-advertisement")
 		head := "# service=git-" + service + "\n"
 		fmt.Fprintf(w, "%04x%s0000", len(head)+4, head) // #nosec G705 -- one of git's two services, and not HTML
+		if t.repo.Native != nil {
+			s.report(ctx, s.native(t, x.User, protocol, nil, w, true).advertise(ctx, service), service, path)
+			return
+		}
 		cmd := t.repo.Command(ctx, env, s.args(service, "--stateless-rpc", "--advertise-refs", t.repo.Dir)...)
 		cmd.Stdout = w
 		s.report(ctx, cmd.Run(), service, path)
@@ -398,6 +367,11 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 			http.Error(w, "bad gzip body", 400)
 			return
 		}
+	}
+	if t.repo.Native != nil {
+		w.Header().Set("Content-Type", "application/x-git-"+service+"-result")
+		s.report(ctx, s.native(t, x.User, protocol, body, flusher{w, http.NewResponseController(w)}, true).run(ctx, service), service, path)
+		return
 	}
 	if write {
 		extra, end := s.begin(t, x.User)

@@ -1,0 +1,228 @@
+package scionserver
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"gitness-api/internal/core"
+	"gitness-api/internal/crypt"
+	"gitness-api/internal/files/s3test"
+	"gitness-api/internal/gitx"
+	"gitness-api/internal/scion"
+)
+
+// noise can't be compressed.
+func noise(n int) string {
+	r, b := rand.New(rand.NewPCG(uint64(n), 1)), make([]byte, n) // #nosec G404 -- a test
+	for i := range b {
+		b[i] = byte(r.Uint32())
+	}
+	return string(b)
+}
+
+func bucketOf(t *testing.T, s *Store) *int64 {
+	t.Helper()
+	s.Box = crypt.New(strings.Repeat("0123456789abcdef", 4))
+	s.Cfg.S3AllowPrivate = true
+	s3 := s3test.New(t)
+	var id int64
+	if err := s.Pool.QueryRow(context.Background(), `INSERT INTO gitness_scion_buckets (endpoint, region, bucket, folder, path_style, access_key, secret_key) VALUES ($1, 'us-east-1', 'test', 'scion', 'true', 'a', $2) RETURNING id`,
+		s3.URL, s.Box.EncryptToken("b")).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return &id
+}
+
+// The packs: big files, many files, their deltas, on the disk and in a bucket, while others write.
+func TestPacks(t *testing.T) {
+	ctx := context.Background()
+	s, p := store(t)
+	r := s.Open(p, ByUser(nil))
+	defer r.Close()
+	c := s.contents(*p.ScionStore)
+	count := func(sql string) int {
+		t.Helper()
+		n, err := core.One[int](ctx, s.Pool, sql)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	ref, err := r.Ref(ctx, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := r.testCommit(t, ref.Target, newChange(), "big", "big.bin", noise(3<<20), "small.txt", "small\n")
+	if n := count(`SELECT count(*) FROM gitness_scion_packs WHERE used`); n != 1 {
+		t.Fatalf("%d packs for a big file", n)
+	}
+	// A file which changes a little each time, and more than the database keeps.
+	text := make([]string, 9000)
+	for i := range text {
+		text[i] = fmt.Sprintf("%x", noise(40 + i%977)[i%7:40])
+	}
+	for i := range 60 {
+		text[i*371%len(text)] = fmt.Sprint("line ", i)
+		last = r.testCommit(t, last.ID, newChange(), fmt.Sprint("version ", i), fmt.Sprintf("d/%d.txt", i), "x\n", "file.txt", strings.Join(text, "\n"))
+	}
+	if _, err := r.Land(ctx, "main", last.ID, false, false); err != nil {
+		t.Fatal(err)
+	}
+	before := count(`SELECT sum(length(data)) FROM gitness_scion_contents WHERE kind IN (2, 3)`)
+	if before < packFrom {
+		t.Fatalf("only %d bytes to pack", before)
+	}
+	if err := s.PackAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(`SELECT count(*) FROM gitness_scion_contents WHERE data IS NOT NULL AND kind IN (2, 3) AND size > 0`); n != 0 {
+		t.Fatalf("%d objects stay in the database", n)
+	}
+	if n := count(`SELECT count(*) FROM gitness_scion_contents WHERE base IS NOT NULL`); n < 50 {
+		t.Fatalf("only %d deltas", n)
+	}
+	if n := count(`SELECT max(size) FROM gitness_scion_packs WHERE id = (SELECT max(id) FROM gitness_scion_packs)`); n > before/5 {
+		t.Fatalf("the pack takes %d bytes, the objects took %d", n, before)
+	}
+	healthy := func(p *core.Project) {
+		t.Helper()
+		s.objects = cache{}
+		s.graphs.open = nil
+		if got := exported(t, s, p).Ref(ctx, "refs/heads/main"); got != s.Repo(p).Ref(ctx, "refs/heads/main") || got == "" {
+			t.Fatalf("main is at %q", got)
+		}
+	}
+	healthy(p)
+
+	// To a bucket, while someone writes.
+	bucket := bucketOf(t, s)
+	tip, err := r.Ref(ctx, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g sync.WaitGroup
+	made := make(chan error, 8)
+	for i := range 8 {
+		g.Go(func() {
+			x := s.Open(p, ByUser(nil))
+			defer x.Close()
+			id, err := x.putBlob([]byte(noise(2<<20 + i)))
+			if err == nil {
+				err = x.flush(ctx)
+			}
+			if err == nil {
+				_, err = x.Create(ctx, NewChange{Parents: []scion.ID{tip.Target}, Change: newChange(), Meta: scion.Meta{Author: []byte("Ann <a@b.c>"), Message: []byte("x")},
+					Delta: []scion.Change{{Path: "new.bin", File: &scion.Info{ID: id, Size: uint64(2<<20 + i), Mode: scion.File}}}})
+			}
+			made <- err
+		})
+	}
+	if err := c.moveTo(ctx, bucket); err != nil {
+		t.Fatal(err)
+	}
+	g.Wait()
+	close(made)
+	for err := range made {
+		if err != nil && !errors.Is(err, errMoved) {
+			t.Error(err)
+		}
+	}
+	disk := filepath.Join(s.Cfg.ReposPath, packDir)
+	if err := os.RemoveAll(disk); err != nil {
+		t.Fatal(err)
+	}
+	healthy(p)
+
+	// A backup has everything on its disk. The restored instance may have lost the bucket.
+	if err := s.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `UPDATE gitness_scion_stores SET bucket_id = NULL WHERE id = $1`, c.store); err != nil {
+		t.Fatal(err)
+	}
+	healthy(p)
+	if _, err := s.Pool.Exec(ctx, `UPDATE gitness_scion_stores SET bucket_id = $2 WHERE id = $1`, c.store, bucket); err != nil {
+		t.Fatal(err)
+	}
+
+	// Back to the disk, which had nothing left.
+	if err := os.RemoveAll(disk); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.moveTo(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	healthy(p)
+
+	// A fork has its own packs.
+	fork := &core.Project{ID: 2, FullPath: "a/fork", ForkedFromID: &p.ID}
+	if err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error { return core.SetScion(ctx, tx, fork.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	from := s.Repo(p)
+	made2, err := s.Create(ctx, fork, nil, "main", &from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := s.Open(made2, ByUser(nil))
+	defer x.Close()
+	if ref, err := x.Ref(ctx, "main"); err != nil || ref.Target != tip.Target {
+		t.Fatalf("the fork has another changeset (%v)", err)
+	}
+	if _, err := s.Pool.Exec(ctx, `DELETE FROM gitness_scion_repositories WHERE project_id = $1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	healthy(made2)
+}
+
+// The names of git: what is expected, and the ones which can't be together.
+func TestNames(t *testing.T) {
+	ctx := context.Background()
+	s, p := store(t)
+	r := s.Repo(p)
+	sha := r.Ref(ctx, "refs/heads/main")
+	if err := r.UpdateRef(ctx, "refs/heads/a/b", sha, gitx.ZeroSHA); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"refs/heads/a", "refs/heads/a/b/c"} {
+		if err := r.UpdateRef(ctx, name, sha, ""); err == nil {
+			t.Errorf("%s was created", name)
+		}
+	}
+	if err := r.UpdateRef(ctx, "refs/heads/a-b", sha, ""); err != nil {
+		t.Error(err)
+	}
+	if err := r.UpdateRef(ctx, "refs/heads/a/b", sha, gitx.ZeroSHA); !errors.Is(err, gitx.ErrConflict) {
+		t.Errorf("a branch was created twice: %v", err)
+	}
+	if err := r.UpdateRefs(ctx, gitx.RefUpdate{Ref: "refs/x/1", New: sha}, gitx.RefUpdate{Ref: "refs/heads/a/b", New: sha, Old: strings.Repeat("1", 40)}); !errors.Is(err, gitx.ErrConflict) {
+		t.Errorf("a branch moved from elsewhere: %v", err)
+	}
+	if r.Ref(ctx, "refs/x/1") != "" {
+		t.Error("a part of the changes was made")
+	}
+	l, err := r.Native.Refs(ctx, "refs/heads/a/")
+	if err != nil || len(l) != 1 {
+		t.Error(l, err)
+	}
+	// Two at once: only one of the two is created.
+	for i := range 10 {
+		var g sync.WaitGroup
+		for _, name := range []string{"refs/heads/x%d", "refs/heads/x%d/y"} {
+			g.Go(func() { _ = r.UpdateRef(ctx, fmt.Sprintf(name, i), sha, "") })
+		}
+		g.Wait()
+		if l, _ := r.Native.Find(ctx, fmt.Sprintf("refs/heads/x%d", i), fmt.Sprintf("refs/heads/x%d/y", i)); len(l) != 1 {
+			t.Fatalf("%d were created", len(l))
+		}
+	}
+}

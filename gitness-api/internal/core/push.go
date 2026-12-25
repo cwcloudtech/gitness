@@ -255,23 +255,27 @@ func (a *App) CanUpdateRef(ctx context.Context, p *Project, u *User, level int, 
 // WriteRef moves a reference from the interface or the API, and tells everyone like a push.
 // The rights were checked before.
 func (a *App) WriteRef(ctx context.Context, p *Project, u *User, ref, old, sha string) error {
-	repo := a.Repo(p)
-	err := a.Writable(ctx, p.ID)
-	if err != nil {
+	c := RefChange{Old: old, New: sha, Ref: ref}
+	if err := a.MoveRef(ctx, p, u, c); err != nil {
 		return err
 	}
-	if p.Scion && strings.HasPrefix(ref, "refs/heads/") {
-		err = a.Scion.Move(ctx, p, u, RefChange{Old: old, New: sha, Ref: ref})
-	} else if strings.Trim(sha, "0") == "" {
-		err = repo.DeleteRef(ctx, ref)
-	} else {
-		err = repo.UpdateRef(ctx, ref, sha, old)
-	}
-	if err != nil {
-		return err
-	}
-	a.AfterPush(ctx, p, u, RefChange{Old: old, New: sha, Ref: ref})
+	a.AfterPush(ctx, p, u, c)
 	return nil
+}
+
+// MoveRef moves a reference, and tells nobody.
+func (a *App) MoveRef(ctx context.Context, p *Project, u *User, c RefChange) error {
+	if err := a.Writable(ctx, p.ID); err != nil {
+		return err
+	}
+	if p.Scion && c.IsBranch() {
+		return a.Scion.Move(ctx, p, u, c)
+	}
+	repo := a.Repo(p)
+	if c.Deleted() {
+		return repo.DeleteRef(ctx, c.Ref)
+	}
+	return repo.UpdateRef(ctx, c.Ref, c.New, c.Old)
 }
 
 // AfterPush does what follows a push: the default branch, the activity, the webhooks, the
@@ -461,16 +465,15 @@ func (a *App) PushPayload(ctx context.Context, p *Project, u *User, c RefChange,
 	for _, commit := range commits {
 		m := a.HookCommit(p, commit)
 		added, modified, removed := []string{}, []string{}, []string{}
-		out, _ := repo.Git(ctx, "diff-tree", "--root", "--no-commit-id", "--name-status", "--no-renames", "-r", commit.ID)
-		for _, line := range strings.Split(out, "\n") {
-			status, name, _ := strings.Cut(line, "\t")
-			switch status {
+		changes, _ := repo.Changed(ctx, "", commit.ID)
+		for _, x := range changes {
+			switch x.Status {
 			case "A":
-				added = append(added, name)
+				added = append(added, x.Path)
 			case "M", "T":
-				modified = append(modified, name)
+				modified = append(modified, x.Path)
 			case "D":
-				removed = append(removed, name)
+				removed = append(removed, x.Path)
 			}
 		}
 		m["added"], m["modified"], m["removed"] = added, modified, removed

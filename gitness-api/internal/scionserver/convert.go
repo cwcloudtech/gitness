@@ -3,17 +3,16 @@ package scionserver
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"maps"
+	"os"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"gitness-api/internal/core"
+	"gitness-api/internal/gitn"
 	"gitness-api/internal/gitx"
 	"gitness-api/internal/scion"
 )
@@ -58,6 +57,11 @@ func (s *Store) Convert(ctx context.Context, c *core.Conversion, p *core.Project
 	if ctx.Err() != nil {
 		return err // the lock was lost: another instance goes on
 	}
+	if c.Target == core.ScionRepository { // what it had written
+		if _, e := s.Pool.Exec(ctx, `DELETE FROM gitness_scion_stores WHERE project_id = $1`, p.ID); e != nil {
+			return errors.Join(err, e)
+		}
+	}
 	why := "An unexpected error stopped the conversion. Nothing has changed."
 	if c.Target == core.ScionStorage {
 		why = "The object storage doesn't answer as expected: check its settings, then try again. Nothing is lost."
@@ -84,60 +88,108 @@ func (s *Store) Undo(ctx context.Context, c *core.Conversion, why string) error 
 
 const converted = `UPDATE gitness_conversions SET status = 'success', finished_at = now() WHERE project_id = $1 AND status = 'running'`
 
-func (s *Store) toScion(ctx context.Context, project *core.Project, u *core.User) error {
-	copied := *project
-	copied.ScionSince, copied.ScionBucket = nil, nil // the ones of a try which died: it begins again
-	p := &copied
-	repo := s.Repo(p)
-	if !repo.Exists() {
-		if _, err := gitx.Init(ctx, repo.Dir, "main"); err != nil {
-			return err
-		}
-	}
-	out, err := repo.Git(ctx, "rev-list", "--count", "--branches")
+// keepGit is how long the git repository of a project stays on the disk once it's a scion one.
+const keepGit = 7 * 24 * time.Hour
+
+func (s *Store) toScion(ctx context.Context, p *core.Project, u *core.User) error {
+	repo, side := s.Repo(p), s.WikiRepo(p) // the ones of git: the project is a git one until the end
+	bucket, err := s.wanted(ctx, p)
 	if err != nil {
 		return err
 	}
-	total, _ := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
-	// What a try which died has left goes first.
+	total, branch := 0, "main"
+	if repo.Exists() {
+		branch = repo.DefaultBranch(ctx)
+		if !repo.IsEmpty(ctx) {
+			total = repo.Count(ctx, "--branches")
+		}
+	}
+	// The changesets which are there stay: of a try which died, or of a version where git had the files. They
+	// have the same commits.
 	if err := s.Tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE gitness_conversions SET total = $2 WHERE project_id = $1`, p.ID, total); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM gitness_scion_repositories WHERE project_id = $1`, p.ID); err != nil {
-			return err
-		}
-		return core.SetScion(ctx, tx, p.ID)
+		_, err := tx.Exec(ctx, `INSERT INTO gitness_scion_repositories (project_id) VALUES ($1) ON CONFLICT DO NOTHING`, p.ID)
+		return err
 	}); err != nil {
 		return err
 	}
-	if err := s.Create(ctx, p, u, repo.DefaultBranch(ctx)); err != nil {
+	main, wiki, err := s.newStores(ctx, p, bucket)
+	if err != nil {
 		return err
 	}
-	if err := s.follow(ctx, p, u); err != nil {
+	if err := errors.Join(s.loadGit(ctx, repo, main, "refs/"), s.loadGit(ctx, side, wiki, "refs/")); err != nil {
 		return err
 	}
-	if want, err := s.StorageOf(ctx, p.ID, p.TraversalIDs); err != nil {
+	made, err := s.begin(ctx, p, u, branch, main, wiki)
+	if err != nil {
 		return err
-	} else if want != nil && want.BucketID != nil {
-		if err := s.attach(ctx, p, *want.BucketID); err != nil {
-			slog.Error("a converted repository can't go to its object storage", "project", p.ID, "error", err)
-			return core.InputError("The object storage of the scion repositories doesn't answer: check its settings. Nothing has changed.")
+	}
+	if err := s.follow(ctx, made, u, repo); err != nil {
+		return err
+	}
+	if err := s.findWaiting(ctx, made, repo); err != nil {
+		return err
+	}
+	return s.Tx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, converted, p.ID); err != nil {
+			return err
+		}
+		return s.Enqueue(ctx, tx, dropJob, core.Task{Project: p.ID}, core.Options{Delay: keepGit})
+	})
+}
+
+// findWaiting finds again the changes which are on no branch: git kept their commits. A fork knows the ones of
+// its source too, and doesn't have them.
+func (s *Store) findWaiting(ctx context.Context, p *core.Project, git gitx.Repo) error {
+	kept, err := git.RefMap(ctx, "refs/keep-around/")
+	if err != nil {
+		return err
+	}
+	shas, err := core.Col[string](ctx, s.Pool, `SELECT git_sha FROM gitness_scion_changesets x WHERE project_id = $1
+		AND EXISTS (SELECT 1 FROM gitness_scion_contents c WHERE c.store_id = $2 AND c.sha = decode(x.git_sha, 'hex'))`, p.ID, *p.ScionStore)
+	if err != nil {
+		return err
+	}
+	history := gitn.Repo{DB: s.contents(*p.ScionStore)}
+	not, err := history.Tips(ctx, "refs/heads/", "refs/tags/")
+	if err != nil {
+		return err
+	}
+	if shas, err = history.Order(ctx, shas, not); err != nil {
+		return err
+	}
+	commits, err := history.Commits(ctx, shas)
+	if err != nil {
+		return err
+	}
+	under := map[string]bool{}
+	for _, c := range commits {
+		for _, p := range c.Parents {
+			under[p] = true
 		}
 	}
-	_, err = s.Pool.Exec(ctx, converted, p.ID)
+	shas = slices.DeleteFunc(shas, func(sha string) bool { return under[sha] || kept[sha] == "" })
+	_, err = s.Pool.Exec(ctx, `INSERT INTO gitness_scion_waiting (project_id, sha) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, p.ID, shas)
 	return err
 }
 
 // follow checks that each branch is the one of git: a push may have ended after the lock.
-func (s *Store) follow(ctx context.Context, p *core.Project, u *core.User) error {
+func (s *Store) follow(ctx context.Context, p *core.Project, u *core.User, git gitx.Repo) error {
 	r := s.Open(p, ByUser(u))
 	defer r.Close()
 	type row struct{ Name, GitSha string }
 	for range 5 {
-		branches, err := r.git.RefMap(ctx, "refs/heads/")
+		if !git.Exists() {
+			return nil
+		}
+		branches, err := git.RefMap(ctx, "refs/heads/")
 		if err != nil {
 			return err
+		}
+		if len(branches) == 0 { // it only has its first changeset
+			return nil
 		}
 		maps.DeleteFunc(branches, func(name, _ string) bool { return !scion.ValidRef(name) })
 		rows, err := core.Rows[row](ctx, s.Pool, `SELECT f.name, c.git_sha FROM gitness_scion_refs f JOIN gitness_scion_changesets c ON c.project_id = f.project_id AND c.id = f.target WHERE f.project_id = $1`, p.ID)
@@ -158,6 +210,11 @@ func (s *Store) follow(ctx context.Context, p *core.Project, u *core.User) error
 		for name, sha := range moved {
 			target := scion.ID{}
 			if sha != "" {
+				if git.Native == nil {
+					if err := r.git.FetchFrom(ctx, git, sha); err != nil {
+						return err
+					}
+				}
 				set, err := r.Adopt(ctx, sha)
 				if err != nil {
 					return err
@@ -172,56 +229,52 @@ func (s *Store) follow(ctx context.Context, p *core.Project, u *core.User) error
 	return core.InputError("The branches go on changing: try again.")
 }
 
-// toGit forgets the changesets: their commits are already in the git repository. The changes
-// which are on no branch get theirs, so that nothing is lost.
-func (s *Store) toGit(ctx context.Context, p *core.Project) (err error) {
-	if p.ScionBucket != nil { // git needs the disk
-		if err := s.detach(ctx, p); err != nil {
-			return err
-		}
-		if p, err = s.ProjectByID(ctx, p.ID); err != nil || p == nil {
+// toGit writes a git repository with the same commits, and forgets the changesets. The changes which are on
+// no branch get theirs, so that nothing is lost.
+func (s *Store) toGit(ctx context.Context, p *core.Project) error {
+	if !p.Scion {
+		return errType
+	}
+	dirs := []string{s.GitDir(p, ".git"), s.GitDir(p, ".wiki.git")}
+	for _, dir := range dirs { // the one from before the project was a scion one, or of a try which died
+		if err := os.RemoveAll(dir); err != nil {
 			return err
 		}
 	}
-	repo := s.Repo(p)
-	var made []string
-	defer func() {
-		if err != nil {
-			for _, ref := range made {
-				err = errors.Join(err, repo.DeleteRef(context.WithoutCancel(ctx), ref))
-			}
-		}
-	}()
 	return s.Tx(ctx, func(tx pgx.Tx) error {
 		// Nobody adds a changeset nor moves a branch from here on.
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM gitness_scion_repositories WHERE project_id = $1 FOR UPDATE`, p.ID); err != nil {
 			return err
 		}
-		for {
-			waiting, err := s.Changes(ctx, p)
-			if err != nil {
+		repo := s.Repo(p)
+		git, err := repo.Export(ctx, dirs[0], "refs/")
+		if err != nil {
+			return err
+		}
+		if wiki := s.WikiRepo(p); wiki.Exists() {
+			if _, err := wiki.Export(ctx, dirs[1], "refs/"); err != nil {
 				return err
 			}
-			if len(waiting) == 0 {
-				break
+		}
+		waiting, err := s.Changes(ctx, p)
+		if err != nil {
+			return err
+		}
+		for _, w := range waiting {
+			if err := git.FetchFrom(ctx, repo, w.Head.SHA); err != nil {
+				return err
 			}
-			for _, w := range waiting {
-				ref := "refs/heads/" + ReviewBranch(w.ID)
-				if slices.Contains(made, ref) {
-					return fmt.Errorf("the change %s has no branch after its creation", w.ID)
-				}
-				if repo.Ref(ctx, ref) == "" {
-					made = append(made, ref)
-				}
-				if err := repo.UpdateRef(ctx, ref, w.Head.SHA, ""); err != nil {
-					return err
-				}
+			if err := git.UpdateRef(ctx, "refs/heads/"+ReviewBranch(w.ID), w.Head.SHA, ""); err != nil {
+				return err
 			}
+		}
+		if err := s.Forget(ctx, p); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM gitness_scion_repositories WHERE project_id = $1`, p.ID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, converted, p.ID)
+		_, err = tx.Exec(ctx, converted, p.ID)
 		return err
 	})
 }

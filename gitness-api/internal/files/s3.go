@@ -142,6 +142,21 @@ func (b *bucket) walk(ctx context.Context, dir string, f func(key string) error)
 	return ctx.Err()
 }
 
+func (b *bucket) Range(ctx context.Context, key string, at, length int64) ([]byte, error) {
+	var opts minio.GetObjectOptions
+	if err := opts.SetRange(at, at+length-1); err != nil {
+		return nil, err
+	}
+	body, _, _, err := b.c.GetObject(ctx, b.name, b.key(key), opts)
+	if err != nil {
+		return nil, known(err)
+	}
+	defer body.Close()
+	out := make([]byte, length)
+	_, err = io.ReadFull(body, out)
+	return out, err
+}
+
 func (b *bucket) Open(ctx context.Context, key string) (File, error) {
 	o := &object{ctx: ctx, b: b, key: b.key(key)}
 	body, info, _, err := b.c.GetObject(ctx, b.name, o.key, minio.GetObjectOptions{})

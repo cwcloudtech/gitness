@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,8 +35,6 @@ type Repo struct {
 	Dir string
 	// HooksDir is given to the git commands which receive objects from a client.
 	HooksDir string
-	// Shared is set when the directory is a copy.
-	Shared Shared
 	// Native is set when there is no directory: the repository is in a database.
 	Native gitn.Database
 }
@@ -68,15 +65,8 @@ func Env(extra ...string) []string {
 // Exists reports a repository which was created on disk.
 func (r Repo) Exists() bool {
 	if r.Native != nil {
-		refs, err := r.Native.Refs(context.Background())
+		refs, err := r.Native.Find(context.Background(), "HEAD")
 		return err == nil && refs["HEAD"] != ""
-	}
-	if r.Shared != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		if err := r.Shared.Ready(ctx); err != nil {
-			slog.Error("the copy of a repository can't be brought up to date", "dir", r.Dir, "error", err)
-		}
 	}
 	_, err := os.Stat(filepath.Join(r.Dir, "HEAD"))
 	return err == nil
@@ -90,9 +80,6 @@ func (r Repo) Command(ctx context.Context, env []string, args ...string) *exec.C
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--git-dir", r.Dir}, args...)...)
 	cmd.Env = Env(env...)
 	cmd.WaitDelay = 5 * time.Second
-	if r.Shared != nil && cmd.Err == nil {
-		cmd.Err = r.Shared.Ready(ctx) // git doesn't start with an old copy
-	}
 	return cmd
 }
 
@@ -193,9 +180,6 @@ func (r Repo) SetDefaultBranch(ctx context.Context, name string) error {
 	if r.Native != nil {
 		return r.Native.Move(ctx, []gitn.Update{{Ref: "HEAD", New: "ref: refs/heads/" + name}})
 	}
-	if r.Shared != nil {
-		return r.Shared.Change(ctx, []RefUpdate{{Ref: "HEAD", New: "ref: refs/heads/" + name}}, func(c Repo) error { return c.SetDefaultBranch(ctx, name) })
-	}
 	_, err := r.Git(ctx, "symbolic-ref", "HEAD", "refs/heads/"+name)
 	return err
 }
@@ -226,9 +210,6 @@ func (r Repo) UpdateRef(ctx context.Context, ref, sha, old string) error {
 	if r.Native != nil {
 		return nativeError(r.Native.Move(ctx, []gitn.Update{update(RefUpdate{ref, sha, old}, old != "")}))
 	}
-	if r.Shared != nil {
-		return r.Shared.Change(ctx, []RefUpdate{{Ref: ref, New: sha}}, func(c Repo) error { return c.UpdateRef(ctx, ref, sha, old) })
-	}
 	args := []string{"update-ref", ref, sha}
 	if old != "" {
 		args = append(args, old)
@@ -241,9 +222,6 @@ func (r Repo) UpdateRef(ctx context.Context, ref, sha, old string) error {
 func (r Repo) DeleteRef(ctx context.Context, ref string) error {
 	if r.Native != nil {
 		return nativeError(r.Native.Move(ctx, []gitn.Update{{Ref: ref}}))
-	}
-	if r.Shared != nil {
-		return r.Shared.Change(ctx, []RefUpdate{{Ref: ref}}, func(c Repo) error { return c.DeleteRef(ctx, ref) })
 	}
 	_, err := r.Git(ctx, "update-ref", "-d", ref)
 	return err

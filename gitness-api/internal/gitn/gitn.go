@@ -59,7 +59,7 @@ type Update struct {
 	Check         bool
 }
 
-// Database is where a repository is.
+// Database is where a repository is. It always has EmptyTree.
 type Database interface {
 	// Read gives the objects which exist, in any order.
 	Read(ctx context.Context, shas []string) (map[string]Object, error)
@@ -71,8 +71,16 @@ type Database interface {
 	Below(ctx context.Context, shas []string, known func(sha string) bool) ([]Object, error)
 	// Prefix finds the objects whose id begins with these digits.
 	Prefix(ctx context.Context, digits string) ([]string, error)
-	// Refs are all the references by their whole name, and HEAD as "ref: refs/heads/main".
-	Refs(ctx context.Context) (map[string]string, error)
+	// All gives the kind and the size of every object.
+	All(ctx context.Context, each func(sha string, s Size) error) error
+	// Stream gives objects as they are kept, for a pack, in the order which is the fastest to read.
+	Stream(ctx context.Context, shas []string, each func(Raw) error) error
+	// Ingest adds the objects of a pack, and tells how many there are. The file isn't kept.
+	Ingest(ctx context.Context, file string) (int, error)
+	// Refs are the references whose whole name begins with a prefix, and HEAD as "ref: refs/heads/main".
+	Refs(ctx context.Context, prefix string) (map[string]string, error)
+	// Find gives the references of these names which exist.
+	Find(ctx context.Context, names ...string) (map[string]string, error)
 	// Move changes references, all or none. ErrConflict when one isn't where it was expected.
 	Move(ctx context.Context, list []Update) error
 	// Graph is the memory of the history, kept between the calls.
@@ -96,6 +104,7 @@ type node struct {
 type Graph struct {
 	mu    sync.RWMutex
 	nodes map[string]*node
+	whole *whole
 }
 
 // NewGraph is an empty memory.
@@ -114,7 +123,11 @@ func (g *Graph) Known(sha string) bool { return g.get(sha) != nil }
 func (g *Graph) Len() int {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
-	return len(g.nodes)
+	n := len(g.nodes)
+	if g.whole != nil {
+		n += len(g.whole.objects) / 10
+	}
+	return n
 }
 
 // Repo reads a repository, for the time of a call.
@@ -348,15 +361,38 @@ func isHex(s string) bool {
 	return !strings.ContainsFunc(s, func(c rune) bool { return (c < '0' || c > '9') && (c < 'a' || c > 'f') })
 }
 
-// target follows HEAD.
-func target(refs map[string]string, name string) string {
-	if name == "@" {
-		name = "HEAD"
+// Head is the whole name of the default branch, and its commit when it has one.
+func (r Repo) Head(ctx context.Context) (name, sha string, err error) {
+	l, err := r.DB.Find(ctx, "HEAD")
+	if err != nil {
+		return "", "", err
 	}
-	if to, ok := strings.CutPrefix(refs[name], "ref: "); ok {
-		return refs[to]
+	name = strings.TrimPrefix(l["HEAD"], "ref: ")
+	if isSHA(name) || name == "" {
+		return name, name, nil
 	}
-	return refs[name]
+	l, err = r.DB.Find(ctx, name)
+	return name, l[name], err
+}
+
+// named finds the object of a reference, by its short or its whole name.
+func (r Repo) named(ctx context.Context, name string) (string, error) {
+	if name == "HEAD" || name == "@" {
+		_, sha, err := r.Head(ctx)
+		return sha, err
+	}
+	var names []string
+	if strings.HasPrefix(name, "refs/") {
+		names = append(names, name)
+	}
+	names = append(names, "refs/"+name, "refs/tags/"+name, "refs/heads/"+name, "refs/remotes/"+name)
+	l, err := r.DB.Find(ctx, names...)
+	for _, n := range names {
+		if l[n] != "" {
+			return l[n], err
+		}
+	}
+	return "", err
 }
 
 // Parse gives the object of a revision, as "git rev-parse --verify" does.
@@ -369,17 +405,9 @@ func (r Repo) Parse(ctx context.Context, rev string) (string, error) {
 	if isSHA(base) {
 		sha = base
 	} else {
-		refs, err := r.DB.Refs(ctx)
-		if err != nil {
+		var err error
+		if sha, err = r.named(ctx, base); err != nil {
 			return "", err
-		}
-		for _, prefix := range []string{"", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/"} {
-			if prefix == "" && base != "HEAD" && base != "@" && !strings.HasPrefix(base, "refs/") {
-				continue
-			}
-			if sha = target(refs, prefix+base); sha != "" {
-				break
-			}
 		}
 		if sha == "" && len(base) >= 4 && len(base) < 40 && isHex(base) {
 			l, err := r.DB.Prefix(ctx, base)

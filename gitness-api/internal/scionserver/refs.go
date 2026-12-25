@@ -2,7 +2,6 @@ package scionserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -14,6 +13,7 @@ import (
 
 	"gitness-api/internal/core"
 	"gitness-api/internal/db"
+	"gitness-api/internal/gitn"
 	"gitness-api/internal/gitx"
 	"gitness-api/internal/scion"
 )
@@ -51,13 +51,15 @@ func signed(v uint64) int64 { return int64(min(v, 1<<62)) } // #nosec G115 -- bo
 
 func noRef(name string) error { return scion.Errorf(scion.NotFound, "ref %q not found", name) }
 
+var errBranch = scion.Invalid("invalid_ref_name", "a branch of scion has lowercase letters, digits, '.', '_', '-' and '/' only, and starts with a letter or a digit")
+
 // move changes a branch. The moves of a same branch wait for each other, the ones of the others
 // don't: only a conversion of the repository waits for all of them. f gives the new target from the current
 // state (nil when the branch doesn't exist): the zero id deletes it, the same one changes nothing.
 func (r *Repo) move(ctx context.Context, name string, f func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error)) (version uint64, change core.RefChange, err error) {
 	change = core.RefChange{Old: gitx.ZeroSHA, New: gitx.ZeroSHA, Ref: "refs/heads/" + name}
 	if !scion.ValidRef(name) {
-		return 0, change, scion.Invalid("invalid_ref_name", "a branch of scion has lowercase letters, digits, '.', '_', '-' and '/' only, and starts with a letter or a digit")
+		return 0, change, errBranch
 	}
 	// The database has few connections: only the first of the line takes one.
 	leave, err := r.s.lines.enter(ctx, fmt.Sprintf("%d:%s", r.p.ID, name))
@@ -66,129 +68,117 @@ func (r *Repo) move(ctx context.Context, name string, f func(ctx context.Context
 	}
 	defer leave()
 	for try := 1; ; try++ {
-		if version, change, err = r.moveOnce(ctx, name, f); try == 5 || !db.Deadlock(err) {
+		err = r.within(ctx, func(tx pgx.Tx, in *contents) error {
+			var err error
+			version, change, err = r.moveIn(ctx, tx, in, name, f)
+			return err
+		})
+		if try == 5 || !db.Deadlock(err) {
 			return version, change, err
 		}
 		// Two branches were adding the same objects. What this try has added isn't there.
 		r.objects, r.sets, r.pending = map[scion.ID]object{}, map[scion.ID]*Set{}, nil
+		r.out, r.size, r.born, r.waiting, r.old = nil, 0, nil, nil, nil
 	}
 }
 
-func (r *Repo) moveOnce(ctx context.Context, name string, f func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error)) (version uint64, change core.RefChange, err error) {
-	change = core.RefChange{Old: gitx.ZeroSHA, New: gitx.ZeroSHA, Ref: "refs/heads/" + name}
-	written := false
+// within runs in a transaction, and shares what it has read once it has succeeded.
+func (r *Repo) within(ctx context.Context, f func(tx pgx.Tx, in *contents) error) error {
+	c, err := r.contents()
+	if err != nil {
+		return err
+	}
 	outer, git := r.q, r.git
-	var done func(bool)
 	defer func() {
 		r.q, r.git, r.tx = outer, git, false
-		if done != nil {
-			done(err == nil)
-		}
 		if err == nil {
 			r.share(r.fresh...)
 		}
 		r.fresh = nil
 	}()
 	err = r.s.Tx(ctx, func(tx pgx.Tx) error {
-		r.q, r.tx = tx, true
-		m := r.shared()
-		if m != nil {
-			m = m.within(tx)
-			r.git.Shared = m
-		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprintf("scion:%d:%s", r.p.ID, name)); err != nil {
-			return err
-		}
-		var since time.Time
-		if err := tx.QueryRow(ctx, `SELECT created_at FROM gitness_scion_repositories WHERE project_id = $1 FOR KEY SHARE`, r.p.ID).Scan(&since); err != nil {
-			return err
-		}
-		if r.p.ScionSince != nil && !since.Equal(*r.p.ScionSince) {
-			return scion.Errorf(scion.Unavailable, "the repository was converted meanwhile: try again")
-		}
-		cur, err := r.Ref(ctx, name)
-		if err != nil {
-			return err
-		}
-		var old []byte
-		if cur != nil {
-			version = cur.Version
-			s, err := r.Set(ctx, cur.Target)
-			if err != nil {
-				return err
-			}
-			change.Old, old = s.SHA, cur.Target[:]
-		}
-		target, landed, err := f(ctx, cur)
-		if err != nil {
-			return err
-		}
-		if cur != nil && cur.Target == target || cur == nil && target.IsZero() {
-			change.New = change.Old
-			if m == nil {
-				return nil
-			}
-			parcels, err := r.parcels(ctx)
-			if err == nil && len(parcels) > 0 {
-				done, err = m.stage(ctx, tx, parcels, nil, nil)
-			}
-			return err
-		}
-		if cur == nil {
-			// A branch which comes back goes on from its last version.
-			if err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) FROM gitness_scion_ref_log WHERE project_id = $1 AND name = $2`, r.p.ID, name).Scan(&version); err != nil {
-				return err
-			}
-		}
-		version++
-		batch := &pgx.Batch{}
-		var now []byte
-		if target.IsZero() {
-			batch.Queue(`DELETE FROM gitness_scion_refs WHERE project_id = $1 AND name = $2`, r.p.ID, name)
-		} else {
-			s, err := r.Set(ctx, target)
-			if err != nil {
-				return err
-			}
-			change.New, now = s.SHA, target[:]
-			batch.Queue(`INSERT INTO gitness_scion_refs (project_id, name, target, version) VALUES ($1, $2, $3, $4)
-				ON CONFLICT (project_id, name) DO UPDATE SET target = excluded.target, version = excluded.version, updated_at = now()`, r.p.ID, name, now, signed(version))
-		}
-		batch.Queue(`INSERT INTO gitness_scion_ref_log (project_id, name, version, old_target, new_target, principal, user_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			r.p.ID, name, signed(version), old, now, r.by.Name, r.by.userID())
-		for i := range landed {
-			l := &landed[i]
-			batch.Queue(`INSERT INTO gitness_scion_landed (project_id, ref, change_id, source, result, version) VALUES ($1, $2, $3, $4, $5, $6)`,
-				r.p.ID, name, l.Change[:], l.Source[:], l.Result[:], signed(version))
-		}
-		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
-			return err
-		}
-		if m != nil {
-			parcels, err := r.parcels(ctx)
-			if err != nil {
-				return err
-			}
-			done, err = m.stage(ctx, tx, parcels, []gitx.RefUpdate{{Ref: change.Ref, New: change.New}}, func(copied gitx.Repo) error {
-				return setGitRef(ctx, copied, change.Ref, change.New)
-			})
-			return err
-		}
-		// Last, since a transaction can't undo it.
-		written = true
-		return setGitRef(ctx, r.git, change.Ref, change.New)
+		in := c.within(tx)
+		r.q, r.tx, r.git.Native = tx, true, in
+		return f(tx, in)
 	})
-	if err != nil && written {
-		err = errors.Join(err, setGitRef(context.WithoutCancel(ctx), r.git, change.Ref, change.Old))
-	}
-	return version, change, err
+	return err
 }
 
-func setGitRef(ctx context.Context, git gitx.Repo, ref, sha string) error {
-	if sha == gitx.ZeroSHA {
-		return git.DeleteRef(ctx, ref)
+func (r *Repo) moveIn(ctx context.Context, tx pgx.Tx, in *contents, name string, f func(ctx context.Context, cur *Ref) (scion.ID, []Landed, error)) (version uint64, change core.RefChange, err error) {
+	change = core.RefChange{Old: gitx.ZeroSHA, New: gitx.ZeroSHA, Ref: "refs/heads/" + name}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprintf("scion:%d:%s", r.p.ID, name)); err != nil {
+		return version, change, err
 	}
-	return git.MoveBranch(ctx, strings.TrimPrefix(ref, "refs/heads/"), sha)
+	var since time.Time
+	if err := tx.QueryRow(ctx, `SELECT created_at FROM gitness_scion_repositories WHERE project_id = $1 FOR KEY SHARE`, r.p.ID).Scan(&since); err != nil {
+		return version, change, err
+	}
+	if r.p.ScionSince != nil && !since.Equal(*r.p.ScionSince) {
+		return version, change, scion.Errorf(scion.Unavailable, "the repository was converted meanwhile: try again")
+	}
+	cur, err := r.Ref(ctx, name)
+	if err != nil {
+		return version, change, err
+	}
+	var old []byte
+	if cur != nil {
+		version = cur.Version
+		s, err := r.Set(ctx, cur.Target)
+		if err != nil {
+			return version, change, err
+		}
+		change.Old, old = s.SHA, cur.Target[:]
+	}
+	target, landed, err := f(ctx, cur)
+	if err != nil {
+		return version, change, err
+	}
+	if cur != nil && cur.Target == target || cur == nil && target.IsZero() {
+		change.New = change.Old
+		return version, change, nil
+	}
+	if cur == nil {
+		// A branch which comes back goes on from its last version.
+		if err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) FROM gitness_scion_ref_log WHERE project_id = $1 AND name = $2`, r.p.ID, name).Scan(&version); err != nil {
+			return version, change, err
+		}
+	}
+	version++
+	batch := &pgx.Batch{}
+	var now []byte
+	if target.IsZero() {
+		batch.Queue(`DELETE FROM gitness_scion_refs WHERE project_id = $1 AND name = $2`, r.p.ID, name)
+	} else {
+		s, err := r.Set(ctx, target)
+		if err != nil {
+			return version, change, err
+		}
+		change.New, now = s.SHA, target[:]
+		batch.Queue(`INSERT INTO gitness_scion_refs (project_id, name, target, version) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (project_id, name) DO UPDATE SET target = excluded.target, version = excluded.version, updated_at = now()`, r.p.ID, name, now, signed(version))
+	}
+	batch.Queue(`INSERT INTO gitness_scion_ref_log (project_id, name, version, old_target, new_target, principal, user_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		r.p.ID, name, signed(version), old, now, r.by.Name, r.by.userID())
+	for i := range landed {
+		l := &landed[i]
+		batch.Queue(`INSERT INTO gitness_scion_landed (project_id, ref, change_id, source, result, version) VALUES ($1, $2, $3, $4, $5, $6)`,
+			r.p.ID, name, l.Change[:], l.Source[:], l.Result[:], signed(version))
+	}
+	if len(landed) > 0 { // their changes don't wait anymore
+		var sources [][]byte
+		for i := range landed {
+			sources = append(sources, landed[i].Source[:])
+		}
+		batch.Queue(`DELETE FROM gitness_scion_waiting w USING gitness_scion_changesets c WHERE w.project_id = $1 AND c.project_id = $1 AND c.id = ANY($2) AND w.sha = c.git_sha`, r.p.ID, sources)
+	}
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return version, change, err
+	}
+	to := change.New
+	if target.IsZero() {
+		to = ""
+	}
+	return version, change, in.Move(ctx, []gitn.Update{{Ref: change.Ref, New: to}})
 }
 
 // CreateRef adds a branch.

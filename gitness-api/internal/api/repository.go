@@ -526,7 +526,7 @@ func (s *API) RepositoryRoutes() {
 		if err != nil {
 			return gitErr(err, "File")
 		}
-		last, _ := repo.Git(ctx, "log", "-1", "--format=%H", b.CommitID, "--", name)
+		last, _ := repo.LastChange(ctx, b.CommitID, name)
 		h := c.W.Header()
 		h.Set("X-Gitlab-Blob-Id", b.ID)
 		h.Set("X-Gitlab-Commit-Id", b.CommitID)

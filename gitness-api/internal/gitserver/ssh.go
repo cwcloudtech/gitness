@@ -231,6 +231,17 @@ func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, c
 	if write && x.User == nil {
 		return say("ERROR: this key has no owner anymore")
 	}
+	if t.repo.Native != nil {
+		n := s.native(t, x.User, protocolOf(env), ch, ch, false)
+		err := n.advertise(ctx, service)
+		if err == nil {
+			err = n.run(ctx, service)
+		}
+		if s.report(ctx, err, service, m[2]); err != nil {
+			return 1
+		}
+		return 0
+	}
 	if write {
 		extra, end := s.begin(t, x.User)
 		defer end()
@@ -253,6 +264,15 @@ func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, c
 		return max(cmd.ProcessState.ExitCode(), 1)
 	}
 	return 0
+}
+
+func protocolOf(env []string) string {
+	for _, x := range env {
+		if v, ok := strings.CutPrefix(x, "GIT_PROTOCOL="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 // openDeployKey gives a deploy key access to its projects. It pushes as its creator.

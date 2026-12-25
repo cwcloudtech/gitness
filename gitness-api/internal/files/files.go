@@ -36,6 +36,8 @@ type File interface {
 // Store has files, by their key: a path with slashes. A missing file is fs.ErrNotExist.
 type Store interface {
 	Open(ctx context.Context, key string) (File, error)
+	// Range reads a part of a file, with one request.
+	Range(ctx context.Context, key string, at, length int64) ([]byte, error)
 	// Put takes the file of the disk whose path is src, and which may be gone after that.
 	Put(ctx context.Context, key, src string) error
 	// Remove deletes a file. A missing one isn't an error.
@@ -185,6 +187,9 @@ func (d disk) path(key string) string {
 	return filepath.Join(d.root, filepath.Clean("/"+filepath.FromSlash(key)))
 }
 
+// Directory is a storage in a directory of the disk.
+func Directory(root string) Store { return disk{root} }
+
 type diskFile struct {
 	*os.File
 	info fs.FileInfo
@@ -206,6 +211,17 @@ func (d disk) Open(_ context.Context, key string) (File, error) {
 		return nil, errors.Join(err, f.Close())
 	}
 	return diskFile{f, info}, nil
+}
+
+func (d disk) Range(_ context.Context, key string, at, length int64) ([]byte, error) {
+	f, err := os.Open(d.path(key))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b := make([]byte, length)
+	_, err = io.ReadFull(io.NewSectionReader(f, at, length), b)
+	return b, err
 }
 
 func (d disk) Put(_ context.Context, key, src string) error {
@@ -250,6 +266,11 @@ func (absent) tell() {
 }
 
 func (a absent) Open(context.Context, string) (File, error) {
+	a.tell()
+	return nil, fs.ErrNotExist
+}
+
+func (a absent) Range(context.Context, string, int64, int64) ([]byte, error) {
 	a.tell()
 	return nil, fs.ErrNotExist
 }

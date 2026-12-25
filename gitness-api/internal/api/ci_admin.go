@@ -1736,8 +1736,8 @@ func (s *API) setStatus(c *C, p *Project) error {
 				return httpx.NotFound("Pipeline for pipeline_id, sha and ref")
 			}
 			if ref == "" {
-				out, err := repo.Git(ctx, "for-each-ref", "--contains", sha, "--format=%(refname:short)", "--count=1", "refs/heads/")
-				if ref = strings.TrimSpace(out); err != nil || ref == "" {
+				var err error
+				if ref, err = repo.BranchOf(ctx, sha); err != nil || ref == "" {
 					return httpx.NotFound("References for commit")
 				}
 			}

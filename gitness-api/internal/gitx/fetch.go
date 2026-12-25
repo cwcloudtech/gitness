@@ -35,6 +35,9 @@ func (m Remote) env() []string {
 // Fetch copies refs of another repository under the ones given (from, to), and removes there the ones which are gone.
 // Nothing else changes.
 func (r Repo) Fetch(ctx context.Context, m Remote, refs ...[2]string) error {
+	if r.Native != nil {
+		return r.fetchBeside(ctx, m, refs)
+	}
 	args := append([]string{}, fetchArgs(m)...)
 	args = slices.Insert(args, slices.Index(args, "fetch")+1, "--prune")
 	for _, ref := range refs {
@@ -79,9 +82,6 @@ func (r Repo) UpdateRefs(ctx context.Context, list ...RefUpdate) error {
 		}
 		return nativeError(r.Native.Move(ctx, moves))
 	}
-	if r.Shared != nil && len(list) > 0 {
-		return r.Shared.Change(ctx, list, func(c Repo) error { return c.UpdateRefs(ctx, list...) })
-	}
 	var in bytes.Buffer
 	for _, u := range list {
 		old := u.Old
@@ -99,6 +99,9 @@ func (r Repo) UpdateRefs(ctx context.Context, list ...RefUpdate) error {
 
 // Authors are the names and the addresses of the commits of all the branches, the most active first.
 func (r Repo) Authors(ctx context.Context) ([]Signature, error) {
+	if r.Native != nil {
+		return r.native().authors(ctx)
+	}
 	out, err := r.Git(ctx, "shortlog", "-s", "-n", "-e", "--branches")
 	if err != nil {
 		return nil, err
@@ -116,6 +119,16 @@ func (r Repo) Authors(ctx context.Context) ([]Signature, error) {
 
 // SmallBlobs are the ids of the blobs of all the history whose size is between two limits.
 func (r Repo) SmallBlobs(ctx context.Context, from, to int) ([]string, error) {
+	if r.Native != nil {
+		ids := []string{}
+		err := r.Native.All(ctx, func(sha string, s gitn.Size) error {
+			if s.Kind == gitn.Blob && s.Size >= int64(from) && s.Size <= int64(to) {
+				ids = append(ids, sha)
+			}
+			return nil
+		})
+		return ids, err
+	}
 	cmd := r.Command(ctx, nil, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype) %(objectsize) %(objectname)")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -142,6 +155,19 @@ func (r Repo) SmallBlobs(ctx context.Context, from, to int) ([]string, error) {
 
 // FetchCommits takes commits which no ref has anymore, when the server still gives them.
 func (r Repo) FetchCommits(ctx context.Context, m Remote, shas ...string) error {
+	if r.Native != nil {
+		return r.beside(ctx, nil, func(git Repo) error {
+			if err := git.FetchCommits(ctx, m, shas...); err != nil {
+				return err
+			}
+			for _, sha := range shas {
+				if err := r.FetchFrom(ctx, git, sha); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
 	args := append(fetchArgs(m), shas...)
 	_, err := r.run(ctx, nil, m.env(), args...)
 	return err

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -184,29 +185,28 @@ func newWorld(t *testing.T, seed int64, steps int) *world {
 func load(t *testing.T, git Repo, m *gitntest.Memory) {
 	t.Helper()
 	ctx := context.Background()
-	all, err := git.AllObjects(ctx)
+	raw, err := git.run(ctx, nil, nil, "cat-file", "--batch-all-objects", "--batch")
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, err := git.Objects(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer o.Close()
-	for _, sha := range all {
-		kind, data, err := o.Read(sha)
-		if err != nil {
+	for len(raw) > 0 {
+		head, rest, _ := bytes.Cut(raw, []byte("\n"))
+		var o gitn.Object
+		size := 0
+		if _, err := fmt.Sscan(string(head), &o.SHA, &o.Kind, &size); err != nil {
 			t.Fatal(err)
 		}
-		m.Objects[sha] = gitn.Object{SHA: sha, Kind: kind, Data: data}
+		o.Data, raw = rest[:size:size], rest[size+1:]
+		m.Objects[o.SHA] = o
 	}
-	refs, err := git.State(ctx)
+	refs, err := git.RefMap(ctx, "refs/")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, sha := range refs {
-		m.Names[name] = *sha
+		m.Names["refs/"+name] = sha
 	}
+	m.Names["HEAD"] = "ref: refs/heads/" + git.DefaultBranch(ctx)
 }
 
 func same(t *testing.T, what string, git, native any) bool {
@@ -517,7 +517,17 @@ func TestNativeWrites(t *testing.T) {
 		if i%3 == 0 {
 			both("cherry-pick "+c, func(r Repo) (string, error) { s, err := r.CherryPick(ctx, c, head, "", by); return s, plain(err) })
 			both("revert "+c, func(r Repo) (string, error) { s, err := r.Revert(ctx, c, head, by); return s, plain(err) })
-			both("rebase "+c, func(r Repo) (string, error) { s, err := r.Rebase(ctx, c, head, by); return s, plain(err) })
+			both("rebase "+c, func(r Repo) (string, error) { // the commits in between have the time of their creation
+				s, err := r.Rebase(ctx, c, head, by)
+				if err != nil {
+					return "", plain(err)
+				}
+				t, err := r.rootOf(ctx, s)
+				if err != nil {
+					return "", err
+				}
+				return r.commitTree(ctx, t, "rebased", by, by, head)
+			})
 		}
 	}
 	for _, r := range []Repo{w.git, w.native} {
@@ -590,4 +600,192 @@ func TestNativeArchives(t *testing.T) {
 	for _, format := range []string{"zip", "tar"} {
 		same(t, format, list(format)(w.git), list(format)(w.native))
 	}
+}
+
+// The packs: what git writes is read here, and what is written here is read by git.
+func TestNativePacks(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, 11, 60)
+	all := slices.Sorted(maps.Keys(w.memory.Objects))
+	check := func(pack []byte, want int, outside func(string) (gitn.Object, error)) []gitn.Packed {
+		t.Helper()
+		l, err := gitn.ReadPack(ctx, bytes.NewReader(pack), int64(len(pack)), outside)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(l) != want {
+			t.Fatalf("%d objects, not %d", len(l), want)
+		}
+		for _, p := range l {
+			o := w.memory.Objects[p.SHA]
+			if o.Kind != p.Kind || int64(len(o.Data)) != p.Size || p.Kind == gitn.Commit && !bytes.Equal(o.Data, p.Data) {
+				t.Fatalf("%s isn't the same", p.SHA)
+			}
+		}
+		return l
+	}
+	none := func(string) (gitn.Object, error) { return gitn.Object{}, gitn.ErrNotFound }
+	for _, args := range [][]string{{"--delta-base-offset"}, {}, {"--window=0"}} {
+		out, err := w.git.run(ctx, strings.NewReader(strings.Join(all, "\n")+"\n"), nil, append([]string{"pack-objects", "--stdout", "-q"}, args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deltas := 0
+		for _, p := range check(out, len(all), none) {
+			if p.Base != "" {
+				deltas++
+			}
+		}
+		if deltas == 0 && len(args) != 1 {
+			t.Error("no delta was tested")
+		}
+		for _, at := range []int{15, len(out) / 2, len(out) - 3} {
+			bad := bytes.Clone(out)
+			bad[at] ^= 0x10
+			if _, err := gitn.ReadPack(ctx, bytes.NewReader(bad), int64(len(bad)), none); err == nil {
+				t.Error("a damaged pack was read")
+			}
+		}
+	}
+	thin, err := w.git.run(ctx, strings.NewReader("^"+w.commits[len(w.commits)/3]+"\n"), nil, "pack-objects", "--stdout", "-q", "--revs", "--all", "--thin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	if _, err := gitn.ReadPack(ctx, bytes.NewReader(thin), int64(len(thin)), func(sha string) (gitn.Object, error) {
+		asked++
+		if o, ok := w.memory.Objects[sha]; ok {
+			return o, nil
+		}
+		return gitn.Object{}, gitn.ErrNotFound
+	}); err != nil || asked == 0 {
+		t.Fatal(err, asked)
+	}
+	// Our own deltas.
+	var b bytes.Buffer
+	p, err := gitn.NewPackWriter(&b, len(all))
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, deltas := map[string]gitn.Object{}, 0
+	for _, sha := range all {
+		o := w.memory.Objects[sha]
+		base, data := "", o.Data
+		if x, ok := last[o.Kind]; ok {
+			if d := gitn.NewIndex(x.Data).Delta(o.Data, len(o.Data)*3/4); d != nil {
+				if y, err := gitn.Patch(x.Data, d); err != nil || !bytes.Equal(y, o.Data) {
+					t.Fatal("a delta doesn't give its object", err)
+				}
+				base, data = x.SHA, d
+				deltas++
+			}
+		}
+		last[o.Kind] = o
+		if _, err := p.Add(o.Kind, base, int64(len(data)), gitn.Zip(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.Close(); err != nil || deltas == 0 {
+		t.Fatal(err, deltas)
+	}
+	check(b.Bytes(), len(all), none)
+	fresh, err := Init(ctx, filepath.Join(t.TempDir(), "x.git"), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fresh.run(ctx, &b, nil, "index-pack", "--stdin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.UpdateRef(ctx, "refs/heads/main", w.git.Ref(ctx, "refs/heads/main"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := fresh.Git(ctx, "fsck", "--full"); err != nil || strings.Contains(out, "missing") {
+		t.Fatal(out, err)
+	}
+}
+
+// What a fetch sends is enough for git, and no more than what git sends.
+func TestNativeFetch(t *testing.T) {
+	ctx := context.Background()
+	for seed := range int64(4) {
+		w := newWorld(t, 20+seed, 60)
+		tip := w.git.Ref(ctx, "refs/heads/main")
+		have := func(args ...string) []string { return strings.Fields(w.must(append([]string{"rev-list"}, args...)...)) }
+		n := gitn.Repo{DB: w.memory}
+		total := func(what string, f gitn.Fetch, args ...string) {
+			t.Helper()
+			p, err := n.Plan(ctx, f)
+			if err != nil {
+				t.Fatal(what, err)
+			}
+			got := map[string]bool{}
+			for _, sha := range p.Objects {
+				if got[sha] {
+					t.Errorf("%s: %s is there twice", what, sha)
+				}
+				got[sha] = true
+			}
+			want := have(append([]string{"--objects", "--no-object-names"}, args...)...)
+			for _, sha := range want {
+				if !got[sha] {
+					t.Errorf("%s: %s is missing", what, sha)
+				}
+			}
+			if len(got) > len(want)*3/2+5 {
+				t.Errorf("%s: %d objects, git has %d", what, len(got), len(want))
+			}
+		}
+		below := have(tip)
+		mid := below[len(below)/2]
+		total("clone", gitn.Fetch{Wants: []string{mid}}, mid)
+		total("clone again", gitn.Fetch{Wants: []string{tip}}, tip)
+		total("clone the same", gitn.Fetch{Wants: []string{tip}}, tip)
+		total("clone less", gitn.Fetch{Wants: []string{mid}}, mid)
+		total("fetch", gitn.Fetch{Wants: []string{tip}, Haves: []string{mid}}, tip, "^"+mid)
+		total("no files", gitn.Fetch{Wants: []string{tip}, Filter: gitn.Filter{Blobs: true}}, tip, "--filter=blob:none")
+		total("small files", gitn.Fetch{Wants: []string{tip}, Filter: gitn.Filter{Blobs: true, BlobLimit: 100}}, tip, "--filter=blob:limit=100")
+		total("no directories", gitn.Fetch{Wants: []string{tip}, Filter: gitn.Filter{Trees: true, Blobs: true}}, tip, "--filter=tree:0")
+		file, err := n.Pack(ctx, []string{tip}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fresh, err := w.native.Export(ctx, filepath.Join(t.TempDir(), "x.git"), "refs/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := fresh.Git(ctx, "fsck", "--full", "--strict"); err != nil || strings.Contains(out, "missing") {
+			t.Fatal(out, err)
+		}
+		same(t, "exported refs", w.must("for-each-ref"), func() string { s, _ := fresh.Git(ctx, "for-each-ref"); return strings.TrimSpace(s) }())
+		if ok, err := n.Complete(ctx, []string{tip}, nil); err != nil || !ok {
+			t.Error("the history isn't complete", err)
+		}
+		// Without one of its objects, it isn't.
+		broken := gitntest.New()
+		if _, err := broken.Ingest(ctx, file); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(file)
+		if ok, err := (gitn.Repo{DB: broken}).Complete(ctx, []string{tip}, nil); err != nil || !ok {
+			t.Error("the pack isn't complete", err)
+		}
+		for i, sha := range slices.Sorted(maps.Keys(broken.Objects)) {
+			if i%9 != 0 || sha == tip {
+				continue
+			}
+			o := broken.Objects[sha]
+			delete(broken.Objects, sha)
+			less := gitntest.New()
+			less.Objects = broken.Objects
+			if ok, err := (gitn.Repo{DB: less}).Complete(ctx, []string{tip}, nil); err != nil || ok {
+				t.Errorf("nobody saw that the %s %s is missing (%v)", o.Kind, sha, err)
+			}
+			broken.Objects[sha] = o
+		}
+		same(t, "authors", func() []Signature { l, _ := w.git.Authors(ctx); sortSignatures(l); return l }(), func() []Signature { l, _ := w.native.Authors(ctx); sortSignatures(l); return l }())
+	}
+}
+
+func sortSignatures(l []Signature) {
+	slices.SortFunc(l, func(a, b Signature) int { return strings.Compare(a.Email+a.Name, b.Email+b.Name) })
 }

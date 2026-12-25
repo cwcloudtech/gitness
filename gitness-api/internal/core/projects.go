@@ -167,8 +167,10 @@ type Project struct {
 	Scion bool
 	// ScionSince is when it became a scion project.
 	ScionSince *time.Time
-	// ScionBucket is where the repository is. Empty: on the disk.
+	// ScionBucket is where the packs of the repository are. Empty: on the disk.
 	ScionBucket *int64
+	// ScionStore and ScionWiki are the repository and its wiki, in the database.
+	ScionStore, ScionWiki *int64
 	// Converting: its type is changing, its branches and its tags can't.
 	Converting bool
 }
@@ -186,14 +188,15 @@ const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '')
 	(SELECT forked_from_project_id FROM fork_network_members WHERE project_id = p.id LIMIT 1) forked_from_id,
 	ps.squash_option, ps.merge_commit_template, ps.squash_commit_template, ad.enabled auto_devops, ad.deploy_strategy auto_devops_strategy,
 	ARRAY(SELECT t.name FROM project_topics pt JOIN topics t ON t.id = pt.topic_id WHERE pt.project_id = p.id ORDER BY pt.id) topics, p.organization_id,
-	EXISTS (SELECT 1 FROM gitness_scion_repositories sr WHERE sr.project_id = p.id) AND coalesce(cv.target, '') <> 'scion' scion, cv.target IS NOT NULL converting,
+	ss.id IS NOT NULL AND coalesce(cv.target, '') <> 'scion' scion, cv.target IS NOT NULL converting,
 	(SELECT sr.created_at FROM gitness_scion_repositories sr WHERE sr.project_id = p.id) scion_since,
-	(SELECT sp.bucket_id FROM gitness_scion_places sp WHERE sp.project_id = p.id AND NOT sp.wiki) scion_bucket`
+	ss.bucket_id scion_bucket, ss.id scion_store, sw.id scion_wiki`
 
 const projectFrom = ` FROM projects p JOIN routes r ON r.source_id = p.id AND r.source_type = 'Project'
 	JOIN namespaces n ON n.id = p.namespace_id JOIN routes nr ON nr.source_id = n.id AND nr.source_type = 'Namespace'
 	LEFT JOIN project_features f ON f.project_id = p.id LEFT JOIN project_ci_cd_settings cs ON cs.project_id = p.id
 	LEFT JOIN project_settings ps ON ps.project_id = p.id LEFT JOIN project_auto_devops ad ON ad.project_id = p.id
+	LEFT JOIN gitness_scion_stores ss ON ss.project_id = p.id AND NOT ss.wiki LEFT JOIN gitness_scion_stores sw ON sw.project_id = p.id AND sw.wiki
 	LEFT JOIN gitness_conversions cv ON cv.project_id = p.id AND cv.status = 'running' `
 
 // Projects lists projects.
@@ -482,31 +485,31 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		return nil, errors.Join(err, a.DestroyProject(context.WithoutCancel(ctx), p))
 	}
 	switch {
-	case n.ForkedFrom != nil:
-		if src := a.Repo(n.ForkedFrom); src.Exists() {
-			if err = src.Ready(ctx); err != nil {
-				return fail(err)
-			}
-			_, err = gitx.CloneInto(ctx, src.Dir, repo.Dir)
-		} else {
-			_, err = gitx.Init(ctx, repo.Dir, n.DefaultBranch)
-		}
-	case n.ImportURL != "":
-		if _, err = gitx.CloneInto(ctx, n.ImportURL, repo.Dir); err != nil {
-			err = InputError("The repository can't be imported: check its address and its credentials")
-		}
-	default:
-		_, err = gitx.Init(ctx, repo.Dir, n.DefaultBranch)
-	}
-	if err == nil && n.Scion {
-		err = a.Scion.Create(ctx, p, u, n.DefaultBranch)
-		if err == nil && n.ScionStorage != nil {
+	case n.Scion:
+		var made *Project
+		if n.ScionStorage != nil {
 			err = n.ScionStorage(ctx, p.ID)
 		}
 		if err == nil {
-			p, err = a.Scion.Settle(ctx, p)
-			repo = a.Repo(p)
+			made, err = a.createScion(ctx, p, u, n)
 		}
+		if err == nil {
+			p, repo = made, a.Repo(made)
+		}
+	case n.ForkedFrom != nil:
+		src := a.Repo(n.ForkedFrom)
+		switch {
+		case !src.Exists():
+			_, err = gitx.Init(ctx, repo.Dir, n.DefaultBranch)
+		case src.Native != nil:
+			_, err = src.Export(ctx, repo.Dir, "refs/heads/", "refs/tags/")
+		default:
+			_, err = gitx.CloneInto(ctx, src.Dir, repo.Dir)
+		}
+	case n.ImportURL != "":
+		_, err = importRepo(ctx, n.ImportURL, repo.Dir)
+	default:
+		_, err = gitx.Init(ctx, repo.Dir, n.DefaultBranch)
 	}
 	if err != nil {
 		return fail(err)
@@ -536,9 +539,38 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 	return p, nil
 }
 
+func importRepo(ctx context.Context, url, dir string) (gitx.Repo, error) {
+	repo, err := gitx.CloneInto(ctx, url, dir)
+	if err != nil {
+		err = InputError("The repository can't be imported: check its address and its credentials")
+	}
+	return repo, err
+}
+
+// createScion makes the repository of a new scion project. An address is read by git, in a temporary directory.
+func (a *App) createScion(ctx context.Context, p *Project, u *User, n NewProject) (*Project, error) {
+	if n.ForkedFrom != nil {
+		if src := a.Repo(n.ForkedFrom); src.Exists() {
+			return a.Scion.Create(ctx, p, u, n.DefaultBranch, &src)
+		}
+	}
+	if n.ForkedFrom != nil || n.ImportURL == "" {
+		return a.Scion.Create(ctx, p, u, n.DefaultBranch, nil)
+	}
+	dir, err := os.MkdirTemp("", "gitness-import-*")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { a.warn("temporary directory", os.RemoveAll(dir)) }()
+	repo, err := importRepo(ctx, n.ImportURL, filepath.Join(dir, "import.git"))
+	if err != nil {
+		return nil, err
+	}
+	return a.Scion.Create(ctx, p, u, n.DefaultBranch, &repo)
+}
+
 // DestroyProject deletes a project for good, with its files.
 func (a *App) DestroyProject(ctx context.Context, p *Project) error {
-	repo, wiki := a.Repo(p), a.WikiRepo(p)
 	if _, err := a.Pool.Exec(ctx, `UPDATE projects SET pending_delete = true WHERE id = $1`, p.ID); err != nil {
 		return err
 	}
@@ -574,7 +606,7 @@ func (a *App) DestroyProject(ctx context.Context, p *Project) error {
 		return err
 	}
 	jobs := filepath.ToSlash(HashedDir("", p.ID))
-	return errors.Join(os.RemoveAll(repo.Dir), os.RemoveAll(wiki.Dir),
+	return errors.Join(os.RemoveAll(a.GitDir(p, ".git")), os.RemoveAll(a.GitDir(p, ".wiki.git")),
 		a.Files.Artifacts.In(files.Disk).RemoveAll(ctx, jobs), a.Files.Artifacts.In(files.Bucket).RemoveAll(ctx, jobs))
 }
 
