@@ -19,6 +19,9 @@ type NewFile struct {
 // reference: the directories are emptied, then the files are written. ErrEmpty when nothing
 // changes. However many files there are, git is only run a few times.
 func (r Repo) Replace(ctx context.Context, parent, message string, by Signature, dirs []string, files []NewFile) (string, error) {
+	if r.Native != nil {
+		return r.native().replace(ctx, parent, message, by, dirs, files)
+	}
 	tmp, err := os.MkdirTemp("", "gitness-index-*")
 	if err != nil {
 		return "", err

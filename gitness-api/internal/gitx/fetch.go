@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"gitness-api/internal/gitn"
 )
 
 // Remote is a repository on another server.
@@ -44,6 +46,14 @@ func (r Repo) Fetch(ctx context.Context, m Remote, refs ...[2]string) error {
 
 // RefMap gives the object of each ref under a prefix (with its slash), by name.
 func (r Repo) RefMap(ctx context.Context, prefix string) (map[string]string, error) {
+	if r.Native != nil {
+		refs, err := r.native().refs(ctx, prefix)
+		out := map[string]string{}
+		for name, sha := range refs {
+			out[strings.TrimPrefix(name, prefix)] = sha
+		}
+		return out, err
+	}
 	out, err := r.Git(ctx, "for-each-ref", "--format=%(objectname) %(refname)", prefix)
 	if err != nil {
 		return nil, err
@@ -62,6 +72,13 @@ type RefUpdate struct{ Ref, New, Old string }
 
 // UpdateRefs changes refs, all or none.
 func (r Repo) UpdateRefs(ctx context.Context, list ...RefUpdate) error {
+	if r.Native != nil {
+		moves := make([]gitn.Update, 0, len(list))
+		for _, u := range list {
+			moves = append(moves, update(u, true))
+		}
+		return nativeError(r.Native.Move(ctx, moves))
+	}
 	if r.Shared != nil && len(list) > 0 {
 		return r.Shared.Change(ctx, list, func(c Repo) error { return c.UpdateRefs(ctx, list...) })
 	}

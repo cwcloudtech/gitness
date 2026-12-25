@@ -8,8 +8,11 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+
+	"gitness-api/internal/gitn"
 )
 
 // Signature is the identity written in a commit.
@@ -52,6 +55,9 @@ func cleanPath(p string) (string, error) {
 // CommitActions writes a commit on top of parent (empty: a first commit), without
 // touching any reference.
 func (r Repo) CommitActions(ctx context.Context, parent, message string, author, committer Signature, actions []Action) (string, error) {
+	if r.Native != nil {
+		return r.native().commitActions(ctx, parent, message, author, committer, actions)
+	}
 	tmp, err := os.MkdirTemp("", "gitness-index-*")
 	if err != nil {
 		return "", err
@@ -93,7 +99,7 @@ func (r Repo) CommitActions(ctx context.Context, parent, message string, author,
 		}
 		current := mode(p)
 		if a.LastCommitID != "" && a.Action != "create" {
-			last, _ := r.Git(ctx, "log", "-1", "--format=%H", parent, "--", p)
+			last, _ := r.LastChange(ctx, parent, p)
 			if last != "" && last != a.LastCommitID {
 				return "", ActionError("You are attempting to update a file that has changed since you started editing it.")
 			}
@@ -164,6 +170,9 @@ func (r Repo) CommitActions(ctx context.Context, parent, message string, author,
 }
 
 func (r Repo) commitTree(ctx context.Context, tree, message string, author, committer Signature, parents ...string) (string, error) {
+	if r.Native != nil {
+		return r.native().commitTree(ctx, nil, tree, message, author, committer, parents...)
+	}
 	args := []string{"commit-tree", tree}
 	for _, p := range parents {
 		if p != "" {
@@ -177,6 +186,9 @@ func (r Repo) commitTree(ctx context.Context, tree, message string, author, comm
 // MergeTree merges two commits without writing any reference. ErrConflict comes with
 // the paths which can't be merged.
 func (r Repo) MergeTree(ctx context.Context, ours, theirs string, base string) (tree string, conflicts []string, err error) {
+	if r.Native != nil {
+		return r.native().mergeTree(ctx, ours, theirs, base)
+	}
 	args := []string{"merge-tree", "--write-tree", "--name-only", "--no-messages", "--allow-unrelated-histories"}
 	if base != "" {
 		args = append(args, "--merge-base="+base)
@@ -213,12 +225,12 @@ func (r Repo) Squash(ctx context.Context, base, source, parent, message string, 
 
 // Rebase replays the commits of source which aren't in target on top of it.
 func (r Repo) Rebase(ctx context.Context, target, source string, by Signature) (string, error) {
-	out, err := r.Git(ctx, "rev-list", "--reverse", "--no-merges", target+".."+source)
+	list, err := r.above(ctx, target, source)
 	if err != nil {
 		return "", err
 	}
 	head := target
-	for _, sha := range strings.Fields(out) {
+	for _, sha := range list {
 		if head, err = r.CherryPick(ctx, sha, head, "", by); err != nil {
 			return "", err
 		}
@@ -236,7 +248,7 @@ func (r Repo) CherryPick(ctx context.Context, sha, onto, message string, by Sign
 	if err != nil {
 		return "", err
 	}
-	if same, err := r.Git(ctx, "rev-parse", "--verify", "--end-of-options", onto+"^{tree}"); err == nil && same == tree {
+	if same, err := r.rootOf(ctx, onto); err == nil && same == tree {
 		return "", ErrEmpty
 	}
 	if message == "" {
@@ -255,7 +267,7 @@ func (r Repo) Revert(ctx context.Context, sha, onto string, by Signature) (strin
 	if err != nil {
 		return "", err
 	}
-	if same, err := r.Git(ctx, "rev-parse", "--verify", "--end-of-options", onto+"^{tree}"); err == nil && same == tree {
+	if same, err := r.rootOf(ctx, onto); err == nil && same == tree {
 		return "", ErrEmpty
 	}
 	return r.commitTree(ctx, tree, fmt.Sprintf("Revert %q\n\nThis reverts commit %s", c.Title(), sha), by, by, onto)
@@ -263,6 +275,15 @@ func (r Repo) Revert(ctx context.Context, sha, onto string, by Signature) (strin
 
 // CreateTag writes a light tag, or an annotated one when there's a message.
 func (r Repo) CreateTag(ctx context.Context, name, sha, message string, by Signature) error {
+	if r.Native != nil {
+		if message != "" {
+			var err error
+			if sha, err = r.native().tag(ctx, sha, message, by, name); err != nil {
+				return err
+			}
+		}
+		return r.UpdateRefs(ctx, RefUpdate{Ref: "refs/tags/" + name, New: sha})
+	}
 	if r.Shared != nil {
 		if message != "" {
 			var err error
@@ -308,6 +329,9 @@ var (
 
 // Diff compares two commits (an empty from is the empty tree). The paths narrow it.
 func (r Repo) Diff(ctx context.Context, from, to string, paths ...string) ([]FileDiff, error) {
+	if r.Native != nil {
+		return r.native().diff(ctx, from, to, paths...)
+	}
 	if from == "" {
 		from = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	}
@@ -390,4 +414,32 @@ func unquote(s string) string {
 		}
 	}
 	return s
+}
+
+// rootOf is the directory of a commit.
+func (r Repo) rootOf(ctx context.Context, sha string) (string, error) {
+	if r.Native != nil {
+		t, err := r.native().Parse(ctx, sha+"^{tree}")
+		return t, nativeError(err)
+	}
+	return r.Git(ctx, "rev-parse", "--verify", "--end-of-options", sha+"^{tree}")
+}
+
+// above lists the commits of source which target doesn't have, the oldest first and without the merges.
+func (r Repo) above(ctx context.Context, target, source string) ([]string, error) {
+	if r.Native != nil {
+		n := r.native()
+		tips, not, err := n.Span(ctx, target+".."+source)
+		if err != nil {
+			return nil, nativeError(err)
+		}
+		l, err := n.Repo.Log(ctx, tips, not, gitn.LogOptions{NoMerges: true})
+		var out []string
+		for _, c := range slices.Backward(l) {
+			out = append(out, c.SHA)
+		}
+		return out, nativeError(err)
+	}
+	out, err := r.Git(ctx, "rev-list", "--reverse", "--no-merges", target+".."+source)
+	return strings.Fields(out), err
 }

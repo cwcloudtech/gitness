@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"gitness-api/internal/gitn"
 )
 
 // ZeroSHA stands for a missing side in a push.
@@ -36,6 +38,8 @@ type Repo struct {
 	HooksDir string
 	// Shared is set when the directory is a copy.
 	Shared Shared
+	// Native is set when there is no directory: the repository is in a database.
+	Native gitn.Database
 }
 
 // Error is a failed git command.
@@ -63,6 +67,10 @@ func Env(extra ...string) []string {
 
 // Exists reports a repository which was created on disk.
 func (r Repo) Exists() bool {
+	if r.Native != nil {
+		refs, err := r.Native.Refs(context.Background())
+		return err == nil && refs["HEAD"] != ""
+	}
 	if r.Shared != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -76,6 +84,9 @@ func (r Repo) Exists() bool {
 
 // Command prepares a git command on the repository.
 func (r Repo) Command(ctx context.Context, env []string, args ...string) *exec.Cmd {
+	if r.Native != nil {
+		return refuse(ctx)
+	}
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--git-dir", r.Dir}, args...)...)
 	cmd.Env = Env(env...)
 	cmd.WaitDelay = 5 * time.Second
@@ -143,6 +154,9 @@ func (r Repo) Resolve(ctx context.Context, rev string) (string, error) {
 	if !safeRev(rev) {
 		return "", ErrNotFound
 	}
+	if r.Native != nil {
+		return r.native().resolve(ctx, rev)
+	}
 	candidates := []string{"refs/heads/" + rev, "refs/tags/" + rev, rev}
 	if IsSHA(rev) || strings.HasPrefix(rev, "refs/") {
 		candidates = []string{rev}
@@ -157,18 +171,28 @@ func (r Repo) Resolve(ctx context.Context, rev string) (string, error) {
 
 // Ref reads one reference, empty when it doesn't exist.
 func (r Repo) Ref(ctx context.Context, ref string) string {
+	if r.Native != nil {
+		sha, _ := r.native().Parse(ctx, ref)
+		return sha
+	}
 	out, _ := r.Git(ctx, "rev-parse", "--verify", "--quiet", "--end-of-options", ref)
 	return out
 }
 
 // DefaultBranch is what HEAD points at.
 func (r Repo) DefaultBranch(ctx context.Context) string {
+	if r.Native != nil {
+		return r.native().head(ctx)
+	}
 	out, _ := r.Git(ctx, "symbolic-ref", "--short", "HEAD")
 	return out
 }
 
 // SetDefaultBranch changes HEAD.
 func (r Repo) SetDefaultBranch(ctx context.Context, name string) error {
+	if r.Native != nil {
+		return r.Native.Move(ctx, []gitn.Update{{Ref: "HEAD", New: "ref: refs/heads/" + name}})
+	}
 	if r.Shared != nil {
 		return r.Shared.Change(ctx, []RefUpdate{{Ref: "HEAD", New: "ref: refs/heads/" + name}}, func(c Repo) error { return c.SetDefaultBranch(ctx, name) })
 	}
@@ -178,6 +202,9 @@ func (r Repo) SetDefaultBranch(ctx context.Context, name string) error {
 
 // IsEmpty reports a repository without any branch.
 func (r Repo) IsEmpty(ctx context.Context) bool {
+	if r.Native != nil {
+		return r.native().isEmpty(ctx)
+	}
 	out, err := r.Git(ctx, "for-each-ref", "--count=1", "refs/heads")
 	return err != nil || out == ""
 }
@@ -187,12 +214,18 @@ func (r Repo) ValidRefName(ctx context.Context, name string) bool {
 	if !safeRev(name) {
 		return false
 	}
+	if r.Native != nil {
+		return validRef(name)
+	}
 	_, err := r.Git(ctx, "check-ref-format", "refs/heads/"+name)
 	return err == nil
 }
 
 // UpdateRef moves a reference if it's still at old (empty: whatever it is).
 func (r Repo) UpdateRef(ctx context.Context, ref, sha, old string) error {
+	if r.Native != nil {
+		return nativeError(r.Native.Move(ctx, []gitn.Update{update(RefUpdate{ref, sha, old}, old != "")}))
+	}
 	if r.Shared != nil {
 		return r.Shared.Change(ctx, []RefUpdate{{Ref: ref, New: sha}}, func(c Repo) error { return c.UpdateRef(ctx, ref, sha, old) })
 	}
@@ -206,6 +239,9 @@ func (r Repo) UpdateRef(ctx context.Context, ref, sha, old string) error {
 
 // DeleteRef removes a reference.
 func (r Repo) DeleteRef(ctx context.Context, ref string) error {
+	if r.Native != nil {
+		return nativeError(r.Native.Move(ctx, []gitn.Update{{Ref: ref}}))
+	}
 	if r.Shared != nil {
 		return r.Shared.Change(ctx, []RefUpdate{{Ref: ref}}, func(c Repo) error { return c.DeleteRef(ctx, ref) })
 	}
@@ -272,6 +308,12 @@ type LogOptions struct {
 
 // Log lists the commits of a revision or a range.
 func (r Repo) Log(ctx context.Context, rev string, o LogOptions) ([]Commit, error) {
+	if r.Native != nil {
+		if !o.All && !o.Heads && (rev == "" || strings.HasPrefix(rev, "-")) {
+			return nil, ErrNotFound
+		}
+		return r.native().log(ctx, rev, o)
+	}
 	if !o.All && !o.Heads && (rev == "" || strings.HasPrefix(rev, "-")) {
 		return nil, ErrNotFound
 	}
@@ -328,6 +370,10 @@ func (r Repo) CommitByRev(ctx context.Context, rev string) (Commit, error) {
 
 // Count is the number of commits of a range.
 func (r Repo) Count(ctx context.Context, rev string) int {
+	if r.Native != nil {
+		n, _ := r.native().count(ctx, rev, false)
+		return n
+	}
 	out, _ := r.Git(ctx, "rev-list", "--count", "--end-of-options", rev)
 	n, _ := strconv.Atoi(out)
 	return n
@@ -335,6 +381,10 @@ func (r Repo) Count(ctx context.Context, rev string) int {
 
 // Sequence is the number of commits up to a commit, itself included.
 func (r Repo) Sequence(ctx context.Context, sha string, firstParent bool) (int, error) {
+	if r.Native != nil {
+		n, err := r.native().count(ctx, sha, firstParent)
+		return n, nativeError(err)
+	}
 	args := []string{"rev-list", "--count"}
 	if firstParent {
 		args = append(args, "--first-parent")
@@ -355,6 +405,9 @@ type RefInfo struct {
 
 // Refs lists the references under a prefix (refs/tags), the newest first or by name.
 func (r Repo) Refs(ctx context.Context, prefix, search, sort string) ([]RefInfo, error) {
+	if r.Native != nil {
+		return r.native().listRefs(ctx, prefix, search, sort)
+	}
 	prefix = strings.TrimSuffix(prefix, "/") // it isn't in the names
 	key := map[string]string{"updated_desc": "-creatordate", "updated_asc": "creatordate", "name_desc": "-refname", "version_desc": "-version:refname"}[sort]
 	if key == "" {
@@ -411,6 +464,18 @@ func refSearch(search string) *regexp.Regexp {
 // MergedInto lists the branches already contained in a commit.
 func (r Repo) MergedInto(ctx context.Context, sha string) map[string]bool {
 	set := map[string]bool{}
+	if r.Native != nil {
+		n := r.native()
+		in, err := n.Ahead(ctx, []string{sha}, nil)
+		if err != nil {
+			return set
+		}
+		l, _ := n.reach(ctx, "refs/heads", func(tip string) (bool, error) { return in[tip], nil })
+		for _, name := range l {
+			set[name] = true
+		}
+		return set
+	}
 	out, _ := r.Git(ctx, "for-each-ref", "--format=%(refname:lstrip=2)", "--merged="+sha, "refs/heads")
 	for _, n := range strings.Split(out, "\n") {
 		set[n] = true
@@ -420,18 +485,33 @@ func (r Repo) MergedInto(ctx context.Context, sha string) map[string]bool {
 
 // Containing lists the branches or tags which have a commit.
 func (r Repo) Containing(ctx context.Context, sha, prefix string) []string {
+	if r.Native != nil {
+		n := r.native()
+		l, _ := n.reach(ctx, prefix, func(tip string) (bool, error) { return n.IsAncestor(ctx, sha, tip) })
+		return l
+	}
 	out, _ := r.Git(ctx, "for-each-ref", "--format=%(refname:lstrip=2)", "--contains="+sha, prefix)
 	return strings.Fields(out)
 }
 
 // IsAncestor reports that a is in the history of b.
 func (r Repo) IsAncestor(ctx context.Context, a, b string) bool {
+	if r.Native != nil {
+		ok, err := r.native().IsAncestor(ctx, a, b)
+		return ok && err == nil
+	}
 	_, err := r.Git(ctx, "merge-base", "--is-ancestor", a, b)
 	return err == nil
 }
 
 // MergeBase is the common ancestor, empty when there's none.
 func (r Repo) MergeBase(ctx context.Context, a, b string) string {
+	if r.Native != nil {
+		if l, err := r.native().mergeBases(ctx, a, b); err == nil && len(l) > 0 {
+			return l[0]
+		}
+		return ""
+	}
 	out, _ := r.Git(ctx, "merge-base", "--end-of-options", a, b)
 	return out
 }
@@ -448,6 +528,9 @@ type TreeEntry struct {
 
 // Tree lists a directory: the directories first, like GitLab.
 func (r Repo) Tree(ctx context.Context, rev, path string, recursive bool) ([]TreeEntry, error) {
+	if r.Native != nil {
+		return r.native().tree(ctx, rev, path, recursive)
+	}
 	sha, err := r.Resolve(ctx, rev)
 	if err != nil {
 		return nil, err
@@ -494,6 +577,9 @@ type Blob struct {
 
 // Stat finds a file.
 func (r Repo) Stat(ctx context.Context, rev, path string) (Blob, error) {
+	if r.Native != nil {
+		return r.native().stat(ctx, rev, path)
+	}
 	sha, err := r.Resolve(ctx, rev)
 	if err != nil {
 		return Blob{}, err
@@ -509,6 +595,9 @@ func (r Repo) Stat(ctx context.Context, rev, path string) (Blob, error) {
 
 // CatFile writes an object's content.
 func (r Repo) CatFile(ctx context.Context, id string, w io.Writer) error {
+	if r.Native != nil {
+		return r.native().catFile(ctx, id, w)
+	}
 	cmd := r.Command(ctx, nil, "cat-file", "blob", id)
 	cmd.Stdout = w
 	return cmd.Run()
@@ -530,6 +619,9 @@ func (r Repo) ReadFile(ctx context.Context, rev, path string, max int64) ([]byte
 
 // Archive writes the sources of a revision.
 func (r Repo) Archive(ctx context.Context, sha, format, prefix, path string, w io.Writer) error {
+	if r.Native != nil {
+		return r.native().archive(ctx, sha, format, prefix, path, w)
+	}
 	args := []string{"archive", "--format=" + format, "--prefix=" + prefix + "/", sha}
 	if path != "" {
 		args = append(args, "--", path)
@@ -547,6 +639,9 @@ type BlameLine struct {
 
 // Blame tells which commit wrote each line.
 func (r Repo) Blame(ctx context.Context, rev, path string) ([]BlameLine, error) {
+	if r.Native != nil {
+		return r.native().blame(ctx, rev, path)
+	}
 	sha, err := r.Resolve(ctx, rev)
 	if err != nil {
 		return nil, err
@@ -605,6 +700,9 @@ type GrepMatch struct {
 
 // Grep searches a fixed string in the files of a revision.
 func (r Repo) Grep(ctx context.Context, sha, term string, limit int) []GrepMatch {
+	if r.Native != nil {
+		return r.native().grep(ctx, sha, term, limit)
+	}
 	out, _ := r.Git(ctx, "grep", "-z", "-n", "-I", "-i", "--fixed-strings", "--max-count=3", "-e", term, sha)
 	var list []GrepMatch
 	for _, line := range strings.Split(out, "\n") {

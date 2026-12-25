@@ -13,6 +13,9 @@ import (
 
 // Heads gives the first bytes of each blob, in the order of the ids, with a single git command.
 func (r Repo) Heads(ctx context.Context, ids []string, limit int64, each func(i int, head []byte)) error {
+	if r.Native != nil {
+		return r.native().each(ctx, ids, func(i int, data []byte) error { each(i, data[:min(int64(len(data)), limit)]); return nil })
+	}
 	if len(ids) == 0 {
 		return nil
 	}
@@ -64,6 +67,14 @@ func readHeads(in *bufio.Reader, count int, limit int64, each func(i int, head [
 
 // Attributes reads the .gitattributes of a commit: path → name → value, without what isn't specified.
 func (r Repo) Attributes(ctx context.Context, sha string, paths []string, names ...string) (map[string]map[string]string, error) {
+	if r.Native != nil {
+		root, err := r.rootOf(ctx, sha)
+		if err != nil {
+			return nil, err
+		}
+		out, err := r.native().Attributes(ctx, root, paths, names...)
+		return out, nativeError(err)
+	}
 	// An index of its own: every version of git can read the attributes of an index, and only the
 	// recent ones the ones of a commit.
 	dir, err := os.MkdirTemp("", "gitness-attr-")

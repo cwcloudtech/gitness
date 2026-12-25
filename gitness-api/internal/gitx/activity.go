@@ -18,6 +18,9 @@ type Contributor struct {
 // Contributors counts the commits of a revision by author and by day, without the merges. The
 // addresses are the ones of the .mailmap, and the name is the last one used.
 func (r Repo) Contributors(ctx context.Context, sha string) ([]*Contributor, error) {
+	if r.Native != nil {
+		return r.native().contributors(ctx, sha)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := r.Command(ctx, nil, "log", "--no-merges", "--format=%cs%x1f%aE%x1f%aN", "--end-of-options", sha, "--")
@@ -67,6 +70,9 @@ type RefName struct {
 
 // RefNames gives the branches and the tags by commit.
 func (r Repo) RefNames(ctx context.Context) (map[string][]RefName, error) {
+	if r.Native != nil {
+		return r.native().refNames(ctx)
+	}
 	out, err := r.Git(ctx, "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)", "refs/heads", "refs/tags")
 	if err != nil {
 		return nil, err
