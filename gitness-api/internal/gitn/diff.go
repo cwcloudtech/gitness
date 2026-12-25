@@ -131,11 +131,11 @@ func unified(old, now []byte, context int) (text []byte, added, deleted int) {
 		if count == 0 {
 			start--
 		}
-		if s := strconv.Itoa(start + 1); count != 1 {
-			return s + "," + strconv.Itoa(count)
-		} else {
-			return s
+		s := strconv.Itoa(start + 1)
+		if count != 1 {
+			s += "," + strconv.Itoa(count)
 		}
+		return s
 	}
 	for i := 0; i < len(l); {
 		last := i

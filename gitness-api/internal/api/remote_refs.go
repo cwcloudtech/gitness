@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -30,9 +29,6 @@ type refConflict struct {
 const conflictColumns = `id, remote_id, project_id, wiki, ref, local_sha, remote_sha, created_at`
 
 func (k *copier) repository(ctx context.Context, p *source, repo gitx.Repo) error {
-	if p.here.Scion {
-		return errors.New("the project is a scion project here: the commits of another instance can't be copied to it")
-	}
 	if err := k.Writable(ctx, p.here.ID); err != nil {
 		return err
 	}
@@ -51,6 +47,24 @@ func (k *copier) repository(ctx context.Context, p *source, repo gitx.Repo) erro
 	}
 	_, err := k.Pool.Exec(ctx, `UPDATE projects SET last_repository_updated_at = greatest(CASE WHEN $3 THEN NULL ELSE last_repository_updated_at END, $2), last_activity_at = greatest(CASE WHEN $3 THEN NULL ELSE last_activity_at END, $2) WHERE id = $1`, p.here.ID, when(p.LastActivityAt), p.place.created)
 	return err
+}
+
+// moveRefs changes refs, all or none. The commits of the branches of a scion project become changesets.
+func (s *API) moveRefs(ctx context.Context, p *core.Project, u *core.User, wiki bool, list ...gitx.RefUpdate) error {
+	if wiki {
+		return s.WikiRepo(p).UpdateRefs(ctx, list...)
+	}
+	if !p.Scion {
+		return s.Repo(p).UpdateRefs(ctx, list...)
+	}
+	changes := make([]core.RefChange, len(list))
+	for i, x := range list {
+		changes[i] = core.RefChange{Ref: x.Ref, Old: x.Old, New: x.New}
+		if x.Old == "" && changes[i].IsBranch() { // it must be a new one
+			changes[i].Old = gitx.ZeroSHA
+		}
+	}
+	return s.Scion.MoveRefs(ctx, p, u, changes)
 }
 
 // The four outcomes of a ref which is on both sides.
@@ -134,9 +148,9 @@ func (k *copier) refs(ctx context.Context, p *source, repo gitx.Repo, path strin
 			}
 		}
 		// All at once is much faster. One which can't be written, or which someone has just pushed, doesn't stop the others.
-		if err := repo.UpdateRefs(ctx, slices.Concat(work...)...); err != nil {
+		if err := k.moveRefs(ctx, p.here, nil, wiki, slices.Concat(work...)...); err != nil {
 			for _, steps := range work {
-				if err := repo.UpdateRefs(ctx, steps...); err != nil {
+				if err := k.moveRefs(ctx, p.here, nil, wiki, steps...); err != nil {
 					failed = core.InputError("the branch or the tag " + steps[0].Ref + " can't be written")
 				}
 			}
@@ -271,7 +285,7 @@ func (s *API) resolveConflict(c *C, u *core.User, r *instance, x *refConflict) e
 		if err := repo.UpdateRef(ctx, "refs/keep-around/"+x.LocalSHA, x.LocalSHA, ""); err != nil {
 			return err
 		}
-		if err := repo.UpdateRefs(ctx, gitx.RefUpdate{Ref: x.Ref, New: x.RemoteSHA, Old: x.LocalSHA}); err != nil {
+		if err := s.moveRefs(ctx, p, u, x.Wiki, gitx.RefUpdate{Ref: x.Ref, New: x.RemoteSHA, Old: x.LocalSHA}); err != nil {
 			if repo.Ref(ctx, x.Ref) != x.LocalSHA {
 				return httpx.Conflict("this branch has changed since the import: import again to compare it")
 			}
@@ -289,7 +303,7 @@ func (s *API) resolveConflict(c *C, u *core.User, r *instance, x *refConflict) e
 		old := repo.Ref(ctx, "refs/heads/"+source)
 		switch {
 		case old == "", old != x.RemoteSHA && repo.IsAncestor(ctx, old, x.RemoteSHA):
-			if err := repo.UpdateRefs(ctx, gitx.RefUpdate{Ref: "refs/heads/" + source, New: x.RemoteSHA, Old: old}); err != nil {
+			if err := s.moveRefs(ctx, p, u, false, gitx.RefUpdate{Ref: "refs/heads/" + source, New: x.RemoteSHA, Old: old}); err != nil {
 				return err
 			}
 			if old == "" {

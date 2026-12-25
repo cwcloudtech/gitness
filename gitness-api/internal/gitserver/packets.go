@@ -39,8 +39,13 @@ func (p packets) next() (kind int, text string, err error) {
 	if err != nil || n == 3 {
 		return 0, "", fmt.Errorf("bad packet %q", head)
 	}
-	if n < 4 {
-		return []int{flush, delimiter, theEnd}[n], "", nil
+	switch n {
+	case 0:
+		return flush, "", nil
+	case 1:
+		return delimiter, "", nil
+	case 2:
+		return theEnd, "", nil
 	}
 	b := make([]byte, n-4)
 	if _, err := io.ReadFull(p.in, b); err != nil {

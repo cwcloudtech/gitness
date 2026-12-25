@@ -86,7 +86,7 @@ func (x *Index) Delta(data []byte, limit int) []byte {
 	flush := func(to int) {
 		for fresh < to {
 			n := min(to-fresh, 127)
-			out = append(append(out, byte(n)), data[fresh:fresh+n]...)
+			out = append(append(out, byte(n)), data[fresh:fresh+n]...) // #nosec G115 -- 127 at most
 			fresh += n
 		}
 	}
@@ -114,12 +114,12 @@ func (x *Index) Delta(data []byte, limit int) []byte {
 			head, op := len(out), byte(0x80)
 			out = append(out, 0)
 			for j := range 4 {
-				if b := byte(at >> (8 * j)); b != 0 {
+				if b := byte(at >> (8 * j)); b != 0 { // #nosec G115 -- one byte of it
 					op, out = op|1<<j, append(out, b)
 				}
 			}
 			for j := range 2 {
-				if b := byte(k >> (8 * j)); b != 0 {
+				if b := byte(k >> (8 * j)); b != 0 { // #nosec G115 -- one byte of it
 					op, out = op|1<<(4+j), append(out, b)
 				}
 			}
