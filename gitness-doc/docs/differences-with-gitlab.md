@@ -80,7 +80,7 @@ When a pipeline is all green, Gitness writes the version of the project in the r
 | Folders to copy, such as SQL migrations | In the script | In the rule: a Flyway migration which is already there is never rewritten |
 | A push at the same moment, two pipelines in the wrong order | In the script | Tried again on the new commit, and the version never goes back |
 | Reuse in another project | Copy the job and its script | Export and import in JSON |
-| Repositories to bump | Git | Git, on any server, or [scion](./scion.md) |
+| Repositories to bump | Git | Git, on any server, or [scion](./scion.md), on [one or several branches](./bump-rules.md#choose-the-branches-to-bump) |
 
 [The tutorial](./bump-rules.md) explains it step by step.
 

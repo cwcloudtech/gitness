@@ -80,7 +80,7 @@ Quand une pipeline est toute verte, Gitness écrit la version du projet dans le 
 | Dossiers à copier, comme les migrations SQL | Dans le script | Dans la règle : une migration Flyway déjà présente n'est jamais réécrite |
 | Un push au même moment, deux pipelines dans le désordre | Dans le script | Nouvel essai sur le nouveau commit, et la version ne recule jamais |
 | Réutilisation dans un autre projet | Copier le job et son script | Export et import en JSON |
-| Dépôts à bumper | Git | Git, sur n'importe quel serveur, ou [scion](./scion.md) |
+| Dépôts à bumper | Git | Git, sur n'importe quel serveur, ou [scion](./scion.md), sur [une ou plusieurs branches](./bump-rules.md#choose-the-branches-to-bump) |
 
 [Le tutoriel](./bump-rules.md) l'explique pas à pas.
 

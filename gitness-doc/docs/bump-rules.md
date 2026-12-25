@@ -53,7 +53,7 @@ In `team/shop`: *Settings > Repository > GitOps bump rules > Add bump rule*.
 | Protocol | `git` | `git` or `scion`, the one of the **other** repository |
 | Repository to bump | `https://git.example.com/infra/playbook.git` | Over HTTPS. `$$CREDS@` is added when you didn't write it |
 | Variable which replaces `$$CREDS` | `GIT_INFRA_CREDENTIALS` | |
-| Branch to bump | | The default one when it's empty. The list has the protected branches |
+| Branches to bump | | The default one when there is none. [One or several](#choose-the-branches-to-bump), from the protected branches |
 | YAML file of the tags | `env/prod.yml` | It must exist |
 | Tags to bump | `shop_api_tag`, `shop_ui_tag` | |
 | Folders to override | | [See below](#copy-folders-and-sql-migrations) |
@@ -62,7 +62,7 @@ In `team/shop`: *Settings > Repository > GitOps bump rules > Add bump rule*.
 
 A project can have several rules, for the same branch or for others: one for the staging, one for the production.
 
-In the table, the tags are badges: the cross removes one, and **+** adds others.
+In the table and in the form, the tags and the branches to bump are badges: the cross removes one, once you confirm, and **+** adds others.
 
 ## 4. Release
 
@@ -121,6 +121,14 @@ The button with a triangle, next to *Edit* and *Delete*, bumps now from the **la
 If its last pipeline isn't all green, or if there is none, Gitness asks you to confirm first: some images of this version may be missing.
 
 To go back to an older tag, name it on the command line: `gitness bump-rule run 4 --ref v1.4.0`.
+
+## Choose the branches to bump {#choose-the-branches-to-bump}
+
+Without any choice, a rule bumps the default branch of the other repository. With **+**, next to *The default one*, choose one or several branches, such as `staging` and `production`: they are bumped **in place of** the default one. To keep it, add it too.
+
+- Each branch gets its own commit, from its own files. The YAML file has to be in each one.
+- A branch which fails doesn't stop the others. *Last bump* then tells *Failed*, with the name of each branch and the reason.
+- When you remove the last badge, the rule goes back to the default branch.
 
 ## The tags
 
@@ -183,7 +191,7 @@ The protocol is only about the repository to bump. Your own project can be of an
       "protocol": "git",
       "git": "https://$$CREDS@git.example.com/infra/playbook.git",
       "variable": "GIT_INFRA_CREDENTIALS",
-      "target_branch": "",
+      "target_branches": [],
       "file": "env/prod.yml",
       "tags": ["shop_api_tag", "shop_ui_tag"],
       "folders": [
@@ -195,6 +203,8 @@ The protocol is only about the repository to bump. Your own project can be of an
 ```
 
 For a tag, `branch` is empty and `protected_tag` has its name, such as `v*`.
+
+`target_branches` is optional: without it, or when it's empty, the rule bumps the default branch of the other repository, such as `main`. An older export, with `target_branch`, still works.
 
 The file has the name of the variable, never its value. The branch or the tag must be protected and the variable must exist in the project which imports it.
 
@@ -208,6 +218,7 @@ gitness bump-rule create --name production --branch main \
 gitness bump-rule create --name cli --protected-tag 'v*' \
   --git https://git.example.com/infra/playbook.git --variable GIT_INFRA_CREDENTIALS \
   --file env/prod.yml --tags shop_cli_version
+gitness bump-rule update 4 --target-branch staging,production
 gitness bump-rule run 4          # now, from the last commit or the latest version of the tags; --force when the pipeline isn't green
 gitness bump-rule export > rules.json
 gitness bump-rule import rules.json --project team/other

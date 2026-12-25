@@ -53,7 +53,7 @@ Dans `team/shop` : *Paramètres > Dépôt > GitOps bump rules > Ajouter une règ
 | Protocole | `git` | `git` ou `scion`, celui de l'**autre** dépôt |
 | Dépôt à bumper | `https://git.example.com/infra/playbook.git` | En HTTPS. `$$CREDS@` est ajouté si vous ne l'avez pas écrit |
 | Variable qui remplace `$$CREDS` | `GIT_INFRA_CREDENTIALS` | |
-| Branche à bumper | | Celle par défaut si c'est vide. La liste contient les branches protégées |
+| Branches à bumper | | Celle par défaut s'il n'y en a aucune. [Une ou plusieurs](#choose-the-branches-to-bump), parmi les branches protégées |
 | Fichier YAML des tags | `env/prod.yml` | Il doit exister |
 | Tags à bumper | `shop_api_tag`, `shop_ui_tag` | |
 | Dossiers à écraser | | [Voir plus bas](#copy-folders-and-sql-migrations) |
@@ -62,7 +62,7 @@ Dans `team/shop` : *Paramètres > Dépôt > GitOps bump rules > Ajouter une règ
 
 Un projet peut avoir plusieurs règles, pour la même branche ou pour d'autres : une pour la préproduction, une pour la production.
 
-Dans le tableau, les tags sont des badges : la croix en supprime un, et **+** en ajoute d'autres.
+Dans le tableau et dans le formulaire, les tags et les branches à bumper sont des badges : la croix en supprime un, après confirmation, et **+** en ajoute d'autres.
 
 ## 4. Sortir une version {#4-release}
 
@@ -121,6 +121,14 @@ Le bouton avec un triangle, à côté de *Modifier* et *Supprimer*, bumpe tout d
 Si sa dernière pipeline n'est pas toute verte, ou s'il n'y en a pas, Gitness vous demande d'abord de confirmer : il manque peut-être des images pour cette version.
 
 Pour revenir à un tag plus ancien, nommez-le en ligne de commande : `gitness bump-rule run 4 --ref v1.4.0`.
+
+## Choisir les branches à bumper {#choose-the-branches-to-bump}
+
+Sans rien choisir, une règle bumpe la branche par défaut de l'autre dépôt. Avec **+**, à côté de *Celle par défaut*, choisissez une ou plusieurs branches, comme `staging` et `production` : elles sont bumpées **à la place de** celle par défaut. Pour la garder, ajoutez-la aussi.
+
+- Chaque branche reçoit son propre commit, à partir de ses propres fichiers. Le fichier YAML doit exister dans chacune.
+- Une branche qui échoue n'arrête pas les autres. *Dernier bump* indique alors *Échec*, avec le nom de chaque branche et la raison.
+- Quand vous supprimez le dernier badge, la règle revient à la branche par défaut.
 
 ## Les tags {#the-tags}
 
@@ -183,7 +191,7 @@ Le protocole ne concerne que le dépôt à bumper. Votre propre projet peut êtr
       "protocol": "git",
       "git": "https://$$CREDS@git.example.com/infra/playbook.git",
       "variable": "GIT_INFRA_CREDENTIALS",
-      "target_branch": "",
+      "target_branches": [],
       "file": "env/prod.yml",
       "tags": ["shop_api_tag", "shop_ui_tag"],
       "folders": [
@@ -195,6 +203,8 @@ Le protocole ne concerne que le dépôt à bumper. Votre propre projet peut êtr
 ```
 
 Pour un tag, `branch` est vide et `protected_tag` contient son nom, par exemple `v*`.
+
+`target_branches` est optionnel : s'il est absent ou vide, la règle bumpe la branche par défaut de l'autre dépôt, comme `main`. Un export plus ancien, avec `target_branch`, fonctionne toujours.
 
 Le fichier contient le nom de la variable, jamais sa valeur. La branche ou le tag doit être protégé et la variable doit exister dans le projet qui l'importe.
 
@@ -208,6 +218,7 @@ gitness bump-rule create --name production --branch main \
 gitness bump-rule create --name cli --protected-tag 'v*' \
   --git https://git.example.com/infra/playbook.git --variable GIT_INFRA_CREDENTIALS \
   --file env/prod.yml --tags shop_cli_version
+gitness bump-rule update 4 --target-branch staging,production
 gitness bump-rule run 4          # tout de suite, depuis le dernier commit ou la dernière version des tags ; --force si la pipeline n'est pas verte
 gitness bump-rule export > rules.json
 gitness bump-rule import rules.json --project team/other
