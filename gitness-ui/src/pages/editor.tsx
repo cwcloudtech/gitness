@@ -105,6 +105,7 @@ export function EditFile({ rest = "", ...props }: ProjectPage) {
   const where = useRefPath(props.project, rest);
   usePage([t("Edit"), where?.path, props.name], { crumbs: [[t("Repository"), `${props.at}/tree/${encPath(where?.ref || "")}`], [t("Edit file")]] });
   const file = useApi<RepositoryFile>(where && `/projects/${props.project.id}/repository/files/${enc(where.path)}`, { ref: where?.ref });
+  if (props.level < DEVELOPER) return <Failure error={{ status: 403 }} />;
   if (file.error) return <Failure error={file.error} />;
   if (!file.data) return <Skeleton />;
   const text = decodeText(file.data.content);
@@ -116,6 +117,7 @@ export function NewFile({ rest = "", ...props }: ProjectPage) {
   const empty = props.project.empty_repo;
   const where = useRefPath(empty ? { ...props.project, default_branch: rest || "main" } : props.project, rest);
   usePage([t("New file"), props.name], { crumbs: [[t("Repository")], [t("New file")]] });
+  if (props.level < DEVELOPER) return <Failure error={{ status: 403 }} />;
   if (!where) return <Skeleton />;
   return <Editor {...props} gitRef={where.ref} path={where.path && `${where.path}/`} initial="" />;
 }

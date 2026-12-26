@@ -37,7 +37,7 @@ export function Search({ user }: Pick<OpenPage, "user">) {
         projects: [t("Projects"), "/projects", { search }], groups: [t("Groups"), "/groups", { search }],
         ...(user && { issues: [t("Issues"), "/issues", { scope: "all", search }], merge_requests: [t("Merge requests"), "/merge_requests", { scope: "all", search }], users: [t("Users"), "/users", { search }] }),
       };
-  const scope = scopes[query.get("scope") || ""] ? query.get("scope")! : Object.keys(scopes)[0];
+  const scope = Object.hasOwn(scopes, query.get("scope") || "") ? query.get("scope")! : Object.keys(scopes)[0];
   const [, path, params] = scopes[scope];
   // What is found depends on the scope: only its own row reads it.
   const list = usePaged<never[]>(search && (!id || project) && path, params);
