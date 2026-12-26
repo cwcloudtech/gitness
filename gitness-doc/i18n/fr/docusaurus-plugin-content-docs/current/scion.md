@@ -776,7 +776,7 @@ Anthropic n'envoie pas non plus des copies complètes à tout le monde : ses job
 
 ## Limites
 
-* La compatibilité est celle avec CarterT27/scion. Comme Anthropic n'a pas publié son protocole, personne ne peut promettre plus.
+* La compatibilité est celle avec [CarterT27/scion](https://github.com/CarterT27/scion). Comme Anthropic n'a pas publié son protocole, personne ne peut promettre plus.
 * Les noms des branches n'ont que des minuscules, des chiffres, `.`, `_`, `-` et `/`.
 * Un changeset ne porte pas la signature d'un commit git. Un projet importé par Gitness garde ses commits signés. Avec `scion-import`, ils ont un autre sha.
 * Un fichier ajouté dans un dossier renommé entre-temps reste sous l'ancien nom après le land.

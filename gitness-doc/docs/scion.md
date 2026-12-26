@@ -776,7 +776,7 @@ Anthropic doesn't send whole copies to everybody either: its jobs only take the 
 
 ## Limits
 
-* The compatibility is the one with CarterT27/scion. As Anthropic hasn't published its protocol, nobody can promise more.
+* The compatibility is the one with [CarterT27/scion](https://github.com/CarterT27/scion). As Anthropic hasn't published its protocol, nobody can promise more.
 * The names of the branches only have lowercase letters, digits, `.`, `_`, `-` and `/`.
 * A changeset doesn't carry the signature of a git commit. A project imported by Gitness keeps its signed commits. With `scion-import`, they get another sha.
 * A file added in a folder which was renamed meanwhile stays under the old name when it lands.
