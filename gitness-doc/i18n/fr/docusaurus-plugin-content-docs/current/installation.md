@@ -57,11 +57,11 @@ docker compose up -d --build
 | `api` | API, git en HTTP et SSH, tâches de fond | 8080, et 2222 pour SSH |
 | `ui` | L'interface, qui transmet tout le reste à l'API | 3000 |
 
-Connectez-vous sur le port 3000 avec `admin` et votre mot de passe. L'interface écoute en HTTP : placez votre reverse proxy habituel devant pour le HTTPS, et donnez son adresse dans `GITNESS_TRUSTED_PROXY` pour que les logs aient la vraie adresse des visiteurs.
+Connectez-vous sur le port 3000 avec `admin` et votre mot de passe. L'interface écoute en HTTP : placez votre reverse proxy habituel devant pour le HTTPS, et donnez son adresse dans `GITNESS_TRUSTED_PROXY` pour que les logs aient la vraie adresse des visiteurs. Les administrateurs ont une entrée *Administration* à la fin de la barre latérale, sur toutes les pages.
 
 ### Ajouter un runner
 
-Créez un runner dans *Administration > CI/CD > Runners > Nouveau runner*, écrivez son jeton dans `.env`, puis démarrez-le :
+Créez un runner dans *Administration > Runners > Nouveau runner*, écrivez son jeton dans `.env`, puis démarrez-le :
 
 ```shell
 GITNESS_RUNNER_TOKEN=glrt-...
