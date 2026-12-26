@@ -76,11 +76,15 @@ Les [bump rules](./bump-rules.md) et les [mirror rules](./mirror-rules.md) peuve
 
 *Administration > Vault* montre aussi les secrets des moteurs KV, **uniquement aux administrateurs**. Les mainteneurs n'y ont jamais accès, même quand ils peuvent utiliser Vault dans leurs variables.
 
+![Les dossiers et les secrets de Vault, dans l'administration](/img/screenshots/fr/vault-folder.webp)
+
 - Ouvrez les dossiers jusqu'à un secret. Ses valeurs sont masquées jusqu'à ce que vous choisissiez *Afficher les valeurs*.
 - Ajoutez, modifiez ou supprimez une entrée : les autres restent telles quelles. Avec la version 2 du moteur KV, chaque changement crée une nouvelle version, et Gitness refuse d'écraser un changement fait entre-temps par quelqu'un d'autre.
 - *Nouveau secret* crée aussi les dossiers de son chemin.
 - *Supprimer le secret* le supprime avec **toutes ses versions**. C'est irréversible.
 - Le bouton à côté d'une clé copie son chemin, prêt pour une variable CI/CD.
+
+![Les entrées d'un secret, avec leurs valeurs](/img/screenshots/fr/vault-secret.webp)
 
 Ce que vous pouvez faire dépend du jeton : avec un jeton qui ne fait que lire, les changements sont refusés. Le [journal d'audit](./audit.md) garde qui a ouvert, modifié ou supprimé quel secret, et jamais ses valeurs.
 
@@ -90,7 +94,12 @@ Pour donner un mot de passe à quelqu'un, ne l'envoyez pas dans une messagerie :
 
 1. Dans un secret, *Wrap* partage les entrées que vous choisissez. *Secret à usage unique*, en haut, partage n'importe quel texte sans le stocker dans les moteurs KV.
 2. Choisissez quand il expire, de 15 minutes à 30 jours.
+
+   ![Wrap : les entrées à partager, et leur expiration](/img/screenshots/fr/vault-wrap.webp)
+
 3. Envoyez le jeton. Il n'est affiché qu'une fois.
+
+   ![Le jeton du secret à usage unique, et la commande qui le lit](/img/screenshots/fr/vault-token.webp)
 
 Le destinataire le lit avec *Unwrap*, s'il est administrateur de Gitness, ou avec la ligne de commande de Vault, sans aucun compte :
 
@@ -99,6 +108,12 @@ VAULT_ADDR=https://vault.example.com vault unwrap hvs.CAES...
 ```
 
 Avec OpenBao, c'est `bao unwrap` et `BAO_ADDR`. Il doit pouvoir joindre l'adresse de Vault.
+
+Dans Gitness, *Unwrap* demande le jeton, puis affiche le secret :
+
+![Unwrap : le jeton à donner](/img/screenshots/fr/vault-unwrap.webp)
+
+![Le secret, une fois ouvert](/img/screenshots/fr/vault-unwrapped.webp)
 
 Ensuite, le jeton ne sert plus à rien. S'il est refusé dès la première fois, quelqu'un d'autre a déjà lu le secret : changez-le.
 

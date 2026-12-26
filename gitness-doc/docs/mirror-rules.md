@@ -43,6 +43,8 @@ In `team/shop`: *Settings > Repository > Mirror rules > Add mirror rule*.
 | Target branches | | Optional. Without any, the branch which has the same name |
 | Enabled | | |
 
+![The form of a mirror rule to GitHub](/img/screenshots/en/mirror-rule.webp)
+
 A project can have several rules, such as one for each repository. In the table and in the form, the target branches are badges: the cross removes one, once you confirm, and **+** adds others. A branch which isn't there yet is created.
 
 :::warning
@@ -59,6 +61,8 @@ When the pipeline of the branch is **all green**, as for the [bump rules](./bump
 - With several branches, one which fails doesn't stop the others.
 
 The column *Last mirror* tells how it went: *Running*, *Pushed*, *Up to date* when the branches already had this commit, or *Failed* with the reason.
+
+![The mirror rules of a project, with their last mirror](/img/screenshots/en/mirror-rules.webp)
 
 ### Mirror by hand
 

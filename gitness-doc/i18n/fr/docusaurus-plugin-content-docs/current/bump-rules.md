@@ -60,9 +60,13 @@ Dans `team/shop` : *Paramètres > Dépôt > GitOps bump rules > Ajouter une règ
 | Fichier de version | `VERSION` | Sa première ligne est la version. Seulement pour une branche |
 | Préfixe | | `ee-` écrit `ee-1.5.0` |
 
+![Le formulaire de la bump rule production](/img/screenshots/fr/bump-rule.webp)
+
 Un projet peut avoir plusieurs règles, pour la même branche ou pour d'autres : une pour la préproduction, une pour la production.
 
 Dans le tableau et dans le formulaire, les tags et les branches à bumper sont des badges : la croix en supprime un, après confirmation, et **+** en ajoute d'autres.
+
+![Les bump rules d'un projet, avec leur dernier bump](/img/screenshots/fr/bump-rules.webp)
 
 ## 4. Sortir une version {#4-release}
 

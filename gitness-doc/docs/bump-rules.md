@@ -60,9 +60,13 @@ In `team/shop`: *Settings > Repository > GitOps bump rules > Add bump rule*.
 | Version file | `VERSION` | Its first line is the version. Only for a branch |
 | Prefix | | `ee-` writes `ee-1.5.0` |
 
+![The form of the bump rule production](/img/screenshots/en/bump-rule.webp)
+
 A project can have several rules, for the same branch or for others: one for the staging, one for the production.
 
 In the table and in the form, the tags and the branches to bump are badges: the cross removes one, once you confirm, and **+** adds others.
+
+![The bump rules of a project, with their last bump](/img/screenshots/en/bump-rules.webp)
 
 ## 4. Release
 

@@ -76,11 +76,15 @@ The [bump rules](./bump-rules.md) and the [mirror rules](./mirror-rules.md) can 
 
 *Admin area > Vault* also shows the secrets of the KV engines, for the **administrators only**. The maintainers never have it, even when they can use Vault in their variables.
 
+![The folders and the secrets of Vault, in the admin area](/img/screenshots/en/vault-folder.webp)
+
 - Open the folders down to a secret. Its values are hidden until you choose *Reveal values*.
 - Add, change or delete an entry: the others stay as they are. With version 2 of the KV engine, each change makes a new version, and Gitness refuses to write over a change made by somebody else in the meantime.
 - *New secret* makes the folders of its path too.
 - *Delete secret* deletes it with **all its versions**. It can't be undone.
 - The button next to a key copies its path, ready for a CI/CD variable.
+
+![The entries of a secret, with their values](/img/screenshots/en/vault-secret.webp)
 
 What you can do depends on the token: with one which only reads, the changes are refused. The [audit trail](./audit.md) keeps who opened, changed or deleted which secret, and never its values.
 
@@ -90,7 +94,12 @@ To give a password to somebody, don't send it in a chat: send a token which read
 
 1. In a secret, *Wrap* shares the entries you choose. *One-time secret*, at the top, shares any text without storing it in the KV engines.
 2. Choose when it expires, from 15 minutes to 30 days.
+
+   ![Wrap: the entries to share, and when they expire](/img/screenshots/en/vault-wrap.webp)
+
 3. Send the token. It's shown only once.
+
+   ![The token of the one-time secret, and the command which reads it](/img/screenshots/en/vault-token.webp)
 
 The recipient reads it with *Unwrap*, if they are an administrator of Gitness, or with the command line of Vault, without any account:
 
@@ -99,6 +108,12 @@ VAULT_ADDR=https://vault.example.com vault unwrap hvs.CAES...
 ```
 
 With OpenBao, it's `bao unwrap` and `BAO_ADDR`. They have to reach the address of Vault.
+
+In Gitness, *Unwrap* asks for the token, then shows the secret:
+
+![Unwrap: the token to give](/img/screenshots/en/vault-unwrap.webp)
+
+![The secret, once it's unwrapped](/img/screenshots/en/vault-unwrapped.webp)
 
 After that, the token is useless. If it's refused the first time, somebody else has already read the secret: change it.
 

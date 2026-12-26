@@ -43,6 +43,8 @@ Dans `team/shop` : *Paramètres > Dépôt > Mirror rules > Ajouter une règle de
 | Branches cibles | | Optionnel. Sans aucune, la branche du même nom |
 | Activé | | |
 
+![Le formulaire d'une règle de mirror vers GitHub](/img/screenshots/fr/mirror-rule.webp)
+
 Un projet peut avoir plusieurs règles, par exemple une par dépôt. Dans le tableau et dans le formulaire, les branches cibles sont des badges : la croix en supprime une, après confirmation, et **+** en ajoute d'autres. Une branche qui n'existe pas encore est créée.
 
 :::warning
@@ -59,6 +61,8 @@ Quand la pipeline de la branche est **toute verte**, comme pour les [bump rules]
 - Avec plusieurs branches, celle qui échoue n'arrête pas les autres.
 
 La colonne *Dernier mirror* dit comment ça s'est passé : *En cours*, *Poussé*, *À jour* quand les branches avaient déjà ce commit, ou *Échoué* avec la raison.
+
+![Les règles de mirror d'un projet, avec leur dernier mirror](/img/screenshots/fr/mirror-rules.webp)
 
 ### Lancer un mirror à la main {#mirror-by-hand}
 
