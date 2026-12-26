@@ -666,6 +666,29 @@ Vault
   created_at datetime?
   updated_at datetime?
 
+VaultItem
+  name string = shop
+  path string With a slash at the end for a folder = /secrets/team/shop
+  folder boolean
+  description string Description of an engine
+
+VaultEntry
+  key string = access_key
+  value string
+  json boolean The value is JSON: a number, a list...
+
+VaultSecret
+  path string = /secrets/team/shop
+  entries VaultEntry[]
+  versioned boolean In a KV engine of version 2
+  version integer? = 3
+  deleted boolean The last version is deleted, not the older ones
+  updated_at datetime?
+
+VaultWrap
+  token string Reads the secret, once
+  expires_at datetime
+
 VaultAccess
   configured boolean = true
   allowed boolean The caller can make a variable read Vault

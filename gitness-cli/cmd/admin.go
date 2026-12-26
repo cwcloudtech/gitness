@@ -103,13 +103,15 @@ func adminWebhookCmd() *cobra.Command {
 func adminVaultCmd() *cobra.Command {
 	cols := []string{"URL:url", "Insecure:insecure", "Maintainers:maintainers", "Variables of projects:project_variables", "Of groups:group_variables", "Of the instance:instance_variables"}
 	const base = "/v1/admin/vault"
-	return ops("vault", "Manage the HashiCorp Vault or the OpenBao whose secrets the CI/CD variables can read",
+	cmd := ops("vault", "Manage the HashiCorp Vault or the OpenBao whose secrets the CI/CD variables can read",
 		op{use: "get", short: "Show it, without its token", path: base, cols: cols},
 		op{use: "set", short: "Set it, or change it: its token is tried first", method: "PUT", path: base, cols: cols, fields: []string{"url The address, required the first time", "token The token, such as a root one: the stored one is kept without it",
 			"insecure bool Accept a certificate which can't be checked", "maintainers bool Let the maintainers make their own variables read Vault: they can then read everything the token can"}},
 		op{use: "test", short: "Try its address and its token", method: "POST", path: base + "/test", done: "Vault accepts the token"},
 		op{use: "delete", short: "Forget it, and delete ALL the CI/CD variables which read it", method: "DELETE", path: base, done: "Vault removed, with its variables"},
 	)
+	cmd.AddCommand(vaultSecretCmd())
+	return cmd
 }
 
 func adminSettingsCmd() *cobra.Command {

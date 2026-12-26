@@ -88,45 +88,68 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("Vault answered %d", e.Status)
 }
 
+// answer is what Vault says.
+type answer struct {
+	Data, Auth map[string]any
+	WrapInfo   struct{ Token string } `json:"wrap_info"`
+	Errors     []string
+}
+
 func (c *Client) get(ctx context.Context, path string) (map[string]any, error) {
+	x, err := c.call(ctx, http.MethodGet, path, nil, nil)
+	return x.Data, err
+}
+
+// call sends a request. The answer is also given with an Error: a deleted version is told by a 404.
+func (c *Client) call(ctx context.Context, method, path string, headers map[string]string, body any) (x answer, err error) {
 	parts := strings.Split(path, "/")
 	for i, p := range parts {
 		parts[i] = url.PathEscape(p)
 	}
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+"/v1/"+strings.Join(parts, "/"), nil)
+	var send io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return x, err
+		}
+		send = bytes.NewReader(raw)
+	}
+	r, err := http.NewRequestWithContext(ctx, method, c.URL+"/v1/"+strings.Join(parts, "/"), send)
 	if err != nil {
-		return nil, err
+		return x, err
 	}
 	r.Header.Set("X-Vault-Token", c.Token)
 	r.Header.Set("X-Vault-Request", "true")
+	for k, v := range headers {
+		r.Header.Set(k, v)
+	}
 	res, err := c.HTTP.Do(r)
 	if err != nil {
 		var why *url.Error
 		if errors.As(err, &why) {
 			err = why.Err // without the address
 		}
-		return nil, fmt.Errorf("Vault can't be reached: %w", err) //nolint:staticcheck // a name
+		return x, fmt.Errorf("Vault can't be reached: %w", err) //nolint:staticcheck // a name
 	}
 	defer func() { _ = res.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
 	if err != nil {
-		return nil, fmt.Errorf("Vault can't be read: %w", err) //nolint:staticcheck // a name
+		return x, fmt.Errorf("Vault can't be read: %w", err) //nolint:staticcheck // a name
 	}
-	var x struct {
-		Data   map[string]any
-		Errors []string
+	if res.StatusCode == http.StatusNoContent {
+		return x, nil
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber() // 12345678901234567890 stays as it is
 	bad := d.Decode(&x)
 	if res.StatusCode != http.StatusOK {
 		said := []rune(strings.Join(x.Errors, ", "))
-		return nil, &Error{res.StatusCode, string(said[:min(len(said), 300)])}
+		return x, &Error{res.StatusCode, string(said[:min(len(said), 300)])}
 	}
 	if bad != nil {
-		return nil, errors.New("this address doesn't answer as Vault")
+		return x, errors.New("this address doesn't answer as Vault")
 	}
-	return x.Data, nil
+	return x, nil
 }
 
 // Check tells why the token can't be used.

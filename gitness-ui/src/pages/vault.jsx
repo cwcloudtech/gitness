@@ -6,6 +6,7 @@ import { useApi } from "../lib/useApi";
 import { Alert, Badge, Card, Loaded, PageHead } from "../ui/bits";
 import { Action, Button, Modal } from "../ui/controls";
 import { Form } from "../ui/form";
+import { VaultSecrets } from "../ui/vault-secrets";
 
 const path = "/v1/admin/vault";
 
@@ -48,6 +49,7 @@ export function Vault() {
                   </li>
                 </ul>
               </Card>
+              {x.configured && <VaultSecrets url={x.url} />}
               {editing && (
                 <Modal title="HashiCorp Vault / OpenBao" onClose={() => setEditing(false)}>
                   <Form onCancel={() => setEditing(false)} onSubmit={save} values={{ url: x.url || "", insecure: x.insecure, maintainers: x.maintainers }}

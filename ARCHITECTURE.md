@@ -50,6 +50,8 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
 * `internal/vault`: reads HashiCorp Vault and OpenBao. `internal/api/vault.go` has the one of the instance. A variable whose
   value is a path stays in GitLab's tables, and `gitness_vault_variables` tells which ones: `fromVault` replaces the
   paths by the secrets only when a runner gets the job, or when a rule needs its credentials.
+  `kv.go` browses and changes the secrets of the KV engines, and nothing else of Vault, for the administrators
+  (`internal/api/vault_secrets.go`): the audit trail keeps their paths, never their values.
 * `internal/server`: puts the parts together and starts the periodic jobs.
 
 The web session is the `gitness_session` cookie (`POST /v1/session`). Every change made with the

@@ -19,8 +19,11 @@ import (
 // protocols of MCP and scion (their writes are audited) and the check of a configuration.
 var notAudited = regexp.MustCompile(`^(/api/v4/jobs/|/api/v4/runners/(verify|router/)|/v1/ai/mcp$|/scion\.v1\.|/api/v4/projects/\{id\}/ci/lint$)`)
 
-// actionProvider is the end of a sign-in with a provider: the only read which is audited.
-const actionProvider = "GET /v1/oidc/{provider}/callback"
+// The reads which are audited: the end of a sign-in with a provider, and a secret of the Vault.
+const (
+	actionProvider = "GET /v1/oidc/{provider}/callback"
+	actionSecret   = "GET /v1/admin/vault/secret" // #nosec G101 -- a route
+)
 
 // probe reports the paths which never depend on the database.
 func probe(path string) bool {

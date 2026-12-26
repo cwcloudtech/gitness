@@ -14,8 +14,9 @@ export const clearCache = () => cache.clear();
 /**
  * Reads a route: {data, page, error, loading, reload, setData}. Nothing is read while the path is null.
  * `poll` reads it again every so many milliseconds, as long as the tab is visible.
+ * `secret`: the answer is forgotten once the page is left.
  */
-export function useApi(path, params, { poll } = {}) {
+export function useApi(path, params, { poll, secret } = {}) {
   const key = path ? apiUrl(path, params) : null;
   const [state, setState] = useState({});
   const [version, setVersion] = useState(0);
@@ -30,7 +31,7 @@ export function useApi(path, params, { poll } = {}) {
     pending.current = abort;
     getPage(request.current.path, request.current.params, { signal: abort.signal })
       .then((res) => {
-        remember(key, res);
+        if (!secret) remember(key, res);
         setState({ key, ...res });
       })
       .catch((error) => {
@@ -39,7 +40,7 @@ export function useApi(path, params, { poll } = {}) {
       })
       .finally(() => pending.current === abort && (pending.current = null));
     return () => abort.abort();
-  }, [key, version]);
+  }, [key, version, secret]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => {
@@ -54,10 +55,10 @@ export function useApi(path, params, { poll } = {}) {
       setState((s) => {
         const base = s.key === key ? s : { key, ...cache.get(key) };
         const next = { ...base, data: typeof change === "function" ? change(base.data) : change };
-        remember(key, { data: next.data, page: next.page });
+        if (!secret) remember(key, { data: next.data, page: next.page });
         return next;
       }),
-    [key],
+    [key, secret],
   );
   return { data: current.data, page: current.page, error: current.error, loading: !!key && current.data === undefined && !current.error, reload, setData };
 }
