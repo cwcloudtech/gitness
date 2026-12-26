@@ -1,6 +1,6 @@
 ---
 title: Open letter to the open source forges
-description: To GitLab, Gitea, Forgejo and Gogs, to everyone who keeps them alive, and to the big projects whose forge can't keep up. Thank you, why we made Gitness anyway, and what we could do together.
+description: To GitLab, Gitea, Forgejo and Gogs, to everyone who keeps them alive, and to the big projects whose forge can't keep up. Thank you, why we made Gitness anyway, and an invitation to write the specification of Scion together.
 wrapperClassName: cwl-page
 hide_table_of_contents: true
 ---
@@ -29,22 +29,29 @@ Gitness is under the MIT licence. If something in it is useful to you, take it: 
 
 One subject concerns us all: agents write more and more code, and our forges weren't designed for that pace. Anthropic has already [raised the subject](https://www.anthropic.com/research/redesigning-source-control) for its own agents. We believe that it won't stay the problem of a few big companies for long: every organisation which wants to scale its coding agents will soon meet it.
 
-We would love to talk about it with you, and why not agree on a common protocol instead of each inventing our own. [Our Scion page](/docs/scion) tells where we are, with the figures and the limits.
+We would like to agree with you on a common protocol, instead of each inventing our own. [Our Scion page](/docs/scion) tells where we are, with the figures and the limits.
 
 **Thank you, [Anthropic](https://www.anthropic.com).** You took the time to explain the problem in detail and in public, in [your blog post](https://www.anthropic.com/research/redesigning-source-control), and it's what made us start. You would be very welcome in this discussion too: few teams have met this problem at your scale, and what you learned would help every forge.
 
-**Thank you, [CarterT27](https://github.com/CarterT27).** With [scion](https://github.com/CarterT27/scion), you wrote an open implementation of this architecture and, above all, the specification of a protocol, `scion.v1`, which others can speak. Gitness speaks it thanks to you. If the forges work on a common protocol, yours is a very good place to start, and we would be delighted if you joined us.
+**Thank you, [CarterT27](https://github.com/CarterT27).** With [scion](https://github.com/CarterT27/scion), you wrote an open implementation of this architecture and, above all, the specification of a protocol, `scion.v1`, which others can speak. Gitness speaks it thanks to you. It's the best starting point for a common protocol, and we would be delighted to work on it with you.
 
-**And you, who have more contributions than your tools can take, support this project.** We think of the [Linux Foundation](https://www.linuxfoundation.org) and of the Linux kernel, whose sources we use for [our benchmark](/docs/scion#benchmark), and of every foundation, distribution, company or public body with a very big repository, or with so many contributors that the main branch never stops moving. Agents will only make it harder, and the answer shouldn't belong to a single company.
+## Let's write the specification of Scion together
 
-Gitness is young, and you can help in several ways:
+`scion.v1` works, but it's still the protocol of a few implementations. Nothing says which parts can change, nor how to check that a client and a server understand each other. If each forge adapts it on its side, we will soon have as many dialects as forges.
 
-* **try it on a copy** of one of your repositories, and tell us where it breaks;
-* **share your figures**: the number of contributors, of changes a day, the size of the history, what hurts the most;
-* **give some time**, to review the code or the protocol, or to write a part of it;
-* **lend machines** for measures that a laptop can't make, or fund the work.
+Observability went through this before us. [OpenTracing](https://opentracing.io) and [OpenCensus](https://opencensus.io) were answering the same need, each in its own way. They merged into [OpenTelemetry](https://opentelemetry.io): one [specification](https://opentelemetry.io/docs/specs/otel/), written in the open, separate from the implementations, with proposals that everyone can discuss and parts which are declared stable one after the other. Today, tools which compete with each other speak the same language, and their users can change from one to another.
 
-It's under the MIT licence, and it will stay useful to everyone, whoever helps. Write to us in [our issues](https://gitness.cwcloud.tech/oss/gitness), or with [the contact form](/docs/contact).
+**We invite you to do the same for source control: let's open a discussion group to freeze and stabilise the specification of Scion.** Here is what we suggest to begin with:
+
+* **a specification apart from the code**, in a repository which belongs to no forge and to no company, starting from `scion.v1`;
+* **public proposals** for each change, discussed in writing, so that anyone can follow them and take part from any time zone;
+* **a level of stability for each part**: what is experimental, what is frozen, and how long a version stays supported;
+* **a suite of conformance tests**, which any client and any server can run;
+* **decisions made together**, by people from several projects, and not by us alone.
+
+You have a place in it if you write a forge, a git client, a CI tool or a coding agent. You have one too if you have more contributions than your tools can take. We think of the [Linux Foundation](https://www.linuxfoundation.org) and of the Linux kernel, whose sources we use for [our benchmark](/docs/scion#benchmark), and of every foundation, distribution, company or public body whose main branch never stops moving. You know better than anyone what such a protocol has to withstand.
+
+What this group needs is your experience and your point of view. To join, tell us in [our issues](https://gitness.cwcloud.tech/oss/gitness) or with [the contact form](/docs/contact) who you are and what you would like to see in this specification. As soon as a few of us are in, we will choose together where to talk and where the specification will live.
 
 Happy new year 2027, and long live the open source forges.
 

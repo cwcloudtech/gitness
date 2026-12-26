@@ -20,7 +20,7 @@ Anthropic described in [Redesigning source control](https://www.anthropic.com/re
 
 [CarterT27/scion](https://github.com/CarterT27/scion) is an independent implementation in Rust, under the Apache 2.0 licence, with a written specification. **Gitness speaks its protocol, `scion.v1`**, and its client works with Gitness. Thanks to its author: the protocol, its rules and the reference vectors of our tests come from there. Neither project is affiliated with Anthropic.
 
-So this protocol isn't Anthropic's, which hasn't published its own. We would like the forges to agree on a common one: we suggest it in our [open letter to the open source forges](/open-letter).
+So this protocol isn't Anthropic's, which hasn't published its own. We would like the forges to agree on a common one, and we invite them to a discussion group to freeze its specification in our [open letter to the open source forges](/open-letter).
 
 ## The words
 
