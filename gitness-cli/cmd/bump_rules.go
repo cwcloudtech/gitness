@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -24,7 +23,29 @@ func bumpRuleCmd() *cobra.Command {
 		op{use: "run <id>", short: "Bump now, from the last commit of the branch or from the latest version of the tags", method: "POST", path: base + "/{id}/run", cols: cols[:9], fields: []string{"force bool Bump even when the pipeline of this commit isn't all green", "ref The branch or the tag, when the one of the rule is a pattern"}},
 		op{use: "delete <id>", short: "Delete a bump rule", method: "DELETE", path: base + "/{id}", done: "Bump rule deleted"},
 	)
-	export := &cobra.Command{Use: "export", Short: "Print the bump rules in JSON, without any credentials", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	ruleFiles(cmd, base, "bump_rules", "bump", "name")
+	return cmd
+}
+
+func mirrorRuleCmd() *cobra.Command {
+	const base = "/v1/projects/{project}/mirror-rules"
+	cols := []string{"Id:id", "Branch:branch", "Enabled:enabled", "Protocol:protocol", "Repository:git", "Branches there:target_branches", "Last:last_status", "Commit:last_sha", "Variable:variable", "Error:last_error"}
+	fields := []string{"branch The protected branch to push, or a pattern with *: the default one by default", "protocol The one of the repository to push to: git, by default, or scion", "target-branch=target_branches list The branches to push to, the one which has the same name without any", "enabled bool Mirrors, true by default"}
+	cmd := ops("mirror-rule", "Manage the mirror rules: the protected branches of a project, pushed to other repositories once their pipeline is green",
+		op{use: "ls", short: "List the mirror rules, with their last mirror", path: base, list: true, cols: cols[:8]},
+		op{use: "get <id>", short: "Show a mirror rule", path: base + "/{id}", cols: cols},
+		op{use: "create", short: "Create a mirror rule", method: "POST", path: base, cols: cols[:7], fields: append([]string{"git string* The address of the repository to push to, over HTTPS", "variable string* The CI/CD variable whose value is USERNAME:PASSWORD"}, fields...)},
+		op{use: "update <id>", short: "Change a mirror rule", method: "PUT", path: base + "/{id}", cols: cols[:7], fields: append([]string{"git The address of the repository to push to, over HTTPS", "variable The CI/CD variable whose value is USERNAME:PASSWORD"}, fields...)},
+		op{use: "run <id>", short: "Mirror now the last commit of the branch", method: "POST", path: base + "/{id}/run", cols: cols[:7], fields: []string{"force bool Mirror even when the pipeline of this commit isn't all green", "ref The branch, when the one of the rule is a pattern"}},
+		op{use: "delete <id>", short: "Delete a mirror rule", method: "DELETE", path: base + "/{id}", done: "Mirror rule deleted"},
+	)
+	ruleFiles(cmd, base, "mirror_rules", "mirror", "branch and repository")
+	return cmd
+}
+
+// ruleFiles adds the export and the import of some rules. key is their name in the file, same what makes two of them the same.
+func ruleFiles(cmd *cobra.Command, base, key, kind, same string) {
+	export := &cobra.Command{Use: "export", Short: "Print the " + kind + " rules in JSON, without any credentials", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		path, err := resolve(cmd, base+"-export", nil)
 		if err != nil {
 			return err
@@ -37,7 +58,7 @@ func bumpRuleCmd() *cobra.Command {
 	}}
 	addField(export, "ids list Only these rules")
 	projectFlag(export)
-	load := &cobra.Command{Use: "import <file>", Short: "Add the bump rules of an export (- is the standard input). The ones with the same name are replaced", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	load := &cobra.Command{Use: "import <file>", Short: "Add the " + kind + " rules of an export (- is the standard input). The ones with the same " + same + " are replaced", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		path, err := resolve(cmd, base+"-import", nil)
 		if err != nil {
 			return err
@@ -51,13 +72,13 @@ func bumpRuleCmd() *cobra.Command {
 			defer f.Close()
 			in = f
 		}
-		var file struct {
-			Rules []any `json:"bump_rules"`
+		var file map[string]any
+		err = json.NewDecoder(in).Decode(&file)
+		rules, ok := file[key].([]any)
+		if err != nil || !ok {
+			return fmt.Errorf("this isn't an export of %s rules", kind)
 		}
-		if err := json.NewDecoder(in).Decode(&file); err != nil || file.Rules == nil {
-			return errors.New("this isn't an export of bump rules")
-		}
-		out, _, err := client.Call("POST", path, client.Object{"bump_rules": file.Rules})
+		out, _, err := client.Call("POST", path, client.Object{key: rules})
 		if err != nil {
 			return err
 		}
@@ -79,5 +100,4 @@ func bumpRuleCmd() *cobra.Command {
 	markWrite(load, "POST")
 	load.Annotations[localKey] = ""
 	cmd.AddCommand(export, load)
-	return cmd
 }

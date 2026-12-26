@@ -8,6 +8,7 @@ import { useApi, usePaged } from "../lib/useApi";
 import { Alert, Badge, Card, Empty, Failure, Loaded, PageHead, Pager, Time } from "../ui/bits";
 import { Action, Button, Modal } from "../ui/controls";
 import { BumpRules } from "../ui/bump-rules";
+import { MirrorRules } from "../ui/mirror-rules";
 import { Form, repositoryOptions, visibilityOptions } from "../ui/form";
 import { ScionStorage } from "../ui/scion-storage";
 import { RefPicker } from "../ui/pickers";
@@ -248,6 +249,7 @@ export function Repository({ project, scope, name, level, reloadProject }) {
       <Protected project={project} scope={scope} kind="branches" />
       <Protected project={project} scope={scope} kind="tags" />
       <BumpRules project={project} scope={scope} />
+      <MirrorRules project={project} scope={scope} />
       <DeployKeys scope={scope} />
     </>
   );

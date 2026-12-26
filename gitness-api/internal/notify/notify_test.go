@@ -18,7 +18,7 @@ func TestSplit(t *testing.T) {
 		"[ERROR] :fire: 500 on GET /x": {"ERROR :fire:", "500 on GET /x"}, "[AI] a: b": {"AI", "a: b"},
 		"[AI] : not an emoji: b": {"AI", ": not an emoji: b"}, "no tag": {"", "no tag"},
 	} {
-		if title, body := split(text); [2]string{title, body} != want {
+		if title, body := Split(text); [2]string{title, body} != want {
 			t.Errorf("%q = %q, %q", text, title, body)
 		}
 	}

@@ -143,9 +143,9 @@ func webhookCmd() *cobra.Command {
 
 // chatCmd sets the notifications in Discord, Slack...: list has all the chats, write has the changes.
 func chatCmd(of, list, write string) *cobra.Command {
-	cols := []string{"Chat:slug", "Title:title", "Active:active", "Inherited:inherited", "Push:push_events", "Tags:tag_push_events", "Issues:issues_events", "MRs:merge_requests_events", "Pipelines:pipeline_events"}
+	cols := []string{"Chat:slug", "Title:title", "Active:active", "Inherited:inherited", "Push:push_events", "Tags:tag_push_events", "Issues:issues_events", "MRs:merge_requests_events", "Pipelines:pipeline_events", "Bumps:bump_events", "Mirrors:mirror_events"}
 	fields := []string{"webhook The address of the webhook, required the first time", "push=push_events bool Pushes", "tag=tag_push_events bool Tags", "issues=issues_events bool Issues", "confidential-issues=confidential_issues_events bool Confidential issues",
-		"merge-requests=merge_requests_events bool Merge requests", "notes=note_events bool Comments", "confidential-notes=confidential_note_events bool Internal notes", "pipelines=pipeline_events bool Pipelines"}
+		"merge-requests=merge_requests_events bool Merge requests", "notes=note_events bool Comments", "confidential-notes=confidential_note_events bool Internal notes", "pipelines=pipeline_events bool Pipelines", "bumps=bump_events bool Start and result of the bump rules", "mirrors=mirror_events bool Start and result of the mirror rules"}
 	return ops("integration", "Manage the notifications of "+of+" in the chats: discord, slack, mattermost, microsoft-teams, hangouts-chat, webex-teams, pumble",
 		op{use: "ls", short: "List the chats", path: list, list: true, cols: cols},
 		op{use: "set <chat>", short: "Turn on a chat, or change its events", method: "PUT", path: write + "/{chat}", cols: cols, fields: fields},

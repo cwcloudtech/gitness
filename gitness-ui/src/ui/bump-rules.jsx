@@ -15,7 +15,7 @@ import { attempt, toast } from "./toast";
  * Names of a rule as badges: a cross removes one once it's confirmed, + adds others.
  * question(name): what the removal does. children(add, close): what gives the new names.
  */
-function Names({ names, onChange, question, addTitle, none, children }) {
+export function Names({ names, onChange, question, addTitle, none, children }) {
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -82,7 +82,7 @@ function Folders({ folders, onChange }) {
 }
 
 /** The branches of the repository of a rule, which its server gives. */
-const useBranches = (project, rule, wanted = true) => useApi(wanted && rule.git && rule.variable ? `/v1/projects/${project.id}/bump-rules-branches` : null, { git: rule.git, variable: rule.variable, protocol: rule.protocol });
+export const useBranches = (project, rule, wanted = true) => useApi(wanted && rule.git && rule.variable ? `/v1/projects/${project.id}/bump-rules-branches` : null, { git: rule.git, variable: rule.variable, protocol: rule.protocol });
 
 const aboutBranches = (found) => found.loading ? `${t("Loading")}…`
   : found.error ? found.error.message
@@ -101,7 +101,7 @@ function Branches({ names, found, onChange, onAdding }) {
   );
 }
 
-function PickBranch({ options, free, onPick, onClose, onShown }) {
+export function PickBranch({ options, free, onPick, onClose, onShown }) {
   useEffect(() => {
     onShown?.(true);
     return () => onShown?.(false);
@@ -141,12 +141,13 @@ function TargetBranches({ project, form, onChange }) {
 
 const states = () => ({ running: ["info", t("Running")], success: ["success", t("Bumped")], unchanged: ["neutral", t("Up to date")], failed: ["danger", t("Failed")] });
 
-function Last({ rule: r, project }) {
+export function Last({ rule: r, project, done }) {
   if (!r.last_status) return <span className="muted">{t("Never")}</span>;
   const [kind, text] = states()[r.last_status];
+  const about = r.last_status === "success" && done ? done : text;
   return (
     <>
-      <div className="badges"><Badge kind={kind}>{text}</Badge>{r.last_version && <span className="mono">{r.last_version}</span>}</div>
+      <div className="badges"><Badge kind={kind}>{about}</Badge>{r.last_version && <span className="mono">{r.last_version}</span>}</div>
       <small className="muted">{r.last_pipeline_id ? <Link to={`/${project.path_with_namespace}/-/pipelines/${r.last_pipeline_id}`}>#{r.last_pipeline_id}</Link> : r.last_sha && <Link className="mono" to={`/${project.path_with_namespace}/-/commit/${r.last_sha}`}>{r.last_sha.slice(0, 8)}</Link>} <Time at={r.last_at} /></small>
       {r.last_error?.split("\n").map((x) => <p key={x} className="danger-text">{x}</p>)}
     </>
@@ -154,15 +155,18 @@ function Last({ rule: r, project }) {
 }
 
 /** What a rule follows: a protected branch, or protected tags. */
-const Kind = ({ tag }) => <Badge kind={tag ? "neutral" : "info"} icon={tag ? FiTag : FiGitBranch}>{tag ? t("Tag") : t("Branch")}</Badge>;
+export const Kind = ({ tag }) => <Badge kind={tag ? "neutral" : "info"} icon={tag ? FiTag : FiGitBranch}>{tag ? t("Tag") : t("Branch")}</Badge>;
 
-/** Bumps now. When the last pipeline isn't all green, a dialog asks first. */
-function Play({ rule: r, path, project, onStart }) {
+/**
+ * Runs a rule now. When the last pipeline isn't all green, a dialog asks first.
+ * texts: title of the button, started once it's done, question and confirm of the dialog, risk after the state of the pipeline.
+ */
+export function Play({ rule: r, path, project, onStart, texts }) {
   const [asking, setAsking] = useState(null);
   const run = async (force) => {
     try {
       onStart(await api.post(`${path}/${r.id}/run`, force ? { force } : {}));
-      toast.ok(t("Bump successfully started"));
+      toast.ok(texts.started);
     } catch (e) {
       if (e.status !== 409 || e.data?.pipeline_status === undefined) throw e;
       setAsking(e.data);
@@ -172,17 +176,50 @@ function Play({ rule: r, path, project, onStart }) {
   };
   const { pipeline_id: id, pipeline_status: status, ref } = asking || {};
   const tag = !!r.protected_tag;
-  const title = t(tag ? "Bump now, from the tag which has the latest version" : "Bump now, from the last commit of the branch");
   return (
     <>
-      <Action small icon={FiPlay} title={title} aria-label={title} disabled={r.last_status === "running" || undefined} done="" run={() => run(false)} />
+      <Action small icon={FiPlay} title={texts.title} aria-label={texts.title} disabled={r.last_status === "running" || undefined} done="" run={() => run(false)} />
       {asking && (
-        <Modal title={t("Bump even so?")} onClose={() => setAsking(null)}
-          footer={<><Button onClick={() => setAsking(null)}>{t("Cancel")}</Button><Action kind="danger" done="" autoFocus run={() => run(true)}>{t("Bump even so")}</Action></>}>
+        <Modal title={texts.question} onClose={() => setAsking(null)}
+          footer={<><Button onClick={() => setAsking(null)}>{t("Cancel")}</Button><Action kind="danger" done="" autoFocus run={() => run(true)}>{texts.confirm}</Action></>}>
           <p className="badges"><Kind tag={tag} /><span className="mono">{ref}</span>{id && <><Link to={`/${project.path_with_namespace}/-/pipelines/${id}`}>#{id}</Link> <CiBadge status={status} /></>}</p>
-          <p>{id ? t("Its pipeline isn't all green. The version may not have all its images.") : t("It has no pipeline. The version may not have all its images.")}</p>
+          <p>{id ? t("Its pipeline isn't all green.") : t("It has no pipeline.")} {texts.risk}</p>
         </Modal>
       )}
+    </>
+  );
+}
+
+const playTexts = (r) => ({
+  title: t(r.protected_tag ? "Bump now, from the tag which has the latest version" : "Bump now, from the last commit of the branch"),
+  started: t("Bump successfully started"), question: t("Bump even so?"), confirm: t("Bump even so"), risk: t("The version may not have all its images."),
+});
+
+/** The export and the import of rules. name is their key in the file, title what the import says, wrong what it answers to another file. */
+export function RuleFiles({ path, name, some, chosen, title, wrong, onDone }) {
+  const exportRules = async () => {
+    const data = await api.get(`${path}-export`, chosen.length ? { ids: chosen.join(",") } : undefined);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
+    a.download = `gitness_${name}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const importRules = (file) => attempt(async () => {
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch { /* told below */ }
+    if (!Array.isArray(data?.[name])) throw new Error(wrong);
+    const r = await api.post(`${path}-import`, { [name]: data[name] });
+    toast.ok(t("Rules added: {created}, replaced: {replaced}, refused: {errors}", { created: r.created.length, replaced: r.replaced.length, errors: r.errors.length }));
+    r.errors.forEach((e) => toast.error(`${e.name || `#${e.index + 1}`}: ${e.error}`));
+    onDone();
+  }, "");
+  return (
+    <>
+      {some && <Action small icon={FiDownload} done="" run={exportRules}>{chosen.length ? tn(chosen.length, "Export {n} rule", "Export {n} rules") : t("Export")}</Action>}
+      <span className="btn btn-default btn-sm pick-file"><FiUpload aria-hidden />{t("Import")}<input type="file" accept=".json,application/json" aria-label={title} onChange={(e) => { const [file] = e.target.files; e.target.value = ""; if (file) importRules(file); }} /></span>
     </>
   );
 }
@@ -221,31 +258,10 @@ export function BumpRules({ project, scope }) {
     setEditing(null);
     list.reload();
   };
-  const exportRules = async () => {
-    const data = await api.get(`${path}-export`, chosen.length ? { ids: chosen.join(",") } : undefined);
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
-    a.download = "gitness_bump_rules.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
-  const importRules = (file) => attempt(async () => {
-    let data;
-    try {
-      data = JSON.parse(await file.text());
-    } catch { /* told below */ }
-    if (!Array.isArray(data?.bump_rules)) throw new Error(t("This isn't an export of bump rules."));
-    const r = await api.post(`${path}-import`, { bump_rules: data.bump_rules });
-    toast.ok(t("Rules added: {created}, replaced: {replaced}, refused: {errors}", { created: r.created.length, replaced: r.replaced.length, errors: r.errors.length }));
-    r.errors.forEach((e) => toast.error(`${e.name || `#${e.index + 1}`}: ${e.error}`));
-    list.reload();
-  }, "");
-
   return (
     <Card id="bump-rules" title={t("GitOps bump rules")} sub={t("When a pipeline of the branch or of the tag is all green, the version of the project is written in the repository of a deployment.")} flush
       actions={<>
-        {rules.length > 0 && <Action small icon={FiDownload} done="" run={exportRules}>{chosen.length ? tn(chosen.length, "Export {n} rule", "Export {n} rules") : t("Export")}</Action>}
-        <span className="btn btn-default btn-sm pick-file"><FiUpload aria-hidden />{t("Import")}<input type="file" accept=".json,application/json" aria-label={t("Import bump rules")} onChange={(e) => { const [file] = e.target.files; e.target.value = ""; if (file) importRules(file); }} /></span>
+        <RuleFiles path={path} name="bump_rules" some={rules.length > 0} chosen={chosen} title={t("Import bump rules")} wrong={t("This isn't an export of bump rules.")} onDone={() => list.reload()} />
         <Button small kind="confirm" onClick={() => setEditing(fresh(branches, project.default_branch))}>{t("Add bump rule")}</Button>
       </>}>
       <Loaded from={list} lines={2} empty={<p className="muted pad">{t("No bump rule.")}</p>}>
@@ -264,7 +280,7 @@ export function BumpRules({ project, scope }) {
                   <td><Tags tags={r.tags} onChange={(tags) => change(r, { tags }, t("Tags successfully saved"))} /></td>
                   <td>{r.folders.map((f, i) => <div key={i} className="mono"><small>{f.source} → {f.target}</small></div>)}</td>
                   <td><Last rule={r} project={project} /></td>
-                  <td className="nowrap"><div className="actions"><Play rule={r} path={path} project={project} onStart={replace} /><Button small onClick={() => setEditing(r)}>{t("Edit")}</Button><Action small confirm={t("The rule {name} is deleted. The other repository stays as it is.", { name: r.name })} done={t("Bump rule successfully deleted")} run={async () => { await api.del(`${path}/${r.id}`); list.reload(); }}>{t("Delete")}</Action></div></td>
+                  <td className="nowrap"><div className="actions"><Play rule={r} path={path} project={project} onStart={replace} texts={playTexts(r)} /><Button small onClick={() => setEditing(r)}>{t("Edit")}</Button><Action small confirm={t("The rule {name} is deleted. The other repository stays as it is.", { name: r.name })} done={t("Bump rule successfully deleted")} run={async () => { await api.del(`${path}/${r.id}`); list.reload(); }}>{t("Delete")}</Action></div></td>
                 </tr>
               ))}
             </tbody>

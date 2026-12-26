@@ -45,7 +45,8 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
 * `internal/ci`: `.gitlab-ci.yml`, pipelines, the runners' queue, job variables.
 * `internal/bump`: what the GitOps bump rules write: tags of a YAML file, names of the migrations, addresses.
   `internal/api/bump_rules.go` runs them in the background when a pipeline is all green, and `bump_targets.go` changes
-  the other repository, over git or, with `internal/scionclient`, over scion.
+  the other repository, over git or, with `internal/scionclient`, over scion. `mirror_rules.go` pushes a protected
+  branch elsewhere in the same way, always with git: a scion project of gitness takes its commits.
 * `internal/server`: puts the parts together and starts the periodic jobs.
 
 The web session is the `gitness_session` cookie (`POST /v1/session`). Every change made with the

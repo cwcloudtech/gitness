@@ -302,7 +302,15 @@ func (a *App) perform(ctx context.Context, j job) (err error) {
 			return nil
 		}
 	}
-	return a.jobs.workers[j.Kind](ctx, t, p, u)
+	return a.jobs.workers[j.Kind](context.WithValue(ctx, tryKey{}, j), t, p, u)
+}
+
+type tryKey struct{}
+
+// Try tells which attempt a job is at, and the most it may have.
+func Try(ctx context.Context) (n, most int) {
+	j, _ := ctx.Value(tryKey{}).(job)
+	return j.Attempts, j.MaxAttempts
 }
 
 // repeat runs a periodic task when its time has come and no other instance took it.

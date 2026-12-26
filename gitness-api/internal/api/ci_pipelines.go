@@ -1111,7 +1111,7 @@ func (s *API) pipelineChanged(ctx context.Context, p *core.Project, id int64, st
 			}
 		}
 		s.mergeWaiting(ctx, p, x)
-		if err := s.queueBumps(ctx, p, x); err != nil {
+		if err := errors.Join(s.queueBumps(ctx, p, x), s.queueMirrors(ctx, p, x)); err != nil {
 			return err
 		}
 	}

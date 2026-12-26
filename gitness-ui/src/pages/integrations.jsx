@@ -17,6 +17,7 @@ import { Denied } from "./settings";
 const events = () => [
   ["push_events", t("Push")], ["tag_push_events", t("New or deleted tag")], ["issues_events", t("Issue")], ["confidential_issues_events", t("Confidential issue")],
   ["merge_requests_events", t("Merge request")], ["note_events", t("New comment")], ["confidential_note_events", t("Internal note or comment on a confidential issue")], ["pipeline_events", t("Pipeline")],
+  ["bump_events", t("GitOps bump")], ["mirror_events", t("Mirror")],
 ];
 
 const icons = { discord: FaDiscord, slack: FaSlack, mattermost: SiMattermost, "microsoft-teams": BsMicrosoftTeams, "hangouts-chat": SiGooglechat, "webex-teams": SiWebex };

@@ -36,6 +36,8 @@ type targetFile struct{ mode, sha string }
 
 const errLocalBump = core.InputError("This repository is on the local network: allow the requests to the local network from the webhooks and the integrations first")
 
+const errNotScion = core.InputError("This repository isn't a scion project: its protocol is git")
+
 // own reports an address of this very instance, which may be on the local network.
 func (s *API) own(link string) bool {
 	u, err := url.Parse(link)
@@ -65,17 +67,25 @@ type gitTarget struct {
 	branch, tip, made string
 }
 
-func (s *API) gitTarget(ctx context.Context, link, user, password, branch string) (*gitTarget, error) {
+// reach refuses a repository of the local network, which git itself would call.
+func (s *API) reach(ctx context.Context, link string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(link, "/")+"/info/refs?service=git-upload-pack", nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	resp, err := s.client(ctx, link).Do(req)
 	if errors.Is(err, errLocal) {
-		return nil, errLocalBump
+		return errLocalBump
 	}
 	if err == nil { // otherwise, git tells it better
 		_ = resp.Body.Close()
+	}
+	return nil
+}
+
+func (s *API) gitTarget(ctx context.Context, link, user, password, branch string) (*gitTarget, error) {
+	if err := s.reach(ctx, link); err != nil {
+		return nil, err
 	}
 	dir, err := os.MkdirTemp("", "gitness-bump-*")
 	if err != nil {
@@ -149,7 +159,7 @@ func (s *API) scionTarget(ctx context.Context, link, user, password, branch stri
 			return nil, err
 		}
 		if p.Type != core.ScionRepository {
-			return nil, core.InputError("This repository isn't a scion project: its protocol is git")
+			return nil, errNotScion
 		}
 		var x struct{ Token, Endpoint string }
 		if err := s.askGitness(ctx, http.MethodPost, api+"/scion/token", password, &x); err != nil {

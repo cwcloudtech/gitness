@@ -91,7 +91,7 @@ func (d *Notifier) Notify(text string) {
 	if !strings.HasPrefix(text, "[") {
 		text = "[INFO] " + text
 	}
-	title, body := split(text)
+	title, body := Split(text)
 	for _, chat := range slices.Sorted(maps.Keys(addresses)) {
 		m := Message{Chat: chat, Title: title, Text: body}
 		if err != nil { // without the database
@@ -201,8 +201,8 @@ func (d *Notifier) sendNow(m Message) {
 	}
 }
 
-// split makes the title of a notice from its tag and its emoji.
-func split(text string) (title, body string) {
+// Split makes the title of a notice from its tag and its emoji.
+func Split(text string) (title, body string) {
 	tag, rest, ok := strings.Cut(strings.TrimPrefix(text, "["), "]")
 	if !ok {
 		return "", text

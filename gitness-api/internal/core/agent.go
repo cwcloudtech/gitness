@@ -43,7 +43,8 @@ var (
 	agentSecrets = []string{"mfa", "password", "email", "keys", "gpg_keys", "personal_access_tokens", "impersonation_tokens", "access_tokens",
 		"deploy_tokens", "deploy_keys", "application", "triggers", "variables", "secure_files", "applications", "feed_token", "hooks", "integrations", "remotes",
 		// Their address gets the value of a variable.
-		"bump-rules", "bump-rules-export", "bump-rules-import", "bump-rules-branches"}
+		"bump-rules", "bump-rules-export", "bump-rules-import", "bump-rules-branches",
+		"mirror-rules", "mirror-rules-export", "mirror-rules-import"}
 	agentReset = regexp.MustCompile(`^reset_.*token$`)
 )
 

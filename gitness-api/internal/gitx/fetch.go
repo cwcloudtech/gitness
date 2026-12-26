@@ -217,12 +217,29 @@ var ErrMoved = errors.New("the branch has moved")
 
 // PushTo sends a commit to a branch of another repository, never by force.
 func (r Repo) PushTo(ctx context.Context, m Remote, sha, branch string) error {
-	_, err := r.run(ctx, nil, m.env(), append(onlyHTTP(), "push", "--quiet", "--no-verify", "--", m.URL, sha+":refs/heads/"+branch)...)
+	err := r.push(ctx, m, sha, branch)
 	var e *Error
 	if errors.As(err, &e) && (strings.Contains(e.Stderr, "(fetch first)") || strings.Contains(e.Stderr, "(non-fast-forward)") || strings.Contains(e.Stderr, "cannot lock ref")) {
 		return fmt.Errorf("%w: %w", ErrMoved, err)
 	}
 	return err
+}
+
+// Overwrite puts a branch of another repository on a commit, whatever it has.
+func (r Repo) Overwrite(ctx context.Context, m Remote, sha, branch string) error {
+	return r.push(ctx, m, "+"+sha, branch)
+}
+
+func (r Repo) push(ctx context.Context, m Remote, what, branch string) error {
+	_, err := r.run(ctx, nil, m.env(), append(onlyHTTP(), "push", "--quiet", "--no-verify", "--", m.URL, what+":refs/heads/"+branch)...)
+	return err
+}
+
+// RemoteBranch is the last commit of a branch of another repository, empty when it isn't there.
+func (r Repo) RemoteBranch(ctx context.Context, m Remote, branch string) (string, error) {
+	out, err := r.run(ctx, nil, m.env(), append(onlyHTTP(), "ls-remote", "--", m.URL, "refs/heads/"+branch)...)
+	sha, _, _ := strings.Cut(string(out), "\t")
+	return sha, err
 }
 
 func onlyHTTP() []string {

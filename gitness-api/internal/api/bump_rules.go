@@ -70,6 +70,18 @@ type bumpRun struct {
 	Manual   bool
 }
 
+// String is what the notices say of it.
+func (x bumpRun) String() string {
+	kind, pipeline := "branch", "none"
+	if x.Tag {
+		kind = "tag"
+	}
+	if x.Pipeline != 0 {
+		pipeline = fmt.Sprintf("#%d", x.Pipeline)
+	}
+	return fmt.Sprintf("%s = %s, commit = %.8s, pipeline = %s", kind, x.Ref, x.SHA, pipeline)
+}
+
 func (r *bumpRule) view() M {
 	v := r.config()
 	merge(v, M{"id": r.ID, "last_status": r.LastStatus, "last_version": r.LastVersion, "last_commit": r.LastCommit, "last_error": r.LastError, "last_ref": r.LastRef, "last_sha": r.LastSHA, "last_pipeline_id": r.LastPipelineID,
@@ -146,21 +158,11 @@ func (r *bumpRule) check() (err error) {
 	case !bump.ValidPrefix(r.Prefix):
 		return httpx.Invalid("prefix: letters, digits, '.', '_', '+' and '-' only")
 	}
-	branches := []string{}
-	for _, b := range r.TargetBranches {
-		if strings.HasPrefix(b, "-") || strings.ContainsAny(b, " :*?[\\^~\x00\n") {
-			return httpx.Invalid("target_branches: " + b + " isn't the name of a branch")
-		}
-		if !slices.Contains(branches, b) {
-			branches = append(branches, b)
-		}
+	if r.TargetBranches, err = branchNames(r.TargetBranches); err != nil {
+		return err
 	}
-	r.TargetBranches = branches
-	if r.Protocol == "" {
-		r.Protocol = core.GitRepository
-	}
-	if r.Protocol != core.GitRepository && r.Protocol != core.ScionRepository {
-		return httpx.Invalid("protocol: git or scion")
+	if r.Protocol, err = protocolOf(r.Protocol); err != nil {
+		return err
 	}
 	if r.Git, err = bump.Address(r.Git, r.Protocol == core.ScionRepository); err != nil {
 		return httpx.Invalid("git: " + err.Error())
@@ -201,6 +203,30 @@ func (r *bumpRule) check() (err error) {
 		}
 	}
 	return nil
+}
+
+// branchNames checks the branches of the other repository.
+func branchNames(list []string) ([]string, error) {
+	out := []string{}
+	for _, b := range list {
+		if strings.HasPrefix(b, "-") || strings.ContainsAny(b, " :*?[\\^~\x00\n") {
+			return nil, httpx.Invalid("target_branches: " + b + " isn't the name of a branch")
+		}
+		if !slices.Contains(out, b) {
+			out = append(out, b)
+		}
+	}
+	return out, nil
+}
+
+func protocolOf(name string) (string, error) {
+	switch name {
+	case "":
+		return core.GitRepository, nil
+	case core.GitRepository, core.ScionRepository:
+		return name, nil
+	}
+	return "", httpx.Invalid("protocol: git or scion")
 }
 
 func (s *API) saveBumpRule(ctx context.Context, r *bumpRule) (*bumpRule, error) {
@@ -345,11 +371,11 @@ func (s *API) BumpRoutes() {
 		defer cancel()
 		user, password, err := s.credentials(ctx, p.Project, r.Variable)
 		if err != nil {
-			return httpx.Invalid(bumpProblem(err, r))
+			return httpx.Invalid(targetProblem(err, r.Variable, "bump"))
 		}
 		names, head, known, err := s.targetBranches(ctx, bump.Link(link), user, password, scion)
 		if err != nil {
-			return httpx.Invalid(bumpProblem(err, r))
+			return httpx.Invalid(targetProblem(err, r.Variable, "bump"))
 		}
 		return c.OK(M{"branches": names, "default_branch": head, "protected": known})
 	}))
@@ -498,31 +524,60 @@ func (s *API) manualBump(ctx context.Context, p *core.Project, r *bumpRule, ref 
 	} else if err != nil {
 		return run, err
 	}
-	latest, err := core.One[int64](ctx, s.Pool, `SELECT coalesce(max(id), 0) FROM p_ci_pipelines WHERE project_id = $1`, p.ID)
-	if err != nil {
-		return run, err
-	}
+	latest := int64(0)
+	run.Pipeline, latest, err = s.greenCommit(ctx, p, run, force, what, "bump")
 	run.Turn = max(latest, r.LastTurn)
-	x, err := core.Row[pipeline](ctx, s.Pool, pipelineSelect+`WHERE p.project_id = $1 AND p.ref = $2 AND p.sha = $3 AND coalesce(p.tag, false) = $5 AND p.merge_request_id IS NULL AND p.source IS DISTINCT FROM $4 ORDER BY p.id DESC LIMIT 1`, p.ID, ref, run.SHA, parentSource, run.Tag)
+	return run, err
+}
+
+// greenCommit gives the pipeline of the commit of a run, 0 without any, and the latest one of the project. Without
+// force, a pipeline which isn't all green or isn't there is a conflict.
+func (s *API) greenCommit(ctx context.Context, p *core.Project, run bumpRun, force bool, what, verb string) (id, latest int64, err error) {
+	if latest, err = core.One[int64](ctx, s.Pool, `SELECT coalesce(max(id), 0) FROM p_ci_pipelines WHERE project_id = $1`, p.ID); err != nil {
+		return 0, 0, err
+	}
+	x, err := core.Row[pipeline](ctx, s.Pool, pipelineSelect+`WHERE p.project_id = $1 AND p.ref = $2 AND p.sha = $3 AND coalesce(p.tag, false) = $5 AND p.merge_request_id IS NULL AND p.source IS DISTINCT FROM $4 ORDER BY p.id DESC LIMIT 1`, p.ID, run.Ref, run.SHA, parentSource, run.Tag)
 	if err != nil {
-		return run, err
+		return 0, latest, err
 	}
 	if x == nil {
 		if latest > 0 && !force {
-			return run, &httpx.Error{Status: http.StatusConflict, Body: M{"message": what + " has no pipeline: bump with force to do it even so", "ref": ref, "pipeline_id": nil, "pipeline_status": nil}}
+			return 0, latest, &httpx.Error{Status: http.StatusConflict, Body: M{"message": what + " has no pipeline: " + verb + " with force to do it even so", "ref": run.Ref, "pipeline_id": nil, "pipeline_status": nil}}
 		}
-		return run, nil
+		return 0, latest, nil
 	}
-	run.Pipeline = x.ID
 	green, err := s.allGreen(ctx, x)
 	if err != nil || green || force {
-		return run, err
+		return x.ID, latest, err
 	}
 	status := x.Status
 	if status == "success" {
 		status = "warning" // a job failed, and was allowed to
 	}
-	return run, &httpx.Error{Status: http.StatusConflict, Body: M{"message": fmt.Sprintf("%s has a pipeline which isn't all green, #%d: bump with force to do it even so", what, x.ID), "ref": ref, "pipeline_id": x.ID, "pipeline_status": status}}
+	return x.ID, latest, &httpx.Error{Status: http.StatusConflict, Body: M{"message": fmt.Sprintf("%s has a pipeline which isn't all green, #%d: %s with force to do it even so", what, x.ID, verb), "ref": run.Ref, "pipeline_id": x.ID, "pipeline_status": status}}
+}
+
+// ruleStarted tells the chats that a rule begins. The next tries say nothing.
+func (s *API) ruleStarted(ctx context.Context, p *core.Project, tag, about string) {
+	if n, _ := core.Try(ctx); n <= 1 {
+		s.tellRule(ctx, p, strings.ToLower(tag)+"_events", "["+tag+"] :rocket: started, "+about)
+	}
+}
+
+// ruleEnded tells them its result: a failure once there is no other try.
+func (s *API) ruleEnded(ctx context.Context, p *core.Project, tag string, err error, status, why, about string) {
+	if n, most := core.Try(ctx); err != nil && !final(err) && n < most {
+		return
+	}
+	mark := map[string]string{"success": ":white_check_mark:", "failed": ":fire:"}[status]
+	if mark == "" {
+		mark = ":zzz:"
+	}
+	text := "[" + tag + "] " + mark + " ended, result = " + status + ", " + about
+	if why != "" {
+		text += ", error = " + strings.ReplaceAll(why, "\n", " / ")
+	}
+	s.tellRule(ctx, p, strings.ToLower(tag)+"_events", text)
 }
 
 // bump does a rule for a commit, and writes down what became of it.
@@ -534,13 +589,16 @@ func (s *API) bump(ctx context.Context, p *core.Project, id int64, x bumpRun) er
 	if err != nil || r == nil {
 		return err
 	}
+	about := fmt.Sprintf("project = %s, rule = %s, %s, to = %s", p.FullPath, r.Name, x, bump.Link(r.Git))
+	s.ruleStarted(ctx, p, "BUMP", about)
 	version, commit, err := s.runBump(ctx, p, r, x)
 	status, why := "success", ""
 	switch {
 	case errors.Is(err, errSuperseded):
+		s.ruleEnded(ctx, p, "BUMP", nil, "superseded by a newer pipeline", "", about)
 		return nil
 	case err != nil:
-		status, why = "failed", bumpProblem(err, r)
+		status, why = "failed", targetProblem(err, r.Variable, "bump")
 	case commit == "":
 		status = "unchanged"
 	}
@@ -550,6 +608,10 @@ func (s *API) bump(ctx context.Context, p *core.Project, id int64, x bumpRun) er
 		r.ID, x.Turn, status, version, commit, why, x.SHA, x.Ref); e != nil {
 		return e
 	}
+	if version != "" {
+		about += ", version = " + version
+	}
+	s.ruleEnded(ctx, p, "BUMP", err, status, why, about)
 	if final(err) {
 		return core.Final{Err: err} // another try would say the same thing
 	}
@@ -582,37 +644,43 @@ func final(err error) bool {
 
 var errSuperseded = errors.New("a newer pipeline does this bump")
 
-// bumpProblem is what the settings show. git never has the credentials in its messages.
-func bumpProblem(err error, r *bumpRule) string {
+// targetProblem is what the settings show of a bump or of a mirror. git never has the credentials in its messages.
+func targetProblem(err error, variable, verb string) string {
 	var said core.InputError
 	var e *gitx.Error
 	var x *scionclient.Error
 	var list branchErrors
 	switch {
 	case errors.As(err, &list):
-		return strings.Join(views(list, func(e branchError) string { return e.branch + ": " + bumpProblem(e.err, r) }), "\n")
+		return strings.Join(views(list, func(e branchError) string { return e.branch + ": " + targetProblem(e.err, variable, verb) }), "\n")
 	case errors.As(err, &said):
 		return string(said)
 	case scionclient.Is(err, scion.Unauthenticated):
-		return "The repository refuses the credentials of the variable " + r.Variable
+		return "The repository refuses the credentials of the variable " + variable
 	case errors.As(err, &x):
 		return "scion: " + clean(x.Error())
 	case errors.As(err, &e) && (strings.Contains(e.Stderr, "could not read Username") || strings.Contains(e.Stderr, "Authentication failed") || strings.Contains(e.Stderr, "error: 401")):
-		return "The repository refuses the credentials of the variable " + r.Variable
+		return "The repository refuses the credentials of the variable " + variable
 	case errors.As(err, &e) && strings.Contains(e.Stderr, "error: 403"):
-		why := "The repository refuses the change with the credentials of the variable " + r.Variable
-		for line := range strings.Lines(e.Stderr) { // what the server says about it
-			if said, ok := strings.CutPrefix(line, "remote: "); ok {
-				return why + ": " + clean(strings.TrimSpace(said))
-			}
-		}
-		return why
+		return "The repository refuses the change with the credentials of the variable " + variable + remoteSays(e.Stderr)
+	case errors.As(err, &e) && strings.Contains(e.Stderr, "[remote rejected]"): // by a protected branch, or a hook
+		return "The repository refuses the push" + remoteSays(e.Stderr)
 	case errors.As(err, &e):
 		if errors.As(gitProblem(err), &said) {
 			return string(said)
 		}
 	}
-	return "The bump failed: the logs of the server tell more"
+	return "The " + verb + " failed: the logs of the server tell more"
+}
+
+// remoteSays is the first line of the server in what git printed.
+func remoteSays(stderr string) string {
+	for line := range strings.Lines(stderr) {
+		if said, ok := strings.CutPrefix(line, "remote: "); ok && strings.TrimSpace(said) != "" {
+			return ": " + clean(strings.TrimSpace(said))
+		}
+	}
+	return ""
 }
 
 // credentials reads the variable of a rule: the one of the project, of its groups or of the instance, as a job

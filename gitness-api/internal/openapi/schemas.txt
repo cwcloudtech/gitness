@@ -880,6 +880,8 @@ Integration
   note_events boolean
   confidential_note_events boolean
   pipeline_events boolean
+  bump_events boolean Start and result of the bump rules
+  mirror_events boolean Start and result of the mirror rules
   properties object Empty: the address of the webhook is a secret
   created_at datetime? Creation
   updated_at datetime?
@@ -1382,4 +1384,30 @@ BumpRuleBranches
 BumpRuleImport
   created string[] The names of the new rules
   replaced string[] The names of the ones which were already there
+  errors object[] {index, name, error}
+
+MirrorRule
+  id integer Identifier = 1
+  enabled boolean = true
+  branch string Protected branch to push, or a pattern with * = main
+  protocol git|scion The protocol of the repository to push to = git
+  git string Repository to push to. $$CREDS stands for the credentials = https://$$CREDS@git.example.com/team/shop.git
+  variable string The CI/CD variable which has the credentials, as USERNAME:PASSWORD = MIRROR_CREDENTIALS
+  target_branches string[] The branches to push to, the one which has the same name when it's empty
+  last_status string? running, success, unchanged or failed
+  last_error string? Why it failed
+  last_ref string? The branch it read
+  last_sha string? The commit it pushed
+  last_pipeline_id integer? The green pipeline, null when the commit had none
+  last_at datetime?
+  created_at datetime
+  updated_at datetime
+
+MirrorRuleExport
+  kind string = gitness_mirror_rules
+  mirror_rules object[] The rules, without their identifier nor their last mirror
+
+MirrorRuleImport
+  created string[] The repositories of the new rules
+  replaced string[] The ones which had a rule already
   errors object[] {index, name, error}

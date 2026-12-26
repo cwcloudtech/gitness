@@ -13,8 +13,8 @@ import (
 	"gitness-api/internal/notify"
 )
 
-// chatEvents are the columns of GitLab's integrations table which filter the events.
-var chatEvents = []string{"push_events", "tag_push_events", "issues_events", "confidential_issues_events", "merge_requests_events", "note_events", "confidential_note_events", "pipeline_events"}
+// chatEvents filter what a chat is told: the columns of GitLab's integrations table, then the ones of gitness_integration_events.
+var chatEvents = []string{"push_events", "tag_push_events", "issues_events", "confidential_issues_events", "merge_requests_events", "note_events", "confidential_note_events", "pipeline_events", "bump_events", "mirror_events"}
 
 // integration is a chat set for a project, a group or the whole instance.
 type integration struct {
@@ -26,6 +26,7 @@ type integration struct {
 	PushEvents, TagPushEvents, IssuesEvents, PipelineEvents   *bool
 	ConfidentialIssuesEvents, MergeRequestsEvents, NoteEvents *bool
 	ConfidentialNoteEvents                                    *bool
+	BumpEvents, MirrorEvents                                  bool
 	CreatedAt, UpdatedAt                                      *time.Time
 
 	wider bool // a group or the instance has one too
@@ -34,7 +35,7 @@ type integration struct {
 func (d *integration) events() map[string]bool {
 	return map[string]bool{"push_events": core.Deref(d.PushEvents), "tag_push_events": core.Deref(d.TagPushEvents), "issues_events": core.Deref(d.IssuesEvents),
 		"confidential_issues_events": core.Deref(d.ConfidentialIssuesEvents), "merge_requests_events": core.Deref(d.MergeRequestsEvents), "note_events": core.Deref(d.NoteEvents),
-		"confidential_note_events": core.Deref(d.ConfidentialNoteEvents), "pipeline_events": core.Deref(d.PipelineEvents)}
+		"confidential_note_events": core.Deref(d.ConfidentialNoteEvents), "pipeline_events": core.Deref(d.PipelineEvents), "bump_events": d.BumpEvents, "mirror_events": d.MirrorEvents}
 }
 
 // integrationView never has the address of the webhook, a secret.
@@ -64,8 +65,8 @@ func (s *API) integrations(ctx context.Context, projectID int64) (map[string]*in
 	}
 	list, err := core.Rows[integration](ctx, s.Pool, `WITH up AS (SELECT n.traversal_ids::bigint[] ids FROM projects p JOIN namespaces n ON n.id = p.namespace_id WHERE p.id = $1)
 		SELECT i.id, i.type_new, i.active, (i.project_id IS NOT NULL OR $1::bigint = 0) own, i.encrypted_properties, i.encrypted_properties_iv, i.push_events, i.tag_push_events, i.issues_events, i.pipeline_events,
-			i.confidential_issues_events, i.merge_requests_events, i.note_events, i.confidential_note_events, i.created_at, i.updated_at
-		FROM integrations i WHERE i.type_new = ANY($2) AND i.inherit_from_id IS NULL AND (i.project_id = $1 OR i.instance OR i.group_id = ANY((SELECT ids FROM up)::bigint[]))
+			i.confidential_issues_events, i.merge_requests_events, i.note_events, i.confidential_note_events, coalesce(e.bump_events, true) bump_events, coalesce(e.mirror_events, true) mirror_events, i.created_at, i.updated_at
+		FROM integrations i LEFT JOIN gitness_integration_events e ON e.integration_id = i.id WHERE i.type_new = ANY($2) AND i.inherit_from_id IS NULL AND (i.project_id = $1 OR i.instance OR i.group_id = ANY((SELECT ids FROM up)::bigint[]))
 		ORDER BY i.project_id IS NULL, array_position((SELECT ids FROM up), i.group_id::bigint) DESC NULLS LAST, i.id`, projectID, types)
 	if err != nil {
 		return nil, err
@@ -152,6 +153,36 @@ func (s *API) ChatHook(n *notify.Notifier, next func(context.Context, *core.Proj
 	}
 }
 
+// tellRule tells the start or the end of a bump or of a mirror to the chats of the project which want it.
+// Discord has the one of DISCORD_TOKEN when nobody set it, as for the notices of the instance.
+func (s *API) tellRule(ctx context.Context, p *core.Project, kind, text string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	found, err := s.integrations(ctx, p.ID)
+	if err != nil {
+		slog.Error("the integrations can't be read", "project", p.ID, "error", err)
+		return
+	}
+	title, body := notify.Split(text)
+	for _, m := range ruleMessages(found, p.ID, kind) {
+		m.Title, m.Text = title, body
+		s.say(m)
+	}
+}
+
+func ruleMessages(found map[string]*integration, projectID int64, kind string) []notify.Message {
+	out := []notify.Message{}
+	for _, c := range notify.Chats {
+		switch d := found[c.Type]; {
+		case d == nil && c.Slug == "discord":
+			out = append(out, notify.Message{Chat: c.Slug}) // of the instance
+		case d != nil && d.Active && d.events()[kind]:
+			out = append(out, notify.Message{Chat: c.Slug, ProjectID: projectID})
+		}
+	}
+	return out
+}
+
 // saveIntegration sets a chat for a project, or for the instance when it's 0.
 func (s *API) saveIntegration(ctx context.Context, projectID int64, c *notify.Chat, active bool, properties map[string]any, events map[string]bool) error {
 	raw, err := json.Marshal(properties)
@@ -167,14 +198,16 @@ func (s *API) saveIntegration(ctx context.Context, projectID int64, c *notify.Ch
 	if projectID == 0 {
 		target = `(type_new, organization_id) WHERE instance = true`
 	}
-	_, err = s.Pool.Exec(ctx, `INSERT INTO integrations (project_id, instance, organization_id, type_new, category, active, encrypted_properties, encrypted_properties_iv,
+	_, err = s.Pool.Exec(ctx, `WITH saved AS (INSERT INTO integrations (project_id, instance, organization_id, type_new, category, active, encrypted_properties, encrypted_properties_iv,
 			push_events, tag_push_events, issues_events, confidential_issues_events, merge_requests_events, note_events, confidential_note_events, pipeline_events, created_at, updated_at)
 		VALUES (nullif($1::bigint, 0), $1::bigint = 0, CASE WHEN $1::bigint = 0 THEN coalesce((SELECT organization_id FROM integrations WHERE instance AND type_new = $2 ORDER BY id LIMIT 1), (SELECT min(id) FROM organizations)) END,
 			$2, 'chat', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 		ON CONFLICT `+target+` DO UPDATE SET active = excluded.active, inherit_from_id = NULL, encrypted_properties = excluded.encrypted_properties, encrypted_properties_iv = excluded.encrypted_properties_iv,
 			push_events = excluded.push_events, tag_push_events = excluded.tag_push_events, issues_events = excluded.issues_events, confidential_issues_events = excluded.confidential_issues_events,
 			merge_requests_events = excluded.merge_requests_events, note_events = excluded.note_events, confidential_note_events = excluded.confidential_note_events,
-			pipeline_events = excluded.pipeline_events, updated_at = excluded.updated_at`, args...)
+			pipeline_events = excluded.pipeline_events, updated_at = excluded.updated_at RETURNING id)
+		INSERT INTO gitness_integration_events (integration_id, bump_events, mirror_events) SELECT id, $14, $15 FROM saved
+		ON CONFLICT (integration_id) DO UPDATE SET bump_events = excluded.bump_events, mirror_events = excluded.mirror_events`, args...)
 	return err
 }
 
@@ -188,6 +221,7 @@ func (s *API) forgetIntegration(ctx context.Context, projectID int64, c *notify.
 func (s *API) IntegrationRoutes(n *notify.Notifier) {
 	const tag = "Integrations"
 	n.Addresses = s.chatAddresses
+	s.say = n.Send
 	n.Client = func(ctx context.Context) *http.Client { return s.outbound(ctx, true) }
 	doc := "webhook string Address of the webhook, required the first time"
 	for _, e := range chatEvents {

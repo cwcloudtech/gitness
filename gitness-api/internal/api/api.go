@@ -18,6 +18,7 @@ import (
 	"gitness-api/internal/core"
 	"gitness-api/internal/gitserver"
 	"gitness-api/internal/httpx"
+	"gitness-api/internal/notify"
 	"gitness-api/internal/scionserver"
 )
 
@@ -43,6 +44,8 @@ type API struct {
 
 	// listPipelines answers with the pipelines of a condition.
 	listPipelines func(c *C, p *Project, w *core.Where) error
+	// say sends a message to a chat.
+	say func(m notify.Message)
 
 	r    chi.Router
 	docs []Doc
@@ -56,7 +59,7 @@ func (s *API) Docs() []Doc { return s.docs }
 
 // New prepares the router. The routes are added by the Routes functions.
 func New(app *core.App, git *gitserver.Server, changesets *scionserver.Store) *API {
-	return &API{App: app, Git: git, Changesets: changesets, r: chi.NewRouter(), Observe: func(context.Context, string, string, int, time.Duration) {}, Wrap: func(h http.Handler) http.Handler { return h }}
+	return &API{App: app, Git: git, Changesets: changesets, r: chi.NewRouter(), say: func(notify.Message) {}, Observe: func(context.Context, string, string, int, time.Duration) {}, Wrap: func(h http.Handler) http.Handler { return h }}
 }
 
 // Doc describes a route: the OpenAPI document is made from it.

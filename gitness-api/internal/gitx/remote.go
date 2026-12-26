@@ -91,6 +91,26 @@ func (r Repo) beside(ctx context.Context, prefixes []string, f func(git Repo) er
 	return f(git)
 }
 
+// Beside is a repository which git can push from: this one, or a temporary copy of the history of a commit when
+// it's in the database. done removes the copy.
+func (r Repo) Beside(ctx context.Context, sha string) (git Repo, done func(), err error) {
+	if r.Native == nil {
+		return r, func() {}, nil
+	}
+	dir, err := os.MkdirTemp("", "gitness-push-*")
+	if err != nil {
+		return git, nil, err
+	}
+	done = func() { _ = os.RemoveAll(dir) }
+	if git, err = Init(ctx, dir, "main"); err == nil {
+		err = git.FetchFrom(ctx, r, sha)
+	}
+	if err != nil {
+		done()
+	}
+	return git, done, err
+}
+
 func (r Repo) fetchBeside(ctx context.Context, m Remote, refs [][2]string) error {
 	var prefixes []string
 	for _, ref := range refs {

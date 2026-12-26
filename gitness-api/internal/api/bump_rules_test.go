@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"gitness-api/internal/core"
+	"gitness-api/internal/gitx"
 	"gitness-api/internal/httpx"
 )
 
@@ -34,12 +35,24 @@ func TestBumpTargetBranches(t *testing.T) {
 }
 
 func TestBranchErrors(t *testing.T) {
-	r, input := &bumpRule{Variable: "V"}, core.InputError("There is no file a.yml in the other repository")
+	input := core.InputError("There is no file a.yml in the other repository")
 	list := branchErrors{{"main", input}, {"prod", input}}
 	if !final(list) || final(append(slices.Clone(list), branchError{"dev", errors.New("timeout")})) {
 		t.Error("another try is only for what may change")
 	}
-	if got, want := bumpProblem(list, r), "main: "+string(input)+"\nprod: "+string(input); got != want {
+	if got, want := targetProblem(list, "V", "bump"), "main: "+string(input)+"\nprod: "+string(input); got != want {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestTargetProblem(t *testing.T) {
+	for stderr, want := range map[string]string{
+		"remote: \nremote: GitLab: You are not allowed to force push\n ! [remote rejected] a -> main (pre-receive hook declined)\nerror: failed to push some refs": "The repository refuses the push: GitLab: You are not allowed to force push",
+		" ! [remote rejected] a -> main (denied)\nerror: failed to push some refs":                                                                                 "The repository refuses the push",
+		"remote: No\nfatal: unable to access: The requested URL returned error: 403":                                                                               "The repository refuses the change with the credentials of the variable V: No",
+	} {
+		if got := targetProblem(&gitx.Error{Stderr: stderr}, "V", "mirror"); got != want {
+			t.Errorf("%q", got)
+		}
 	}
 }

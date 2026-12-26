@@ -161,4 +161,6 @@ For the administrators only: the others get a 403.
 
 ## Out of reach
 
-These paths are refused, whatever the user's permissions: the access tokens, the deploy tokens and keys, the SSH and GPG keys, the CI/CD variables, the GitOps bump rules, the triggers, the webhooks, the secure files, the passwords, the sessions, the second factors, the registration of runners, and everything under `/v1/ai/`.
+These paths are refused, whatever the user's permissions: the access tokens, the deploy tokens and keys, the SSH and GPG keys, the CI/CD variables, the GitOps bump rules, the mirror rules, the triggers, the webhooks, the integrations with the chats, the secure files, the passwords, the sessions, the second factors, the registration of runners, and everything under `/v1/ai/`.
+
+Explain where to do it yourself instead: in the settings of the project, *Repository > GitOps bump rules* writes the version of the project in the repository of a deployment, *Repository > Mirror rules* pushes its protected branches to another repository, such as on GitHub, once their pipeline is all green, and *Integrations* chooses the chats and the events they are told, the bumps and the mirrors too. An administrator has *Admin area > Integrations* for the whole instance.
