@@ -33,7 +33,7 @@ An administrator does it once for the whole instance: *Admin area > Vault > Set 
 The address and the token are tried before they are saved. *Test* tries them again.
 
 :::warning
-A root token reads **everything** in Vault, for all the projects. So only the administrators can write a path in a variable, unless you check *Let the maintainers use it in their variables*: a maintainer can then read any secret, by writing its path in a project of their own. Any other token works too, such as one whose policy only reads `secrets/*`: it's safer.
+A root token reads **everything** in Vault, for all the projects. So only the administrators choose which variables read Vault. The maintainers of the project or of the group can then change the path of such a variable: only add one where you trust them with every secret. With *Let the maintainers use it in their variables*, any maintainer can add some, even in a project of their own. Any other token works too, such as one whose policy only reads `secrets/*`: it's safer.
 :::
 
 Gitness doesn't renew the token: choose one which doesn't expire, or change it in time.
@@ -49,7 +49,7 @@ Create a CI/CD variable in a project, in a group or in the instance, and choose 
 It's the path of the secret from the root, with a `/` first, then a colon and the name of the entry. Here, the entry `access_key` of the secret `secrets/team/shop`.
 
 - **It's always protected**: only the jobs of the protected branches and of the protected tags get it. In the others, it doesn't exist.
-- It's masked in the logs by default. The path itself isn't a secret: the settings show it.
+- **It's always masked and hidden**: the secret is masked in the logs, and never shown in Gitness. The path isn't a secret: the settings of the project or of the group always show it, and whoever manages the variables can change it.
 - The `$` of a secret aren't expanded.
 - The type *File* and the environments work as for the other variables.
 - An entry which isn't a text, such as a list, is given in JSON.

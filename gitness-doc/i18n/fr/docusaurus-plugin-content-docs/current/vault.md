@@ -33,7 +33,7 @@ Un administrateur le fait une seule fois pour toute l'instance : *Administration
 L'adresse et le jeton sont essayés avant d'être enregistrés. *Tester* les essaie à nouveau.
 
 :::warning
-Un root token lit **tout** dans Vault, pour tous les projets. Seuls les administrateurs peuvent donc écrire un chemin dans une variable, sauf si vous cochez *Laisser les mainteneurs l'utiliser dans leurs variables* : un mainteneur peut alors lire n'importe quel secret, en écrivant son chemin dans un projet à lui. Tout autre jeton marche aussi, par exemple un jeton dont la policy ne lit que `secrets/*` : c'est plus sûr.
+Un root token lit **tout** dans Vault, pour tous les projets. Seuls les administrateurs choisissent donc les variables qui lisent Vault. Les mainteneurs du projet ou du groupe peuvent ensuite changer le chemin d'une telle variable : n'en ajoutez que là où vous leur confiez tous les secrets. Avec *Laisser les mainteneurs l'utiliser dans leurs variables*, tout mainteneur peut en ajouter, même dans un projet à lui. Tout autre jeton marche aussi, par exemple un jeton dont la policy ne lit que `secrets/*` : c'est plus sûr.
 :::
 
 Gitness ne renouvelle pas le jeton : choisissez-en un qui n'expire pas, ou changez-le à temps.
@@ -49,7 +49,7 @@ Créez une variable CI/CD dans un projet, dans un groupe ou dans l'instance, et 
 C'est le chemin du secret depuis la racine, avec un `/` au début, puis deux-points et le nom de l'entrée. Ici, l'entrée `access_key` du secret `secrets/team/shop`.
 
 - **Elle est toujours protégée** : seuls les jobs des branches protégées et des tags protégés la reçoivent. Dans les autres, elle n'existe pas.
-- Elle est masquée dans les logs par défaut. Le chemin lui-même n'est pas un secret : les paramètres l'affichent.
+- **Elle est toujours masquée et cachée** : le secret est masqué dans les logs, et jamais affiché dans Gitness. Le chemin, lui, n'est pas un secret : les paramètres du projet ou du groupe l'affichent toujours, et ceux qui gèrent les variables peuvent le changer.
 - Les `$` d'un secret ne sont pas remplacés.
 - Le type *Fichier* et les environnements marchent comme pour les autres variables.
 - Une entrée qui n'est pas un texte, comme une liste, est donnée en JSON.
