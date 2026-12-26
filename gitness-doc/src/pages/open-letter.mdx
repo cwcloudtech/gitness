@@ -1,6 +1,6 @@
 ---
 title: Open letter to the open source forges
-description: To GitLab, Gitea, Forgejo and Gogs, to everyone who keeps them alive, and to the big projects whose forge can't keep up. Thank you, why we made Gitness anyway, and an invitation to write the specification of Scion together.
+description: To GitLab, Gitea, Forgejo and Gogs, to everyone who keeps them alive, and to the big projects whose forge can't keep up. Thank you, why we made Gitness anyway, and an invitation to write together the specification of Scion, a protocol which works with every forge.
 wrapperClassName: cwl-page
 hide_table_of_contents: true
 ---
@@ -39,6 +39,14 @@ We would like to agree with you on a common protocol, instead of each inventing 
 
 `scion.v1` works, but it's still the protocol of a few implementations. Nothing says which parts can change, nor how to check that a client and a server understand each other. If each forge adapts it on its side, we will soon have as many dialects as forges.
 
+**What open source forges need above all is interoperability.** Git gave it to us: the same client works with GitLab, Gitea, Forgejo, Gogs or Gitness, and a repository moves from one to another with a `git push`. It's what lets everyone choose their forge freely, and leave it freely. The protocol which agents will use must keep this promise:
+
+* **the same client and the same agent** work with every forge, without a plugin or a setting for each;
+* **a project moves** from one forge to another with its history, and nobody has to change their tools;
+* **the authors of tools** write their integration once, and small forges get it at the same time as the big ones.
+
+Without it, each agent will only support the one or two biggest platforms, and open source forges will be the first ones left out. Alone, none of us has the weight to impose a protocol. Together, we do.
+
 Observability went through this before us. [OpenTracing](https://opentracing.io) and [OpenCensus](https://opencensus.io) were answering the same need, each in its own way. They merged into [OpenTelemetry](https://opentelemetry.io): one [specification](https://opentelemetry.io/docs/specs/otel/), written in the open, separate from the implementations, with proposals that everyone can discuss and parts which are declared stable one after the other. Today, tools which compete with each other speak the same language, and their users can change from one to another.
 
 **We invite you to do the same for source control: let's open a discussion group to freeze and stabilise the specification of Scion.** Here is what we suggest to begin with:
@@ -46,7 +54,7 @@ Observability went through this before us. [OpenTracing](https://opentracing.io)
 * **a specification apart from the code**, in a repository which belongs to no forge and to no company, starting from `scion.v1`;
 * **public proposals** for each change, discussed in writing, so that anyone can follow them and take part from any time zone;
 * **a level of stability for each part**: what is experimental, what is frozen, and how long a version stays supported;
-* **a suite of conformance tests**, which any client and any server can run;
+* **a suite of conformance tests**, which any client and any server can run, so that interoperability is something we check, not something we promise;
 * **decisions made together**, by people from several projects, and not by us alone.
 
 You have a place in it if you write a forge, a git client, a CI tool or a coding agent. You have one too if you have more contributions than your tools can take. We think of the [Linux Foundation](https://www.linuxfoundation.org) and of the Linux kernel, whose sources we use for [our benchmark](/docs/scion#benchmark), and of every foundation, distribution, company or public body whose main branch never stops moving. You know better than anyone what such a protocol has to withstand.

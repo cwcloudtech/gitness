@@ -1,6 +1,6 @@
 ---
 title: Lettre ouverte aux forges open source
-description: À GitLab, Gitea, Forgejo et Gogs, à celles et ceux qui les font vivre, et aux grands projets dont la forge ne suit plus. Merci, pourquoi nous avons quand même fait Gitness, et une invitation à écrire ensemble la spécification de Scion.
+description: À GitLab, Gitea, Forgejo et Gogs, à celles et ceux qui les font vivre, et aux grands projets dont la forge ne suit plus. Merci, pourquoi nous avons quand même fait Gitness, et une invitation à écrire ensemble la spécification de Scion, un protocole qui fonctionne avec toutes les forges.
 wrapperClassName: cwl-page
 hide_table_of_contents: true
 ---
@@ -39,6 +39,14 @@ Nous aimerions nous accorder avec vous sur un protocole commun, plutôt que d'in
 
 `scion.v1` fonctionne, mais c'est encore le protocole de quelques implémentations. Rien ne dit quelles parties peuvent changer, ni comment vérifier qu'un client et un serveur se comprennent. Si chaque forge l'adapte de son côté, nous aurons bientôt autant de dialectes que de forges.
 
+**Ce dont les forges open source ont besoin avant tout, c'est d'interopérabilité.** Git nous l'a donnée : le même client fonctionne avec GitLab, Gitea, Forgejo, Gogs ou Gitness, et un dépôt passe de l'une à l'autre avec un `git push`. C'est ce qui permet à chacun de choisir sa forge librement, et de la quitter librement. Le protocole que les agents utiliseront doit tenir la même promesse :
+
+* **le même client et le même agent** fonctionnent avec toutes les forges, sans plugin ni réglage propre à chacune ;
+* **un projet déménage** d'une forge à l'autre avec son historique, sans que personne ait à changer d'outils ;
+* **les auteurs d'outils** écrivent leur intégration une seule fois, et les petites forges en profitent en même temps que les grandes.
+
+Sans cela, chaque agent ne prendra en charge que la plus grosse plateforme, ou les deux plus grosses, et les forges open source seront les premières laissées de côté. Seul, aucun de nous n'a le poids d'imposer un protocole. Ensemble, nous l'avons.
+
 L'observabilité est passée par là avant nous. [OpenTracing](https://opentracing.io) et [OpenCensus](https://opencensus.io) répondaient au même besoin, chacun à sa façon. Ils ont fusionné dans [OpenTelemetry](https://opentelemetry.io) : une seule [spécification](https://opentelemetry.io/docs/specs/otel/), écrite au grand jour, séparée des implémentations, avec des propositions que chacun peut discuter et des parties déclarées stables les unes après les autres. Aujourd'hui, des outils concurrents parlent la même langue, et leurs utilisateurs peuvent passer de l'un à l'autre.
 
 **Nous vous invitons à faire la même chose pour la gestion de sources : ouvrons un groupe de discussion pour figer et stabiliser la spécification de Scion.** Voici ce que nous proposons pour commencer :
@@ -46,7 +54,7 @@ L'observabilité est passée par là avant nous. [OpenTracing](https://opentraci
 * **une spécification à part du code**, dans un dépôt qui n'appartient à aucune forge ni à aucune entreprise, en partant de `scion.v1` ;
 * **des propositions publiques** pour chaque changement, discutées par écrit, pour que chacun puisse suivre et participer depuis n'importe quel fuseau horaire ;
 * **un niveau de stabilité pour chaque partie** : ce qui est expérimental, ce qui est figé, et combien de temps une version reste prise en charge ;
-* **une suite de tests de conformité**, que n'importe quel client et n'importe quel serveur peut lancer ;
+* **une suite de tests de conformité**, que n'importe quel client et n'importe quel serveur peut lancer, pour que l'interopérabilité se vérifie au lieu de se promettre ;
 * **des décisions prises ensemble**, par des personnes de plusieurs projets, et pas par nous seuls.
 
 Vous y avez votre place si vous écrivez une forge, un client git, un outil de CI ou un agent de code. Vous l'avez aussi si vous recevez plus de contributions que vos outils ne peuvent en absorber. Nous pensons à la [Linux Foundation](https://www.linuxfoundation.org) et au noyau Linux, dont les sources servent à [notre benchmark](/docs/scion#benchmark), et à toutes les fondations, distributions, entreprises ou administrations dont la branche principale ne s'arrête jamais de bouger. Vous savez mieux que personne à quoi un tel protocole doit résister.
