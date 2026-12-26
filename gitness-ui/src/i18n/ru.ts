@@ -400,6 +400,7 @@ export default {
   "Deployment tier": "Тип окружения",
   "State": "Состояние",
   "Stopped": "Остановленные",
+  "Stopping": "Останавливается",
   "No environment here": "Окружений нет",
   "An environment is a place where the code is deployed. A job with environment: in the CI/CD configuration file creates it.": "Окружение — это место, где развёрнут код. Его создаёт задание с environment: в файле конфигурации CI/CD.",
   "Never deployed": "Не развёртывалось",

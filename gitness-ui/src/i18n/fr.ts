@@ -401,6 +401,7 @@ export default {
   "Deployment tier": "Type de déploiement",
   "State": "État",
   "Stopped": "Arrêtés",
+  "Stopping": "Arrêt en cours",
   "No environment here": "Aucun environnement ici",
   "An environment is a place where the code is deployed. A job with environment: in the CI/CD configuration file creates it.": "Un environnement est un endroit où le code est déployé. Un job avec environment: dans le fichier de configuration CI/CD le crée.",
   "Never deployed": "Jamais déployé",

@@ -400,6 +400,7 @@ export default {
   "Deployment tier": "部署层级",
   "State": "状态",
   "Stopped": "已停止",
+  "Stopping": "正在停止",
   "No environment here": "此处没有环境",
   "An environment is a place where the code is deployed. A job with environment: in the CI/CD configuration file creates it.": "环境是部署代码的地方。CI/CD 配置文件中带有 environment: 的作业会创建环境。",
   "Never deployed": "从未部署",

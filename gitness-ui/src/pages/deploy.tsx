@@ -27,6 +27,7 @@ type ReleaseNotes = With<ReleaseData, {
 const isWeb = (url?: string | null): url is string => /^https?:\/\//i.test(url || "");
 const Open = ({ env }: { env: EnvironmentData }) => isWeb(env.external_url) && <Button small icon={FiExternalLink} href={env.external_url} target="_blank" rel="noopener noreferrer">{t("Open the site")}</Button>;
 
+const State = ({ of: { state } }: { of: EnvironmentData }) => <Badge kind={state === "available" ? "success" : state === "stopping" ? "warning" : "neutral"}>{state === "available" ? t("Active") : state === "stopping" ? t("Stopping") : t("Stopped")}</Badge>;
 const Stop = ({ env, scope, reload }: { env: EnvironmentData; scope: string; reload: () => void }) => <Action small icon={FiSquare} confirm={t("The environment {name} is stopped: its on_stop job runs.", { name: env.name })} done={t("Environment successfully stopped")} run={async () => { await api.post(`${scope}/environments/${env.id}/stop`); reload(); }}>{t("Stop")}</Action>;
 
 const tiers = ["production", "staging", "testing", "development", "other"];
@@ -52,8 +53,8 @@ function Editor({ scope, env, onClose, done }: EditorProps) {
 export function Environments({ scope, at, name, level }: ProjectPage) {
   usePage([t("Environments"), name], { crumbs: [[t("Environments")]] });
   const [query, setQuery] = useQuery();
-  const states = query.get("scope") === "stopped" ? "stopped" : "available";
-  const list = usePaged<EnvironmentData[]>(`${scope}/environments`, { states, search: query.get("search") });
+  const stopped = query.get("scope") === "stopped";
+  const list = usePaged<EnvironmentData[]>(`${scope}/environments`, { states: stopped ? "stopped" : "available,stopping", search: query.get("search") });
   const [editing, setEditing] = useState<Partial<EnvironmentData> | null>(null);
   const done = () => {
     setEditing(null);
@@ -64,14 +65,14 @@ export function Environments({ scope, at, name, level }: ProjectPage) {
   return (
     <>
       <PageHead title={t("Environments")}>{create}</PageHead>
-      <Tabs label={t("State")} items={([["available", t("Active")], ["stopped", t("Stopped")]] satisfies [string, string][]).map(([k, label]) => ({ label, active: states === k, onClick: () => setQuery({ scope: k }) }))} />
+      <Tabs label={t("State")} items={([["available", t("Active")], ["stopped", t("Stopped")]] satisfies [string, string][]).map(([k, label]) => ({ label, active: stopped === (k === "stopped"), onClick: () => setQuery({ scope: k }) }))} />
       <div className="filters"><FilterBox value={query.get("search") || ""} onChange={(search) => setQuery({ search })} /></div>
-      <Loaded from={list} empty={<Empty title={t("No environment here")} action={states === "available" && create}>{t("An environment is a place where the code is deployed. A job with environment: in the CI/CD configuration file creates it.")}</Empty>}>
+      <Loaded from={list} empty={<Empty title={t("No environment here")} action={!stopped && create}>{t("An environment is a place where the code is deployed. A job with environment: in the CI/CD configuration file creates it.")}</Empty>}>
         {(rows) => (
           <ul className="rows">
             {rows.map((e) => (
               <li className="row" key={e.id}>
-                <div className="grow"><div className="row-title"><Link to={`${at}/environments/${e.id}`}>{e.name}</Link>{e.tier && <Badge kind={e.tier === "production" ? "success" : "neutral"}>{e.tier}</Badge>}</div>
+                <div className="grow"><div className="row-title"><Link to={`${at}/environments/${e.id}`}>{e.name}</Link>{e.tier && <Badge kind={e.tier === "production" ? "success" : "neutral"}>{e.tier}</Badge>}{e.state === "stopping" && <State of={e} />}</div>
                   <div className="row-sub muted">{e.last_deployment ? <><span>#{e.last_deployment.iid}</span><span className="mono">{e.last_deployment.ref}</span><Link className="mono" to={`${at}/commit/${e.last_deployment.sha}`}>{e.last_deployment.sha?.slice(0, 8)}</Link><Time at={e.last_deployment.created_at} /></> : <span>{t("Never deployed")}</span>}</div></div>
                 <div className="actions"><Open env={e} />{can && <Button small onClick={() => setEditing(e)}>{t("Edit")}</Button>}{can && e.state !== "stopped" && <Stop env={e} scope={scope} reload={list.reload} />}{can && e.state === "stopped" && <Action small confirm={t("The environment is deleted.")} done={t("Environment successfully deleted")} run={async () => { await api.del(`${scope}/environments/${e.id}`); list.reload(); }}>{t("Delete")}</Action>}</div>
               </li>
@@ -93,7 +94,7 @@ export function Environment({ scope, at, name, id, level }: ProjectPage) {
     <Loaded from={env}>
       {(e) => (
         <>
-          <PageHead title={e.name} sub={<Badge kind={e.state === "available" ? "success" : "neutral"}>{e.state === "available" ? t("Active") : t("Stopped")}</Badge>}><Open env={e} />{level >= DEVELOPER && e.state !== "stopped" && <Stop env={e} scope={scope} reload={env.reload} />}</PageHead>
+          <PageHead title={e.name} sub={<State of={e} />}><Open env={e} />{level >= DEVELOPER && e.state !== "stopped" && <Stop env={e} scope={scope} reload={env.reload} />}</PageHead>
           <Card title={t("Deployment history")} flush>
             <Loaded from={list} empty={<Empty title={t("Never deployed")} />}>
               {(rows) => (

@@ -1261,7 +1261,7 @@ func (s *API) environmentRoutes() {
 		}
 		return c.JSON(status, v)
 	}
-	s.Add("GET", base, tag, "List the environments", "name string Name\nsearch string Text in the name\nstates available|stopping|stopped State", "Environment[]", s.project(ReadBuilds, func(c *C, p *Project) error {
+	s.Add("GET", base, tag, "List the environments", "name string Name\nsearch string Text in the name\nstates string[] available, stopping or stopped", "Environment[]", s.project(ReadBuilds, func(c *C, p *Project) error {
 		ctx, page := c.R.Context(), c.Page()
 		w := &core.Where{}
 		w.Add("e.project_id = ?", p.ID)
@@ -1271,8 +1271,8 @@ func (s *API) environmentRoutes() {
 		if v := c.P.Str("search"); v != "" {
 			w.Add("e.name ILIKE ?", core.Like(v))
 		}
-		if v := c.P.Str("states"); v != "" {
-			w.Add("e.state = ?", v)
+		if v := c.P.List("states"); len(v) > 0 {
+			w.Add("e.state = ANY(?)", v)
 		}
 		total, err := core.One[int](ctx, s.Pool, `SELECT count(*)::int FROM environments e WHERE `+w.SQL(), w.Args...)
 		if err != nil {

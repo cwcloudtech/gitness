@@ -400,6 +400,7 @@ export default {
   "Deployment tier": "فئة النشر",
   "State": "الحالة",
   "Stopped": "متوقفة",
+  "Stopping": "قيد الإيقاف",
   "No environment here": "لا توجد بيئات هنا",
   "An environment is a place where the code is deployed. A job with environment: in the CI/CD configuration file creates it.": "البيئة هي المكان الذي يُنشر فيه الكود. تُنشئها مهمة تحتوي على environment: في ملف إعداد CI/CD.",
   "Never deployed": "لم يُنشر فيها شيء قط",
