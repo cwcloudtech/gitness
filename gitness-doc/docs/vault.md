@@ -72,6 +72,38 @@ The pipeline is created before that: in `rules`, in the name of an environment o
 
 The [bump rules](./bump-rules.md) and the [mirror rules](./mirror-rules.md) can also use such a variable for their credentials. The secret must be `USERNAME:PASSWORD`.
 
+## Browse and change the secrets
+
+*Admin area > Vault* also shows the secrets of the KV engines, for the **administrators only**. The maintainers never have it, even when they can use Vault in their variables.
+
+- Open the folders down to a secret. Its values are hidden until you choose *Reveal values*.
+- Add, change or delete an entry: the others stay as they are. With version 2 of the KV engine, each change makes a new version, and Gitness refuses to write over a change made by somebody else in the meantime.
+- *New secret* makes the folders of its path too.
+- *Delete secret* deletes it with **all its versions**. It can't be undone.
+- The button next to a key copies its path, ready for a CI/CD variable.
+
+What you can do depends on the token: with one which only reads, the changes are refused. The [audit trail](./audit.md) keeps who opened, changed or deleted which secret, and never its values.
+
+## Share a one-time secret
+
+To give a password to somebody, don't send it in a chat: send a token which reads it **once**, for a limited time. It's the [response wrapping](https://developer.hashicorp.com/vault/docs/concepts/response-wrapping) of Vault.
+
+1. In a secret, *Wrap* shares the entries you choose. *One-time secret*, at the top, shares any text without storing it in the KV engines.
+2. Choose when it expires, from 15 minutes to 30 days.
+3. Send the token. It's shown only once.
+
+The recipient reads it with *Unwrap*, if they are an administrator of Gitness, or with the command line of Vault, without any account:
+
+```shell
+VAULT_ADDR=https://vault.example.com vault unwrap hvs.CAES...
+```
+
+With OpenBao, it's `bao unwrap` and `BAO_ADDR`. They have to reach the address of Vault.
+
+After that, the token is useless. If it's refused the first time, somebody else has already read the secret: change it.
+
+It's a copy: changing or deleting the secret afterwards doesn't change what was shared.
+
 ## Disconnect Vault
 
 *Admin area > Vault > Remove* forgets the address and the token, and **deletes all the variables which read Vault**, in all the projects, the groups and the instance. The dialog tells how many. It can't be undone, and the jobs which need them will fail.
@@ -85,6 +117,18 @@ gitness admin vault set --url https://vault.example.com --token ...
 gitness admin vault test
 gitness variable create --key ACCESS_KEY --value /secrets/team/shop:access_key --vault
 ```
+
+The administrators can also browse the secrets and share them:
+
+```shell
+gitness admin vault secret list /secrets/team/
+gitness admin vault secret get /secrets/team/shop
+gitness admin vault secret set /secrets/team/shop access_key=... certificate=@cert.pem
+gitness admin vault secret wrap /secrets/team/shop --keys access_key --ttl 1h
+gitness admin vault secret unwrap hvs.CAES...
+```
+
+The commands which show or send a value aren't given to the AI agents by the MCP server of the command line.
 
 In the [API](./api.md), it's the parameter `vault=true` of the CI/CD variables, and the routes under `/v1/admin/vault`. The AI assistant can't reach them.
 

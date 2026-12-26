@@ -90,7 +90,7 @@ Les mirrors de GitLab (push) ne sont pas lus. Les [mirror rules](./mirror-rules.
 
 ## Plus que GitLab CE : les secrets dans Vault {#more-than-gitlab-ce-the-secrets-in-vault}
 
-Une variable CI/CD peut être [un chemin dans HashiCorp Vault ou OpenBao](./vault.md), configuré une seule fois par un administrateur. GitLab réserve son intégration avec Vault, le mot-clé `secrets`, à ses versions payantes : Gitness ne lit pas ce mot-clé.
+Une variable CI/CD peut être [un chemin dans HashiCorp Vault ou OpenBao](./vault.md), configuré une seule fois par un administrateur. GitLab réserve son intégration avec Vault, le mot-clé `secrets`, à ses versions payantes : Gitness ne lit pas ce mot-clé. Les administrateurs peuvent aussi [parcourir les secrets, les modifier](./vault.md#browse-and-change-the-secrets) et [en partager un une seule fois](./vault.md#share-a-one-time-secret).
 
 ## CI/CD
 

@@ -90,7 +90,7 @@ The push mirrors of GitLab aren't read. The [mirror rules](./mirror-rules.md) of
 
 ## More than GitLab CE: the secrets in Vault
 
-A CI/CD variable can be [a path in HashiCorp Vault or OpenBao](./vault.md), set once by an administrator. GitLab keeps its integration with Vault, the keyword `secrets`, for its paid versions: Gitness doesn't read this keyword.
+A CI/CD variable can be [a path in HashiCorp Vault or OpenBao](./vault.md), set once by an administrator. GitLab keeps its integration with Vault, the keyword `secrets`, for its paid versions: Gitness doesn't read this keyword. The administrators can also [browse the secrets, change them](./vault.md#browse-and-change-the-secrets) and [share one once](./vault.md#share-a-one-time-secret).
 
 ## CI/CD
 

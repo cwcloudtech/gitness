@@ -72,6 +72,38 @@ La pipeline est créée avant : dans `rules`, dans le nom d'un environnement ou 
 
 Les [bump rules](./bump-rules.md) et les [mirror rules](./mirror-rules.md) peuvent aussi utiliser une telle variable pour leurs identifiants. Le secret doit être de la forme `USERNAME:PASSWORD`.
 
+## Parcourir et modifier les secrets {#browse-and-change-the-secrets}
+
+*Administration > Vault* montre aussi les secrets des moteurs KV, **uniquement aux administrateurs**. Les mainteneurs n'y ont jamais accès, même quand ils peuvent utiliser Vault dans leurs variables.
+
+- Ouvrez les dossiers jusqu'à un secret. Ses valeurs sont masquées jusqu'à ce que vous choisissiez *Afficher les valeurs*.
+- Ajoutez, modifiez ou supprimez une entrée : les autres restent telles quelles. Avec la version 2 du moteur KV, chaque changement crée une nouvelle version, et Gitness refuse d'écraser un changement fait entre-temps par quelqu'un d'autre.
+- *Nouveau secret* crée aussi les dossiers de son chemin.
+- *Supprimer le secret* le supprime avec **toutes ses versions**. C'est irréversible.
+- Le bouton à côté d'une clé copie son chemin, prêt pour une variable CI/CD.
+
+Ce que vous pouvez faire dépend du jeton : avec un jeton qui ne fait que lire, les changements sont refusés. Le [journal d'audit](./audit.md) garde qui a ouvert, modifié ou supprimé quel secret, et jamais ses valeurs.
+
+## Partager un secret à usage unique {#share-a-one-time-secret}
+
+Pour donner un mot de passe à quelqu'un, ne l'envoyez pas dans une messagerie : envoyez un jeton qui le lit **une seule fois**, pendant une durée limitée. C'est le [response wrapping](https://developer.hashicorp.com/vault/docs/concepts/response-wrapping) de Vault.
+
+1. Dans un secret, *Wrap* partage les entrées que vous choisissez. *Secret à usage unique*, en haut, partage n'importe quel texte sans le stocker dans les moteurs KV.
+2. Choisissez quand il expire, de 15 minutes à 30 jours.
+3. Envoyez le jeton. Il n'est affiché qu'une fois.
+
+Le destinataire le lit avec *Unwrap*, s'il est administrateur de Gitness, ou avec la ligne de commande de Vault, sans aucun compte :
+
+```shell
+VAULT_ADDR=https://vault.example.com vault unwrap hvs.CAES...
+```
+
+Avec OpenBao, c'est `bao unwrap` et `BAO_ADDR`. Il doit pouvoir joindre l'adresse de Vault.
+
+Ensuite, le jeton ne sert plus à rien. S'il est refusé dès la première fois, quelqu'un d'autre a déjà lu le secret : changez-le.
+
+C'est une copie : modifier ou supprimer le secret ensuite ne change pas ce qui a été partagé.
+
 ## Déconnecter Vault {#disconnect-vault}
 
 *Administration > Vault > Retirer* oublie l'adresse et le jeton, et **supprime toutes les variables qui lisent Vault**, dans tous les projets, les groupes et l'instance. La fenêtre dit combien. C'est irréversible, et les jobs qui en ont besoin échoueront.
@@ -85,6 +117,18 @@ gitness admin vault set --url https://vault.example.com --token ...
 gitness admin vault test
 gitness variable create --key ACCESS_KEY --value /secrets/team/shop:access_key --vault
 ```
+
+Les administrateurs peuvent aussi parcourir les secrets et les partager :
+
+```shell
+gitness admin vault secret list /secrets/team/
+gitness admin vault secret get /secrets/team/shop
+gitness admin vault secret set /secrets/team/shop access_key=... certificate=@cert.pem
+gitness admin vault secret wrap /secrets/team/shop --keys access_key --ttl 1h
+gitness admin vault secret unwrap hvs.CAES...
+```
+
+Les commandes qui affichent ou envoient une valeur ne sont pas données aux agents IA par le serveur MCP de la ligne de commande.
 
 Dans l'[API](./api.md), c'est le paramètre `vault=true` des variables CI/CD, et les routes sous `/v1/admin/vault`. L'assistant IA n'y a pas accès.
 
