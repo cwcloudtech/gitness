@@ -23,7 +23,7 @@ At the end, the users, passwords, personal access tokens, SSH keys, projects, is
 | Docker with the Compose plugin | On the GitLab machine, or on another one which mounts the same directory. |
 | A snapshot of the machine | Gitness writes in the same repositories: the snapshot is your way back. |
 
-Some parts of GitLab are not in Gitness yet. Their data stay in place, untouched, but nobody serves them: container registry, packages, GitLab Pages, Kubernetes agents, LDAP and SAML sign-in. Read [the differences with GitLab](./differences-with-gitlab.md), and don't migrate yet if you need one of them.
+Some parts of GitLab are not in Gitness yet. Their data stay in place, untouched, but nobody serves them: container registry, packages, GitLab Pages, Kubernetes agents, LDAP sign-in. Read [the differences with GitLab](./differences-with-gitlab.md), and don't migrate yet if you need one of them.
 
 :::tip
 Do it once on a copy of the machine, with another address. You will know how long it takes, and what your users will see. Don't set an [e-mail provider](./emails.md) on this copy: your users would receive its notifications.

@@ -1,14 +1,17 @@
 ---
-title: "Connexion : 2FA, Google, GitHub et Keycloak"
+title: "Connexion : 2FA, Google, GitHub, Keycloak et SAML"
 sidebar_label: "Connexion"
-description: "Protégez les comptes de Gitness avec la double authentification, ouvrez la connexion par Google, GitHub ou Keycloak, et créez des jetons d'accès personnels."
+description: "Protégez les comptes de Gitness avec la double authentification, ouvrez la connexion par Google, GitHub, Keycloak ou SAML, et créez des jetons d'accès personnels."
 tags:
   - gitness
   - OIDC
+  - SAML
   - MFA
 ---
 
 # Connexion
+
+Cette page parle de la connexion à Gitness. L'inverse, se connecter à vos autres outils avec Gitness, est dans [Fournisseur d'identité](./identity-provider.md).
 
 ## Qui peut s'inscrire {#sign-up}
 
@@ -105,7 +108,57 @@ Changez aussi l'adresse de redirection chez le fournisseur : celle de GitLab ét
 Si la connexion par mot de passe était désactivée dans GitLab et qu'aucun fournisseur n'est configuré dans Gitness, personne ne peut se connecter. Configurez le fournisseur avant d'ouvrir le service.
 :::
 
-Il y a un seul fournisseur OpenID Connect à la fois, sous le nom `keycloak`. SAML et LDAP ne sont pas gérés.
+Il y a un seul fournisseur OpenID Connect à la fois, sous le nom `keycloak`. LDAP n'est pas géré.
+
+## SAML
+
+On peut aussi se connecter avec un fournisseur SAML 2.0 : Keycloak, Entra ID, ADFS… Un seul à la fois, à côté des autres. Le bouton apparaît dès que le fournisseur est configuré.
+
+| Variable | Par défaut | |
+|---|---|---|
+| `GITNESS_SAML_IDP_METADATA_URL` | aucun | Adresse des métadonnées du fournisseur. Elles donnent les trois suivantes, et sont relues chaque heure |
+| `GITNESS_SAML_IDP_ENTITY_ID` | aucun | Sans les métadonnées : l'entity ID du fournisseur |
+| `GITNESS_SAML_IDP_SSO_URL` | aucun | Sans les métadonnées : son adresse de connexion (HTTP-Redirect) |
+| `GITNESS_SAML_IDP_CERT` | aucun | Sans les métadonnées : son certificat, en PEM. `\n` peut remplacer les sauts de ligne |
+| `GITNESS_SAML_NAME` | `SAML` | Texte du bouton |
+| `GITNESS_SAML_ISSUER` | `GITNESS_EXTERNAL_URL` | Entity ID de Gitness pour le fournisseur |
+| `GITNESS_SAML_NAME_ID_FORMAT` | `persistent` | `persistent`, `email` ou `unspecified` |
+| `GITNESS_SAML_UID_ATTRIBUTE` | le NameID | Attribut qui identifie l'utilisateur, à la place du NameID |
+| `GITNESS_SAML_EMAIL_ATTRIBUTE`, `GITNESS_SAML_USERNAME_ATTRIBUTE`, `GITNESS_SAML_NAME_ATTRIBUTE` | les noms habituels | Si le fournisseur a ses propres noms |
+| `GITNESS_SAML_GROUPS_ATTRIBUTE` | `groups` | Attribut qui a les groupes de l'utilisateur |
+| `GITNESS_SAML_GROUPS` | aucun | Seuls ces groupes peuvent se connecter |
+| `GITNESS_SAML_AUTO_CREATE` | `false` | Crée le compte d'un nouvel utilisateur |
+| `GITNESS_SAML_AUTO_LINK` | `false` | Lie un compte existant qui a la même adresse e-mail |
+| `GITNESS_SAML_IDENTITY` | `saml` | Nom du fournisseur dans la table `identities` de GitLab |
+
+Donnez au fournisseur les métadonnées de Gitness, `<GITNESS_EXTERNAL_URL>/users/auth/saml/metadata`, ou ces deux valeurs :
+
+| Réglage du fournisseur | Valeur |
+|---|---|
+| Entity ID, ou audience | `<GITNESS_EXTERNAL_URL>` |
+| ACS, ou adresse de réponse | `<GITNESS_EXTERNAL_URL>/users/auth/saml/callback` |
+
+Ce sont celles de GitLab : après une migration à la même adresse, le fournisseur n'a rien à changer, et les comptes restent liés.
+
+- **La première fois**, un utilisateur dont le compte existe déjà se connecte avec son mot de passe, puis clique sur *Lier mon compte* dans *Paramètres utilisateur > Compte et double authentification*. `GITNESS_SAML_AUTO_LINK=true` le fait par l'adresse e-mail, sans demander : ne l'utilisez que si personne ne peut choisir sa propre adresse chez le fournisseur.
+- Gitness signe ses demandes, et lit les réponses chiffrées : ses métadonnées ont le certificat.
+- La réponse doit être signée, et n'est acceptée que dans le navigateur qui l'a demandée. Ouvert depuis le portail du fournisseur, Gitness recommence la connexion.
+- Un NameID *transient* change à chaque fois : utilisez-en un autre, ou `GITNESS_SAML_UID_ATTRIBUTE`.
+- Se déconnecter de Gitness ne déconnecte pas du fournisseur.
+
+### SAML dans gitlab.rb {#saml-in-gitlab-rb}
+
+| `gitlab.rb` | Gitness |
+|---|---|
+| `label` | `GITNESS_SAML_NAME` |
+| `args.idp_sso_target_url`, `args.idp_sso_service_url` | `GITNESS_SAML_IDP_SSO_URL` |
+| `args.idp_cert` | `GITNESS_SAML_IDP_CERT` |
+| `args.idp_cert_fingerprint` | Pas géré : donnez le certificat, ou les métadonnées |
+| `args.issuer`, `args.sp_entity_id` | `GITNESS_SAML_ISSUER` |
+| `args.name_identifier_format` | `GITNESS_SAML_NAME_ID_FORMAT` |
+| `args.uid_attribute` | `GITNESS_SAML_UID_ATTRIBUTE` |
+| `omniauth_auto_link_saml_user` | `GITNESS_SAML_AUTO_LINK` |
+| `omniauth_allow_single_sign_on` | `GITNESS_SAML_AUTO_CREATE=true` |
 
 ## Jetons d'accès personnels
 

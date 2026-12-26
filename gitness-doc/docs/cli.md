@@ -89,9 +89,9 @@ gitness api /projects/{project}/languages # any other route
 
 For the [scion projects](./scion.md), `gitness scion` is a whole client: `clone` (whole, or [only some folders](./scion.md#get-only-some-folders)), `commit`, `amend`, `rebase`, `land`, `mr`…
 
-In a clone, the project is the one of `origin`; elsewhere, `--project group/name`. The commands: `project`, `group`, `issue`, `label`, `milestone`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `skill`, `runner`, `schedule`, `webhook`, `integration`, `user`, `token` and `api`. `--help` has the rest.
+In a clone, the project is the one of `origin`; elsewhere, `--project group/name`. The commands: `project`, `group`, `issue`, `label`, `milestone`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `skill`, `runner`, `schedule`, `webhook`, `integration`, `user`, `token`, `application` and `api`. `--help` has the rest.
 
-What needs an administrator is apart, under `gitness admin`: `user`, `token`, `runner`, `variable`, `webhook`, `integration`, `settings`, `ip`, `audit`, `backup`, `storage`, `vault`, `appearance` and `metrics`.
+What needs an administrator is apart, under `gitness admin`: `user`, `token`, `runner`, `variable`, `webhook`, `integration`, `settings`, `ip`, `audit`, `backup`, `storage`, `application`, `vault`, `appearance` and `metrics`.
 
 ```shell
 gitness admin user ls --blocked

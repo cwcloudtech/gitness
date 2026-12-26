@@ -1,14 +1,17 @@
 ---
-title: "Sign-in: 2FA, Google, GitHub and Keycloak"
+title: "Sign-in: 2FA, Google, GitHub, Keycloak and SAML"
 sidebar_label: "Sign-in"
-description: "Protect the accounts of Gitness with two-factor authentication, let people sign in with Google, GitHub or Keycloak, and create personal access tokens."
+description: "Protect the accounts of Gitness with two-factor authentication, let people sign in with Google, GitHub, Keycloak or SAML, and create access tokens."
 tags:
   - gitness
   - OIDC
+  - SAML
   - MFA
 ---
 
 # Sign-in
+
+This page is about signing in to Gitness. The opposite, signing in to your other tools with Gitness, is in [Identity provider](./identity-provider.md).
 
 ## Who can register {#sign-up}
 
@@ -105,7 +108,57 @@ Change the redirect address at the provider as well: GitLab's was `/users/auth/<
 If password sign-in was off in GitLab and no provider is configured in Gitness, nobody can sign in. Configure the provider before you open the service.
 :::
 
-There is one OpenID Connect provider at a time, under the name `keycloak`. SAML and LDAP aren't supported.
+There is one OpenID Connect provider at a time, under the name `keycloak`. LDAP isn't supported.
+
+## SAML
+
+People can also sign in with a SAML 2.0 provider: Keycloak, Entra ID, ADFS… One at a time, beside the others. The button appears once the provider is set.
+
+| Variable | Default | |
+|---|---|---|
+| `GITNESS_SAML_IDP_METADATA_URL` | none | Address of the metadata of the provider. It gives the next three, and is read again each hour |
+| `GITNESS_SAML_IDP_ENTITY_ID` | none | Without the metadata: the entity ID of the provider |
+| `GITNESS_SAML_IDP_SSO_URL` | none | Without the metadata: its sign-in address (HTTP-Redirect) |
+| `GITNESS_SAML_IDP_CERT` | none | Without the metadata: its certificate, in PEM. `\n` may replace the line breaks |
+| `GITNESS_SAML_NAME` | `SAML` | Text of the button |
+| `GITNESS_SAML_ISSUER` | `GITNESS_EXTERNAL_URL` | Entity ID of Gitness for the provider |
+| `GITNESS_SAML_NAME_ID_FORMAT` | `persistent` | `persistent`, `email` or `unspecified` |
+| `GITNESS_SAML_UID_ATTRIBUTE` | the NameID | Attribute which identifies the user, instead of the NameID |
+| `GITNESS_SAML_EMAIL_ATTRIBUTE`, `GITNESS_SAML_USERNAME_ATTRIBUTE`, `GITNESS_SAML_NAME_ATTRIBUTE` | the usual names | If the provider has names of its own |
+| `GITNESS_SAML_GROUPS_ATTRIBUTE` | `groups` | Attribute with the groups of the user |
+| `GITNESS_SAML_GROUPS` | none | Only these groups may sign in |
+| `GITNESS_SAML_AUTO_CREATE` | `false` | Creates the account of a new user |
+| `GITNESS_SAML_AUTO_LINK` | `false` | Links an existing account which has the same e-mail address |
+| `GITNESS_SAML_IDENTITY` | `saml` | Name of the provider in GitLab's `identities` table |
+
+Give the provider the metadata of Gitness, `<GITNESS_EXTERNAL_URL>/users/auth/saml/metadata`, or these two values:
+
+| Setting of the provider | Value |
+|---|---|
+| Entity ID, or audience | `<GITNESS_EXTERNAL_URL>` |
+| ACS, or reply address | `<GITNESS_EXTERNAL_URL>/users/auth/saml/callback` |
+
+They are the ones of GitLab: after a migration to the same address, the provider doesn't have to change, and the accounts are still linked.
+
+- **The first time**, a user whose account already exists signs in with their password, then clicks *Link my account* in *User settings > Account and two-factor authentication*. `GITNESS_SAML_AUTO_LINK=true` does it by the e-mail address, without asking: only use it if nobody can choose their own address at the provider.
+- Gitness signs its requests, and reads the encrypted answers: its metadata has the certificate.
+- The answer must be signed, and is only accepted in the browser which asked for it. Opened from the portal of the provider, Gitness starts the sign-in again.
+- A *transient* NameID changes each time: use another one, or `GITNESS_SAML_UID_ATTRIBUTE`.
+- Signing out of Gitness doesn't sign out of the provider.
+
+### SAML in gitlab.rb {#saml-in-gitlab-rb}
+
+| `gitlab.rb` | Gitness |
+|---|---|
+| `label` | `GITNESS_SAML_NAME` |
+| `args.idp_sso_target_url`, `args.idp_sso_service_url` | `GITNESS_SAML_IDP_SSO_URL` |
+| `args.idp_cert` | `GITNESS_SAML_IDP_CERT` |
+| `args.idp_cert_fingerprint` | Not supported: give the certificate, or the metadata |
+| `args.issuer`, `args.sp_entity_id` | `GITNESS_SAML_ISSUER` |
+| `args.name_identifier_format` | `GITNESS_SAML_NAME_ID_FORMAT` |
+| `args.uid_attribute` | `GITNESS_SAML_UID_ATTRIBUTE` |
+| `omniauth_auto_link_saml_user` | `GITNESS_SAML_AUTO_LINK` |
+| `omniauth_allow_single_sign_on` | `GITNESS_SAML_AUTO_CREATE=true` |
 
 ## Personal access tokens
 

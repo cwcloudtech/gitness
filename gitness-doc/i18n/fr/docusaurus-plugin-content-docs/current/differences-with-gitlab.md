@@ -19,8 +19,8 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 | Registre de paquets (npm, Maven, Docker…) | |
 | GitLab Pages | |
 | Stockage objet pour le cache du runner | Il reste sur le runner |
-| SAML, LDAP, clés WebAuthn | [Google, GitHub, Keycloak ou n'importe quel serveur OpenID Connect](./sign-in.md) |
-| « Se connecter avec GitLab » pour d'autres applications (fournisseur OAuth) | Les `id_tokens` des jobs marchent |
+| LDAP, clés WebAuthn | [Google, GitHub, Keycloak, n'importe quel serveur OpenID Connect, ou SAML](./sign-in.md) |
+| Device flow, `client_credentials` et enregistrement automatique des applications OAuth | [Les applications elles-mêmes](./identity-provider.md) marchent |
 | API GraphQL | |
 | États Terraform, agents Kubernetes, feature flags, suivi d'erreurs | |
 | Service desk, e-mails entrants | |

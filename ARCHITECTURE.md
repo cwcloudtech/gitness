@@ -52,6 +52,9 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
   paths by the secrets only when a runner gets the job, or when a rule needs its credentials.
   `kv.go` browses and changes the secrets of the KV engines, and nothing else of Vault, for the administrators
   (`internal/api/vault_secrets.go`): the audit trail keeps their paths, never their values.
+* `internal/api/oidc.go` and `saml.go`: the sign-in to gitness with another server. `oauth.go` and `applications.go`: the
+  OAuth2 and OpenID Connect server, in the tables of GitLab (`oauth_applications`, `oauth_access_tokens`...).
+  `saml_server.go`: the SAML one, in `gitness_saml_applications`. `internal/saml` has the protocol, over crewjam/saml.
 * `internal/server`: puts the parts together and starts the periodic jobs.
 
 The web session is the `gitness_session` cookie (`POST /v1/session`). Every change made with the

@@ -146,6 +146,6 @@ Pour l'image `ui`.
 
 ## Autres réglages
 
-- [Connexion](./sign-in.md) : `GITNESS_OIDC_*`, `GITNESS_OTP_KEY_BASE`
+- [Connexion](./sign-in.md) : `GITNESS_OIDC_*`, `GITNESS_SAML_*`, `GITNESS_OTP_KEY_BASE`
 - [IA](./ai.md) : `GITNESS_AI_*`
 - [Observabilité](./observability.md) : `GITNESS_OTEL_*`
