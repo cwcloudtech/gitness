@@ -5,10 +5,13 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"gitness-api/internal/core"
 	"gitness-api/internal/crypt"
 	"gitness-api/internal/db"
 	"gitness-api/internal/httpx"
+	"gitness-api/internal/vault"
 )
 
 // SettingRoutes adds the CI variables, the webhooks, the deploy keys and the deploy tokens.
@@ -31,10 +34,14 @@ type variable struct {
 	Hidden           bool
 	EnvironmentScope string
 	Description      *string
+	Vault            bool   // the value is a path in Vault
 	Value            string `db:"-"`
 }
 
 const variableCols = `id, key, encrypted_value AS encrypted, encrypted_value_salt AS encrypted_salt, encrypted_value_iv AS encrypted_iv, variable_type, protected, masked, raw, hidden, environment_scope, description`
+
+// vaultColumn is the column of gitness_vault_variables for a table.
+var vaultColumn = map[string]string{"ci_variables": "project_variable_id", "ci_group_variables": "group_variable_id", "ci_instance_variables": "instance_variable_id"}
 
 // Variables are the CI variables of a project or of a group, decrypted.
 func (s *API) Variables(ctx context.Context, col string, id int64) ([]variable, error) {
@@ -42,7 +49,7 @@ func (s *API) Variables(ctx context.Context, col string, id int64) ([]variable, 
 	if col == "group_id" {
 		table = "ci_group_variables"
 	}
-	list, err := core.Rows[variable](ctx, s.Pool, `SELECT `+variableCols+` FROM `+table+` WHERE `+col+` = $1 ORDER BY key, id`, id)
+	list, err := core.Rows[variable](ctx, s.Pool, `SELECT `+variableCols+`, id IN (SELECT `+vaultColumn[table]+` FROM gitness_vault_variables WHERE `+vaultColumn[table]+` IS NOT NULL) AS vault FROM `+table+` WHERE `+col+` = $1 ORDER BY key, id`, id)
 	for i := range list {
 		if v := &list[i]; v.Encrypted != nil {
 			if v.Value, err = s.Box.OpenSalted(*v.Encrypted, core.Deref(v.EncryptedIV), core.Deref(v.EncryptedSalt)); err != nil {
@@ -55,7 +62,7 @@ func (s *API) Variables(ctx context.Context, col string, id int64) ([]variable, 
 
 // InstanceVariables are the CI variables of the whole instance.
 func (s *API) InstanceVariables(ctx context.Context) ([]variable, error) {
-	list, err := core.Rows[variable](ctx, s.Pool, `SELECT id, key, encrypted_value AS encrypted, NULL::text encrypted_salt, encrypted_value_iv AS encrypted_iv, variable_type, protected, masked, raw, coalesce((to_jsonb(v)->>'hidden')::boolean, false) AS hidden, '*' environment_scope, description FROM ci_instance_variables v ORDER BY key`)
+	list, err := core.Rows[variable](ctx, s.Pool, `SELECT id, key, encrypted_value AS encrypted, NULL::text encrypted_salt, encrypted_value_iv AS encrypted_iv, variable_type, protected, masked, raw, coalesce((to_jsonb(v)->>'hidden')::boolean, false) AS hidden, '*' environment_scope, description, EXISTS (SELECT 1 FROM gitness_vault_variables x WHERE x.instance_variable_id = v.id) AS vault FROM ci_instance_variables v ORDER BY key`)
 	for i := range list {
 		if v := &list[i]; v.Encrypted != nil {
 			if v.Value, err = s.Box.OpenGCM(*v.Encrypted, core.Deref(v.EncryptedIV)); err != nil {
@@ -71,7 +78,7 @@ func (v variable) view() M {
 	if v.Hidden {
 		value = nil
 	}
-	return M{"variable_type": map[int]string{1: "env_var", 2: "file"}[v.VariableType], "key": v.Key, "value": value, "hidden": v.Hidden, "protected": v.Protected, "masked": v.Masked, "raw": v.Raw, "environment_scope": v.EnvironmentScope, "description": v.Description}
+	return M{"variable_type": map[int]string{1: "env_var", 2: "file"}[v.VariableType], "key": v.Key, "value": value, "hidden": v.Hidden, "protected": v.Protected, "masked": v.Masked, "raw": v.Raw, "environment_scope": v.EnvironmentScope, "description": v.Description, "vault": v.Vault}
 }
 
 var (
@@ -112,13 +119,42 @@ func readVariable(c *C, v variable) (variable, error) {
 	if c.P.Has("description") {
 		v.Description = c.P.StrPtr("description")
 	}
+	was := v.Vault
+	v.Vault = c.P.Bool("vault", was)
+	if was && !v.Vault && !c.P.Has("value") {
+		return v, httpx.Missing("value")
+	}
+	if v.Vault {
+		if c.P.Has("protected") && !v.Protected {
+			return v, httpx.Invalid(M{"protected": []string{"must be true: only the protected branches and tags read Vault"}})
+		}
+		if _, err := vault.ParsePath(v.Value); err != nil {
+			return v, httpx.Invalid(M{"value": []string{err.Error()}})
+		}
+		if !was && !c.P.Has("masked") {
+			v.Masked = true
+		}
+		v.Protected, v.Raw = true, true // a secret may have a $
+		return v, nil
+	}
 	if v.Masked && !maskable.MatchString(v.Value) {
 		return v, httpx.Invalid(M{"value": []string{"is invalid"}})
 	}
 	return v, nil
 }
 
-const variableFields = "variable_type env_var|file Type\nprotected boolean Only for the protected branches and tags\nmasked boolean Hidden in the job logs\nmasked_and_hidden boolean Hidden in the job logs and in the settings\nraw boolean Without the expansion of the $variables\nenvironment_scope string Environment (default: *)\ndescription string Description"
+const variableFields = "variable_type env_var|file Type\nprotected boolean Only for the protected branches and tags\nmasked boolean Hidden in the job logs\nmasked_and_hidden boolean Hidden in the job logs and in the settings\nraw boolean Without the expansion of the $variables\nenvironment_scope string Environment (default: *)\ndescription string Description\nvault boolean The value is a path in the Vault of the instance and its entry, such as /secrets/team/shop:access_key. It is protected, and masked by default"
+
+// saveVariable runs the query which writes a variable, and keeps whether its value is a path in Vault.
+func (s *API) saveVariable(ctx context.Context, table string, v variable, sql string, args ...any) error {
+	return s.Tx(ctx, func(tx pgx.Tx) error {
+		var id int64
+		if err := tx.QueryRow(ctx, sql, args...).Scan(&id); err != nil {
+			return err
+		}
+		return markVault(ctx, tx, vaultColumn[table], id, v.Vault)
+	})
+}
 
 func (s *API) variableRoutes() {
 	table := func(o *owner) string {
@@ -165,8 +201,12 @@ func (s *API) variableRoutes() {
 		if err != nil {
 			return err
 		}
+		ctx := c.R.Context()
+		if err := s.allowVault(ctx, o.user(), variable{}, v); err != nil {
+			return err
+		}
 		enc, iv, salt := s.Box.SealSalted(v.Value)
-		if _, err := s.Pool.Exec(c.R.Context(), `INSERT INTO `+table(o)+` (key, encrypted_value, encrypted_value_salt, encrypted_value_iv, `+o.col()+`, variable_type, protected, masked, raw, hidden, environment_scope, description`+createdCols(o)+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12`+createdVals(o)+`)`,
+		if err := s.saveVariable(ctx, table(o), v, `INSERT INTO `+table(o)+` (key, encrypted_value, encrypted_value_salt, encrypted_value_iv, `+o.col()+`, variable_type, protected, masked, raw, hidden, environment_scope, description`+createdCols(o)+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12`+createdVals(o)+`) RETURNING id`,
 			v.Key, enc, salt, iv, o.id(), v.VariableType, v.Protected, v.Masked, v.Raw, v.Hidden, v.EnvironmentScope, v.Description); err != nil {
 			if db.UniqueViolation(err) {
 				return httpx.Invalid(M{"key": []string{"(" + v.Key + ") has already been taken"}})
@@ -184,8 +224,12 @@ func (s *API) variableRoutes() {
 		if err != nil {
 			return err
 		}
+		ctx := c.R.Context()
+		if err := s.allowVault(ctx, o.user(), *old, v); err != nil {
+			return err
+		}
 		enc, iv, salt := s.Box.SealSalted(v.Value)
-		if _, err := s.Pool.Exec(c.R.Context(), `UPDATE `+table(o)+` SET key = $11, encrypted_value = $2, encrypted_value_salt = $3, encrypted_value_iv = $4, variable_type = $5, protected = $6, masked = $7, raw = $8, environment_scope = $9, description = $10 WHERE id = $1`,
+		if err := s.saveVariable(ctx, table(o), v, `UPDATE `+table(o)+` SET key = $11, encrypted_value = $2, encrypted_value_salt = $3, encrypted_value_iv = $4, variable_type = $5, protected = $6, masked = $7, raw = $8, environment_scope = $9, description = $10 WHERE id = $1 RETURNING id`,
 			v.ID, enc, salt, iv, v.VariableType, v.Protected, v.Masked, v.Raw, v.EnvironmentScope, v.Description, v.Key); err != nil {
 			if db.UniqueViolation(err) {
 				return httpx.Invalid(M{"key": []string{"(" + v.Key + ") has already been taken"}})
@@ -246,6 +290,9 @@ func (s *API) variableRoutes() {
 			if err != nil {
 				return err
 			}
+			if err := s.allowVault(c.R.Context(), u, *old, v); err != nil {
+				return err
+			}
 			enc, iv := s.Box.SealGCM(v.Value)
 			sql, status, args := `UPDATE ci_instance_variables SET key = $1, encrypted_value = $2, encrypted_value_iv = $3, variable_type = $4, protected = $5, masked = $6, raw = $7, hidden = $8, description = $9 WHERE id = $10`, 200, []any{v.Key, enc, iv, v.VariableType, v.Protected, v.Masked, v.Raw, v.Hidden, v.Description, v.ID}
 			if create {
@@ -263,7 +310,7 @@ func (s *API) variableRoutes() {
 					sql, args = `INSERT INTO ci_instance_variables (key, encrypted_value, encrypted_value_iv, variable_type, protected, masked, raw, description) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, args[:8]
 				}
 			}
-			if _, err := s.Pool.Exec(c.R.Context(), sql, args...); err != nil {
+			if err := s.saveVariable(c.R.Context(), "ci_instance_variables", v, sql+` RETURNING id`, args...); err != nil {
 				if db.UniqueViolation(err) {
 					return httpx.Invalid(M{"key": []string{"(" + v.Key + ") has already been taken"}})
 				}

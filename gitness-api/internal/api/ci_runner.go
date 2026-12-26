@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -553,6 +554,12 @@ func (s *API) requestJob(c *C) error {
 			continue
 		}
 		v, err := s.jobPayload(ctx, p, b, r, deps, token, len(list), depth)
+		if why := (secretError{}); errors.As(err, &why) {
+			if err := s.noSecret(ctx, b, why); err != nil {
+				return err
+			}
+			continue
+		}
 		if err != nil {
 			slog.Error("job payload", "job", b.ID, "error", err)
 			if derr := s.dropJob(ctx, b, "data_integrity_failure"); derr != nil {
@@ -673,6 +680,9 @@ func (s *API) jobPayload(ctx context.Context, p *core.Project, b *build, r *runn
 	list, err := s.varsOf(ctx, run, b, true)
 	if err != nil {
 		return nil, err
+	}
+	if err := s.fromVault(ctx, list); err != nil {
+		return nil, secretError{err}
 	}
 	// A pipeline which was over has lost its reference.
 	if name := fmt.Sprintf("refs/pipelines/%d", run.pipe.ID); s.Repo(p).Ref(ctx, name) == "" {

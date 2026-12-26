@@ -25,7 +25,7 @@ func adminCmd() *cobra.Command {
 		}, runnerOps()...)...),
 		ops("variable", "Manage the CI/CD variables of the instance", variableOps("/admin/ci/variables")...),
 		chatCmd("the instance", "/v1/admin/integrations", "/v1/admin/integrations"),
-		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd(), adminStorageCmd(), adminRemoteCmd(), adminAppearanceCmd(), adminMetricsCmd())
+		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd(), adminStorageCmd(), adminVaultCmd(), adminRemoteCmd(), adminAppearanceCmd(), adminMetricsCmd())
 	cmd.Long = "Administrate the instance: these commands need the token of an administrator."
 	return cmd
 }
@@ -97,6 +97,18 @@ func adminWebhookCmd() *cobra.Command {
 		op{use: "create", short: "Create a webhook", method: "POST", path: "/hooks", cols: cols, fields: append([]string{"url string* The address to call"}, fields...)},
 		op{use: "update <id>", short: "Change a webhook", method: "PUT", path: "/hooks/{id}", cols: cols, fields: append([]string{"url The address to call"}, fields...)},
 		op{use: "delete <id>", short: "Delete a webhook", method: "DELETE", path: "/hooks/{id}", done: "Webhook deleted"},
+	)
+}
+
+func adminVaultCmd() *cobra.Command {
+	cols := []string{"URL:url", "Insecure:insecure", "Maintainers:maintainers", "Variables of projects:project_variables", "Of groups:group_variables", "Of the instance:instance_variables"}
+	const base = "/v1/admin/vault"
+	return ops("vault", "Manage the HashiCorp Vault or the OpenBao whose secrets the CI/CD variables can read",
+		op{use: "get", short: "Show it, without its token", path: base, cols: cols},
+		op{use: "set", short: "Set it, or change it: its token is tried first", method: "PUT", path: base, cols: cols, fields: []string{"url The address, required the first time", "token The token, such as a root one: the stored one is kept without it",
+			"insecure bool Accept a certificate which can't be checked", "maintainers bool Let the maintainers write paths in their variables: they can then read everything the token can"}},
+		op{use: "test", short: "Try its address and its token", method: "POST", path: base + "/test", done: "Vault accepts the token"},
+		op{use: "delete", short: "Forget it, and delete ALL the CI/CD variables which read it", method: "DELETE", path: base, done: "Vault removed, with its variables"},
 	)
 }
 

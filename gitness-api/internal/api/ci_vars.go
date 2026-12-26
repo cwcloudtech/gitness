@@ -29,6 +29,8 @@ type ciVar struct {
 	Masked bool   `json:"masked"`
 	File   bool   `json:"file,omitempty"`
 	Raw    bool   `json:"raw,omitempty"`
+
+	vault bool // the value is still a path in Vault
 }
 
 type varList []ciVar
@@ -383,7 +385,7 @@ func (r *ciRun) secrets(environment string) varList {
 		}
 		var ok []ranked
 		for _, v := range list {
-			if v.Protected && !r.pipe.Protected {
+			if (v.Protected || v.Vault) && !r.pipe.Protected {
 				continue
 			}
 			rank := 0
@@ -400,7 +402,7 @@ func (r *ciRun) secrets(environment string) varList {
 		}
 		slices.SortStableFunc(ok, func(a, b ranked) int { return a.rank - b.rank })
 		for _, x := range ok {
-			out = append(out, ciVar{Key: x.v.Key, Value: x.v.Value, Masked: x.v.Masked, File: x.v.VariableType == 2, Raw: x.v.Raw})
+			out = append(out, ciVar{Key: x.v.Key, Value: x.v.Value, Masked: x.v.Masked, File: x.v.VariableType == 2, Raw: x.v.Raw || x.v.Vault, vault: x.v.Vault})
 		}
 	}
 	add(r.instance)

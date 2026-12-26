@@ -700,7 +700,14 @@ func (s *API) credentials(ctx context.Context, p *core.Project, name string) (us
 	if run.own, err = s.Variables(ctx, "project_id", p.ID); err != nil {
 		return "", "", err
 	}
-	value, known := run.secrets("").expanded().hash()[name]
+	list := run.secrets("")
+	for i := range list {
+		list[i].vault = list[i].vault && list[i].Key == name // the others aren't needed
+	}
+	if err := s.fromVault(ctx, list); err != nil {
+		return "", "", err
+	}
+	value, known := list.expanded().hash()[name]
 	if !known {
 		return "", "", core.InputError("The CI/CD variable " + name + " doesn't exist for all the environments, in the project, its groups or the instance")
 	}

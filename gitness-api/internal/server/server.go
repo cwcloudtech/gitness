@@ -100,6 +100,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.CIRoutes()
 	a.ExtraRoutes()
 	a.MailRoutes()
+	a.VaultRoutes()
 	a.AuditRoutes()
 	a.BackupRoutes()
 	a.StorageRoutes()

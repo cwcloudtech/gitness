@@ -653,6 +653,22 @@ Variable
   raw boolean
   value string
   variable_type env_var|file
+  vault boolean The value is a path in the Vault of the instance
+
+Vault
+  configured boolean = true
+  url string? = https://vault.example.com
+  insecure boolean Accept a certificate which can't be checked
+  maintainers boolean The maintainers can write paths in their variables
+  project_variables integer Variables of the projects which read it = 3
+  group_variables integer Those of the groups = 1
+  instance_variables integer Those of the instance = 0
+  created_at datetime?
+  updated_at datetime?
+
+VaultAccess
+  configured boolean = true
+  allowed boolean The caller can write a path in a variable
 
 WikiPage
   title string Title = Home page

@@ -56,6 +56,7 @@ export const admin = () => ({
     { label: t("Integrations"), icon: FiMessageSquare, to: "/admin/application_settings/integrations" },
     { label: t("Appearance"), icon: LuPalette, to: "/admin/application_settings/appearance" },
     { label: t("CI/CD variables"), icon: FiCpu, to: "/admin/application_settings/ci_cd" },
+    { label: "Vault", icon: FiLock, to: "/admin/vault" },
     { label: t("IP addresses"), icon: FiMapPin, to: "/admin/ips" },
     { label: t("Audit trail"), icon: FiActivity, to: "/admin/audit" },
   ],

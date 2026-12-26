@@ -32,6 +32,7 @@ const wiki = from(() => import("./pages/wiki"));
 const group = from(() => import("./pages/group"));
 const account = from(() => import("./pages/account"));
 const mail = from(() => import("./pages/mail"));
+const vault = from(() => import("./pages/vault"));
 const notifications = from(() => import("./pages/notifications"));
 const admin = from(() => import("./pages/admin"));
 const appearance = from(() => import("./pages/appearance"));
@@ -95,6 +96,7 @@ export const rootRoutes = [
   ["/admin/audit", audit("Audit"), { menu: "admin" }],
   ["/admin/synchronization", remotes("Remotes"), { menu: "admin" }],
   ["/admin/mail", mail("Mail"), { menu: "admin" }],
+  ["/admin/vault", vault("Vault"), { menu: "admin" }],
   ["/admin/application_settings/integrations/*", integrations("InstanceIntegrations"), { menu: "admin" }],
   ["/admin/application_settings/appearance", appearance("Appearance"), { menu: "admin" }],
   ["/admin/application_settings/general", admin("SignUps"), { menu: "admin" }],

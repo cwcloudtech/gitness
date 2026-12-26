@@ -19,7 +19,7 @@ import { VariableRows } from "./pipelines";
 const reasons = () => ({
   script_failure: t("The script failed."), runner_system_failure: t("The runner had a system failure."), stuck_or_timeout_failure: t("The job was stuck, or took too long."), job_execution_timeout: t("The job took too long."),
   stale_schedule: t("The delayed job could not run."), missing_dependency_failure: t("The artifacts of a previous job are missing."), api_failure: t("The API failed."), runner_unsupported: t("The runner is too old for this job."),
-  unmet_prerequisites: t("The job could not be prepared."), scheduler_failure: t("The job could not be given to a runner."), data_integrity_failure: t("The job has incorrect data."), archived_failure: t("The job is archived: it can't run anymore."), upstream_bridge_project_not_found: t("The downstream project can't be found."),
+  unmet_prerequisites: t("The job could not be prepared."), scheduler_failure: t("The job could not be given to a runner."), data_integrity_failure: t("The job has incorrect data."), secrets_provider_not_found: t("A secret can't be read in Vault."), archived_failure: t("The job is archived: it can't run anymore."), upstream_bridge_project_not_found: t("The downstream project can't be found."),
 });
 
 /**

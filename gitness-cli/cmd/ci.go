@@ -273,14 +273,14 @@ func showLog(cmd *cobra.Command, path string, follow bool) error {
 
 // variableOps is the commands of the variables of a route.
 func variableOps(base string) []op {
-	cols := []string{"Key:key", "Type:variable_type", "Environment:environment_scope", "Protected:protected", "Masked:masked", "Raw:raw", "Description:description", "Value:value"}
-	fields := []string{"type=variable_type env_var or file", "environment=environment_scope The environments, * by default", "protected bool Only for the protected branches and tags", "masked bool Hidden in the logs", "raw bool Without replacing the $NAME in it", "description The description"}
+	cols := []string{"Key:key", "Type:variable_type", "Environment:environment_scope", "Protected:protected", "Masked:masked", "Raw:raw", "Vault:vault", "Description:description", "Value:value"}
+	fields := []string{"type=variable_type env_var or file", "environment=environment_scope The environments, * by default", "protected bool Only for the protected branches and tags", "masked bool Hidden in the logs", "raw bool Without replacing the $NAME in it", "vault bool The value is a path in Vault, such as /secrets/team/shop:access_key", "description The description"}
 	const only = "environment=filter[environment_scope] The environment, when a name has several values"
 	return []op{
-		{use: "ls", short: "List the variables, without their values", path: base, list: true, cols: cols[:7]},
+		{use: "ls", short: "List the variables, without their values", path: base, list: true, cols: cols[:8]},
 		{use: "get <key>", short: "Show a variable and its value", path: base + "/{key}", cols: cols, fields: []string{only}},
-		{use: "create", short: "Create a variable", method: "POST", path: base, cols: cols[:7], fields: append([]string{"key string* The name", "value string* The value"}, fields...)},
-		{use: "update <key>", short: "Change a variable", method: "PUT", path: base + "/{key}", cols: cols[:7], fields: append([]string{"new-key The new name", "value The value, unchanged by default", "only-environment=filter[environment_scope] The environment, when a name has several values"}, fields...)},
+		{use: "create", short: "Create a variable", method: "POST", path: base, cols: cols[:8], fields: append([]string{"key string* The name", "value string* The value"}, fields...)},
+		{use: "update <key>", short: "Change a variable", method: "PUT", path: base + "/{key}", cols: cols[:8], fields: append([]string{"new-key The new name", "value The value, unchanged by default", "only-environment=filter[environment_scope] The environment, when a name has several values"}, fields...)},
 		{use: "delete <key>", short: "Delete a variable", method: "DELETE", path: base + "/{key}", done: "Variable deleted", fields: []string{only}},
 	}
 }
