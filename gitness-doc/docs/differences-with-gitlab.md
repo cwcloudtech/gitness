@@ -84,6 +84,10 @@ When a pipeline is all green, Gitness writes the version of the project in the r
 
 [The tutorial](./bump-rules.md) explains it step by step.
 
+## Mirrors
+
+The push mirrors of GitLab aren't read. The [mirror rules](./mirror-rules.md) of Gitness take their place: they wait for a green pipeline, their credentials are in a CI/CD variable, and the branch can have another name there. They also work with [scion](./scion.md). They only push the protected branches you choose, not the tags.
+
 ## CI/CD
 
 - `run` (steps) and `secrets` (vaults) make the configuration invalid, as an unknown keyword would.

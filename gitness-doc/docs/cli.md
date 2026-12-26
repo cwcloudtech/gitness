@@ -81,6 +81,7 @@ gitness job artifacts 345
 
 gitness variable create --key TOKEN --value ... --masked --protected
 gitness bump-rule ls                      # the GitOps bump rules
+gitness mirror-rule ls                    # the mirror rules
 gitness skill sync                        # the skills of the AI agents
 gitness issue ls --all -o json | jq '.[].title'
 gitness api /projects/{project}/languages # any other route

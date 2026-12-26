@@ -105,7 +105,7 @@ The bump is a background task: neither the pipeline nor the push waits for it. I
 
 When two pipelines end in the wrong order, the older one doesn't bring the version back.
 
-The column *Last bump* tells how it went:
+The [chats](./observability.md#discord-slack-and-other-chats) get a message when a bump starts, and its result when it ends, unless *GitOps bump* is unchecked in their settings. The column *Last bump* tells how it went:
 
 | State | |
 |---|---|

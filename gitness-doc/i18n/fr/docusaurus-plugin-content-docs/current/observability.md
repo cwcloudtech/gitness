@@ -67,7 +67,7 @@ Un administrateur règle les messageries de l'instance dans *Administration > In
 Les messageries de l'instance reçoivent deux sortes de messages :
 
 - ceux de l'instance : chaque démarrage de l'API avec sa version, connexions, nouveaux comptes, projets, groupes et releases, erreurs, bannissements, e-mails en échec, tokens consommés par l'IA,
-- les événements cochés (pushs, tickets, merge requests, commentaires, pipelines) de **tous les projets** sans réglages à eux, y compris les projets privés. Décochez-les tous pour ne recevoir que les messages de l'instance.
+- les événements cochés (pushs, tickets, merge requests, commentaires, pipelines, début et résultat des [bumps](./bump-rules.md) et des [mirrors](./mirror-rules.md)) de **tous les projets** sans réglages à eux, y compris les projets privés. Décochez-les tous pour ne recevoir que les messages de l'instance.
 
 Comme dans GitLab, un projet utilise ses propres réglages, sinon ceux du groupe le plus proche, sinon ceux de l'instance. Un projet peut aussi désactiver une messagerie, ou revenir aux réglages hérités. Les intégrations qui viennent de GitLab continuent de marcher. Les réglages d'un groupe sont lus, mais Gitness n'a pas de page pour les changer.
 
@@ -80,5 +80,5 @@ curl --request PUT --header "PRIVATE-TOKEN: <token>" \
 ```
 
 :::note
-Si Discord n'est pas réglé dans l'administration, les messages de l'instance utilisent la variable [`DISCORD_TOKEN`](./configuration.md), si elle est définie. Les événements des projets ne l'utilisent jamais. Le réglage de l'administration l'emporte, même quand il désactive Discord.
+Si Discord n'est pas réglé dans l'administration, les messages de l'instance utilisent la variable [`DISCORD_TOKEN`](./configuration.md), si elle est définie. Parmi les événements des projets, seuls les bumps et les mirrors l'utilisent. Le réglage de l'administration l'emporte, même quand il désactive Discord.
 :::

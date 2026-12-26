@@ -67,7 +67,7 @@ An administrator sets the chats of the instance in *Admin area > Integrations*, 
 The chats of the instance get two kinds of messages:
 
 - the notices of the instance: each start of the API with its version, sign-ins, new accounts, projects, groups and releases, errors, bans, e-mails which failed, tokens consumed by the AI,
-- the checked events (pushes, issues, merge requests, comments, pipelines) of **all the projects** without their own settings, the private ones too. Uncheck them all to only get the notices.
+- the checked events (pushes, issues, merge requests, comments, pipelines, start and result of the [bumps](./bump-rules.md) and of the [mirrors](./mirror-rules.md)) of **all the projects** without their own settings, the private ones too. Uncheck them all to only get the notices.
 
 As in GitLab, a project uses its own settings, or else the ones of the closest group, or else the ones of the instance. A project can also turn a chat off, or go back to the inherited settings. The integrations which come from GitLab keep working. The settings of a group are read, but Gitness has no page to change them.
 
@@ -80,5 +80,5 @@ curl --request PUT --header "PRIVATE-TOKEN: <token>" \
 ```
 
 :::note
-If Discord isn't set in the administration, the notices of the instance use the variable [`DISCORD_TOKEN`](./configuration.md), when it's there. The events of the projects never use it. What the administration says wins, even when it turns Discord off.
+If Discord isn't set in the administration, the notices of the instance use the variable [`DISCORD_TOKEN`](./configuration.md), when it's there. Of the events of the projects, only the bumps and the mirrors use it. What the administration says wins, even when it turns Discord off.
 :::

@@ -105,7 +105,7 @@ Le bump est une tâche de fond : ni la pipeline ni le push ne l'attendent. S'il 
 
 Quand deux pipelines finissent dans le désordre, la plus ancienne ne ramène pas la version en arrière.
 
-La colonne *Dernier bump* dit comment ça s'est passé :
+Les [messageries](./observability.md#discord-slack-and-other-chats) reçoivent un message quand un bump commence, et son résultat quand il finit, sauf si *Bump GitOps* est décoché dans leurs réglages. La colonne *Dernier bump* dit comment ça s'est passé :
 
 | État | |
 |---|---|
