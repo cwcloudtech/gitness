@@ -820,7 +820,8 @@ Runner
   runner_type instance_type|group_type|project_type
   name string?
   online boolean
-  status online|offline|stale|never_contacted
+  status online|offline|stale|never_contacted|paused
+  contact_status online|offline|stale|never_contacted The same one, also when the runner is paused
   tag_list string[]
   user_is_owner boolean You are an administrator, or an owner of the group or of the project of the runner. Not in the lists of jobs
   running_jobs object[] In the lists, the jobs it does now: id, name, project, started_at, web_url and pipeline (id, web_url)

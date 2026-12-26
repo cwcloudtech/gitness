@@ -57,7 +57,8 @@ interface RunnerForm {
 }
 
 export const kinds = (): Record<Runner["runner_type"], string> => ({ instance_type: t("Instance"), group_type: t("Group"), project_type: t("Project") });
-export const state = (r: { online?: boolean; status?: string }): [kind: string, text: string] => (r.online || r.status === "online" ? ["success", t("Online")] : r.status === "never_contacted" ? ["warning", t("Never contacted")] : r.status === "stale" ? ["danger", t("Stale")] : ["neutral", t("Offline")]);
+/** The last contact. Being paused is something else, with its own badge. */
+export const state = ({ status, contact_status = status }: { status?: string; contact_status?: string }): [kind: string, text: string] => (contact_status === "online" ? ["success", t("Online")] : contact_status === "never_contacted" ? ["warning", t("Never contacted")] : contact_status === "stale" ? ["danger", t("Stale")] : ["neutral", t("Offline")]);
 
 /** The projects, or the groups, that a runner works for. It keeps at least one. */
 export function Owners({ runner, onChange }: { runner: Runner; onChange: (runner: Runner) => void }) {

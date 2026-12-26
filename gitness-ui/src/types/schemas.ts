@@ -1003,6 +1003,7 @@ export interface DeployKey {
   expires_at: string | null;
   /** MD5 */
   fingerprint: string | null;
+  fingerprint_sha256: string | null;
   key: string;
   last_used_at: string | null;
   usage_type: string;
@@ -1109,7 +1110,9 @@ export interface Runner {
   runner_type: "instance_type" | "group_type" | "project_type";
   name: string | null;
   online: boolean;
-  status: "online" | "offline" | "stale" | "never_contacted";
+  status: "online" | "offline" | "stale" | "never_contacted" | "paused";
+  /** The same one, also when the runner is paused */
+  contact_status: "online" | "offline" | "stale" | "never_contacted";
   tag_list: string[];
   /** You are an administrator, or an owner of the group or of the project of the runner. Not in the lists of jobs */
   user_is_owner: boolean;

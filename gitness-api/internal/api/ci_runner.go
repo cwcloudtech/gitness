@@ -108,7 +108,7 @@ func (s *API) runnerView(r *runner) M {
 		}
 	}
 	return M{"id": r.ID, "description": r.Description, "ip_address": r.IPAddress, "active": r.Active, "paused": !r.Active, "is_shared": r.RunnerType == 1, "runner_type": runnerTypes[r.RunnerType], "name": r.Name, "online": status == "online",
-		"created_by": by, "created_at": r.CreatedAt, "status": shown, "job_execution_status": execution(r.Busy)}
+		"created_by": by, "created_at": r.CreatedAt, "status": shown, "contact_status": status, "job_execution_status": execution(r.Busy)}
 }
 
 // manager is one machine of a runner.
