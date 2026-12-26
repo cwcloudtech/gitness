@@ -579,6 +579,33 @@ Pour obtenir une copie, et y travailler seul :
 
 Dans une copie entière, `gitness scion` est quatre fois plus lent que git pour un changement : chaque commande regarde à nouveau les 97 000 fichiers. Avec un projet de cette taille, [ne prenez donc que les dossiers utiles](#ne-récupérer-que-certains-dossiers).
 
+### Face à Sapling
+
+[Sapling](https://sapling-scm.com) est la gestion de sources de Meta, et Anthropic le cite parmi ce qui a précédé Scion. Nous avons comparé ce que tout le monde peut installer : son client, `sl` 0.2, **avec un serveur git**. Ici avec les sources de Go (15 573 fichiers, un seul commit), des copies entières sans aucun cache, et Gitness 1.12.9 comme serveur pour les trois. Quand un push est refusé, l'agent récupère `main`, rebase et repousse aussitôt.
+
+<ScionBench of="sapling" />
+
+<details>
+<summary>Tous les chiffres</summary>
+
+| | git 2.47 | Sapling et un serveur git | scion |
+|---|---|---|---|
+| Obtenir tout le projet | 2 à 2,2 s | 2,4 à 2,7 s | 1 à 1,3 s |
+| Un agent, 5 changements : médiane pour un changement | 0,15 à 0,18 s | 0,65 à 0,78 s | 0,22 à 0,24 s |
+| 8 agents, 24 changements : jusqu'à ce que tout soit sur `main` | 7,9 à 9,8 s | 39,5 à 47,9 s | 3 à 5,2 s |
+| 8 agents : push refusés | 86 à 104 | 73 à 78 | 0 |
+
+Quatre mesures pour les copies, trois pour le reste. Rien n'a été perdu.
+
+</details>
+
+:::warning Ces chiffres ne disent pas que scion est plus rapide que ce qu'a Meta
+* **Avec 8 agents, la limite vient de git, pas de Sapling.** Un serveur git refuse un push dès que `main` a bougé. Sapling doit recommencer, comme git, et comme chacune de ses commandes prend plus de temps que celles de git, chaque nouvel essai coûte plus cher. Ce dernier point lui est propre : c'est aussi pour ça qu'il est plus lent quand un agent est seul.
+* **Chez Meta, Sapling ne travaille pas avec un serveur git.** Il a le sien, Mononoke, et un système de fichiers virtuel, EdenFS, qui ne télécharge un fichier que quand on l'ouvre. C'est ce qui lui permet de tenir avec des dizaines de millions de fichiers et de commits.
+* **Nous ne pouvions pas nous comparer à eux.** Leur code est [public](https://github.com/facebook/sapling), mais Meta ne supporte pas leur usage à l'extérieur : on peut seulement les compiler pour expérimenter. Et l'infrastructure qui les fait tourner chez Meta est privée. Nous aurions mesuré notre installation, pas la leur.
+* Le projet est petit et sans historique, sur un seul ordinateur. Sapling a été fait pour des projets bien plus gros.
+:::
+
 ### Le serveur seul
 
 Un petit programme envoie les messages du protocole sans copie de travail, pour charger davantage le serveur. Depuis la version 1.12.0, un projet scion n'a plus de dépôt git sur le serveur. Est-ce que ça coûte quelque chose ?

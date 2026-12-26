@@ -579,6 +579,33 @@ To get a copy, and to work alone in it:
 
 In a whole copy, `gitness scion` is four times slower than git for one change: each command looks at the 97,000 files again. So with a project of this size, [only get the folders you need](#get-only-some-folders).
 
+### Against Sapling
+
+[Sapling](https://sapling-scm.com) is the source control of Meta, and Anthropic names it among what came before Scion. We compared what everybody can install: its client, `sl` 0.2, **with a git server**. Here with the sources of Go (15,573 files, one commit), whole copies without any cache, and Gitness 1.12.9 as the server of the three. When a push is refused, the agent gets `main`, rebases and pushes again at once.
+
+<ScionBench of="sapling" />
+
+<details>
+<summary>All the figures</summary>
+
+| | git 2.47 | Sapling and a git server | scion |
+|---|---|---|---|
+| Get the whole project | 2 to 2.2 s | 2.4 to 2.7 s | 1 to 1.3 s |
+| One agent, 5 changes: median for a change | 0.15 to 0.18 s | 0.65 to 0.78 s | 0.22 to 0.24 s |
+| 8 agents, 24 changes: until all is on `main` | 7.9 to 9.8 s | 39.5 to 47.9 s | 3 to 5.2 s |
+| 8 agents: refused pushes | 86 to 104 | 73 to 78 | 0 |
+
+Four runs for the copies, three for the rest. Nothing was lost.
+
+</details>
+
+:::warning These figures don't say that scion is faster than what Meta has
+* **With 8 agents, the limit comes from git, not from Sapling.** A git server refuses a push as soon as `main` has moved. Sapling has to start again, as git does, and as each of its commands takes longer than the ones of git, each new try costs more. This last point is its own: it's also why it's slower when an agent is alone.
+* **At Meta, Sapling doesn't work with a git server.** It has its own, Mononoke, and a virtual file system, EdenFS, which downloads a file only when it's opened. That's what makes it hold with tens of millions of files and commits.
+* **We couldn't compare with them.** Their code is [public](https://github.com/facebook/sapling), but Meta doesn't support their use outside: it can only be built to experiment. And the infrastructure which runs them at Meta is private. We'd have measured our own installation, not theirs.
+* The project is small and without history, on a single computer. Sapling was made for much bigger ones.
+:::
+
 ### The server alone
 
 A small program sends the messages of the protocol without a working copy, to load the server more. Since version 1.12.0, a scion project has no git repository on the server any more. Does it cost anything?
