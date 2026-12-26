@@ -46,6 +46,7 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 * [Work with scion](./scion.md): the other type of repository, and its protocol
 * [GitOps bump rules](./bump-rules.md): the version of a project, written in the repository of its deployment
 * [Mirror rules](./mirror-rules.md): the protected branches of a project, pushed to GitHub or elsewhere
+* [Secrets in Vault](./vault.md): the CI/CD secrets, read in HashiCorp Vault or OpenBao
 
 ## Know its limits
 

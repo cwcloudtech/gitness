@@ -88,6 +88,10 @@ Quand une pipeline est toute verte, Gitness écrit la version du projet dans le 
 
 Les mirrors de GitLab (push) ne sont pas lus. Les [mirror rules](./mirror-rules.md) de Gitness les remplacent : elles attendent une pipeline verte, leurs identifiants sont dans une variable CI/CD, et la branche peut y avoir un autre nom. Elles marchent aussi avec [scion](./scion.md). Elles ne poussent que les branches protégées que vous choisissez, pas les tags.
 
+## Plus que GitLab CE : les secrets dans Vault {#more-than-gitlab-ce-the-secrets-in-vault}
+
+Une variable CI/CD peut être [un chemin dans HashiCorp Vault ou OpenBao](./vault.md), configuré une seule fois par un administrateur. GitLab réserve son intégration avec Vault, le mot-clé `secrets`, à ses versions payantes : Gitness ne lit pas ce mot-clé.
+
 ## CI/CD
 
 - `run` (steps) et `secrets` (coffres-forts) rendent la configuration invalide, comme un mot-clé inconnu.

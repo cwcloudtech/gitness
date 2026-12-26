@@ -71,6 +71,10 @@ When a pipeline is all green, a [bump rule](./bump-rules.md) writes the version 
 
 When a pipeline of a protected branch is all green, a [mirror rule](./mirror-rules.md) pushes its commit to another server, such as GitHub, without any job either.
 
+## Secrets in Vault or OpenBao
+
+A CI/CD variable can be [a path in HashiCorp Vault or OpenBao](./vault.md): the jobs of the protected branches and tags get the secret.
+
 ## Auto DevOps
 
 A project without any configuration file uses GitLab's Auto DevOps template, if Auto DevOps is on in the project, its group or the instance. Its jobs push images: they need a container registry, whose address is `GITNESS_REGISTRY`, and its `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD` variables.
