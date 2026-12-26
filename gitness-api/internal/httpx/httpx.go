@@ -113,7 +113,8 @@ func Adapt(h Handler, onError OnServerError, before ...func(c *C) error) http.Ha
 			return
 		}
 		var e *Error
-		if errors.As(err, &e) && e.Status < 500 {
+		// 501 tells a client to do without something, such as a runner which looks for a job router: nothing is broken.
+		if errors.As(err, &e) && (e.Status < 500 || e.Status == http.StatusNotImplemented) {
 			if e.Status == 401 && r.Header.Get("Authorization") == "" && strings.HasSuffix(r.URL.Path, ".git/info/refs") {
 				w.Header().Set("WWW-Authenticate", `Basic realm="gitness"`)
 			}

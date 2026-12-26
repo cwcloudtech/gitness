@@ -1221,7 +1221,7 @@ func (s *API) runnerRoutes() {
 		}
 		return c.Created(M{"token": token, "token_expires_at": nil})
 	})
-	s.Add("GET", "/runners/router/discovery", tag, "Job router (not available)", "", "", func(c *C) error {
+	s.Add("GET", "/runners/router/discovery", tag, "Job router: there is none, so the runners which look for it (FF_USE_JOB_ROUTER) ask for their jobs with POST /jobs/request", "", "", func(c *C) error {
 		return httpx.Fail(501, "Job Router is not available. Please contact your administrator.")
 	})
 	s.Add("POST", "/jobs/request", tag, "Ask for a job", "token* string Token of the runner\nsystem_id string Machine\ninfo object Version, platform and features of the runner", "JobRequest", s.requestJob)

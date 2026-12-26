@@ -220,3 +220,5 @@ Les étapes autres que les scripts ont besoin de `gitness-runner` là où elles 
 ## Garder vos runners GitLab
 
 Un `gitlab-runner` officiel marche avec Gitness sans aucun changement : même enregistrement, même jeton, même adresse. Après [une migration](./migrate-from-gitlab.md), les runners existants continuent d'eux-mêmes.
+
+Il n'y a pas de job router : un `gitlab-runner` dont l'option `FF_USE_JOB_ROUTER` est activée en est informé (`501` sur `/runners/router/discovery`), écrit *not configured/enabled* dans son log, et demande ses jobs comme d'habitude. Retirez l'option pour ne plus avoir cette ligne.

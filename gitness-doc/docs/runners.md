@@ -220,3 +220,5 @@ The stages other than the scripts need `gitness-runner` where they run: without 
 ## Keep your GitLab runners
 
 An official `gitlab-runner` works with Gitness without any change: same registration, same token, same address. After [a migration](./migrate-from-gitlab.md), the existing runners go on by themselves.
+
+There is no job router: a `gitlab-runner` whose flag `FF_USE_JOB_ROUTER` is on is told so (`501` on `/runners/router/discovery`), writes *not configured/enabled* in its log, and asks for its jobs as usual. Remove the flag to silence this line.
