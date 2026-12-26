@@ -693,7 +693,12 @@ func (n *native) push(ctx context.Context, list []core.RefChange, atomic bool) (
 	}
 	if why := n.refused(ctx, list, func(c core.RefChange) bool {
 		ok, err := n.repo.IsAncestor(ctx, c.Old, c.New)
-		return err != nil || !ok
+		if err == nil && !ok {
+			// The empty root of a new project: a first import replaces it.
+			l, err := n.repo.Commits(ctx, []string{c.Old})
+			return err != nil || len(l[0].Parents) > 0 || l[0].Tree != gitn.EmptyTree
+		}
+		return err != nil
 	}); why != "" {
 		n.out.say("GitLab: " + why + "\n")
 		return all(declined, "ok")
