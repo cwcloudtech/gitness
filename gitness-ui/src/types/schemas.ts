@@ -1001,6 +1001,7 @@ export interface DeployKey {
   created_at: string;
   /** End of validity, none by default */
   expires_at: string | null;
+  /** MD5 */
   fingerprint: string | null;
   key: string;
   last_used_at: string | null;

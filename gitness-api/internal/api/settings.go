@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/ssh"
 
 	"gitness-api/internal/core"
 	"gitness-api/internal/crypt"
@@ -353,7 +354,13 @@ func (s *API) deployKeyRoutes() {
 	load := func(ctx context.Context, p *Project, id int64) ([]key, error) {
 		return core.Rows[key](ctx, s.Pool, `SELECT k.id, k.title, k.key, k.created_at, k.expires_at, k.last_used_at, k.usage_type, k.user_id, d.can_push FROM keys k JOIN deploy_keys_projects d ON d.deploy_key_id = k.id WHERE d.project_id = $1 AND ($2 = 0 OR k.id = $2) ORDER BY k.id`, p.ID, id)
 	}
-	view := func(k key) M { return merge(k.view(), M{"can_push": k.CanPush, "fingerprint": nil}) }
+	view := func(k key) M {
+		v := merge(k.view(), M{"can_push": k.CanPush, "fingerprint": nil, "fingerprint_sha256": nil})
+		if pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(core.Deref(k.Key))); err == nil {
+			v["fingerprint"], v["fingerprint_sha256"] = ssh.FingerprintLegacyMD5(pub), ssh.FingerprintSHA256(pub)
+		}
+		return v
+	}
 	const base = "/projects/:id/deploy_keys"
 	one := func(h func(c *C, p *Project, k key) error) httpx.Handler {
 		return s.project(Maintain, func(c *C, p *Project) error {

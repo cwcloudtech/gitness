@@ -743,7 +743,8 @@ DeployKey
   can_push boolean
   created_at datetime Creation = 2026-12-23T15:47:21.347Z
   expires_at datetime? End of validity, none by default
-  fingerprint string?
+  fingerprint string? MD5 = 4a:9d:64:15:ed:3a:e6:07:6e:89:36:b3:3b:03:05:d9
+  fingerprint_sha256 string? = SHA256:Jrs3LD1Ji30xNLtTVf9NDCj7kkBgPBb2pjvTZ3HfIgU
   key string = ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFbUYD3EwuSla9DBsyOzfmPqoJ0swUfXET1XEPiiBrIU k
   last_used_at datetime?
   usage_type string

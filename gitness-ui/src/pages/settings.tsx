@@ -8,7 +8,7 @@ import { usePage } from "../lib/page";
 import type { Crumb } from "../lib/page";
 import { useApi, usePaged } from "../lib/useApi";
 import type { GroupPage, ProjectPage } from "../routes";
-import type { AccessLevel, Conversion, DeployKey, Group, Namespace, Project, ProtectedBranch, ProtectedTag, Webhook, With } from "../types";
+import type { AccessLevel, Conversion, DeployKey, Group, Namespace, Project, ProtectedBranch, ProtectedTag, Webhook } from "../types";
 import { Alert, Badge, Card, Empty, Failure, Loaded, PageHead, Pager, Time } from "../ui/bits";
 import { Action, Button, Modal } from "../ui/controls";
 import { BumpRules } from "../ui/bump-rules";
@@ -252,10 +252,8 @@ function Protected({ project, scope, kind }: Pick<ProjectPage, "project" | "scop
   );
 }
 
-type Key = With<DeployKey, { fingerprint_sha256?: string }>;
-
 function DeployKeys({ scope }: { scope: string }) {
-  const list = usePaged<Key[]>(`${scope}/deploy_keys`, { per_page: 100 });
+  const list = usePaged<DeployKey[]>(`${scope}/deploy_keys`, { per_page: 100 });
   const [adding, setAdding] = useState(false);
   return (
     <Card title={t("Deploy keys")} sub={t("An SSH key which reads this repository, or also writes to it, without any account.")} flush actions={<Button small onClick={() => setAdding(!adding)}>{t("Add new key")}</Button>}>
