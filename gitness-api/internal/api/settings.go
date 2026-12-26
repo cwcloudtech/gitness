@@ -75,7 +75,7 @@ func (s *API) InstanceVariables(ctx context.Context) ([]variable, error) {
 
 func (v variable) view() M {
 	var value any = v.Value
-	if v.Hidden {
+	if v.Hidden && !v.Vault { // a path isn't a secret
 		value = nil
 	}
 	return M{"variable_type": map[int]string{1: "env_var", 2: "file"}[v.VariableType], "key": v.Key, "value": value, "hidden": v.Hidden, "protected": v.Protected, "masked": v.Masked, "raw": v.Raw, "environment_scope": v.EnvironmentScope, "description": v.Description, "vault": v.Vault}
@@ -121,8 +121,11 @@ func readVariable(c *C, v variable) (variable, error) {
 	}
 	was := v.Vault
 	v.Vault = c.P.Bool("vault", was)
-	if was && !v.Vault && !c.P.Has("value") {
+	if was != v.Vault && !c.P.Has("value") {
 		return v, httpx.Missing("value")
+	}
+	if was && !v.Vault { // another value: it's hidden only if asked, or if nothing is said
+		v.Hidden = c.P.Bool("masked_and_hidden", !c.P.Has("masked"))
 	}
 	if v.Vault {
 		if c.P.Has("protected") && !v.Protected {
@@ -131,9 +134,10 @@ func readVariable(c *C, v variable) (variable, error) {
 		if _, err := vault.ParsePath(v.Value); err != nil {
 			return v, httpx.Invalid(M{"value": []string{err.Error()}})
 		}
-		if !was && !c.P.Has("masked") {
-			v.Masked = true
+		if c.P.Has("masked") && !v.Masked {
+			return v, httpx.Invalid(M{"masked": []string{"must be true: a secret of Vault is always masked and hidden"}})
 		}
+		v.Masked, v.Hidden = true, true
 		v.Protected, v.Raw = true, true // a secret may have a $
 		return v, nil
 	}
@@ -143,7 +147,7 @@ func readVariable(c *C, v variable) (variable, error) {
 	return v, nil
 }
 
-const variableFields = "variable_type env_var|file Type\nprotected boolean Only for the protected branches and tags\nmasked boolean Hidden in the job logs\nmasked_and_hidden boolean Hidden in the job logs and in the settings\nraw boolean Without the expansion of the $variables\nenvironment_scope string Environment (default: *)\ndescription string Description\nvault boolean The value is a path in the Vault of the instance and its entry, such as /secrets/team/shop:access_key. It is protected, and masked by default"
+const variableFields = "variable_type env_var|file Type\nprotected boolean Only for the protected branches and tags\nmasked boolean Hidden in the job logs\nmasked_and_hidden boolean Hidden in the job logs and in the settings\nraw boolean Without the expansion of the $variables\nenvironment_scope string Environment (default: *)\ndescription string Description\nvault boolean The value is a path in the Vault of the instance and its entry, such as /secrets/team/shop:access_key. It is always protected, masked and hidden: only its path is shown"
 
 // saveVariable runs the query which writes a variable, and keeps whether its value is a path in Vault.
 func (s *API) saveVariable(ctx context.Context, table string, v variable, sql string, args ...any) error {
@@ -229,8 +233,8 @@ func (s *API) variableRoutes() {
 			return err
 		}
 		enc, iv, salt := s.Box.SealSalted(v.Value)
-		if err := s.saveVariable(ctx, table(o), v, `UPDATE `+table(o)+` SET key = $11, encrypted_value = $2, encrypted_value_salt = $3, encrypted_value_iv = $4, variable_type = $5, protected = $6, masked = $7, raw = $8, environment_scope = $9, description = $10 WHERE id = $1 RETURNING id`,
-			v.ID, enc, salt, iv, v.VariableType, v.Protected, v.Masked, v.Raw, v.EnvironmentScope, v.Description, v.Key); err != nil {
+		if err := s.saveVariable(ctx, table(o), v, `UPDATE `+table(o)+` SET key = $11, encrypted_value = $2, encrypted_value_salt = $3, encrypted_value_iv = $4, variable_type = $5, protected = $6, masked = $7, raw = $8, environment_scope = $9, description = $10, hidden = $12 WHERE id = $1 RETURNING id`,
+			v.ID, enc, salt, iv, v.VariableType, v.Protected, v.Masked, v.Raw, v.EnvironmentScope, v.Description, v.Key, v.Hidden); err != nil {
 			if db.UniqueViolation(err) {
 				return httpx.Invalid(M{"key": []string{"(" + v.Key + ") has already been taken"}})
 			}
@@ -302,7 +306,7 @@ func (s *API) variableRoutes() {
 			if ok, err := db.HasColumn(c.R.Context(), s.Pool, "ci_instance_variables", "hidden"); err != nil {
 				return err
 			} else if !ok {
-				if v.Hidden {
+				if v.Hidden && !v.Vault {
 					return httpx.Invalid(M{"hidden": []string{"needs the database of GitLab 19.1 or later"}})
 				}
 				sql, args = `UPDATE ci_instance_variables SET key = $1, encrypted_value = $2, encrypted_value_iv = $3, variable_type = $4, protected = $5, masked = $6, raw = $7, description = $8 WHERE id = $9`, []any{v.Key, enc, iv, v.VariableType, v.Protected, v.Masked, v.Raw, v.Description, v.ID}

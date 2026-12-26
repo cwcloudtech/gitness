@@ -38,7 +38,7 @@ export function Vault() {
                   <li className="row">
                     <div className="grow">
                       <div className="row-title"><strong className="mono">{x.url || t("Not set")}</strong>{x.configured && <Badge kind="success">{t("Enabled")}</Badge>}{x.insecure && <Badge kind="warning">{t("Certificate not checked")}</Badge>}</div>
-                      {x.configured && <p className="muted">{tn(count, "{n} variable reads it.", "{n} variables read it.")} {x.maintainers ? t("The maintainers can write paths in their variables.") : t("Only the administrators can write paths in the variables.")}</p>}
+                      {x.configured && <p className="muted">{tn(count, "{n} variable reads it.", "{n} variables read it.")} {x.maintainers ? t("The maintainers can make their own variables read it.") : t("Only the administrators choose which variables read it. The maintainers can then change the path.")}</p>}
                     </div>
                     <div className="actions">
                       {x.configured && <Action small done={t("Vault accepts the token")} run={() => api.post(`${path}/test`)}>{t("Test")}</Action>}
@@ -55,7 +55,7 @@ export function Vault() {
                       { name: "url", label: t("Address"), type: "url", required: true, placeholder: "https://vault.example.com" },
                       { name: "token", label: t("Root token"), type: "password", required: !x.configured || form.url !== x.url, autoComplete: "new-password", hint: x.configured && form.url === x.url && t("Leave blank to keep it.") },
                       { name: "insecure", label: t("Accept a certificate which can't be checked"), type: "checkbox" },
-                      { name: "maintainers", label: t("Let the maintainers use it in their variables"), type: "checkbox", hint: t("They can then read every secret this token can, whatever the project. Otherwise, only the administrators can.") },
+                      { name: "maintainers", label: t("Let the maintainers use it in their variables"), type: "checkbox", hint: t("They can then read every secret this token can, whatever the project. Otherwise, an administrator adds the variable, and the maintainers can only change its path.") },
                     ]} />
                 </Modal>
               )}

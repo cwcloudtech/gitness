@@ -52,15 +52,16 @@ func (s *API) vaultView(ctx context.Context) (M, error) {
 	return out, nil
 }
 
-// mayUseVault reports someone who can write a path in a variable. The token of the instance reads
+// mayUseVault reports someone who can make a variable read Vault. The token of the instance reads
 // everything in Vault: whoever writes a path can read what is there.
 func mayUseVault(v *vaultSettings, u *core.User) bool {
 	return v != nil && u != nil && (u.Admin || v.Maintainers)
 }
 
-// allowVault checks a variable before it's written. Its other settings can be changed by any maintainer.
+// allowVault checks a variable before it's written. An administrator chooses which ones read Vault, then
+// whoever manages the variable can change its path.
 func (s *API) allowVault(ctx context.Context, u *core.User, old, v variable) error {
-	if !v.Vault || old.Vault && old.Value == v.Value {
+	if !v.Vault || old.Vault {
 		return nil
 	}
 	set, err := s.theVault(ctx)
@@ -70,7 +71,7 @@ func (s *API) allowVault(ctx context.Context, u *core.User, old, v variable) err
 	case set == nil:
 		return httpx.Invalid(M{"vault": []string{"no Vault is set in the administration"}})
 	case !mayUseVault(set, u):
-		return httpx.Forbidden("403 Forbidden - only an administrator can choose a path in Vault")
+		return httpx.Forbidden("403 Forbidden - only an administrator can make a variable read Vault")
 	}
 	return nil
 }
@@ -160,7 +161,7 @@ func (s *API) VaultRoutes() {
 		}
 		return c.OK(v)
 	}
-	s.Add("GET", "/v1/vault", tag, "Whether the caller can write a path in Vault in a CI/CD variable", "", "VaultAccess", s.signedIn(func(c *C, u *core.User) error {
+	s.Add("GET", "/v1/vault", tag, "Whether the caller can make a CI/CD variable read Vault", "", "VaultAccess", s.signedIn(func(c *C, u *core.User) error {
 		v, err := s.theVault(c.R.Context())
 		if err != nil {
 			return err
@@ -168,7 +169,7 @@ func (s *API) VaultRoutes() {
 		return c.OK(M{"configured": v != nil, "allowed": mayUseVault(v, u)})
 	}))
 	s.Add("GET", "/v1/admin/vault", tag, "The HashiCorp Vault or the OpenBao of the instance, without its token (administrators)", "", "Vault", s.admin(func(c *C, _ *core.User) error { return show(c) }))
-	s.Add("PUT", "/v1/admin/vault", tag, "Set the Vault whose secrets the CI/CD variables can read. The token is tried first (administrators)", "url string Address, required the first time\ntoken string Token, such as a root one: the stored one is kept without it\ninsecure boolean Accept a certificate which can't be checked\nmaintainers boolean Let the maintainers write paths in their variables: they can then read everything the token can", "Vault", s.admin(func(c *C, u *core.User) error {
+	s.Add("PUT", "/v1/admin/vault", tag, "Set the Vault whose secrets the CI/CD variables can read. The token is tried first (administrators)", "url string Address, required the first time\ntoken string Token, such as a root one: the stored one is kept without it\ninsecure boolean Accept a certificate which can't be checked\nmaintainers boolean Let the maintainers make their own variables read Vault: they can then read everything the token can", "Vault", s.admin(func(c *C, u *core.User) error {
 		ctx := c.R.Context()
 		old, err := s.theVault(ctx)
 		if err != nil {
