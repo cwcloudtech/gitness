@@ -32,6 +32,8 @@ const wiki = from(() => import("./pages/wiki"));
 const group = from(() => import("./pages/group"));
 const account = from(() => import("./pages/account"));
 const mail = from(() => import("./pages/mail"));
+const applications = from(() => import("./pages/applications"));
+const authorize = from(() => import("./pages/authorize"));
 const vault = from(() => import("./pages/vault"));
 const notifications = from(() => import("./pages/notifications"));
 const admin = from(() => import("./pages/admin"));
@@ -51,6 +53,7 @@ export const rootRoutes = [
   ["/users/password/edit", auth("NewPassword"), { open: true, bare: true }],
   ["/users/confirmation", auth("Confirmation"), { open: true, bare: true }],
   ["/users/confirmation/new", auth("NewConfirmation"), { open: true, bare: true }],
+  ["/oauth/authorize", authorize("Authorize"), { open: true, bare: true }],
   ["/explore", home("ExploreProjects"), { open: true, menu: "explore" }],
   ["/explore/projects/*", home("ExploreProjects"), { open: true, menu: "explore" }],
   ["/explore/groups", home("ExploreGroups"), { open: true, menu: "explore" }],
@@ -79,6 +82,8 @@ export const rootRoutes = [
   ["/-/profile/password/edit", account("Password"), { menu: "settings" }],
   ["/-/user_settings/personal_access_tokens", account("AccessTokens"), { menu: "settings" }],
   ["/-/profile/personal_access_tokens", account("AccessTokens"), { menu: "settings" }],
+  ["/-/user_settings/applications", applications("Mine"), { menu: "settings" }],
+  ["/-/profile/applications", applications("Mine"), { menu: "settings" }],
   ["/-/user_settings/ssh_keys/*", account("SshKeys"), { menu: "settings" }],
   ["/-/profile/keys/*", account("SshKeys"), { menu: "settings" }],
   ["/-/user_settings/active_sessions", account("Sessions"), { menu: "settings" }],
@@ -96,6 +101,7 @@ export const rootRoutes = [
   ["/admin/audit", audit("Audit"), { menu: "admin" }],
   ["/admin/synchronization", remotes("Remotes"), { menu: "admin" }],
   ["/admin/mail", mail("Mail"), { menu: "admin" }],
+  ["/admin/applications/*", applications("OfInstance"), { menu: "admin" }],
   ["/admin/vault", vault("Vault"), { menu: "admin" }],
   ["/admin/application_settings/integrations/*", integrations("InstanceIntegrations"), { menu: "admin" }],
   ["/admin/application_settings/appearance", appearance("Appearance"), { menu: "admin" }],
@@ -182,6 +188,7 @@ export const groupRoutes = [
   ["/group_members", members("GroupMembers")],
   ["/edit", settings("GroupGeneral")],
   ["/settings/access_tokens", settings("AccessTokens")],
+  ["/settings/applications/*", applications("OfGroup")],
   ["/settings/ci_cd", ci("GroupCi")],
   ["/runners", ci("GroupRunners")],
   ["/runners/new", ci("GroupRunners")],

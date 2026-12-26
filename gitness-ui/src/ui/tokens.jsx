@@ -8,7 +8,7 @@ import { Alert, Badge, Card, Empty, Loaded, Pager, Time } from "./bits";
 import { Action, Button, CopyField, Tabs } from "./controls";
 import { Form } from "./form";
 
-const scopes = (own, admin) => [
+export const scopes = (own, admin) => [
   ["api", "api", t("Everything through the API, reading and writing, and git over HTTP.")],
   own && ["read_user", "read_user", t("Reads your profile.")],
   ["read_api", "read_api", t("Reads everything through the API.")],

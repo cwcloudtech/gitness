@@ -145,6 +145,24 @@ export function Preferences() {
   );
 }
 
+/** The providers of the sign-in, and the ones which open my account. */
+function Identities() {
+  const list = useApi("/v1/user/identities");
+  if (!list.data?.length) return null;
+  return (
+    <Card title={t("Sign-in providers")} flush>
+      <ul className="rows">
+        {list.data.map((x) => (
+          <li className="row" key={x.id}>
+            <strong className="grow">{x.name}</strong>
+            {x.linked ? <Badge kind="success">{t("Linked")}</Badge> : x.id === "saml" ? <Action small done="" run={async () => window.location.assign((await api.post("/v1/user/identities/saml")).redirect_to)}>{t("Link my account")}</Action> : <span className="muted">{t("Linked the first time you sign in with it")}</span>}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export function Account() {
   useTitle(t("Two-factor authentication"));
   const list = useApi("/v1/mfa");
@@ -181,6 +199,7 @@ export function Account() {
           </div>
         </Card>
       )}
+      <Identities />
       <p><Button to="/-/user_settings/active_sessions">{t("Active sessions")}</Button></p>
     </>
   );

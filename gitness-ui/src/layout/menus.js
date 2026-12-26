@@ -1,7 +1,7 @@
-import { FiActivity, FiBell, FiBox, FiCheckSquare, FiClock, FiCloud, FiCode, FiCpu, FiDownloadCloud, FiFolder, FiGitMerge, FiGrid, FiKey, FiLock, FiMail, FiMapPin, FiMessageSquare, FiMonitor, FiPlay, FiServer, FiSettings, FiShield, FiSliders, FiTag, FiUser, FiUserPlus, FiUsers, FiZap } from "react-icons/fi";
+import { FiActivity, FiBell, FiBox, FiCheckSquare, FiClock, FiCloud, FiCode, FiCpu, FiDownloadCloud, FiFolder, FiGitMerge, FiGrid, FiKey, FiLock, FiLogIn, FiMail, FiMapPin, FiMessageSquare, FiMonitor, FiPlay, FiServer, FiSettings, FiShield, FiSliders, FiTag, FiUser, FiUserPlus, FiUsers, FiZap } from "react-icons/fi";
 import { LuBot, LuPalette } from "react-icons/lu";
 import { t } from "../i18n";
-import { DEVELOPER, MAINTAINER, groupLevel, projectLevel } from "../lib/access";
+import { DEVELOPER, MAINTAINER, OWNER, groupLevel, projectLevel } from "../lib/access";
 
 // A menu: {label, icon, to} or {label, icon, items: [[label, to, also]]}. `also` is a regexp of the
 // other addresses for which the entry is the current one.
@@ -35,6 +35,7 @@ export const userSettings = () => ({
     { label: t("Notifications"), icon: FiBell, to: "/-/profile/notifications" },
     { label: t("Password"), icon: FiLock, to: "/-/user_settings/password/edit" },
     { label: t("Access tokens"), icon: FiKey, to: "/-/user_settings/personal_access_tokens" },
+    { label: t("Applications"), icon: FiLogIn, to: "/-/user_settings/applications" },
     { label: t("SSH keys"), icon: FiKey, to: "/-/user_settings/ssh_keys" },
     { label: t("Active sessions"), icon: FiMonitor, to: "/-/user_settings/active_sessions" },
     { label: t("Preferences"), icon: FiSliders, to: "/-/profile/preferences" },
@@ -56,6 +57,7 @@ export const admin = () => ({
     { label: t("Integrations"), icon: FiMessageSquare, to: "/admin/application_settings/integrations" },
     { label: t("Appearance"), icon: LuPalette, to: "/admin/application_settings/appearance" },
     { label: t("CI/CD variables"), icon: FiCpu, to: "/admin/application_settings/ci_cd" },
+    { label: t("Applications"), icon: FiLogIn, to: "/admin/applications" },
     { label: "Vault", icon: FiLock, to: "/admin/vault" },
     { label: t("IP addresses"), icon: FiMapPin, to: "/admin/ips" },
     { label: t("Audit trail"), icon: FiActivity, to: "/admin/audit" },
@@ -123,7 +125,7 @@ export const groupMenu = (group, user, level) => {
       { label: t("Code"), icon: FiCode, items: [[t("Merge requests"), `${at}/-/merge_requests`], [t("AI skills"), `${at}/-/skills`]] },
       {
         label: t("Settings"), icon: FiSettings, hidden: groupLevel(group, user, level) < MAINTAINER,
-        items: [[t("General"), `${at}/-/edit`], [t("Access tokens"), `${at}/-/settings/access_tokens`], [t("CI/CD"), `${at}/-/settings/ci_cd`], [t("Runners"), `${at}/-/runners`]],
+        items: [[t("General"), `${at}/-/edit`], [t("Access tokens"), `${at}/-/settings/access_tokens`], groupLevel(group, user, level) >= OWNER && [t("Applications"), `${at}/-/settings/applications`], [t("CI/CD"), `${at}/-/settings/ci_cd`], [t("Runners"), `${at}/-/runners`]],
       },
     ],
   };

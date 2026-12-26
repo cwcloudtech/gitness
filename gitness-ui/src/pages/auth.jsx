@@ -3,17 +3,24 @@ import { FaGithub, FaGoogle } from "react-icons/fa";
 import { FiCompass, FiGlobe, FiKey } from "react-icons/fi";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { LANGUAGES, lang, t } from "../i18n";
-import { api } from "../lib/api";
+import { api, enc } from "../lib/api";
 import { brandOf } from "../lib/instance";
 import { usePage } from "../lib/page";
 import { setLang } from "../lib/preferences";
-import { session, setUser } from "../lib/session";
-import { Alert } from "../ui/bits";
+import { session, setUser, signOut } from "../lib/session";
+import { Alert, Skeleton } from "../ui/bits";
 import { Form } from "../ui/form";
 import { Button, Select } from "../ui/controls";
 import { useErrorToast } from "../ui/toast";
 
 const icons = { google: FaGoogle, github: FaGithub };
+
+/** Once signed in. The API sends the user back to a SAML application itself: this isn't a page. */
+function Go({ to }) {
+  const outside = to.startsWith("/v1/");
+  useEffect(() => { if (outside) window.location.replace(to); }, [outside, to]);
+  return outside ? <Shell title={t("Sign in")}><Skeleton lines={2} /></Shell> : <Navigate to={to} replace />;
+}
 
 /** Where to go once signed in: only a page of this site. */
 const useNext = () => {
@@ -23,7 +30,7 @@ const useNext = () => {
   return /^\/(?![/\\])/.test(next) && !/^\/(users\/sign_|login)/.test(next) ? next : "/";
 };
 
-const Shell = ({ title, children }) => {
+export const Shell = ({ title, children }) => {
   const { large, name } = brandOf(session.use().config);
   return (
   <main className="auth">
@@ -40,14 +47,15 @@ const Shell = ({ title, children }) => {
   );
 };
 
-const Providers = ({ list, next }) =>
-  list?.length > 0 && (
+const Providers = ({ list, saml, next }) =>
+  (list?.length > 0 || saml) && (
     <div className="providers">
       <p className="or"><span>{t("or sign in with")}</span></p>
       {list.map(({ id, name }) => {
         const Icon = icons[id] || FiKey;
         return <a key={id} className="btn btn-default" href={`/v1/oidc/${encodeURIComponent(id)}/login?back=${encodeURIComponent(next)}`}><Icon aria-hidden /><span>{name || id}</span></a>;
       })}
+      {saml && <a className="btn btn-default" href={`/v1/saml/login?back=${enc(next)}`}><FiKey aria-hidden /><span>{saml.name}</span></a>}
     </div>
   );
 
@@ -60,6 +68,7 @@ const refusals = () => ({
   oidc_other_identity: t("This account is already linked to another identity."),
   oidc_blocked: t("This account is blocked."),
   oidc_unknown_provider: t("This sign-in provider isn't configured."),
+  saml_not_linked: t("An account has this email, but isn't linked to this provider: sign in with your password, then link it in your account settings."),
 });
 
 /** A page which only says something. */
@@ -141,7 +150,13 @@ export function SignIn() {
   const [unconfirmed, setUnconfirmed] = useState(false);
   const refused = refusals()[query.get("error")] || (query.get("error") && t("The provider refused the sign-in."));
   useErrorToast(refused && { message: refused, cid: query.get("cid")?.slice(0, 40) });
-  if (user) return <Navigate to={next} replace />;
+  // An application may want the user to sign in again.
+  const [leaving, setLeaving] = useState(query.get("again") === "true" && !!user);
+  useEffect(() => {
+    if (leaving) signOut().catch(() => {}).finally(() => setLeaving(false));
+  }, [leaving]);
+  if (leaving) return <Shell title={t("Sign in")}><Skeleton lines={2} /></Shell>;
+  if (user) return <Go to={next} />;
 
   const signIn = async ({ login, password }) => {
     const res = await api.post("/v1/session", { login, password }).catch((e) => { if (e.data?.code === "unconfirmed") setUnconfirmed(true); throw e; });
@@ -168,7 +183,7 @@ export function SignIn() {
         ]} />
       {unconfirmed && config.mail_enabled && <p><Link to="/users/confirmation/new">{t("Send the confirmation link again")}</Link></p>}
       {config.password_reset && <p><Link to="/users/password/new">{t("Forgot your password?")}</Link></p>}
-      <Providers list={config.oidc} next={next} />
+      <Providers list={config.oidc} saml={config.saml} next={next} />
       {config.signup_enabled && <p>{t("No account yet?")} <Link to="/users/sign_up" state={state}>{t("Register now")}</Link></p>}
     </Shell>
   );
@@ -181,7 +196,7 @@ export function SignUp() {
   const { state } = useLocation();
   const [waiting, setWaiting] = useState("");
   if (waiting) return <Notice title={t("Register")}>{waiting === "confirmation_sent" ? t("Open the link sent to your address, then sign in.") : t("Your account waits for the approval of an administrator.")}</Notice>;
-  if (user) return <Navigate to={next} replace />;
+  if (user) return <Go to={next} />;
   if (!config.signup_enabled) return <Navigate to="/users/sign_in" replace />;
   return (
     <Shell title={t("Register")}>
@@ -192,7 +207,7 @@ export function SignUp() {
           { name: "email", label: t("Email"), type: "email", required: true, autoComplete: "email" },
           { name: "password", label: t("Password"), type: "password", required: true, minLength: 8, autoComplete: "new-password", hint: t("At least 8 characters.") },
         ]} />
-      <Providers list={config.oidc} next={next} />
+      <Providers list={config.oidc} saml={config.saml} next={next} />
       <p>{t("Already have an account?")} <Link to="/users/sign_in" state={state}>{t("Sign in")}</Link></p>
     </Shell>
   );
