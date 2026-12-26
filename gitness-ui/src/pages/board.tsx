@@ -51,6 +51,9 @@ const moveTo = (from: Column, to: Column) => ({
   ...(from.id === "closed" && { state_event: "reopen" }),
 });
 
+/** The total of a list after a move. It stays unknown on the huge lists. */
+const plus = (total: number | null | undefined, n: number) => (total == null ? total : total + n);
+
 /** The issues of each list: {id: {items, total, next, page}}. */
 function useColumns(scope: string, columns: Column[], filters: BoardFilters): [Contents, Dispatch<SetStateAction<Contents>>, (c: Column, page?: number) => Promise<void>] {
   const [state, setState] = useState<Contents>({});
@@ -125,8 +128,8 @@ function Columns({ scope, at, board, lists, can, reload, filters }: ColumnsProps
     const labels = issue.labels.filter((l) => labelName(l) !== from.label?.name || to.id === "closed").concat(to.label || []);
     const moved = { ...issue, labels: from.id === to.id ? issue.labels : labels };
     setState((s) => {
-      const next = { ...s, [from.id]: { ...s[from.id], items: s[from.id].items.filter((x) => x.id !== issue.id), total: s[from.id].total! - 1 } };
-      next[to.id] = { ...next[to.id], items: target.toSpliced(index, 0, moved), total: (next[to.id]?.total || 0) + 1 };
+      const next = { ...s, [from.id]: { ...s[from.id], items: s[from.id].items.filter((x) => x.id !== issue.id), total: plus(s[from.id].total, -1) } };
+      next[to.id] = { ...next[to.id], items: target.toSpliced(index, 0, moved), total: plus(next[to.id]?.total, 1) };
       return next;
     });
     const res = await attempt(async () => {
