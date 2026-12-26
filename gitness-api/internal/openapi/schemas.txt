@@ -33,6 +33,8 @@ User
   can_create_group boolean
   can_create_project boolean
   color_scheme_id integer
+  color_mode_id integer? 1 light, 2 dark, 3 the one of the system, for one's own account
+  dark_color_scheme_id integer? The colors of the code in dark mode, for one's own account
   commit_email string?
   confirmed_at datetime?
   created_at datetime Creation = 2026-12-23T15:47:13.146Z
@@ -148,6 +150,7 @@ Project
   environments_access_level string
   forking_access_level string
   forks_count integer
+  forked_from_project Project? The project it was forked from
   group_runners_enabled boolean
   http_url_to_repo string = https://gitness.example.com/demo/my-app.git
   import_status string
@@ -157,6 +160,8 @@ Project
   keep_latest_artifact boolean
   last_activity_at datetime? Last activity
   lfs_enabled boolean
+  license License? With the parameter license
+  license_url string? Page of its license
   merge_commit_template string?
   merge_method merge|rebase_merge|ff
   merge_requests_access_level string
@@ -180,6 +185,7 @@ Project
   squash_commit_template string?
   squash_option string
   runners_token string Registration token of its runners, for the maintainers
+  shared_with_groups object[] {group_id, group_name, group_full_path, group_access_level, expires_at}, for one project only
   ssh_url_to_repo string = ssh://git@gitness.example.com:12222/demo/my-app.git
   star_count integer
   tag_list string[]
@@ -190,6 +196,13 @@ Project
   wiki_access_level string
   wiki_enabled boolean
   skills_error string? Only after a creation: why the skills of the groups could not be installed
+
+License
+  key string = mit
+  name string = MIT License
+  nickname string?
+  html_url string?
+  source_url string?
 
 Namespace
   id integer Identifier = 1
@@ -270,6 +283,7 @@ Commit
   status string?
   trailers object
   web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/commit/fdc9a8299c16e36b632e02ac93a83b75d2c6ae0f
+  author UserSummary? Account of the author
 
 ContributorGraph
   ref string = main
@@ -368,6 +382,19 @@ GroupSkillText
 GroupSkillConfig
   content string
   group string? The group which has it, null without any = acme
+
+RepositoryFile
+  file_name string = README.md
+  file_path string = README.md
+  size integer Bytes = 1024
+  encoding string = base64
+  content string In Base64
+  content_sha256 string
+  ref string Branch, tag or commit = main
+  blob_id string
+  commit_id string
+  last_commit_id string The last commit which changed it
+  execute_filemode boolean
 
 TreeEntry
   id string Identifier = 6318399a1dec80b1381675c8aa5be462a6f5d3cd
@@ -499,6 +526,7 @@ MergeRequest
   updated_at datetime
   upvotes integer
   user_notes_count integer
+  user object {can_merge, can_update}, for one merge request only
   web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/merge_requests/2
   work_in_progress boolean
 
@@ -739,12 +767,24 @@ Pipeline
   created_at datetime Creation
   updated_at datetime
   web_url string Page of the interface = https://gitness.example.com/group/project/-/pipelines/12
+  name string?
+  tag boolean For one pipeline only, as what follows
+  before_sha string?
+  yaml_errors string?
+  user UserSummary?
+  started_at datetime?
+  finished_at datetime?
+  committed_at datetime?
+  duration number? Seconds
+  queued_duration number? Seconds
+  coverage string?
+  detailed_status object {icon, text, label, group, details_path}
 
 Job
   id integer Identifier = 34
   name string Name = build
   stage string Stage = test
-  status created|pending|running|success|failed|canceled|skipped|manual|scheduled State
+  status created|waiting_for_resource|preparing|pending|running|canceling|success|failed|canceled|skipped|manual|scheduled State
   ref string Branch or tag = main
   tag boolean
   allow_failure boolean
@@ -753,7 +793,14 @@ Job
   finished_at datetime?
   duration number? Seconds
   queued_duration number? Seconds
-  user UserSummary
+  coverage number?
+  erased_at datetime?
+  scheduled_at datetime?
+  when string? = on_success
+  manual boolean It waits for someone
+  environment object? {name}
+  needs string[]? The jobs it waits for, in the graph of a pipeline only
+  user UserSummary?
   commit Commit
   pipeline Pipeline
   web_url string Page of the interface
