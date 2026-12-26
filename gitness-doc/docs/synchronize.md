@@ -11,7 +11,7 @@ tags:
 
 An administrator can copy the groups, the projects and the issues of another GitLab, or of another Gitness, then bring its changes again whenever it's needed. The other instance only has to answer to its API: nothing is installed there, and nothing is changed there.
 
-To replace a GitLab whose database and files you have, [migrate it](./migrate-from-gitlab.md) instead: the passwords, the tokens and the pipelines are kept too.
+To replace a GitLab whose database and files you have, [migrate it](./migrate-from-gitlab.md) instead: the passwords, the tokens and the pipelines are kept too. To leave gitlab.com, with your variables and your runners, follow [this tutorial](./move-from-gitlab-com.md).
 
 ## Add an instance
 

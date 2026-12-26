@@ -9,7 +9,7 @@ tags:
 
 Gitness uses GitLab's own database schema and directories. There is no export and no import: you restore a dump of the database, you mount the directory of the machine in the container, and you start.
 
-Without access to its machine, or for a part of its groups only, [copy it with its API](./synchronize.md).
+Without access to its machine, or for a part of its groups only, [copy it with its API](./synchronize.md). If your projects are on gitlab.com, follow [this tutorial](./move-from-gitlab-com.md).
 
 At the end, the users, passwords, personal access tokens, SSH keys, projects, issues, merge requests, CI variables and pipelines are the same, at the same addresses.
 

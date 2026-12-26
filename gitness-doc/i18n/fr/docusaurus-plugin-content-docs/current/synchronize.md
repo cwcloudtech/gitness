@@ -11,7 +11,7 @@ tags:
 
 Un administrateur peut copier les groupes, les projets et les tickets d'un autre GitLab, ou d'un autre Gitness, puis récupérer ses changements quand il le veut. L'autre instance doit seulement répondre à son API : rien n'y est installé, et rien n'y est modifié.
 
-Pour remplacer un GitLab dont vous avez la base de données et les fichiers, [migrez-le](./migrate-from-gitlab.md) plutôt : les mots de passe, les jetons et les pipelines sont alors conservés aussi.
+Pour remplacer un GitLab dont vous avez la base de données et les fichiers, [migrez-le](./migrate-from-gitlab.md) plutôt : les mots de passe, les jetons et les pipelines sont alors conservés aussi. Pour quitter gitlab.com, avec vos variables et vos runners, suivez [ce tutoriel](./move-from-gitlab-com.md).
 
 ## Ajouter une instance
 

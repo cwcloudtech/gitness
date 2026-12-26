@@ -42,6 +42,7 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 
 ## Tutorials
 
+* [Move from gitlab.com](./move-from-gitlab-com.md): your groups, your CI/CD variables and your own runners, on your server
 * [Work with git](./git.md)
 * [Work with scion](./scion.md): the other type of repository, and its protocol
 * [GitOps bump rules](./bump-rules.md): the version of a project, written in the repository of its deployment
