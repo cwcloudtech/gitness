@@ -256,7 +256,8 @@ func (s *API) destroyGroup(ctx context.Context, id int64) error {
 		}
 		for _, sql := range []string{`DELETE FROM members WHERE source_type = 'Namespace' AND source_id = ANY($1)`, `DELETE FROM routes WHERE source_type = 'Namespace' AND source_id = ANY($1)`,
 			`DELETE FROM redirect_routes WHERE source_type = 'Namespace' AND source_id = ANY($1)`, `DELETE FROM ci_group_variables WHERE group_id = ANY($1)`, `DELETE FROM web_hooks WHERE group_id = ANY($1)`,
-			`DELETE FROM labels WHERE group_id = ANY($1)`, `DELETE FROM ci_runner_namespaces WHERE namespace_id = ANY($1)`} {
+			`DELETE FROM labels WHERE group_id = ANY($1)`, `DELETE FROM ci_runner_namespaces WHERE namespace_id = ANY($1)`,
+			`DELETE FROM oauth_applications WHERE owner_type = 'Namespace' AND owner_id = ANY($1)`} {
 			if _, err := tx.Exec(ctx, sql, ids); err != nil {
 				return err
 			}

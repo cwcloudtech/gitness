@@ -150,7 +150,7 @@ func (s *API) SignInRoutes() {
 		if c.P.Has("disabled_oauth_sign_in_sources") {
 			set.DisabledOauthSignInSources = c.P.List("disabled_oauth_sign_in_sources")
 		}
-		if !c.P.Bool("password_authentication_enabled_for_web", set.PasswordAuthenticationEnabledForWeb) && len(s.oidcProviders(set)) == 0 {
+		if !c.P.Bool("password_authentication_enabled_for_web", set.PasswordAuthenticationEnabledForWeb) && len(s.oidcProviders(set)) == 0 && !s.samlOpen(set) {
 			return httpx.Invalid("without a sign-in provider, nobody could sign in any more")
 		}
 		err = s.Tx(ctx, func(tx pgx.Tx) error {

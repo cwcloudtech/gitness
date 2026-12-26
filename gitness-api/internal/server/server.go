@@ -75,9 +75,16 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	changesets.StorageJobs()
 	app.Every("scion_sessions", time.Hour, changesets.CleanSessions)
 	a := api.New(app, git, changesets)
+	if err := a.UseSAML(); err != nil {
+		return nil, nil, err
+	}
 	a.MFARoutes()
 	a.SignInRoutes()
 	a.OIDCRoutes()
+	a.OAuthRoutes()
+	a.ApplicationRoutes()
+	a.SAMLRoutes()
+	a.SAMLServerRoutes()
 	a.AIRoutes(ai.New(cfg.AIAllowPrivate), tel.Tokens)
 	a.IntegrationRoutes(chats)
 	a.SystemRoutes(tel.Metrics, tel.Samples)

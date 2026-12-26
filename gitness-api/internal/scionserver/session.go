@@ -71,7 +71,7 @@ var errLogin = scion.Errorf(scion.Unauthenticated, "the project or the token is 
 
 // NewSession signs a client in, for the caller who proved who they are.
 func (s *Store) NewSession(ctx context.Context, x *core.Auth, project string) (*Session, error) {
-	if x == nil || x.User == nil || x.Deploy != nil {
+	if x == nil || x.User == nil || x.Deploy != nil || x.Token != nil && x.Token.OAuth {
 		return nil, errLogin
 	}
 	p, level, err := s.Access(ctx, x, project, false)

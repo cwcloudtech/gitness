@@ -29,7 +29,6 @@ func (s *API) CIRoutes() {
 	s.environmentRoutes()
 	s.resourceRoutes()
 	s.statusRoutes()
-	s.idTokenRoutes()
 	s.ciJobs()
 }
 

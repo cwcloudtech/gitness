@@ -202,21 +202,3 @@ func newUUID() string {
 	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
-
-// idTokenRoutes adds what those who receive the id_tokens read to check them.
-func (s *API) idTokenRoutes() {
-	const tag = "Job tokens"
-	s.Add("GET", "/.well-known/openid-configuration", tag, "Describe the issuer of the id_tokens", "", "", func(c *C) error {
-		return c.OK(M{"issuer": s.Cfg.ExternalURL, "jwks_uri": s.Cfg.ExternalURL + "/oauth/discovery/keys", "response_types_supported": []string{"id_token"}, "subject_types_supported": []string{"public"}, "id_token_signing_alg_values_supported": []string{"RS256"}, "scopes_supported": []string{"openid"},
-			"claims_supported": []string{"iss", "sub", "aud", "exp", "iat", "jti", "project_path", "ci_config_ref_uri", "ref_path", "sha", "environment"}})
-	})
-	keys := func(c *C) error {
-		k, err := s.jobKey(c.R.Context())
-		if err != nil {
-			return err
-		}
-		return c.OK(M{"keys": []M{jwk(&k.PublicKey)}})
-	}
-	s.Add("GET", "/oauth/discovery/keys", tag, "List the public keys of the id_tokens", "", "", keys)
-	s.Add("GET", "/-/jwks", tag, "List the public keys of the id_tokens", "", "", keys)
-}

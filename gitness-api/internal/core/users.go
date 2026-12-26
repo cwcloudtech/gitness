@@ -400,6 +400,8 @@ type Token struct {
 	LastUsedAt  *time.Time
 	CreatedAt   *time.Time
 	EndsAt      *time.Time // of a temporary token, to the second
+	// OAuth is the token of an application: it isn't a row of personal_access_tokens.
+	OAuth bool `db:"-"`
 }
 
 const tokenColumns = `id, user_id, name, description, coalesce(scopes, '') scopes, coalesce(revoked, false) revoked, expires_at, last_used_at, created_at,
@@ -418,11 +420,19 @@ func yamlList(s string) []string {
 	return out
 }
 
-// TokenByValue finds a valid access token.
+// TokenByValue finds a valid access token, or the one of an application.
 func (a *App) TokenByValue(ctx context.Context, value string) (*Token, error) {
-	return Row[Token](ctx, a.Pool, `UPDATE personal_access_tokens SET last_used_at = now()
+	t, err := Row[Token](ctx, a.Pool, `UPDATE personal_access_tokens SET last_used_at = now()
 		WHERE token_digest = $1 AND NOT coalesce(revoked, false) AND (expires_at IS NULL OR expires_at > current_date)
 		AND NOT EXISTS (SELECT 1 FROM gitness_token_expirations e WHERE e.token_id = personal_access_tokens.id AND e.expires_at <= now()) RETURNING `+tokenColumns, a.Box.Digest(value))
+	if err != nil || t != nil {
+		return t, err
+	}
+	x, err := a.OAuthTokenByValue(ctx, value)
+	if err != nil || x == nil || x.ResourceOwnerID == nil {
+		return nil, err
+	}
+	return x.asToken(), nil
 }
 
 // Tokens lists the tokens of a user.

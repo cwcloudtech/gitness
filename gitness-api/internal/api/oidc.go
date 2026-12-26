@@ -20,6 +20,7 @@ import (
 	"gitness-api/internal/core"
 	"gitness-api/internal/crypt"
 	"gitness-api/internal/oidc"
+	"gitness-api/internal/saml"
 )
 
 const oidcCookie = "gitness_oidc"
@@ -32,6 +33,7 @@ var (
 	errOIDCBlocked     = errors.New("oidc_blocked")
 	errOIDCDisabled    = errors.New("oidc_disabled")
 	errOIDCEmail       = errors.New("oidc_email_not_allowed")
+	errNotLinked       = errors.New("saml_not_linked")
 )
 
 func (s *API) oidcProvider(c *C) (config.OIDCProvider, error) {
@@ -93,7 +95,7 @@ func (s *API) OIDCRoutes() {
 			slog.Error("sign-in provider unreachable", "cid", c.CID, "provider", p.ID, "error", err)
 			return s.redirect(c, "/login", url.Values{"error": {"oidc_failed"}, "cid": {c.CID}})
 		}
-		token, err := s.keepFlow(c.R.Context(), f)
+		token, err := s.keepFlow(c.R.Context(), f, f.Expires)
 		if err != nil {
 			return err
 		}
@@ -106,66 +108,97 @@ func (s *API) OIDCRoutes() {
 		u, back, err := s.oidcSignIn(c)
 		s.setFlow(c, "", -1)
 		if err != nil {
-			code := "oidc_failed"
-			switch {
-			case errors.Is(err, oidc.ErrEmail):
-				code = "oidc_unverified_email"
-			case errors.Is(err, oidc.ErrGroup):
-				code = "oidc_wrong_group"
-			case errors.Is(err, errNoProvider), errors.Is(err, errOIDCUnknown), errors.Is(err, errOIDCUnconfirmed), errors.Is(err, errOIDCOther), errors.Is(err, errOIDCBlocked),
-				errors.Is(err, errOIDCDisabled), errors.Is(err, errOIDCEmail):
-				code = err.Error()
-			}
-			tr := core.TrailOf(c.R.Context())
-			tr.Action, tr.Via, tr.Status, tr.Details = actionProvider, c.Param("provider"), 401, M{"error": code}
-			slog.Warn("sign-in with a provider refused", "cid", c.CID, "error", err)
-			s.Notify(fmt.Sprintf("[SECURITY] :no_entry: sign-in with a provider refused (%s), ip = %s, cid = %s", code, c.ClientIP(), c.CID))
-			return s.redirect(c, "/login", url.Values{"error": {code}, "cid": {c.CID}})
+			return s.providerRefusal(c, c.Param("provider"), err)
 		}
-		mfa, err := s.HasMFA(c.R.Context(), u)
-		if err != nil {
-			return err
-		}
-		tr := core.TrailOf(c.R.Context())
-		tr.Action, tr.Via = actionProvider, c.Param("provider")
-		token, err := s.StartSession(c.R.Context(), u, c.ClientIP(), c.R.UserAgent(), mfa)
-		if err != nil {
-			return err
-		}
-		if mfa {
-			s.setSession(c.W, token, 10*time.Minute)
-			return s.redirect(c, "/login", url.Values{"mfa_required": {"true"}, "back": {back}})
-		}
-		s.setSession(c.W, token, s.Cfg.SessionTTL)
-		s.Notify(fmt.Sprintf("[SECURITY] :key: signed in with %s, user = %s, ip = %s", c.Param("provider"), u.Username, c.ClientIP()))
-		return s.redirect(c, back, nil)
+		return s.providerSession(c, u, c.Param("provider"), back)
 	})
+}
+
+// providerRefusal goes back to the sign-in page, which tells why. What it doesn't know is only in the logs.
+func (s *API) providerRefusal(c *C, via string, err error) error {
+	code := "oidc_failed"
+	switch {
+	case errors.Is(err, oidc.ErrEmail):
+		code = "oidc_unverified_email"
+	case errors.Is(err, oidc.ErrGroup), errors.Is(err, saml.ErrGroup):
+		code = "oidc_wrong_group"
+	default:
+		for _, known := range []error{errNoProvider, errOIDCUnknown, errOIDCUnconfirmed, errOIDCOther, errOIDCBlocked, errOIDCDisabled, errOIDCEmail, errNotLinked} {
+			if errors.Is(err, known) {
+				code = known.Error()
+			}
+		}
+	}
+	tr := core.TrailOf(c.R.Context())
+	tr.Action, tr.Via, tr.Status, tr.Details = actionProvider, via, 401, M{"error": code}
+	slog.Warn("sign-in with a provider refused", "cid", c.CID, "provider", via, "error", err)
+	s.Notify(fmt.Sprintf("[SECURITY] :no_entry: sign-in with a provider refused (%s), ip = %s, cid = %s", code, c.ClientIP(), c.CID))
+	return s.redirect(c, "/login", url.Values{"error": {code}, "cid": {c.CID}})
+}
+
+// providerSession opens the session of someone a provider signed in.
+func (s *API) providerSession(c *C, u *core.User, via, back string) error {
+	mfa, err := s.HasMFA(c.R.Context(), u)
+	if err != nil {
+		return err
+	}
+	tr := core.TrailOf(c.R.Context())
+	tr.Action, tr.Via = actionProvider, via
+	token, err := s.StartSession(c.R.Context(), u, c.ClientIP(), c.R.UserAgent(), mfa)
+	if err != nil {
+		return err
+	}
+	if mfa {
+		s.setSession(c.W, token, 10*time.Minute)
+		return s.redirect(c, "/login", url.Values{"mfa_required": {"true"}, "back": {back}})
+	}
+	s.setSession(c.W, token, s.Cfg.SessionTTL)
+	s.Notify(fmt.Sprintf("[SECURITY] :key: signed in with %s, user = %s, ip = %s", via, u.Username, c.ClientIP()))
+	return s.redirect(c, back, nil)
 }
 
 // keepFlow stores a sign-in for the instance which gets the callback. The browser only has the
 // token of the row.
-func (s *API) keepFlow(ctx context.Context, f oidc.Flow) (string, error) {
-	raw, _ := json.Marshal(f)
-	value, iv := s.Box.SealGCM(string(raw))
+func (s *API) keepFlow(ctx context.Context, f any, expires time.Time) (string, error) {
 	token := crypt.RandomToken("", 32)
-	_, err := s.Pool.Exec(ctx, `INSERT INTO gitness_oidc_flows (token_hash, flow, flow_iv, expires_at) VALUES ($1, $2, $3, $4)`, crypt.SHA256Hex(token), value, iv, f.Expires)
-	return token, err
+	return token, s.keepFlowAs(ctx, token, f, expires)
 }
 
-// takeFlow gives a sign-in back, once.
-func (s *API) takeFlow(ctx context.Context, token string) (f oidc.Flow, err error) {
-	r, err := core.Row[struct{ Flow, FlowIV string }](ctx, s.Pool, `DELETE FROM gitness_oidc_flows WHERE token_hash = $1 AND expires_at > now() RETURNING flow, flow_iv`, crypt.SHA256Hex(token))
+func (s *API) keepFlowAs(ctx context.Context, token string, f any, expires time.Time) error {
+	raw, err := json.Marshal(f)
 	if err != nil {
-		return f, err
+		return err
+	}
+	value, iv := s.Box.SealGCM(string(raw))
+	_, err = s.Pool.Exec(ctx, `INSERT INTO gitness_oidc_flows (token_hash, flow, flow_iv, expires_at) VALUES ($1, $2, $3, $4)`, crypt.SHA256Hex(token), value, iv, expires)
+	return err
+}
+
+var errFlow = errors.New("the sign-in is unknown, already used or too old")
+
+// takeFlow gives a sign-in back, once.
+func (s *API) takeFlow(ctx context.Context, token string, f any) error {
+	return s.openFlow(ctx, `DELETE FROM gitness_oidc_flows WHERE token_hash = $1 AND expires_at > now() RETURNING flow, flow_iv`, token, f)
+}
+
+// seeFlow reads a sign-in and leaves it.
+func (s *API) seeFlow(ctx context.Context, token string, f any) error {
+	return s.openFlow(ctx, `SELECT flow, flow_iv FROM gitness_oidc_flows WHERE token_hash = $1 AND expires_at > now()`, token, f)
+}
+
+func (s *API) openFlow(ctx context.Context, sql, token string, f any) error {
+	r, err := core.Row[struct{ Flow, FlowIV string }](ctx, s.Pool, sql, crypt.SHA256Hex(token))
+	if err != nil {
+		return err
 	}
 	if r == nil {
-		return f, errors.New("the sign-in is unknown, already used or too old")
+		return errFlow
 	}
 	raw, err := s.Box.OpenGCM(r.Flow, r.FlowIV)
 	if err != nil {
-		return f, err
+		return err
 	}
-	return f, json.Unmarshal([]byte(raw), &f)
+	return json.Unmarshal([]byte(raw), f)
 }
 
 func (s *API) oidcSignIn(c *C) (*core.User, string, error) {
@@ -177,8 +210,8 @@ func (s *API) oidcSignIn(c *C) (*core.User, string, error) {
 	if err != nil {
 		return nil, "", errors.New("the sign-in was started in another browser, or too long ago")
 	}
-	f, err := s.takeFlow(c.R.Context(), cookie.Value)
-	if err != nil {
+	var f oidc.Flow
+	if err := s.takeFlow(c.R.Context(), cookie.Value, &f); err != nil {
 		return nil, "", err
 	}
 	if f.Provider != p.ID || f.State == "" || subtle.ConstantTimeCompare([]byte(f.State), []byte(c.P.Str("state"))) != 1 {
@@ -191,7 +224,7 @@ func (s *API) oidcSignIn(c *C) (*core.User, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	u, err := s.oidcUser(c.R.Context(), p, id)
+	u, err := s.providerUser(c.R.Context(), newcomer{provider: p.Identity, via: p.ID, subject: id.Subject, email: id.Email, username: id.Username, name: id.Name, create: s.Cfg.OIDCAutoCreate, link: true})
 	if err != nil {
 		return nil, "", err
 	}
@@ -201,10 +234,17 @@ func (s *API) oidcSignIn(c *C) (*core.User, string, error) {
 	return u, f.Back, nil
 }
 
-// oidcUser finds the account of an identity: the one already linked, else the one with the
+// newcomer is who a provider signed in, and what may be done for them.
+type newcomer struct {
+	provider, via                  string // the name in the identities table, and the one of the configuration
+	subject, email, username, name string
+	create, link                   bool // a new account, and the existing one with the same address
+}
+
+// providerUser finds the account of an identity: the one already linked, else the one with the
 // same confirmed address, else a new one when it's allowed.
-func (s *API) oidcUser(ctx context.Context, p config.OIDCProvider, id *oidc.Identity) (*core.User, error) {
-	linked, err := core.Row[struct{ UserID int64 }](ctx, s.Pool, `SELECT user_id FROM identities WHERE provider = $1 AND lower(extern_uid) = lower($2) AND extern_uid = $2 ORDER BY id LIMIT 1`, p.Identity, id.Subject)
+func (s *API) providerUser(ctx context.Context, id newcomer) (*core.User, error) {
+	linked, err := core.Row[struct{ UserID int64 }](ctx, s.Pool, `SELECT user_id FROM identities WHERE provider = $1 AND lower(extern_uid) = lower($2) AND extern_uid = $2 ORDER BY id LIMIT 1`, id.provider, id.subject)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +255,7 @@ func (s *API) oidcUser(ctx context.Context, p config.OIDCProvider, id *oidc.Iden
 		}
 		return u, err
 	}
-	if id.Email == "" {
+	if id.email == "" {
 		return nil, oidc.ErrEmail
 	}
 	u, err := core.Row[struct {
@@ -224,7 +264,7 @@ func (s *API) oidcUser(ctx context.Context, p config.OIDCProvider, id *oidc.Iden
 		Other     bool
 	}](ctx, s.Pool, `SELECT u.id, u.confirmed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gitness_unverified_emails v WHERE v.user_id = u.id) AS confirmed,
 			EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = $2) AS other
-		FROM users u WHERE lower(u.email) = lower($1) OR u.id = (SELECT user_id FROM emails WHERE lower(email) = lower($1) AND confirmed_at IS NOT NULL LIMIT 1) LIMIT 1`, id.Email, p.Identity)
+		FROM users u WHERE lower(u.email) = lower($1) OR u.id = (SELECT user_id FROM emails WHERE lower(email) = lower($1) AND confirmed_at IS NOT NULL LIMIT 1) LIMIT 1`, id.email, id.provider)
 	if err != nil {
 		return nil, err
 	}
@@ -234,9 +274,11 @@ func (s *API) oidcUser(ctx context.Context, p config.OIDCProvider, id *oidc.Iden
 		return nil, errOIDCUnconfirmed
 	case u != nil && u.Other: // the address was given to someone else
 		return nil, errOIDCOther
+	case u != nil && !id.link:
+		return nil, errNotLinked
 	case u != nil:
 		userID = u.ID
-	case !s.Cfg.OIDCAutoCreate:
+	case !id.create:
 		return nil, errOIDCUnknown
 	default:
 		created, err := s.oidcCreate(ctx, id)
@@ -244,9 +286,9 @@ func (s *API) oidcUser(ctx context.Context, p config.OIDCProvider, id *oidc.Iden
 			return nil, err
 		}
 		userID = created.ID
-		s.Notify(fmt.Sprintf("[USER] :bust_in_silhouette: account created with %s, user = %s", p.ID, created.Username))
+		s.Notify(fmt.Sprintf("[USER] :bust_in_silhouette: account created with %s, user = %s", id.via, created.Username))
 	}
-	if err := s.link(ctx, p.Identity, id.Subject, userID); err != nil {
+	if err := s.link(ctx, id.provider, id.subject, userID); err != nil {
 		return nil, err
 	}
 	return s.UserByID(ctx, userID)
@@ -277,10 +319,10 @@ func (s *API) link(ctx context.Context, provider, subject string, userID int64) 
 
 var notUsername = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
 
-func (s *API) oidcCreate(ctx context.Context, id *oidc.Identity) (*core.User, error) {
-	base, _, _ := strings.Cut(id.Username, "@")
+func (s *API) oidcCreate(ctx context.Context, id newcomer) (*core.User, error) {
+	base, _, _ := strings.Cut(id.username, "@")
 	if base == "" {
-		base, _, _ = strings.Cut(id.Email, "@")
+		base, _, _ = strings.Cut(id.email, "@")
 	}
 	if base = strings.Trim(notUsername.ReplaceAllString(base, "-"), "-"); base == "" {
 		base = "user"
@@ -291,7 +333,7 @@ func (s *API) oidcCreate(ctx context.Context, id *oidc.Identity) (*core.User, er
 	}
 	name := base
 	for try := 2; ; try++ {
-		u, err := s.NewAccount(ctx, set, core.NewUser{Username: name, Name: id.Name, Email: id.Email, Confirmed: true})
+		u, err := s.NewAccount(ctx, set, core.NewUser{Username: name, Name: id.name, Email: id.email, Confirmed: true})
 		if err == nil {
 			_, err = s.Pool.Exec(ctx, `UPDATE users SET password_automatically_set = true WHERE id = $1`, u.ID)
 			return u, err

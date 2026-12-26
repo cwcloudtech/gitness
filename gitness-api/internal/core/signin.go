@@ -257,6 +257,6 @@ func (a *App) MFASetupOf(ctx context.Context, u *User) (*MFASetup, error) {
 
 // setupMayCall are the paths left to a session which has to add a second factor.
 func setupMayCall(path string) bool {
-	return path == "/" || path == "/v1/session" || path == "/v1/config" || path == "/v1/confirmation" || path == "/v1/health" || path == "/v1/manifest" || path == "/openapi.json" ||
+	return path == "/" || path == "/v1/session" || path == "/v1/config" || path == "/v1/confirmation" || path == "/v1/health" || path == "/v1/saml/idp/continue" || path == "/v1/manifest" || path == "/openapi.json" ||
 		path == "/v1/mfa" || strings.HasPrefix(path, "/v1/mfa/") || strings.HasPrefix(path, "/v1/oidc/") || strings.HasPrefix(path, "/-/")
 }

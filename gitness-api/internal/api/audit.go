@@ -16,13 +16,16 @@ import (
 )
 
 // notAudited are the writes which aren't an action of someone: the runners' requests, the
-// protocols of MCP and scion (their writes are audited) and the check of a configuration.
-var notAudited = regexp.MustCompile(`^(/api/v4/jobs/|/api/v4/runners/(verify|router/)|/v1/ai/mcp$|/scion\.v1\.|/api/v4/projects/\{id\}/ci/lint$)`)
+// protocols of MCP, scion, OAuth2 and SAML (what they change is audited) and the check of a configuration.
+var notAudited = regexp.MustCompile(`^(/api/v4/jobs/|/api/v4/runners/(verify|router/)|/v1/ai/mcp$|/oauth/|/v1/oauth/authorize$|/v1/saml/|/users/auth/|/scion\.v1\.|/api/v4/projects/\{id\}/ci/lint$)`)
 
 // The reads which are audited: the end of a sign-in with a provider, and a secret of the Vault.
 const (
 	actionProvider = "GET /v1/oidc/{provider}/callback"
 	actionSecret   = "GET /v1/admin/vault/secret" // #nosec G101 -- a route
+	// An application gets a user: both protocols start with a page.
+	actionAuthorize = "POST /v1/oauth/authorize"
+	actionAssertion = "GET /v1/saml/idp/continue"
 )
 
 // probe reports the paths which never depend on the database.
@@ -346,7 +349,7 @@ func (s *API) auditTrail(c *C, _ *core.User) error {
 // summaries tells in words what each audited route does.
 func (s *API) summaries() map[string]string {
 	s.summariesOnce.Do(func() {
-		s.summaryOf = map[string]string{core.ActionPush: "Push commits", actionProvider: "Sign in with a provider"}
+		s.summaryOf = map[string]string{core.ActionPush: "Push commits", actionProvider: "Sign in with a provider", actionAuthorize: "Sign in to an application", actionAssertion: "Sign in to a SAML application"}
 		for _, d := range s.docs {
 			if key := d.Method + " " + patternOf(d.Path); d.Method != "GET" && s.summaryOf[key] == "" {
 				s.summaryOf[key] = d.Summary

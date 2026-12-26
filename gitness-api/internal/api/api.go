@@ -19,6 +19,7 @@ import (
 	"gitness-api/internal/gitserver"
 	"gitness-api/internal/httpx"
 	"gitness-api/internal/notify"
+	"gitness-api/internal/saml"
 	"gitness-api/internal/scionserver"
 )
 
@@ -49,6 +50,9 @@ type API struct {
 
 	r    chi.Router
 	docs []Doc
+
+	// saml is the provider of the sign-in, nil without one.
+	saml *saml.Provider
 
 	summariesOnce sync.Once
 	summaryOf     map[string]string
@@ -87,7 +91,7 @@ func (s *API) Add(method, path, tag, summary, params, returns string, h httpx.Ha
 
 // rooted reports a path of gitness itself, out of GitLab's API.
 func rooted(path string) bool {
-	return path == "/" || path == "/metrics" || path == "/openapi.json" || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/-/") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/.well-known/")
+	return path == "/" || path == "/metrics" || path == "/openapi.json" || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/-/") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/users/auth/") || strings.HasPrefix(path, "/.well-known/")
 }
 
 var pathParam = regexp.MustCompile(`:(\w+)`)
@@ -157,6 +161,9 @@ func (s *API) middleware(next http.Handler) http.Handler {
 				w.WriteHeader(204)
 				return
 			}
+		} else if origin != "" && openCORS(h, r) {
+			w.WriteHeader(204)
+			return
 		}
 		sw := &statusWriter{ResponseWriter: w}
 		rctx := chi.NewRouteContext()

@@ -891,7 +891,99 @@ Config
   mail_enabled boolean The instance sends e-mails = true
   password_reset boolean A forgotten password can be changed by e-mail = true
   oidc OIDCProvider[]
+  saml SAMLProvider? The SAML provider of the sign-in, null without one
   appearance PublicAppearance
+
+SAMLProvider
+  name string Name of the button = SAML
+
+Identity
+  id string Provider = google
+  name string Name of the provider = Google
+  linked boolean My account is linked to this provider
+
+Redirection
+  redirect_to string Address which the browser opens
+
+Application
+  id integer Identifier = 4
+  application_id string The client_id
+  application_name string = Wiki
+  callback_url string Return addresses, one per line = https://wiki.example.com/callback
+  confidential boolean It can keep its secret
+  trusted boolean The users aren't asked to accept it
+  scopes string[]
+  owner_type user|group? null for the applications of the instance
+  owner_id integer?
+  created_at datetime Creation
+  secret string? The client_secret, given once: at the creation and when it's renewed
+
+AuthorizedApplication
+  id integer Identifier = 4
+  name string = Wiki
+  scopes string[]
+  authorized_at datetime
+  owner ApplicationOwner? null for the applications of the instance
+
+ApplicationOwner
+  kind user|group
+  name string
+  path string
+  web_url string
+
+OAuthDecision
+  redirect_to string? Where the browser goes
+  sign_in boolean? The user has to sign in first
+  code string? The code, for an application without a return address
+  application ApplicationToAccept? The application which the user has to accept
+  scopes string[]? What it asks
+  returns_to string? The site which gets the answer = https://wiki.example.com
+
+ApplicationToAccept
+  name string = Wiki
+  owner ApplicationOwner?
+  created_at datetime
+
+OAuthToken
+  access_token string
+  token_type string = Bearer
+  expires_in integer Seconds = 7200
+  refresh_token string
+  scope string = openid profile email
+  created_at integer Seconds since 1970
+  id_token string? With the scope openid
+
+OAuthUser
+  sub string Identifier of the user = 3
+  name string = Ann Lee
+  nickname string = ann
+  preferred_username string = ann
+  given_name string?
+  family_name string?
+  email string? The real address with the scope email, else the public one
+  email_verified boolean?
+  website string?
+  profile string = https://gitness.example.com/ann
+  picture string
+  groups string[] Paths of the groups, and of the ones below them = team, team/apps
+
+SAMLServer
+  entity_id string = https://gitness.example.com/v1/saml/idp/metadata
+  metadata_url string = https://gitness.example.com/v1/saml/idp/metadata
+  sso_url string = https://gitness.example.com/v1/saml/idp/sso
+  certificate string In PEM
+  fingerprint string SHA-256
+  expires_at datetime End of the certificate
+
+SAMLApplication
+  id integer Identifier = 1
+  name string = Wiki
+  entity_id string = https://wiki.example.com/saml/metadata
+  acs_url string = https://wiki.example.com/saml/acs
+  name_id persistent|email|username
+  certificate string? The assertions are encrypted for it
+  created_at datetime Creation
+  updated_at datetime
 
 OIDCProvider
   id google|github|keycloak

@@ -110,8 +110,13 @@ server {
     location ~ ^/-/project/\d+/uploads/ {
         proxy_pass http://gitness_api;
     }
-    # Where the clouds which trust the id_tokens of the jobs read their keys
-    location ~ ^/(\.well-known/openid-configuration|oauth/discovery/keys|-/jwks)$ {
+    # The OAuth2 and OpenID Connect server, whose keys the clouds read for the id_tokens of the jobs too. The page
+    # /oauth/authorize is the interface's.
+    location ~ ^/(\.well-known/(openid-configuration|oauth-authorization-server)|oauth/(token|token/info|revoke|introspect|userinfo|discovery/keys)|-/jwks)$ {
+        proxy_pass http://gitness_api;
+    }
+    # What a SAML provider calls, at the addresses of GitLab
+    location ~ ^/users/auth/saml/(callback|metadata)$ {
         proxy_pass http://gitness_api;
     }
     location ~ /-/(raw|archive)/ {

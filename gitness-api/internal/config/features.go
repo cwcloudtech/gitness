@@ -18,6 +18,8 @@ type Features struct {
 
 	OIDC           []OIDCProvider
 	OIDCAutoCreate bool
+	// SAML is the SAML 2.0 provider, nil without one.
+	SAML *SAMLProvider
 
 	// AITokenTTL is the life of the assistant's temporary token, revoked after each answer.
 	AITokenTTL time.Duration
@@ -60,10 +62,44 @@ type OIDCProvider struct {
 	Groups []string
 }
 
+// SAMLProvider is the SAML 2.0 identity provider of the sign-in, with the settings of GitLab.
+type SAMLProvider struct {
+	Name string
+	// Identity is the provider's name in GitLab's identities table.
+	Identity string
+	// MetadataURL describes the provider. Without it: EntityID, SSOURL and Certificate.
+	MetadataURL, EntityID, SSOURL, Certificate string
+	// Issuer is the name of gitness for the provider, GitLab's issuer.
+	Issuer string
+	// NameIDFormat is persistent, email or unspecified.
+	NameIDFormat string
+	// UIDAttribute identifies a user, instead of the NameID.
+	UIDAttribute string
+	// EmailAttribute and the next ones replace the usual names.
+	EmailAttribute, UsernameAttribute, NameAttribute, GroupsAttribute string
+	// Groups restricts the sign-in to the members of these groups.
+	Groups []string
+	// AutoCreate creates the account of a new user, AutoLink links an existing one by its e-mail address.
+	AutoCreate, AutoLink bool
+}
+
+func loadSAML() *SAMLProvider {
+	const prefix = "GITNESS_SAML_"
+	p := &SAMLProvider{Name: Env(prefix+"NAME", "SAML"), Identity: Env(prefix+"IDENTITY", "saml"), MetadataURL: Env(prefix+"IDP_METADATA_URL", ""), EntityID: Env(prefix+"IDP_ENTITY_ID", ""), SSOURL: Env(prefix+"IDP_SSO_URL", ""),
+		Certificate: Env(prefix+"IDP_CERT", ""), Issuer: Env(prefix+"ISSUER", strings.TrimRight(Env("GITNESS_EXTERNAL_URL", "http://localhost:3000"), "/")), NameIDFormat: Env(prefix+"NAME_ID_FORMAT", "persistent"),
+		UIDAttribute: Env(prefix+"UID_ATTRIBUTE", ""), EmailAttribute: Env(prefix+"EMAIL_ATTRIBUTE", ""), UsernameAttribute: Env(prefix+"USERNAME_ATTRIBUTE", ""), NameAttribute: Env(prefix+"NAME_ATTRIBUTE", ""),
+		GroupsAttribute: Env(prefix+"GROUPS_ATTRIBUTE", "groups"), Groups: EnvList(prefix + "GROUPS"), AutoCreate: EnvBool(prefix+"AUTO_CREATE", false), AutoLink: EnvBool(prefix+"AUTO_LINK", false)}
+	if p.MetadataURL+p.EntityID+p.SSOURL+p.Certificate == "" {
+		return nil
+	}
+	return p
+}
+
 func loadFeatures() Features {
 	f := Features{
 		OTPKeyBase:     Env("GITNESS_OTP_KEY_BASE", ""),
 		OIDCAutoCreate: EnvBool("GITNESS_OIDC_AUTO_CREATE", false),
+		SAML:           loadSAML(),
 		AITokenTTL:     time.Duration(max(EnvInt("GITNESS_AI_TOKEN_TTL_MINUTES", 120), 1)) * time.Minute,
 		AIAllowPrivate: EnvBool("GITNESS_AI_ALLOW_PRIVATE_NETWORK", true),
 		S3AllowPrivate: EnvBool("GITNESS_SCION_S3_ALLOW_PRIVATE_NETWORK", true),

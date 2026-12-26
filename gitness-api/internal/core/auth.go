@@ -89,6 +89,9 @@ func (a *App) Authenticate(c *httpx.C) error {
 	if runnerRoute.MatchString(r.URL.Path) && (r.Method != http.MethodGet || r.Header.Get("Job-Token") != "" || strings.HasSuffix(r.URL.Path, "/discovery")) {
 		return nil // the runners' routes check the token of the job themselves, and refuse it their own way
 	}
+	if ownSignIn(r.URL.Path) {
+		return nil
+	}
 	job := first(r.Header.Get("Job-Token"), c.P.Str("job_token"))
 	token := first(r.Header.Get("Private-Token"), c.P.Str("private_token"), r.Header.Get("X-Api-Key"), bearer, c.P.Str("access_token"))
 	if job == "" && strings.HasPrefix(token, "glcbt-") {
@@ -177,6 +180,12 @@ func (a *App) Authenticate(c *httpx.C) error {
 		x.Admin, x.User = x.User, target
 	}
 	return nil
+}
+
+// ownSignIn are the routes which the applications and the sign-in providers call: they check who calls
+// themselves. A browser sent there by a site of the same domain has its cookie, without the header.
+func ownSignIn(path string) bool {
+	return strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/users/auth/") || path == "/v1/saml/idp/sso"
 }
 
 var runnerRoute = regexp.MustCompile(`^/api/v4/(jobs/(\d+(/trace|/artifacts(/authorize)?)?|request)|runners(/verify|/managers|/reset_authentication_token|/router/discovery)?)$`)

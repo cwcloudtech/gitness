@@ -38,10 +38,10 @@ func tokenMayCall(t *Token, escapedPath string) bool {
 
 var (
 	// What a language model never reaches: itself, the sessions and the second factors...
-	agentHidden = []string{"ai", "mfa", "session", "sessions", "signup", "oidc", "mail", "confirmation"}
+	agentHidden = []string{"ai", "mfa", "session", "sessions", "signup", "oidc", "mail", "confirmation", "oauth", "saml"}
 	// ... and the credentials: reading or making one would hand it to the provider. The address of a webhook is often one.
 	agentSecrets = []string{"mfa", "password", "email", "keys", "gpg_keys", "personal_access_tokens", "impersonation_tokens", "access_tokens",
-		"deploy_tokens", "deploy_keys", "application", "triggers", "variables", "secure_files", "applications", "feed_token", "hooks", "integrations", "remotes", "vault",
+		"deploy_tokens", "deploy_keys", "application", "triggers", "variables", "secure_files", "applications", "feed_token", "hooks", "integrations", "remotes", "vault", "authorized_applications",
 		// Their address gets the value of a variable.
 		"bump-rules", "bump-rules-export", "bump-rules-import", "bump-rules-branches",
 		"mirror-rules", "mirror-rules-export", "mirror-rules-import"}
@@ -166,6 +166,9 @@ func (a *App) PurgeTemporary(ctx context.Context) error {
 		`DELETE FROM gitness_mfa_failures WHERE since < now() - interval '15 minutes'`,
 		`DELETE FROM gitness_ai_confirmations WHERE expires_at < now()`,
 		`DELETE FROM gitness_mail_tokens WHERE expires_at < now()`,
+		// As long as GitLab keeps them.
+		`DELETE FROM oauth_access_grants WHERE created_at < now() AT TIME ZONE 'UTC' - interval '1 month'`,
+		`DELETE FROM oauth_access_tokens WHERE revoked_at < now() AT TIME ZONE 'UTC' - interval '1 month'`,
 		`DELETE FROM personal_access_tokens p USING gitness_token_expirations e WHERE e.token_id = p.id AND e.expires_at < now()`,
 	} {
 		if _, err := a.Pool.Exec(ctx, sql); err != nil {

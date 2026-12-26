@@ -555,6 +555,9 @@ func (s *API) newToken(c *C, caller *core.User, userID int64, groupID *int64) (M
 		return nil, httpx.Missing("scopes")
 	}
 	x := core.AuthOf(c)
+	if x.Token != nil && x.Token.OAuth {
+		return nil, httpx.Forbidden("an application can't create an access token") // it would outlive its own
+	}
 	for _, sc := range scopes {
 		if !slices.Contains(Scopes, sc) {
 			return nil, httpx.Invalid("scopes does not have a valid value: " + sc)
@@ -632,7 +635,7 @@ func (s *API) tokenRoutes() {
 	}))
 	one := func(c *C, u *core.User) (*core.Token, error) {
 		if c.Param("token_id") == "self" {
-			if t := core.AuthOf(c).Token; t != nil {
+			if t := core.AuthOf(c).Token; t != nil && !t.OAuth {
 				return t, nil
 			}
 			return nil, httpx.Unauthorized()

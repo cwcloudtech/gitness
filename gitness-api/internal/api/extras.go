@@ -966,7 +966,7 @@ func (s *API) destroyUser(ctx context.Context, id int64, hard bool) error {
 		}
 		for _, q := range []string{`UPDATE p_ci_pipelines SET user_id = NULL WHERE user_id = $1`, `UPDATE p_ci_builds SET user_id = NULL WHERE user_id = $1`, `UPDATE deployments SET user_id = NULL WHERE user_id = $1`, `UPDATE ci_runners SET creator_id = NULL WHERE creator_id = $1`,
 			`DELETE FROM ci_triggers WHERE owner_id = $1`, `DELETE FROM members WHERE user_id = $1`, `DELETE FROM keys WHERE user_id = $1`, `DELETE FROM project_authorizations WHERE user_id = $1`, `DELETE FROM notification_settings WHERE user_id = $1`,
-			`DELETE FROM users_star_projects WHERE user_id = $1`, `DELETE FROM subscriptions WHERE user_id = $1`, `DELETE FROM events WHERE author_id = $1`, `DELETE FROM oauth_applications WHERE owner_type = 'User' AND owner_id = $1`, `DELETE FROM users WHERE id = $1`} {
+			`DELETE FROM users_star_projects WHERE user_id = $1`, `DELETE FROM subscriptions WHERE user_id = $1`, `DELETE FROM events WHERE author_id = $1`, `DELETE FROM oauth_applications WHERE owner_type = 'User' AND owner_id = $1`, `DELETE FROM oauth_access_grants WHERE resource_owner_id = $1`, `DELETE FROM oauth_access_tokens WHERE resource_owner_id = $1`, `DELETE FROM users WHERE id = $1`} {
 			if _, err := tx.Exec(ctx, q, id); err != nil {
 				return fmt.Errorf("%s: %w", q, err)
 			}
