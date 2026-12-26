@@ -13,7 +13,7 @@ Read [ARCHITECTURE.md](./ARCHITECTURE.md) first: the directories, the packages a
 
 | When you change | Do this too |
 | --- | --- |
-| A route | Its line in `s.Add` and its schema in `gitness-api/internal/openapi/schemas.txt`: Swagger is made from them |
+| A route | Its line in `s.Add` and its schema in `gitness-api/internal/openapi/schemas.txt`: Swagger is made from them, and so are the types of the interface. `node tools/make-types.mjs`, in `gitness-ui`, writes them again |
 | A route an assistant would use | `gitness-api/internal/assistant/api.skill.md`, which the assistant and the MCP server read |
 | An action an administrator or a user would script | A command in `gitness-cli/cmd`. The MCP server of the CLI makes a tool of each command: nothing else to write. Add it to `TestRequests` |
 | The database | A new migration, `gitness-db/migrations/V<n>__<name>.sql`. A published one never changes. Only tables starting with `gitness_`, never one of GitLab's. It must run from PostgreSQL 13 on, on a new database and on the one of a GitLab 19.x |
@@ -40,7 +40,9 @@ docker compose -f docker-compose-linter.yml run --rm linter
 docker compose -f docker-compose-linter.yml run --rm gosec
 ```
 
-The same in `gitness-cli` and `gitness-runner`. For the interface: `cd gitness-ui && node tools/check-i18n.mjs && npx vite build`.
+The same in `gitness-cli` and `gitness-runner`. For the interface: `cd gitness-ui && node tools/make-types.mjs --check && npx tsc && node tools/check-i18n.mjs && npx vite build`.
+
+The interface is in strict TypeScript: no `any` where a type is known, no `@ts-ignore`. A page takes the props of its list in `src/routes.ts` (`ProjectPage`, `GroupPage`, `OpenPage`, `SignedPage`), and a request says what it reads: `useApi<Issue[]>(…)`.
 
 The tests of `internal/core` which need a database are skipped without `GITNESS_TEST_DATABASE_URL`, a PostgreSQL where the migrations have run: they work in a schema of their own.
 

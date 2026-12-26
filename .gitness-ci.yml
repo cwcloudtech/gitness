@@ -42,7 +42,7 @@ ui:
     - setsid ./ci/ui/validate.sh
   rules:
     - if: *pushed
-      changes: [gitness-ui/**/*, Dockerfile, ci/ui/**/*, VERSION]
+      changes: [gitness-ui/**/*, gitness-api/internal/openapi/schemas.txt, Dockerfile, ci/ui/**/*, VERSION]
   tags:
     - imagesbuilder
 

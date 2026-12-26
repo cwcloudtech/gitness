@@ -3,14 +3,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const dictionaries = {};
-for (const lang of ["fr", "es", "it", "de", "ar", "zh", "ru"]) dictionaries[lang] = (await import(`../src/i18n/${lang}.js`)).default;
+for (const lang of ["fr", "es", "it", "de", "ar", "zh", "ru"]) dictionaries[lang] = (await import(`../src/i18n/${lang}.ts`)).default;
 
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const read = (quoted) => (quoted[0] === '"' ? JSON.parse(quoted) : quoted.slice(1, -1).replace(/\\'/g, "'"));
 const string = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
 
 const used = new Set();
-for (const file of readdirSync(src, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && !f.startsWith("i18n"))) {
+for (const file of readdirSync(src, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && !f.startsWith("i18n"))) {
   const code = readFileSync(src + file, "utf8");
   // Every text of a t(…): its first argument may choose between several ones.
   for (const [, args] of code.matchAll(/(?<![\w.])tn?\(((?:[^()"']|\([^()]*\)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*)\)/g))

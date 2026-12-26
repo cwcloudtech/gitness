@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "check": "tsc",
+    "types": "node tools/make-types.mjs",
     "i18n": "node tools/check-i18n.mjs"
   },
   "dependencies": {
@@ -30,7 +32,11 @@
     "react-toastify": "^11.2.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
     "vite": "^8.4.5"
   }
 }

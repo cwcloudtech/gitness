@@ -11,7 +11,7 @@ WORKDIR /app
 RUN npm i -g pnpm
 COPY gitness-ui/package.json gitness-ui/pnpm-lock.yaml gitness-ui/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
-COPY gitness-ui/index.html gitness-ui/vite.config.js ./
+COPY gitness-ui/index.html gitness-ui/tsconfig.json gitness-ui/vite.config.ts ./
 COPY gitness-ui/public ./public
 COPY gitness-ui/src ./src
 # manifest.json is written by the CI: a local build only has the version.

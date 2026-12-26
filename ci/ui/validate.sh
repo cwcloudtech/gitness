@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 
-#? The translations are complete, and the interface builds
+#? The interface builds, its types are right and are the ones of the API, and the translations are complete
 
 set -e
 
 docker build --target ui-build -t gitness-ui-build .
-docker run --rm -v "${PWD}/gitness-ui/tools:/app/tools:ro" gitness-ui-build pnpm run i18n
+docker run --rm -v "${PWD}/gitness-ui/tools:/app/tools:ro" -v "${PWD}/gitness-api/internal/openapi/schemas.txt:/schemas.txt:ro" -e GITNESS_SCHEMAS=/schemas.txt gitness-ui-build \
+  sh -c "pnpm run types --check && pnpm run check && pnpm run i18n"
