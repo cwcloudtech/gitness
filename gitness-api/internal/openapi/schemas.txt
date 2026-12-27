@@ -464,6 +464,62 @@ Issue
   upvotes integer
   user_notes_count integer
   web_url string Page of the interface = https://gitness.example.com/demo/my-app/-/issues/2
+  epic EpicBrief? The epic of the issue
+  epic_iid integer?
+  epic_issue_id integer? Its place in the epic, in the issues of an epic only
+
+EpicBrief
+  id integer Global identifier = 1
+  iid integer Number in the group = 1
+  title string = A shop in every country
+  group_id integer = 2
+  url string Page of the interface = https://gitness.example.com/groups/acme/-/epics/1
+  reference string = acme&1
+
+Epic
+  id integer Global identifier = 1
+  work_item_id integer Identifier of its work item = 12
+  iid integer Number in the group = 1
+  group_id integer = 2
+  parent_id integer? Global id of the parent epic
+  parent_iid integer?
+  parent EpicBrief?
+  title string = A shop in every country
+  description string? Description, in Markdown
+  state opened|closed State
+  confidential boolean
+  web_url string Page of the interface = https://gitness.example.com/groups/acme/-/epics/1
+  reference string = &1
+  references object
+  author UserSummary?
+  start_date date? Start date: the fixed one, or the first one of the children
+  start_date_is_fixed boolean
+  start_date_fixed date?
+  start_date_from_inherited_source date?
+  start_date_from_milestones date?
+  end_date date? Same as due_date
+  due_date date? Due date: the fixed one, or the last one of the children
+  due_date_is_fixed boolean
+  due_date_fixed date?
+  due_date_from_inherited_source date?
+  due_date_from_milestones date?
+  created_at datetime
+  updated_at datetime
+  closed_at datetime?
+  closed_by UserSummary?
+  labels string[] Names of the labels
+  color string = #1068bf
+  text_color string = #FFFFFF
+  imported boolean
+  imported_from string = none
+  descendant_counts EpicCounts The epics and the issues below it, at all levels
+  _links object
+
+EpicCounts
+  opened_epics integer = 1
+  closed_epics integer = 0
+  opened_issues integer = 3
+  closed_issues integer = 2
 
 MergeRequest
   id integer Identifier = 2

@@ -78,6 +78,19 @@ They are numbered by project: `:iid` is the number shown in the interface.
 
 `Closes #12` in the description of a merge request closes the issue when it is merged.
 
+### Epics
+
+An epic belongs to a group. It brings together issues of its projects and other epics, on 7 levels at most. `:iid` is its number in the group, `parent_id`, `:epic_id` and `:issue_id` are global ids (`id`).
+
+| To do | Call |
+|---|---|
+| List them | `GET /api/v4/groups/:id/epics?state=opened&parent_id=None` (the first level), `descendant_counts` gives the progress |
+| Read one, and its children | `GET /api/v4/groups/:id/epics/:iid`, `GET …/epics/:iid/epics`, `GET …/epics/:iid/issues` |
+| Create or change one | `POST /api/v4/groups/:id/epics`, `PUT …/epics/:iid` `{"title", "description", "labels", "parent_id", "start_date_fixed", "start_date_is_fixed", "due_date_fixed", "due_date_is_fixed"}`: a date which isn't fixed is the one of the children |
+| Put an issue in it, or take it out | `PUT /api/v4/projects/:id/issues/:iid` `{"epic_id"}`, `0` to take it out |
+| Close or reopen it alone | `PUT /api/v4/groups/:id/epics/:iid` `{"state_event": "close"}` |
+| Close it with everything inside | `POST /v1/groups/:id/epics/:iid/close`. Say first how many epics and issues it closes, and that each one has to be reopened on its own |
+
 ### Scion projects
 
 `"repository_type": "scion"` in `POST /api/v4/projects` makes a project whose changes keep their identity through their revisions (`git` is the default, and an owner can convert it later). `GET /api/v4/projects?repository_type=scion` lists them. Everything above works with them: files, commits, merge requests, comments, pipelines. Git clones, fetches and pushes too. `gitness scion commit` also keeps the identity of the change.

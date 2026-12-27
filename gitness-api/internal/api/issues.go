@@ -95,6 +95,16 @@ func (s *API) listIssues(c *C, w *core.Where) error {
 			}
 		}
 	}
+	const inEpic = "EXISTS (SELECT 1 FROM work_item_parent_links l JOIN epics e ON e.issue_id = l.work_item_parent_id WHERE l.work_item_id = i.id"
+	switch v := c.P.Str("epic_id"); strings.ToLower(v) {
+	case "":
+	case "none", "0":
+		w.Add("NOT " + inEpic + ")")
+	case "any":
+		w.Add(inEpic + ")")
+	default:
+		w.Add(inEpic+" AND e.id = ?)", c.P.Int64("epic_id", 0))
+	}
 	today := time.Now().Truncate(24 * time.Hour)
 	switch c.P.Str("due_date") {
 	case "0":
@@ -125,6 +135,9 @@ func (s *API) listIssues(c *C, w *core.Where) error {
 	if err != nil {
 		return err
 	}
+	if err := s.addEpics(ctx, core.AuthOf(c).User, out); err != nil {
+		return err
+	}
 	return c.Paginated(pg, total, out)
 }
 
@@ -137,6 +150,9 @@ func (s *API) issueView(c *C, p *Project, iid int64) (M, error) {
 	}
 	out, err := s.issueViews(c.R.Context(), list, false)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.addEpics(c.R.Context(), p.User, out); err != nil {
 		return nil, err
 	}
 	m := out[0]
@@ -235,6 +251,10 @@ func (s *API) createIssue(c *C, p *Project) error {
 	if err != nil {
 		return err
 	}
+	parent, err := s.epicParam(c, u, "epic_id")
+	if err != nil {
+		return err
+	}
 	created := core.Now()
 	if t := httpx.ParseTime(c.P.Str("created_at")); t != nil && p.Can(Own) {
 		created = *t
@@ -270,6 +290,11 @@ func (s *API) createIssue(c *C, p *Project) error {
 				if err := s.todo(ctx, tx, p.Project, i, u.ID, todoAssigned, nil, added...); err != nil {
 					return err
 				}
+			}
+		}
+		if parent != nil {
+			if err := s.setIssueEpic(ctx, tx, p, i, parent); err != nil {
+				return err
 			}
 		}
 		if err := s.mention(ctx, tx, p.Project, i, u.ID, nil, core.Deref(desc)); err != nil {
@@ -376,6 +401,10 @@ func (s *API) updateIssue(c *C, p *Project, i *Issuable) error {
 			set.add("milestone_id", mile)
 		}
 	}
+	parent, err := s.epicParam(c, u, "epic_id")
+	if err != nil {
+		return err
+	}
 	set.add("updated_by_id", u.ID)
 	set.add("updated_at", core.Now())
 	set.add("lock_version", i.LockVersion+1)
@@ -396,6 +425,11 @@ func (s *API) updateIssue(c *C, p *Project, i *Issuable) error {
 				return err
 			}
 			if err := s.mention(ctx, tx, p.Project, i, u.ID, nil, c.P.Str("description")); err != nil {
+				return err
+			}
+		}
+		if c.P.Has("epic_id") {
+			if err := s.setIssueEpic(ctx, tx, p, i, parent); err != nil {
 				return err
 			}
 		}
@@ -481,9 +515,9 @@ func (s *API) moveIssue(ctx context.Context, i *Issuable, after, before int64) e
 	})
 }
 
-const issueFilters = "state opened|closed|all State\nlabels string[] Labels, None or Any\nmilestone string Title of the milestone, None or Any\nscope created_by_me|assigned_to_me|all Scope\nauthor_id integer Author\nauthor_username string Author\nassignee_id string Assignee id, None or Any\nassignee_username string[] Assignee\nsearch string Text of the title and the description\nin title|description|title,description Where to search\niids integer[] Numbers\ndue_date 0|any|today|tomorrow|overdue|week|month Due date\nconfidential boolean Confidential only\nissue_type issue|incident|task Type\ncreated_after datetime Created after\ncreated_before datetime Created before\nupdated_after datetime Changed after\nupdated_before datetime Changed before\norder_by created_at|updated_at|due_date|relative_position|title Order\nsort asc|desc Direction\nwith_labels_details boolean Whole labels instead of their names"
+const issueFilters = "state opened|closed|all State\nlabels string[] Labels, None or Any\nmilestone string Title of the milestone, None or Any\nscope created_by_me|assigned_to_me|all Scope\nauthor_id integer Author\nauthor_username string Author\nassignee_id string Assignee id, None or Any\nassignee_username string[] Assignee\nsearch string Text of the title and the description\nin title|description|title,description Where to search\niids integer[] Numbers\ndue_date 0|any|today|tomorrow|overdue|week|month Due date\nconfidential boolean Confidential only\nissue_type issue|incident|task Type\nepic_id string Global id of an epic, None or Any\ncreated_after datetime Created after\ncreated_before datetime Created before\nupdated_after datetime Changed after\nupdated_before datetime Changed before\norder_by created_at|updated_at|due_date|relative_position|title Order\nsort asc|desc Direction\nwith_labels_details boolean Whole labels instead of their names"
 
-const issueFields = "description string Markdown\nlabels string[] Labels, separated by commas\nassignee_ids integer[] Assignees\nmilestone_id integer Milestone (0: none)\ndue_date date Due date\nconfidential boolean Confidential\nissue_type issue|incident|task Type"
+const issueFields = "description string Markdown\nlabels string[] Labels, separated by commas\nassignee_ids integer[] Assignees\nmilestone_id integer Milestone (0: none)\ndue_date date Due date\nconfidential boolean Confidential\nissue_type issue|incident|task Type\nepic_id integer Global id of an epic (0: none)"
 
 // IssueRoutes adds the issues.
 func (s *API) IssueRoutes() {
@@ -651,7 +685,9 @@ func (s *API) copyIssue(c *C, p, to *Project, i *Issuable) error {
 		}
 		for _, sql := range []string{
 			`INSERT INTO notes (note, noteable_type, noteable_id, author_id, project_id, namespace_id, system, discussion_id, type, created_at, updated_at, confidential) SELECT note, noteable_type, $2, author_id, $3, $4, system, discussion_id, type, created_at, updated_at, confidential FROM notes WHERE noteable_type = 'Issue' AND noteable_id = $1 ORDER BY id`,
-			`INSERT INTO issue_assignees (issue_id, user_id, namespace_id) SELECT $2, a.user_id, $4 FROM issue_assignees a WHERE a.issue_id = $1 AND $3::bigint > 0`} {
+			`INSERT INTO issue_assignees (issue_id, user_id, namespace_id) SELECT $2, a.user_id, $4 FROM issue_assignees a WHERE a.issue_id = $1 AND $3::bigint > 0`,
+			// The new issue takes the place of the first one in its epic.
+			`UPDATE epic_issues SET issue_id = $2::bigint, namespace_id = $4 WHERE issue_id = $1 AND $3::bigint > 0`, `UPDATE work_item_parent_links SET work_item_id = $2::bigint, namespace_id = $4 WHERE work_item_id = $1 AND $3::bigint > 0`} {
 			if _, err := tx.Exec(ctx, sql, i.ID, id, to.ID, to.ProjectNamespaceID); err != nil {
 				return err
 			}

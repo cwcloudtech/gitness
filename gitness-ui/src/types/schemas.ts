@@ -642,6 +642,82 @@ export interface Issue {
   user_notes_count: number;
   /** Page of the interface */
   web_url: string;
+  /** The epic of the issue */
+  epic: EpicBrief | null;
+  epic_iid: number | null;
+  /** Its place in the epic, in the issues of an epic only */
+  epic_issue_id: number | null;
+}
+
+export interface EpicBrief {
+  /** Global identifier */
+  id: number;
+  /** Number in the group */
+  iid: number;
+  title: string;
+  group_id: number;
+  /** Page of the interface */
+  url: string;
+  reference: string;
+}
+
+export interface Epic {
+  /** Global identifier */
+  id: number;
+  /** Identifier of its work item */
+  work_item_id: number;
+  /** Number in the group */
+  iid: number;
+  group_id: number;
+  /** Global id of the parent epic */
+  parent_id: number | null;
+  parent_iid: number | null;
+  parent: EpicBrief | null;
+  title: string;
+  /** Description, in Markdown */
+  description: string | null;
+  /** State */
+  state: "opened" | "closed";
+  confidential: boolean;
+  /** Page of the interface */
+  web_url: string;
+  reference: string;
+  references: Record<string, unknown>;
+  author: UserSummary | null;
+  /** Start date: the fixed one, or the first one of the children */
+  start_date: string | null;
+  start_date_is_fixed: boolean;
+  start_date_fixed: string | null;
+  start_date_from_inherited_source: string | null;
+  start_date_from_milestones: string | null;
+  /** Same as due_date */
+  end_date: string | null;
+  /** Due date: the fixed one, or the last one of the children */
+  due_date: string | null;
+  due_date_is_fixed: boolean;
+  due_date_fixed: string | null;
+  due_date_from_inherited_source: string | null;
+  due_date_from_milestones: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  closed_by: UserSummary | null;
+  /** Names of the labels */
+  labels: string[];
+  color: string;
+  text_color: string;
+  imported: boolean;
+  imported_from: string;
+  /** The epics and the issues below it, at all levels */
+  descendant_counts: EpicCounts;
+  _links: Record<string, unknown>;
+}
+
+export interface EpicCounts {
+  opened_epics: number;
+  closed_epics: number;
+  opened_issues: number;
+  closed_issues: number;
 }
 
 export interface MergeRequest {

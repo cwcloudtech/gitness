@@ -74,7 +74,7 @@ func Deadlock(err error) bool {
 // The usages of internal_ids (Enums::InternalId).
 const (
 	IIDIssues, IIDMergeRequests, IIDDeployments, IIDMilestones = 0, 1, 2, 3
-	IIDPipelines                                               = 5
+	IIDEpics, IIDPipelines                                     = 4, 5
 )
 
 // NextIID gives the next number of a project (or namespace) scope. The existing numbers are the ones of

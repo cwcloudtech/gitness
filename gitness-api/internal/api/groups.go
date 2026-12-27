@@ -36,14 +36,7 @@ func (s *API) groupView(g *core.Namespace) M {
 func (s *API) listGroups(c *C, w *core.Where) error {
 	ctx, u := c.R.Context(), core.AuthOf(c).User
 	w.Add("n.type = 'Group'")
-	switch {
-	case u == nil:
-		w.Add("n.visibility_level = 20")
-	case u.Admin:
-	default:
-		w.Add(`n.visibility_level >= ? OR gitness_group_level(?, n.id) > 0 OR EXISTS (SELECT 1 FROM gitness_member_projects(?) m JOIN projects p ON p.id = m.id JOIN namespaces x ON x.id = p.namespace_id WHERE n.id = ANY (x.traversal_ids))`,
-			map[bool]int{true: 20, false: 10}[u.External], u.ID, u.ID)
-	}
+	visibleGroups(w, u)
 	if v := c.P.Str("search"); v != "" {
 		w.Add("n.name ILIKE ? OR r.path ILIKE ?", core.Like(v), core.Like(v))
 	}
