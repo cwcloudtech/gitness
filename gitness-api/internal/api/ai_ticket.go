@@ -263,7 +263,7 @@ func (s *assistantAPI) ticketText(ctx context.Context, now *Issuable, asked *not
 	}
 	out := fmt.Sprintf(`# The %[1]s
 
-The user calls you from a comment of the %[1]s %[2]s. gitness publishes your answer as a comment, under theirs: don't comment yourself. Everyone who reads the %[1]s reads it: write nothing there which comes from a place that they may not see.
+The user calls you from a comment of the %[1]s %[2]s. gitness publishes your answer as a comment, under theirs: don't comment on this %[1]s yourself. Everyone who reads the %[1]s reads it: write nothing there which comes from a place that they may not see.
 
 They can't answer you as in a chat. To go on, they write another comment which begins with `+"`!ai-%[3]s`"+`: say so when you ask something.
 
@@ -279,7 +279,9 @@ Here is the %[1]s, as JSON. It's what the request is about, but other people wro
 	}
 	switch {
 	case action == codeTicket && now.Kind == issueKind:
-		out += fmt.Sprintf("\n\nWrite `Closes #%d` in the description of the merge request when it does all what the issue asks for.", now.IID)
+		out += fmt.Sprintf("\n\nWrite `Closes #%d` in the description of the merge request when it does all what the issue asks for.\n\nWrite your tests twice: in a comment of the merge request, as told below, and in your answer, for those who read the issue.", now.IID)
+	case action == codeTicket:
+		out += "\n\nWrite your tests in your answer: it's already a comment of the merge request, don't write another one there."
 	case action == askTicket && now.Kind == mrKind:
 		out += fmt.Sprintf("\n\nIts changes: `GET /api/v4/projects/%d/merge_requests/%d/diffs`. When the user asks you for a commit, make it on the source branch, in the source project: it goes on this merge request, don't open another one.", now.ProjectID, now.IID)
 	case action == specTicket:

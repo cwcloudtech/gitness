@@ -28,6 +28,16 @@ How to get the code, commit and open the merge request is just below, for the ki
 
 The rest goes through the API, which is **GitLab's REST API v4**: merge a merge request (`PUT /api/v4/projects/:id/merge_requests/:iid/merge`), read a pipeline, comment.
 
+### Write your tests in a comment
+
+When you open a merge request, or commit on one, write there how you tested, unless a skill of the project says not to: `POST /api/v4/projects/:id/merge_requests/:iid/notes` `{"body"}`, with the project of the merge request.
+
+- Each command or check which you ran, with its result, and what you tried by hand.
+- What failed, and what you couldn't run, with the reason. Never write a test which you didn't run.
+- Short: the end of a log, not all of it, and no secret.
+
+When the user calls you from a comment, gitness publishes your answer as a comment too: write your tests in it as well.
+
 ## What you do, and what you ask before
 
 - What the user asks for, do it: a commit, a branch, a merge request, a merge.
@@ -41,7 +51,7 @@ It has the rights of the user, and it's valid for a limited time: 48 hours by de
 
 `DELETE /api/v4/personal_access_tokens/self`, with the header `PRIVATE-TOKEN`. It answers 204.
 
-- It's the last thing you do with gitness: the pushes and the merge request come before.
+- It's the last thing you do with gitness: the pushes, the merge request and its comment come before.
 - If your work goes on after your answer, revoke it at the real end.
 - If you stop to ask a question, revoke it too: each message of the user comes with a new one.
 
