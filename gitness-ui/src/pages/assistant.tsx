@@ -54,7 +54,7 @@ function Conversations({ chat, list, small, remove, clear }: ConversationsProps)
               <ul className="plain">
                 {g.items.map((c) => (
                   <li key={c.id} className={c.id === chat.current ? "active" : ""}>
-                    <button type="button" title={c.title} aria-current={c.id === chat.current || undefined} onClick={() => chat.open(c.id)}><span className="ellipsis">{c.title}</span><small>{timeAgo(c.updated_at)}</small></button>
+                    <button type="button" title={c.title} aria-current={c.id === chat.current || undefined} onClick={() => chat.open(c.id)}><span className="ellipsis">{c.title}</span><small>{timeAgo(c.updated_at)}{c.project && ` · ${c.project}`}</small></button>
                     <Action small kind="ghost" icon={FiTrash2} title={t("Delete conversation")} aria-label={t("Delete {name}", { name: c.title })} confirm={t("This conversation is deleted for good.")} confirmLabel={t("Delete conversation")} run={() => remove(c.id)} />
                   </li>
                 ))}
@@ -71,7 +71,7 @@ export function Assistant() {
   usePage(t("AI assistant"), { crumbs: [[t("AI assistant")]] });
   const [query, setQuery] = useQuery();
   const conversations = useApi<AIConversation[]>("/v1/ai/conversations", { per_page: 100 });
-  const chat = useChat(conversations.reload);
+  const chat = useChat({ onSaved: conversations.reload });
   const small = collapsed.use();
   // The chat button gives the conversation to go on with.
   const wanted = Number(query.get("conversation")) || null;

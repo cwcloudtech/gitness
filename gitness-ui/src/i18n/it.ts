@@ -1,7 +1,12 @@
 import type { Dictionary } from ".";
 
 export default {
+  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "Dietro questo abbonamento risponde un agente di codice, come Claude Code dietro un external adapter di CWCloud. Nelle pagine di un progetto, l'assistente gli trasmette le sue domande, le skill del progetto e un token temporaneo con i suoi diritti, revocato alla fine della risposta.",
   "A new version is available": "È disponibile una nuova versione",
+  "Code assistant": "Assistente di codice",
+  "Code harness": "Code harness",
+  "Tell me what to change in this project: I follow its skills, commit on a branch and open the merge request.": "Mi dica cosa cambiare in questo progetto: seguo le sue skill, faccio il commit su un branch e apro la merge request.",
+  "This code harness is shared by {owner}. For each question, it receives a temporary token with all your rights: only accept if you trust them.": "Questo code harness è condiviso da {owner}. A ogni domanda riceve un token temporaneo con tutti i suoi diritti: accetti solo se si fida.",
   "This page has a problem": "Questa pagina ha un problema",
   "Reload the page": "Ricarica la pagina",
   "Page not found": "Pagina non trovata",
@@ -36,6 +41,10 @@ export default {
   "Sign out": "Esci",
   "Language": "Lingua",
   "Sign in": "Accedi",
+  "Use it": "Usarlo",
+  "Use {name}?": "Usare {name}?",
+  "What should change in {project}?": "Cosa bisogna cambiare in {project}?",
+  "Working on the code: this can take several minutes. Leaving gitness stops it.": "Lavoro sul codice in corso: può richiedere diversi minuti. Uscire da gitness lo interrompe.",
   "Your work": "Il tuo lavoro",
   "Projects": "Progetti",
   "Groups": "Gruppi",

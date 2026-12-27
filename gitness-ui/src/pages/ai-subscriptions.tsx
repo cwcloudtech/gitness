@@ -18,7 +18,7 @@ import { attempt, toast } from "../ui/toast";
 
 type Named = { id: number; name: string };
 /** A subscription. One shared by someone else only has its name, its provider, its model and its owner. */
-type Connection = Pick<AIConnection, "id" | "name" | "provider" | "model" | "shared"> & Partial<With<AIConnection, {
+type Connection = Pick<AIConnection, "id" | "name" | "provider" | "model" | "shared" | "code_harness"> & Partial<With<AIConnection, {
   owner: (Named & { username: string }) | null;
   oidc: { standard: string; token_url?: string; client_id?: string; key_id?: string; scopes?: string; credentials_kind?: string } | null;
   litellm: { standard: string } | null;
@@ -41,6 +41,7 @@ interface ConnectionForm {
   key_id: string;
   scopes: string;
   headers: string;
+  code_harness: boolean;
 }
 
 const OIDC = "litellm-oidc-pkjwt";
@@ -160,6 +161,7 @@ function Editor({ connection: c, providers, onClose, done }: EditorProps) {
       oidc && { name: "key_id", label: "Key ID", placeholder: optional },
       oidc && { name: "p12_password", label: t("P12 password"), type: "password", autoComplete: "new-password", placeholder: c.has_p12_password ? t("Leave blank to keep the stored key") : optional },
       oidc && { name: "scopes", label: t("Scopes"), placeholder: t("Optional, separated by spaces or commas") },
+      { name: "code_harness", label: t("Code harness"), type: "switch", hint: t("A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.") },
       { name: "max_tokens", label: t("Max tokens"), type: "number", min: 1, placeholder: "4096" },
       { name: "headers", label: t("Extra headers"), type: "textarea", rows: 2, className: "mono", placeholder: "X-Tenant: acme", hint: t("One per line, sent with every request to the model. The values are never shown again: a name alone keeps the stored one.") },
     ];
@@ -169,7 +171,7 @@ function Editor({ connection: c, providers, onClose, done }: EditorProps) {
     <Modal wide title={c.id ? t("Edit subscription") : t("Add subscription")} onClose={onClose}>
       <Form submit={c.id ? t("Save changes") : t("Add subscription")} onCancel={onClose} onSubmit={save}
         values={{
-          provider: c.provider || "", name: c.name || "", token: "", model: c.model || "", base_url: c.base_url || "", credentials: "", p12_password: "", max_tokens: c.max_tokens || "", standard: c.oidc?.standard || c.litellm?.standard || "openai",
+          provider: c.provider || "", name: c.name || "", token: "", model: c.model || "", base_url: c.base_url || "", credentials: "", p12_password: "", max_tokens: c.max_tokens || "", code_harness: !!c.code_harness, standard: c.oidc?.standard || c.litellm?.standard || "openai",
           token_url: c.oidc?.token_url || "", client_id: c.oidc?.client_id || "", key_id: c.oidc?.key_id || "", scopes: c.oidc?.scopes || "", headers: (c.headers || []).map((h) => h.name).join("\n"),
         }}
         fields={(form) => {
@@ -206,6 +208,8 @@ export function AiSubscriptions() {
   const [editing, setEditing] = useState<Partial<Connection> | null>(null);
   const [sharing, setSharing] = useState<Connection | null>(null);
   const own = (list.data || []).filter((c) => !c.shared);
+  // The first one of each kind answers.
+  const isFirst = (c: Connection) => list.data!.find((x) => x.code_harness === c.code_harness) === c;
   const first = async (c: Connection) => {
     await api.put("/v1/ai/connections/order", { ids: [c.id, ...own.filter((x) => x.id !== c.id).map((x) => x.id)] });
     list.reload();
@@ -218,10 +222,10 @@ export function AiSubscriptions() {
         <Loaded from={list} lines={3} empty={<Empty title={t("No subscriptions yet")} action={add}>{t("Add one to use the assistant.")}</Empty>}>
           {(rows) => (
             <ul className="rows">
-              {rows.map((c, i) => (
+              {rows.map((c) => (
                 <li className="row" key={c.id}>
-                  <div className="grow"><div className="row-title"><strong>{c.name || c.provider}</strong>{i === 0 && <Badge kind="info">{t("Default")}</Badge>}{c.shared && <Badge>{t("Shared by {name}", { name: c.owner?.name ?? "" })}</Badge>}</div><p className="muted">{c.provider}{c.model && ` · ${c.model}`}</p></div>
-                  {!c.shared && <div className="actions">{i > 0 && <Action small icon={FiStar} title={t("Set as default")} aria-label={t("Set as default")} run={() => first(c)} />}<Button small icon={FiShare2} title={t("Share")} aria-label={t("Share {name}", { name: c.name })} onClick={() => setSharing(c)} /><Button small icon={FiEdit2} title={t("Edit")} aria-label={t("Edit {name}", { name: c.name })} onClick={() => setEditing(c)} />
+                  <div className="grow"><div className="row-title"><strong>{c.name || c.provider}</strong>{isFirst(c) && !(c.code_harness && c.shared) && <Badge kind="info">{t("Default")}</Badge>}{c.code_harness && <Badge kind="success">{t("Code harness")}</Badge>}{c.shared && <Badge>{t("Shared by {name}", { name: c.owner?.name ?? "" })}</Badge>}</div><p className="muted">{c.provider}{c.model && ` · ${c.model}`}</p></div>
+                  {!c.shared && <div className="actions">{!isFirst(c) && <Action small icon={FiStar} title={t("Set as default")} aria-label={t("Set as default")} run={() => first(c)} />}<Button small icon={FiShare2} title={t("Share")} aria-label={t("Share {name}", { name: c.name })} onClick={() => setSharing(c)} /><Button small icon={FiEdit2} title={t("Edit")} aria-label={t("Edit {name}", { name: c.name })} onClick={() => setEditing(c)} />
                     <Action small icon={FiTrash2} title={t("Delete subscription")} aria-label={t("Delete {name}", { name: c.name })} confirm={t("Anyone {name} was shared with loses the access.", { name: c.name })} confirmLabel={t("Delete subscription")} run={async () => { await api.del(`/v1/ai/connections/${c.id}`); list.reload(); }} /></div>}
                 </li>
               ))}

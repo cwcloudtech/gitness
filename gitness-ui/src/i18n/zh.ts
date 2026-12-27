@@ -1,7 +1,12 @@
 import type { Dictionary } from ".";
 
 export default {
+  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "此订阅背后由编程智能体回答，例如 CWCloud external adapter 背后的 Claude Code。在项目页面中，助手会将您的问题、项目的技能以及具有您权限的临时令牌交给它，令牌在回答结束时撤销。",
   "A new version is available": "有新版本可用",
+  "Code assistant": "代码助手",
+  "Code harness": "Code harness",
+  "Tell me what to change in this project: I follow its skills, commit on a branch and open the merge request.": "告诉我这个项目要改什么：我会遵循它的技能，在分支上提交并创建合并请求。",
+  "This code harness is shared by {owner}. For each question, it receives a temporary token with all your rights: only accept if you trust them.": "此 code harness 由 {owner} 共享。每次提问时，它都会收到具有您全部权限的临时令牌：仅在您信任对方时才接受。",
   "This page has a problem": "此页面出现问题",
   "Reload the page": "重新加载页面",
   "Page not found": "页面未找到",
@@ -36,6 +41,10 @@ export default {
   "Sign out": "退出登录",
   "Language": "语言",
   "Sign in": "登录",
+  "Use it": "使用",
+  "Use {name}?": "使用 {name}？",
+  "What should change in {project}?": "{project} 中需要改什么？",
+  "Working on the code: this can take several minutes. Leaving gitness stops it.": "正在处理代码：可能需要几分钟。离开 gitness 会中止。",
   "Your work": "您的工作",
   "Projects": "项目",
   "Groups": "群组",

@@ -17,6 +17,9 @@ const HOME = "Git repositories, issues, merge requests and CI/CD";
 /** What the current page gives to the layout: the breadcrumbs. */
 export const page = store<{ crumbs: Crumb[] }>({ crumbs: [] });
 
+/** The path of the project whose pages are on screen, for the chat button. */
+export const project = store("");
+
 const meta = (selector: string, attribute: string, value: string) => document.head.querySelector(selector)?.setAttribute(attribute, value);
 
 /**

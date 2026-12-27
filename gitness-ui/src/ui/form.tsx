@@ -21,7 +21,7 @@ type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChang
 export interface FieldLook extends InputProps {
   name?: string;
   label?: ReactNode;
-  /** Any type of <input>, or textarea, select, checkbox, radio, check-list. */
+  /** Any type of <input>, or textarea, select, checkbox, switch, radio, check-list. */
   type?: string;
   options?: readonly Option<any>[];
   hint?: ReactNode;
@@ -41,17 +41,17 @@ export interface FieldProps extends FieldLook {
 }
 
 /**
- * A field. type: any type of <input>, or textarea, select, checkbox, radio, check-list.
+ * A field. type: any type of <input>, or textarea, select, checkbox, switch, radio, check-list.
  * options: [[value, label, hint]].
  */
 export function Field({ name, label, type = "text", value, onChange, options = [], hint, required, className = "", children, rows = 4, search, free, icon, heading, ...rest }: FieldProps) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const text = hint && <small id={hintId}>{hint}</small>;
-  if (type === "checkbox")
+  if (type === "checkbox" || type === "switch")
     return (
       <div className={`field check ${className}`}>
-        <input id={id} type="checkbox" name={name} checked={!!value} onChange={(e) => onChange(e.target.checked)} aria-describedby={hintId} {...rest} />
+        <input id={id} type="checkbox" role={type === "switch" ? "switch" : undefined} name={name} checked={!!value} onChange={(e) => onChange(e.target.checked)} aria-describedby={hintId} {...rest} />
         <div><label htmlFor={id}>{label}</label>{text}</div>
       </div>
     );

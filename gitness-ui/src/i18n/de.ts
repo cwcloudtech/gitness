@@ -1,7 +1,12 @@
 import type { Dictionary } from ".";
 
 export default {
+  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "Hinter diesem Abonnement antwortet ein Coding-Agent, etwa Claude Code hinter einem external adapter von CWCloud. Auf den Seiten eines Projekts übergibt ihm der Assistent Ihre Fragen, die Skills des Projekts und ein temporäres Token mit Ihren Rechten, das am Ende der Antwort widerrufen wird.",
   "A new version is available": "Eine neue Version ist verfügbar",
+  "Code assistant": "Code-Assistent",
+  "Code harness": "Code harness",
+  "Tell me what to change in this project: I follow its skills, commit on a branch and open the merge request.": "Sagen Sie mir, was in diesem Projekt geändert werden soll: Ich folge seinen Skills, committe auf einem Branch und öffne den Merge Request.",
+  "This code harness is shared by {owner}. For each question, it receives a temporary token with all your rights: only accept if you trust them.": "Dieser Code harness wird von {owner} geteilt. Bei jeder Frage erhält er ein temporäres Token mit all Ihren Rechten: Stimmen Sie nur zu, wenn Sie dieser Person vertrauen.",
   "This page has a problem": "Auf dieser Seite ist ein Problem aufgetreten",
   "Reload the page": "Seite neu laden",
   "Page not found": "Seite nicht gefunden",
@@ -36,6 +41,10 @@ export default {
   "Sign out": "Abmelden",
   "Language": "Sprache",
   "Sign in": "Anmelden",
+  "Use it": "Verwenden",
+  "Use {name}?": "{name} verwenden?",
+  "What should change in {project}?": "Was soll in {project} geändert werden?",
+  "Working on the code: this can take several minutes. Leaving gitness stops it.": "Arbeit am Code läuft: Das kann mehrere Minuten dauern. Wenn Sie gitness verlassen, wird sie abgebrochen.",
   "Your work": "Ihre Arbeit",
   "Projects": "Projekte",
   "Groups": "Gruppen",

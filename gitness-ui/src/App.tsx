@@ -8,7 +8,7 @@ import Shortcuts from "./layout/Shortcuts";
 import { groupLevel, projectLevel } from "./lib/access";
 import { enc, whenSignedOut } from "./lib/api";
 import type { Problem } from "./lib/api";
-import { usePage } from "./lib/page";
+import { project as onScreen, usePage } from "./lib/page";
 import type { Crumb } from "./lib/page";
 import { language } from "./lib/preferences";
 import { session, setUser, useUser } from "./lib/session";
@@ -93,6 +93,11 @@ function ProjectArea({ full, rest, fallback }: Area & { fallback?: ReactNode }) 
   const user = useUser();
   const { pathname, search, hash } = useLocation();
   const { data: project, error, reload, setData } = useApi<Project>(`/projects/${enc(full)}`, { license: true });
+  const shown = project?.path_with_namespace || "";
+  useEffect(() => {
+    onScreen.set(shown);
+    return () => onScreen.set("");
+  }, [shown]);
   if (error) {
     if (error.status === 404 && fallback) return fallback;
     return <Unknown error={error} />;

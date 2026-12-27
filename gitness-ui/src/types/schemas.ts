@@ -1577,6 +1577,8 @@ export interface AIConnection {
   model: string;
   /** Shared by someone else: only its name, provider, model and owner are given */
   shared: boolean;
+  /** A coding agent is behind it, for the pages of the projects */
+  code_harness: boolean;
   /** {id, username, name}, for a shared one */
   owner: Record<string, unknown> | null;
   base_url: string;
@@ -1654,6 +1656,8 @@ export interface AIAnswer {
   conversation_id: number;
   /** Title of the conversation */
   title: string;
+  /** A code harness answered */
+  code: boolean;
 }
 
 export interface AIConversation {
@@ -1661,6 +1665,8 @@ export interface AIConversation {
   id: number;
   /** Title */
   title: string;
+  /** Path of the project, with a code harness */
+  project: string | null;
   /** Creation */
   created_at: string;
   updated_at: string;

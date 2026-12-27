@@ -127,6 +127,21 @@ export const getPage = async <T>(path: string, params?: Params | null, options?:
   return { data, page: { page: number(res, "X-Page") || 1, total: number(res, "X-Total"), pages: number(res, "X-Total-Pages"), next: number(res, "X-Next-Page"), prev: number(res, "X-Prev-Page") } };
 };
 
+/** Posts, and waits for the answer among server-sent events: it may take long. */
+export const postLong = async <T>(path: string, body: Params, signal?: AbortSignal): Promise<T> => {
+  const res = await send("POST", apiUrl(path), { ...body, stream: true }, { signal });
+  const text = await res.text().catch((e) => {
+    if (signal?.aborted) throw e;
+    throw new ApiError(t("The server can't be reached"), 0);
+  });
+  const event = text.split("\n").findLast((line) => line.startsWith("data: "));
+  if (!event) throw new ApiError(t("The server gave an unexpected answer"), res.status);
+  const data = JSON.parse(event.slice(6)) as ErrorData;
+  if (data.type !== "error") return data as T;
+  const status = Number(data.status);
+  throw new ApiError(status >= 500 ? t("Something went wrong on the server") : flatten(data.message ?? data.error), status, data, data.cid as string | undefined);
+};
+
 export const api = {
   get: async <T = unknown>(path: string, params?: Params | null, options?: Options) => json<T>(await send("GET", apiUrl(path, params), undefined, options)),
   text: async (path: string, params?: Params | null, options?: Options) => (await send("GET", apiUrl(path, params), undefined, options)).text(),
