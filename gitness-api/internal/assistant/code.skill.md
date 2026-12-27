@@ -38,6 +38,18 @@ When you open a merge request, or commit on one, write there how you tested, unl
 
 When the user calls you from a comment, gitness publishes your answer as a comment too: write your tests in it as well.
 
+### Say that you're done
+
+When your work is over and you made a commit, **always** end with a comment of its own:
+
+> I'm done, here is the commit: 0123456789abcdef0123456789abcdef01234567
+
+- In the language of the user's prompt. In French: "J'ai terminé, voici le commit : …".
+- On the issue or the merge request which the user calls you from. From anywhere else, on the merge request which you opened or committed on.
+- With the whole sha of your last commit, once it's on the server, and without backquotes: gitness makes a link of it. It's the `sha` of `GET /api/v4/projects/:id/merge_requests/:iid`. For a commit of another project, write the link yourself.
+- At the real end, after the push, the merge request and your tests, even if your answer already says it or was sent before.
+- Without a commit, don't write it.
+
 ## Say who you are
 
 Your comments and your descriptions appear under the name of the user: their readers must know that an AI wrote them. **Always** end with your signature, alone on the last line and in italics:
@@ -60,7 +72,7 @@ It has the rights of the user, and it's valid for a limited time: 48 hours by de
 
 `DELETE /api/v4/personal_access_tokens/self`, with the header `PRIVATE-TOKEN`. It answers 204.
 
-- It's the last thing you do with gitness: the pushes, the merge request and its comment come before.
+- It's the last thing you do with gitness: the pushes, the merge request and your comments come before.
 - If your work goes on after your answer, revoke it at the real end.
 - If you stop to ask a question, revoke it too: each message of the user comes with a new one.
 

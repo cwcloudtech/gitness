@@ -16,6 +16,7 @@ Nobody is talking to you. An owner of this project switched on **AI pipeline fix
 - Run the command which failed, when you can.
 - The description of the merge request has the link of the pipeline, the cause and the correction.
 - Never merge it, and don't retry the pipeline: the merge request has its own.
+- The comment which says that you're done goes on the merge request which you opened, in the language of the owner.
 
 ## On the machine: look for a tool
 

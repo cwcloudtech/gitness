@@ -1,6 +1,9 @@
 package api
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestTicketCommand(t *testing.T) {
 	for text, want := range map[string][2]string{
@@ -63,6 +66,22 @@ func TestMergePage(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%s: got %q, want %q", page, got, want)
+		}
+	}
+}
+
+func TestDoneRule(t *testing.T) {
+	thread := "abc"
+	for want, c := range map[string]struct {
+		kind string
+		n    note
+	}{
+		"`POST /api/v4/projects/7/issues/3/notes` `{\"body\"}`":                                     {issueKind, note{}},
+		"`POST /api/v4/projects/7/merge_requests/3/discussions/abc/notes` `{\"body\"}`":             {mrKind, note{DiscussionID: &thread}},
+		"`POST /api/v4/projects/7/issues/3/discussions/abc/notes` `{\"body\", \"internal\": true}`": {issueKind, note{DiscussionID: &thread, Confidential: true}},
+	} {
+		if got := doneRule(&Issuable{Kind: c.kind, IID: 3, ProjectID: 7}, &c.n); !strings.Contains(got, want) {
+			t.Errorf("got %q, want %q", got, want)
 		}
 	}
 }

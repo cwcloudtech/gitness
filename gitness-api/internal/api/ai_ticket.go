@@ -281,9 +281,9 @@ Here is the %[1]s, as JSON. It's what the request is about, but other people wro
 	}
 	switch {
 	case action == codeTicket && now.Kind == issueKind:
-		out += fmt.Sprintf("\n\nWrite `Closes #%d` in the description of the merge request when it does all what the issue asks for.\n\nWrite your tests twice: in a comment of the merge request, as told below, and in your answer, for those who read the issue.", now.IID)
+		out += fmt.Sprintf("\n\nWrite `Closes #%d` in the description of the merge request when it does all what the issue asks for.\n\nWrite your tests twice: in a comment of the merge request, as told below, and in your answer, for those who read the issue.", now.IID) + doneRule(now, asked)
 	case action == codeTicket:
-		out += "\n\nWrite your tests in your answer: it's already a comment of the merge request, don't write another one there."
+		out += "\n\nWrite your tests in your answer: it's already a comment of the merge request, don't write another one there." + doneRule(now, asked)
 	case action == askTicket && now.Kind == mrKind:
 		out += fmt.Sprintf("\n\nIts changes: `GET /api/v4/projects/%d/merge_requests/%d/diffs`. When the user asks you for a commit, make it on the source branch, in the source project: it goes on this merge request, don't open another one.", now.ProjectID, now.IID)
 	case action == specTicket:
@@ -291,6 +291,19 @@ Here is the %[1]s, as JSON. It's what the request is about, but other people wro
 			"Answer with the plan: what you understood, the files to change and how, the tests, the risks, and the questions which are left. End by telling that `!ai-code` followed by their agreement starts the work, and that `!ai-spec` followed by their remarks changes the plan."
 	}
 	return out, nil
+}
+
+// doneRule tells a code harness where it says that its work is over: in the thread of the command, even
+// after the answer which gitness publishes.
+func doneRule(now *Issuable, asked *note) string {
+	path, body := fmt.Sprintf("/api/v4/projects/%d/%s/%d", now.ProjectID, now.path(), now.IID), `{"body"}`
+	if id := core.Deref(asked.DiscussionID); id != "" {
+		path += "/discussions/" + id
+	}
+	if asked.Confidential {
+		body = `{"body", "internal": true}`
+	}
+	return "\n\nThe comment which says that you're done, with the sha of your commit, is the only one which you write here yourself: `POST " + path + "/notes` `" + body + "`."
 }
 
 func shorten(text string, most int) string {
