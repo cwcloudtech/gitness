@@ -28,6 +28,14 @@ Demandez-lui par exemple « les 10 derniers commits d'Alice », quel que soit le
 
 Il a sa page, *Votre travail > Assistant IA*, et un bouton rond en bas de chaque page dès que vous avez un abonnement, le vôtre ou un abonnement partagé. Une conversation commencée là continue dans la page.
 
+### Sa signature {#signature}
+
+Depuis la version 1.14.14, les assistants disent qui ils sont dans ce que les autres lisent. Leurs commentaires, et les descriptions des merge requests, tickets et epics qu'ils ouvrent, finissent par le nom de l'abonnement IA en italique, par exemple *Claude Code*. L'assistant de code fait de même.
+
+Gitness ajoute lui-même cette ligne aux réponses qu'il publie en commentaire. Pour le reste, leurs consignes le demandent. Un client du [serveur MCP](#serveur-mcp) n'a pas d'abonnement : il signe avec le nom de son modèle.
+
+Choisissez un nom d'abonnement que les autres peuvent lire : cela vaut aussi pour un abonnement partagé.
+
 ### Son jeton
 
 L'assistant ne reçoit jamais votre session ni votre propre jeton. Pour chaque question, Gitness crée un jeton nommé `ai-agent-` suivi de 6 caractères, et le révoque dès que la réponse est là, même après une erreur ou si vous quittez la page. Le serveur MCP fait de même à chaque appel.
@@ -141,7 +149,8 @@ L'agent reçoit la fin des logs des jobs en échec, le nom de leurs runners et l
 
 - **L'erreur est dans le dépôt** : il ouvre une merge request vers la branche en échec. Il ne la fusionne pas.
 - **La machine a un problème**, par exemple un disque plein : il cherche parmi ses outils MCP celui qui fait la réparation, le lance une fois, puis relance le pipeline.
-- **Ni l'un ni l'autre** : il dit ce qu'il a trouvé, et ce qui reste à faire.
+- **L'échec vient de l'extérieur et ne dure pas**, par exemple un délai réseau dépassé : il relance le pipeline.
+- **Rien de tout cela ne le corrige** : depuis la version 1.14.14, il ouvre un ticket dans le projet, dans la langue du propriétaire. On y trouve ce que l'agent a observé, ce qu'il a vérifié, les causes probables et ce qui reste à faire. Si un ticket ouvert a déjà la même cause, il y ajoute un commentaire à la place.
 
 Sa réponse est sur la page du pipeline, pour les membres du projet, et dans un commentaire de la merge request ouverte de la branche quand il y en a une.
 
@@ -174,6 +183,8 @@ L'agent compare cette description avec l'erreur et avec la description du runner
 - Un commit n'est regardé qu'une fois en 12 heures, même si son pipeline est relancé ou s'il en a plusieurs.
 - Les pipelines des branches que l'agent a poussées ne sont pas regardés, tant que personne d'autre n'y pousse : cela ne finirait jamais.
 - Un job avec `allow_failure`, ou un pipeline annulé, n'appelle personne. Un `.gitness-ci.yml` incorrect, si.
+- Si un pipeline relancé par l'agent échoue encore, il n'est pas regardé une seconde fois : la réponse sur sa page dit qu'il a été relancé.
+- Dans un projet sans tickets, les détails sont dans la réponse sur la page du pipeline.
 - Le pipeline d'un fork suit le réglage du fork.
 - Une skill du projet peut changer la façon de travailler de l'agent, par exemple le nom des branches.
 

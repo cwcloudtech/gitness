@@ -28,6 +28,14 @@ Ask it for example “the last 10 commits of Alice”, whatever the project, or 
 
 It has its own page, *Your work > AI assistant*, and a round button at the bottom of every page as soon as you have a subscription, yours or a shared one. A conversation started there goes on in the page.
 
+### Its signature {#signature}
+
+Since version 1.14.14, the assistants say who they are in what others read. Their comments, and the descriptions of the merge requests, issues and epics which they open, end with the name of the AI subscription in italics, such as *Claude Code*. The code assistant does the same.
+
+Gitness adds this line itself to the answers which it publishes as a comment. For the rest, their instructions ask for it. A client of the [MCP server](#mcp-server) has no subscription: it signs with the name of its model.
+
+Choose a name of subscription which others can read: this also goes for a shared one.
+
 ### Its token
 
 The assistant never gets your session nor your own token. For each question, Gitness makes a token named `ai-agent-` and 6 characters, and revokes it as soon as the answer is there, even after an error or when you leave the page. The MCP server does the same for each call.
@@ -141,7 +149,8 @@ The agent gets the end of the logs of the failed jobs, the name of their runners
 
 - **The error is in the repository**: it opens a merge request to the branch which failed. It doesn't merge it.
 - **The machine has a problem**, such as a full disk: it looks among its MCP tools for one which does the repair, runs it once, then retries the pipeline.
-- **Neither**: it says what it found, and what is left to do.
+- **The failure comes from outside and doesn't last**, such as a network timeout: it retries the pipeline.
+- **None of them corrects it**: since version 1.14.14, it opens an issue in the project, in the language of the owner. It has what the agent observed, what it checked, the likely causes, and what is left to do. When an open issue already has the same cause, it adds a comment there instead.
 
 Its answer is on the page of the pipeline, for the members of the project, and in a comment of the open merge request of the branch when there is one.
 
@@ -174,6 +183,8 @@ The agent compares this description with the error and with the description of t
 - A commit is only looked at once in 12 hours, even if its pipeline is retried or if it has several ones.
 - The pipelines of the branches which the agent pushed aren't looked at, until someone else pushes to them: it would never end.
 - A job with `allow_failure`, or a canceled pipeline, calls nobody. A wrong `.gitness-ci.yml` does.
+- When a pipeline which the agent retried fails again, it isn't looked at a second time: the answer on its page says that it was retried.
+- In a project without issues, the details are in the answer on the page of the pipeline.
 - The pipeline of a fork follows the setting of the fork.
 - A skill of the project can change how the agent works, for example the name of the branches.
 
