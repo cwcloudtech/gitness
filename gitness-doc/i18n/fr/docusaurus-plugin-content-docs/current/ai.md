@@ -92,30 +92,42 @@ Gitness attend l'agent pendant 2 heures au maximum. Entre-temps, il envoie un si
 
 Avec l'API, `POST /v1/ai/chat` prend `code: true` et `project`, et `stream: true` pour recevoir la réponse en server-sent events.
 
-## Depuis les commentaires d'un ticket
+## Depuis les commentaires d'un ticket ou d'une merge request {#depuis-les-commentaires-dun-ticket}
 
-Depuis la version 1.14.4, une ligne qui commence par une de ces commandes appelle un assistant, et la suite est son prompt :
+Une ligne qui commence par une de ces commandes appelle un assistant, et la suite est son prompt. Cela marche dans les tickets depuis la version 1.14.4, et dans les merge requests depuis la version 1.14.10 :
 
 | Commentaire | Qui répond |
 |---|---|
 | `!ai-ask <prompt>` | L'[assistant](#lassistant) habituel |
 | `!ai-spec <prompt>` | L'[assistant de code](#lassistant-de-code), avec un plan à valider. Il ne modifie rien |
-| `!ai-code <prompt>` | L'assistant de code, qui fait le travail et ouvre la merge request |
+| `!ai-code <prompt>` | L'assistant de code, qui fait le travail et ouvre la merge request, ou commite sur celle où vous écrivez |
 
 ![Un plan demandé avec !ai-spec, puis le travail avec !ai-code](/img/screenshots/fr/ai-ticket.webp)
 
 Il met 👀 sur le commentaire quand il commence, et répond dans son fil sous le nom *AI assistant*. Vous pouvez quitter la page. Sans prompt, c'est la description du ticket qui sert de prompt, ou son titre s'il n'a pas de description.
 
-Pour continuer, écrivez une autre commande dans le même ticket : l'assistant se souvient de ce que vous vous y êtes dit. `!ai-code je valide` lance le plan du dernier `!ai-spec`, et `!ai-ask oui` accepte une modification proposée par l'assistant habituel, pendant 24 heures.
+Pour continuer, écrivez une autre commande dans le même ticket ou la même merge request : l'assistant se souvient de ce que vous vous y êtes dit. `!ai-code je valide` lance le plan du dernier `!ai-spec`, et `!ai-ask oui` accepte une modification proposée par l'assistant habituel, pendant 24 heures.
 
 - **Quel abonnement, quels droits ?** Ceux de l'auteur du commentaire. Quelqu'un sans abonnement reçoit une réponse qui explique comment en ajouter un, et n'utilise jamais le vôtre.
 - **Un harness partagé** doit d'abord être accepté : posez une question à l'assistant de code dans les pages d'un projet.
 - **Le plan ne fait que lire** : le jeton de `!ai-spec` peut cloner, mais ni pousser ni modifier quoi que ce soit.
-- **Qui lit la réponse ?** Tous ceux qui lisent le ticket. Un commentaire interne reçoit une réponse interne. L'assistant ne voit les commentaires internes que dans ce cas.
-- **Relisez le ticket avant `!ai-code`** : l'agent reçoit le texte du ticket et ses 50 derniers commentaires, écrits par d'autres. Il a pour consigne de n'obéir qu'à vous, mais aucun modèle n'est à l'abri d'un piège.
+- **Qui lit la réponse ?** Tous ceux qui lisent le ticket ou la merge request. Un commentaire interne reçoit une réponse interne. L'assistant ne voit les commentaires internes que dans ce cas.
+- **Relisez la page avant `!ai-code`** : l'agent reçoit la description et les 50 derniers commentaires, écrits par d'autres. Il a pour consigne de n'obéir qu'à vous, mais aucun modèle n'est à l'abri d'un piège.
 - Une commande dans une citation, dans un bloc de code ou dans un commentaire modifié après coup n'appelle personne. Les assistants eux-mêmes et les jobs de CI non plus.
 
-Ces commandes marchent aussi avec l'API, à la création d'un commentaire sur un ticket. Si Gitness s'arrête pendant le travail, il le dit dans le fil au lieu de recommencer.
+Ces commandes marchent aussi avec l'API, à la création d'un commentaire. Si Gitness s'arrête pendant le travail, il le dit dans le fil au lieu de recommencer.
+
+### Sur une merge request
+
+`!ai-code` commite sur la branche de la merge request, et n'en ouvre pas d'autre. L'*Assistant de code* du bouton rond fait de même quand vous l'appelez depuis la page d'une merge request.
+
+![Une remarque sur une ligne, puis !ai-code en dessous](/img/screenshots/fr/ai-merge-request.webp)
+
+- **Sous une remarque**, la commande n'a pas besoin de prompt : le premier commentaire du fil en tient lieu. L'agent connaît le fichier et la ligne, et répond à cet endroit.
+- **Sur un projet [scion](./scion.md)**, une merge request ouverte avec `gitness scion mr` reçoit une nouvelle révision de son changement. Les autres reçoivent un commit de plus.
+- **Depuis un fork**, l'agent pousse sur le fork : il vous faut le droit d'y pousser.
+- **Fermée ou fusionnée**, sa branche ne mène plus nulle part : l'agent doit le dire, et utiliser une nouvelle branche.
+- **Quand sa branche est celle par défaut**, par exemple de `main` vers `production`, l'agent doit vous demander avant d'y commiter.
 
 ## Serveur MCP
 

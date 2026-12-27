@@ -92,30 +92,42 @@ Gitness waits for the agent for 2 hours at most. In between, it sends something 
 
 With the API, `POST /v1/ai/chat` takes `code: true` and `project`, and `stream: true` to get the answer as server-sent events.
 
-## From the comments of an issue
+## From the comments of an issue or a merge request {#from-the-comments-of-an-issue}
 
-Since version 1.14.4, a line which begins with one of these commands calls an assistant, and what follows is its prompt:
+A line which begins with one of these commands calls an assistant, and what follows is its prompt. It works in the issues since version 1.14.4, and in the merge requests since version 1.14.10:
 
 | Comment | Who answers |
 |---|---|
 | `!ai-ask <prompt>` | The usual [assistant](#the-assistant) |
 | `!ai-spec <prompt>` | The [code assistant](#the-code-assistant), with a plan to approve. It changes nothing |
-| `!ai-code <prompt>` | The code assistant, which does the work and opens the merge request |
+| `!ai-code <prompt>` | The code assistant, which does the work and opens the merge request, or commits on the one where you write |
 
 ![A plan asked for with !ai-spec, then the work with !ai-code](/img/screenshots/en/ai-ticket.webp)
 
 It puts 👀 on the comment when it begins, and answers in its thread as *AI assistant*. You can leave the page. Without a prompt, the description of the issue is the prompt, or its title when there is no description.
 
-To go on, write another command in the same issue: the assistant remembers what you said to each other there. `!ai-code I agree` starts the plan of the last `!ai-spec`, and `!ai-ask yes` accepts a change which the usual assistant suggests, for 24 hours.
+To go on, write another command in the same issue or merge request: the assistant remembers what you said to each other there. `!ai-code I agree` starts the plan of the last `!ai-spec`, and `!ai-ask yes` accepts a change which the usual assistant suggests, for 24 hours.
 
 - **Whose subscription and rights?** The ones of the author of the comment. Someone without a subscription gets an answer which says how to add one, and never uses yours.
 - **A shared harness** has to be accepted first: ask one question to the code assistant in the pages of a project.
 - **The plan is only read**: the token of `!ai-spec` can clone, but neither push nor change anything.
-- **Who reads the answer?** Everyone who reads the issue. An internal comment gets an internal answer. The assistant sees the internal comments only then.
-- **Read the issue before `!ai-code`**: the agent gets the text of the issue and its last 50 comments, which other people wrote. It's told to follow only your orders, but no model is safe from a trap.
+- **Who reads the answer?** Everyone who reads the issue or the merge request. An internal comment gets an internal answer. The assistant sees the internal comments only then.
+- **Read the page before `!ai-code`**: the agent gets the description and the last 50 comments, which other people wrote. It's told to follow only your orders, but no model is safe from a trap.
 - A command in a quote, in a block of code or in a comment changed afterwards calls nobody. Neither do the assistants themselves, nor the jobs of CI.
 
-These commands work with the API too, when a comment is created on an issue. If Gitness stops during the work, it says so in the thread instead of starting again.
+These commands work with the API too, when a comment is created. If Gitness stops during the work, it says so in the thread instead of starting again.
+
+### On a merge request
+
+`!ai-code` commits on the branch of the merge request, and opens no other one. The *Code assistant* of the round button does the same when you call it from the page of a merge request.
+
+![A remark on a line, then !ai-code below it](/img/screenshots/en/ai-merge-request.webp)
+
+- **Below a remark**, the command needs no prompt: the first comment of the thread is the prompt. The agent knows the file and the line, and answers there.
+- **On a [scion](./scion.md) project**, a merge request opened with `gitness scion mr` gets a new revision of its change. The others get one more commit.
+- **From a fork**, the agent pushes to the fork: you need the right to push there.
+- **Closed or merged**, its branch leads nowhere any more: the agent has to say so, and to use a new branch.
+- **When its branch is the default one**, as from `main` to `production`, the agent has to ask you before it commits.
 
 ## MCP server
 
