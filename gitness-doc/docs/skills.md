@@ -71,7 +71,7 @@ An update installs at most 100 skills, from 20 sources, of 10 MB and 200 files e
 
 ## With the assistant
 
-The [assistant](./ai.md) sees the skills of the project you are talking about and follows them. It can also write one for you: “make a skill from the way we did the last three releases”. The MCP server gives them to your own client, with the `gitness_skill` tool.
+The [assistant](./ai.md) sees the skills of the project you are talking about and follows them. With a [code harness](./ai.md#the-code-assistant), a coding agent follows them on the repository, with those of the other sources. It can also write one for you: “make a skill from the way we did the last three releases”. The MCP server gives them to your own client, with the `gitness_skill` tool.
 
 ## From the command line and the API
 

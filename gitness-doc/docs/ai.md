@@ -40,9 +40,46 @@ The assistant never gets your session nor your own token. For each question, Git
 | Variable | Default | |
 |---|---|---|
 | `GITNESS_AI_TOKEN_TTL_MINUTES` | `120` | Life of the token which the assistant uses for a question |
+| `GITNESS_AI_CODE_TOKEN_TTL_MINUTES` | `2880` | The same for the token given to a [code harness](#the-code-assistant) |
 | `GITNESS_AI_ALLOW_PRIVATE_NETWORK` | `true` | Lets a subscription point to the local network, for a gateway, and the [sources of the skills](./skills.md#from-other-repositories) too |
 
 An answer can take more than a minute: a reverse proxy in front of Gitness has to wait long enough.
+
+## The code assistant
+
+Since version 1.14.3, a coding agent can work on your repositories from the chat: it changes the code, commits on a branch, opens the merge request, and merges it if you ask.
+
+Gitness doesn't run this agent. It's on the other side of a subscription, for example behind an external adapter of CWCloud which runs Claude Code. To say so, switch on *Code harness* in the subscription.
+
+![The code assistant on the page of a project, after it opened a merge request](/img/screenshots/en/code-assistant.webp)
+
+The round button then becomes the *Code assistant* in the pages of a project, with one conversation for each project. Everywhere else, and without such a subscription, the usual assistant answers.
+
+### What the agent receives
+
+For each question, Gitness gives it:
+
+- the project, its default branch, the page you are looking at, and the conversation;
+- how to work with this kind of repository: [git](./git.md) or [scion](./scion.md);
+- the [skills](./skills.md) to follow: where those of the repository are, and the text of the ones of its groups and of the [other sources of its `pollen.yaml`](./skills.md#from-other-repositories), even if they were never installed. A member who can't read the code of the project as a *Reporter* doesn't get them;
+- a temporary token, to clone, push and call the API.
+
+The agent does the rest on its side, and doesn't ask before each change as the usual assistant does: it does what you asked for. Its instructions forbid it to push to the default branch or to merge without your request, but nothing except your rights prevents it: it can push to every branch which you can push to.
+
+### The token of the agent
+
+It's named `ai-agent-code-` and 6 characters. It's revoked as soon as the agent has answered, after an error, or when you press *Stop* or leave Gitness: the work which isn't pushed yet is then lost for Gitness.
+
+- It has your rights, on all your projects: only switch on *Code harness* for a service which you trust.
+- Unlike the one of the usual assistant, it opens git and scion. It can't reach the other credentials either.
+- If Gitness stops before revoking it, it ends by itself after 48 hours: `GITNESS_AI_CODE_TOKEN_TTL_MINUTES`.
+- A harness shared by someone else is never chosen by default, and Gitness asks you before the first question.
+
+### Long answers
+
+Gitness waits for the agent for 2 hours at most. In between, it sends something to your browser every 15 seconds, so that a reverse proxy doesn't cut the connection. The gateway between Gitness and the agent has to wait as long: an external adapter of CWCloud has its own *timeout*, 30 seconds by default, to raise there.
+
+With the API, `POST /v1/ai/chat` takes `code: true` and `project`, and `stream: true` to get the answer as server-sent events.
 
 ## MCP server
 

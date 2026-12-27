@@ -71,7 +71,7 @@ Une mise à jour installe au plus 100 skills, depuis 20 sources, de 10 Mo et 200
 
 ## Avec l'assistant
 
-L'[assistant](./ai.md) voit les skills du projet dont vous parlez et les suit. Il peut aussi en écrire un pour vous : « fais un skill de la façon dont on a fait les trois dernières releases ». Le serveur MCP les donne à votre propre client, avec l'outil `gitness_skill`.
+L'[assistant](./ai.md) voit les skills du projet dont vous parlez et les suit. Avec un [code harness](./ai.md#lassistant-de-code), un agent de code les suit sur le dépôt, avec ceux des autres sources. Il peut aussi en écrire un pour vous : « fais un skill de la façon dont on a fait les trois dernières releases ». Le serveur MCP les donne à votre propre client, avec l'outil `gitness_skill`.
 
 ## En ligne de commande et par l'API
 
