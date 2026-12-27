@@ -57,6 +57,8 @@ type RefChange struct {
 	Old, New, Ref string
 	// Options are the push options (ci.skip, merge_request.create...).
 	Options []string
+	// Fixer: it comes from an agent which corrects a failed pipeline.
+	Fixer bool `json:",omitempty"`
 }
 
 func (c RefChange) Created() bool { return strings.Trim(c.Old, "0") == "" }
@@ -290,6 +292,7 @@ func (a *App) AfterPush(ctx context.Context, p *Project, u *User, c RefChange) {
 			a.protectDefault(ctx, p)
 		}
 	}
+	c.Fixer = strings.HasPrefix(TrailOf(ctx).Token, FixerTokenPrefix)
 	task := Task{Project: p.ID}.With(c)
 	if u != nil {
 		task.User = u.ID

@@ -90,7 +90,7 @@ func (x *rpc) enter(ctx context.Context, method string) (context.Context, error)
 		return ctx, err
 	}
 	tr := core.TrailOf(ctx)
-	tr.User, tr.Via, tr.Known, tr.Target = c.By.User, "scion", true, c.Project.FullPath
+	tr.User, tr.Via, tr.Token, tr.Known, tr.Target = c.By.User, "scion", c.With, true, c.Project.FullPath
 	return context.WithValue(ctx, sessionKey{}, c), nil
 }
 
@@ -1243,7 +1243,7 @@ func (x *rpc) Login(ctx context.Context, in *pb.LoginRequest) (*pb.LoginResponse
 		return nil, err
 	}
 	tr := core.TrailOf(ctx)
-	tr.User, tr.Via, tr.Known, tr.Target = c.By.User, "scion", true, c.Project.FullPath
+	tr.User, tr.Via, tr.Token, tr.Known, tr.Target = c.By.User, "scion", c.With, true, c.Project.FullPath
 	return &pb.LoginResponse{Token: c.Token, Principal: c.By.Name, ExpiresAtUnix: c.Expires.Unix()}, nil
 }
 

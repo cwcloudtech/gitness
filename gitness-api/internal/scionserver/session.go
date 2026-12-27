@@ -64,6 +64,8 @@ type Session struct {
 	// Write is false when the credentials can only read.
 	Write   bool
 	Expires time.Time
+	// With is the name of the access token which signed it in.
+	With string
 }
 
 // errLogin says the same for a project which doesn't exist and for wrong credentials.
@@ -153,6 +155,9 @@ func (s *Store) session(ctx context.Context, token string) (*Session, error) {
 		return nil, notFound(err)
 	}
 	out := &Session{Token: token, By: ByUser(x.User), Project: p, Level: level, Expires: w.ExpiresAt}
+	if x.Token != nil {
+		out.With = x.Token.Name
+	}
 	if !w.ReadOnly {
 		_, _, err := s.Access(ctx, x, id, true)
 		out.Write = err == nil

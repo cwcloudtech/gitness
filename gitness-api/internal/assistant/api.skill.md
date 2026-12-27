@@ -116,6 +116,15 @@ An epic belongs to a group. It brings together issues of its projects and other 
 
 To diagnose a failure: the latest failed pipeline, its jobs with `status: failed`, then the log of the first one that failed. The next ones often only follow.
 
+An owner can hand the failed pipelines of a project or of a group to their code harness, which opens a merge request or repairs the machine with one of its MCP tools (*AI pipeline fix*). It needs an AI subscription with *Code harness* switched on, and it works with the rights of this owner: say it before you switch it on.
+
+| To do | Call |
+|---|---|
+| Is it on, and from where | `GET /v1/projects/:id/ai_pipeline_fix`, `GET /v1/groups/:id/ai_pipeline_fix` |
+| Switch it on or off | `PUT` on the same path `{"enabled": true}` |
+| Follow the group above again | `DELETE` on the same path |
+| What was done for a pipeline | `GET /v1/projects/:id/pipelines/:pipeline_id/ai_fixes` |
+
 ## Skills of the AI agents
 
 A skill is a `SKILL.md`: a name, a description which tells **when** to use it, and instructions in Markdown. The ones of a project are files of its repository, in `.agents/skills/<name>/`; every change is a commit, which also writes the links to them in `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` and `.claude/skills`. Those of a group are written in its new projects.

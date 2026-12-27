@@ -74,11 +74,12 @@ func (s *API) callAI(c *C, p *Project, i *Issuable, n *note) {
 	}
 }
 
-// ticket is the issue or the merge request which a question comes from.
+// ticket is the issue, the merge request or the failed pipeline which a question comes from.
 type ticket struct {
 	issue, merge *int64
 	text         string // told to the model
 	about        string // the description of the token
+	fixer        bool   // a failed pipeline
 }
 
 func (s *assistantAPI) ticketJob(ctx context.Context, t core.Task, p *core.Project, u *core.User) error {

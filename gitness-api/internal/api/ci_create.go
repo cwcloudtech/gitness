@@ -89,6 +89,7 @@ func (s *API) CreatePipeline(ctx context.Context, n newPipeline) (*pipeline, err
 			return nil, werr
 		}
 		s.pipelineHook(ctx, p.ID)
+		s.Warn("AI pipeline fix", s.queueFix(ctx, n.Project, p))
 		return p, nil
 	}
 	if err != nil {

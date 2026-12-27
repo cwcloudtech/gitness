@@ -243,7 +243,7 @@ func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, c
 		return 0
 	}
 	if write {
-		extra, end := s.begin(t, x.User)
+		extra, end := s.begin(ctx, t, x.User)
 		defer end()
 		env = append(env, extra...)
 	}

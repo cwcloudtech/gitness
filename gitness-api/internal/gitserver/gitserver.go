@@ -39,6 +39,7 @@ type push struct {
 	level   int
 	wiki    bool
 	repo    gitx.Repo
+	token   string // the name of the access token: the hooks come in requests of their own
 }
 
 // New installs the hooks and listens to them on a Unix socket.
@@ -139,6 +140,7 @@ func (s *Server) serveHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Name == "post-receive" {
+		ctx = core.WithTrail(ctx, &core.Trail{Token: p.token})
 		for _, c := range req.Changes {
 			s.pushed(context.WithoutCancel(ctx), w, p.project, p.user, p.repo, c)
 		}
@@ -263,10 +265,10 @@ func (s *Server) open(ctx context.Context, x *core.Auth, path string, write bool
 var errForbidden = errors.New("You are not allowed to push code to this project.") //revive:disable-line:error-strings GitLab's text
 
 // begin registers a push, for its hooks. The returned function ends it.
-func (s *Server) begin(t *target, u *core.User) (env []string, end func()) {
+func (s *Server) begin(ctx context.Context, t *target, u *core.User) (env []string, end func()) {
 	id := httpx.NewID() + httpx.NewID()
 	s.mu.Lock()
-	p := &push{project: t.project, user: u, level: t.level, wiki: t.wiki, repo: t.repo}
+	p := &push{project: t.project, user: u, level: t.level, wiki: t.wiki, repo: t.repo, token: core.TrailOf(ctx).Token}
 	s.pushes[id] = p
 	s.mu.Unlock()
 	return []string{"GITNESS_PUSH=" + id, "GITNESS_SOCK=" + s.sock}, func() {
@@ -373,7 +375,7 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 		return
 	}
 	if write {
-		extra, end := s.begin(t, x.User)
+		extra, end := s.begin(ctx, t, x.User)
 		defer end()
 		env = append(env, extra...)
 	}

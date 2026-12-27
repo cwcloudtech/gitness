@@ -22,6 +22,8 @@ type Trail struct {
 	As   string
 	// Via is how they came: session, token, job, password, ssh...
 	Via string
+	// Token is the name of their access token.
+	Token string
 	// Known: the caller proved who they are, from their own machine. Their address is then theirs.
 	Known bool
 	// Action is the method and the route. Empty: nothing to audit.
@@ -62,7 +64,7 @@ func (t *Trail) Caller(x *Auth) {
 	case x.Job != nil:
 		t.Via = "job"
 	case x.Token != nil:
-		t.Via = "token"
+		t.Via, t.Token = "token", x.Token.Name
 	case x.Session != nil:
 		t.Via = "session"
 	case x.Deploy != nil:

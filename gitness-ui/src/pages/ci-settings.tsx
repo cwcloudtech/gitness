@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
-import { MAINTAINER } from "../lib/access";
+import { MAINTAINER, OWNER } from "../lib/access";
 import { api } from "../lib/api";
 import { usePage } from "../lib/page";
 import { usePaged } from "../lib/useApi";
 import type { GroupPage, ProjectPage } from "../routes";
 import type { Project, Trigger } from "../types";
+import { AiFixer } from "../ui/ai-fix";
 import { Alert, Card, Loaded, PageHead, Time } from "../ui/bits";
 import { Action, Button, CopyField } from "../ui/controls";
 import { Form } from "../ui/form";
@@ -61,6 +62,7 @@ export function ProjectCi({ project, scope, at, name, level, reloadProject }: Pr
             form.auto_devops_enabled && { name: "auto_devops_deploy_strategy", label: t("Deployment strategy"), type: "radio", options: [["continuous", t("Continuous deployment to production")], ["timed_incremental", t("Continuous deployment to production using timed incremental rollout")], ["manual", t("Automatic deployment to staging, manual deployment to production")]] },
           ]} />
       </Card>
+      {level >= OWNER && <AiFixer scope={scope} />}
       <Runners to={`${at}/runners`} path={`${scope}/runners`} owner={{ runner_type: "project_type", project_id: project.id }} />
       <Card><Form onSubmit={save} values={{ shared_runners_enabled: project.shared_runners_enabled, group_runners_enabled: project.group_runners_enabled }} fields={[{ name: "shared_runners_enabled", label: t("Turn on instance runners for this project"), type: "checkbox" }, { name: "group_runners_enabled", label: t("Turn on group runners for this project"), type: "checkbox" }]} /></Card>
       <Variables path={`${scope}/variables`} environments />
@@ -72,7 +74,7 @@ export function ProjectCi({ project, scope, at, name, level, reloadProject }: Pr
 export function GroupCi({ scope, name, level, at, group }: GroupPage) {
   usePage([t("CI/CD settings"), name], { crumbs: [[t("Settings")], [t("CI/CD")]] });
   if (level < MAINTAINER) return <Denied />;
-  return <><PageHead title={t("CI/CD settings")}><Button to={`${at}/runners`}>{t("Runners")}</Button></PageHead><Alert>{t("Every project of {name} gets these variables.", { name: group.name })}</Alert><Variables path={`${scope}/variables`} /></>;
+  return <><PageHead title={t("CI/CD settings")}><Button to={`${at}/runners`}>{t("Runners")}</Button></PageHead><Alert>{t("Every project of {name} gets these variables.", { name: group.name })}</Alert><Variables path={`${scope}/variables`} />{level >= OWNER && <AiFixer scope={scope} group />}</>;
 }
 
 /** The runners that a project may use. */

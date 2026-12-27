@@ -309,10 +309,12 @@ p12_password string Password of the PKCS#12 bundle`
 func (s *API) AIRoutes(client *ai.Client, tokens func(ctx context.Context, provider string, input, output, cached int64)) {
 	a := &assistantAPI{API: s, client: client, tokens: tokens}
 	s.HandleMany(ticketKind, ticketWorkers, a.ticketJob)
+	s.HandleMany(fixKind, fixWorkers, a.fixJob)
 	a.connectionRoutes()
 	a.chatRoutes()
 	a.mcpRoutes()
 	a.adapterRoutes()
+	a.fixerRoutes()
 }
 
 func (s *assistantAPI) connectionRoutes() {

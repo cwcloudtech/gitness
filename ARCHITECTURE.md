@@ -47,6 +47,8 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
   `internal/api/bump_rules.go` runs them in the background when a pipeline is all green, and `bump_targets.go` changes
   the other repository, over git or, with `internal/scionclient`, over scion. `mirror_rules.go` pushes a protected
   branch elsewhere in the same way, always with git: a scion project of gitness takes its commits.
+* `internal/api/ai_pipeline.go`: "AI pipeline fix" hands the logs of a failed pipeline to the code harness of an owner. The branches
+  which this agent pushes are known by the name of its token (`core.FixerTokenPrefix`), so that it never works on its own failures.
 * `internal/vault`: reads HashiCorp Vault and OpenBao. `internal/api/vault.go` has the one of the instance. A variable whose
   value is a path stays in GitLab's tables, and `gitness_vault_variables` tells which ones: `fromVault` replaces the
   paths by the secrets only when a runner gets the job, or when a rule needs its credentials.

@@ -2,13 +2,14 @@ import { useState } from "react";
 import { FiDownload, FiPlay, FiTrash2 } from "react-icons/fi";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t, tn } from "../i18n";
-import { DEVELOPER, MAINTAINER, OWNER } from "../lib/access";
+import { DEVELOPER, GUEST, MAINTAINER, OWNER } from "../lib/access";
 import { api } from "../lib/api";
 import { bytes, dateTime, duration, encPath } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useApi, usePaged, useQuery } from "../lib/useApi";
 import type { ProjectPage } from "../routes";
 import type { Job, Pipeline as PipelineData, PipelineSchedule, Project, Variable, With } from "../types";
+import { AiFixes } from "../ui/ai-fix";
 import { Alert, Avatar, Badge, Card, Empty, Loaded, PageHead, Pager, Skeleton, Time, UserLink } from "../ui/bits";
 import { CiBadge, CiIcon, isActive, RunnerTag, statusOf } from "../ui/ci";
 import { Action, Button, Modal, Select, Tabs } from "../ui/controls";
@@ -103,6 +104,7 @@ export function Pipeline({ scope, at, name, id, level }: ProjectPage) {
       </PageHead>
       {p.yaml_errors && <Alert kind="danger"><pre>{p.yaml_errors}</pre></Alert>}
       <p className="muted">{tn(all.length, "{n} job", "{n} jobs")}{p.duration != null && ` · ${t("Duration")} ${duration(p.duration)}`}{(p.queued_duration || 0) > 0 && ` · ${t("queued for {time}", { time: duration(p.queued_duration) })}`}{p.finished_at && ` · ${t("finished")} ${dateTime(p.finished_at)}`}</p>
+      {level >= GUEST && <AiFixes scope={scope} id={id} />}
       <Tabs label={t("Pipeline")} items={([["graph", t("Pipeline")], ["jobs", t("Jobs"), all.length], failed.length && ["failures", t("Failed jobs"), failed.length], tests && tests.total.count > 0 && ["tests", t("Tests"), tests.total.count], variables.length > 0 && ["variables", t("Variables"), variables.length]] satisfies (TabText | false | 0 | undefined)[]).filter((x) => !!x).map(([k, label, count]: TabText) => ({ label, count, active: tab === k, onClick: () => setTab(k) }))} />
       {tab === "graph" && (
         <Loaded from={jobs}>{() => <Graph jobs={all} at={at} scope={scope} can={can} reload={reload} />}</Loaded>

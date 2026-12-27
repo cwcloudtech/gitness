@@ -850,7 +850,7 @@ func (s *API) destroyPipeline(ctx context.Context, id int64) error {
 				return err
 			}
 		}
-		for _, q := range []string{`UPDATE merge_requests SET head_pipeline_id = NULL WHERE head_pipeline_id = $1`, `DELETE FROM ci_sources_pipelines WHERE pipeline_id = $1 OR source_pipeline_id = $1`, `DELETE FROM p_ci_pipeline_variables WHERE pipeline_id = $1`, `DELETE FROM ci_pipeline_metadata WHERE pipeline_id = $1`,
+		for _, q := range []string{`UPDATE merge_requests SET head_pipeline_id = NULL WHERE head_pipeline_id = $1`, `DELETE FROM ci_sources_pipelines WHERE pipeline_id = $1 OR source_pipeline_id = $1`, `DELETE FROM p_ci_pipeline_variables WHERE pipeline_id = $1`, `DELETE FROM ci_pipeline_metadata WHERE pipeline_id = $1`, `DELETE FROM gitness_ai_fixes WHERE pipeline_id = $1`,
 			`DELETE FROM ci_pipeline_messages WHERE pipeline_id = $1`, `DELETE FROM p_ci_builds WHERE commit_id = $1`, `DELETE FROM p_ci_stages WHERE pipeline_id = $1`, `DELETE FROM p_ci_pipelines WHERE id = $1`} {
 			if _, err := tx.Exec(ctx, q, id); err != nil {
 				return err
@@ -1115,6 +1115,9 @@ func (s *API) pipelineChanged(ctx context.Context, p *core.Project, id int64, st
 			return err
 		}
 	}
+	if status == "failed" && x.Status == status {
+		s.Warn("AI pipeline fix", s.queueFix(ctx, p, x))
+	}
 	if status == "failed" && core.Deref(x.ConfigSource) == configAutoDevOps && p.AutoDevops == nil {
 		// Like GitLab: Auto DevOps goes when nobody asked for it and it doesn't suit the project.
 		n, err := core.One[int](ctx, s.Pool, `SELECT count(*)::int FROM p_ci_pipelines WHERE project_id = $1 AND config_source = $2`, p.ID, configAutoDevOps)
@@ -1269,6 +1272,7 @@ func (s *API) ciJobs() {
 	s.Every("ci_environments", time.Minute, s.stopEnvironments)
 	s.Every("ci_old_pipelines", time.Hour, s.oldPipelines)
 	s.OnPush = append(s.OnPush, func(ctx context.Context, p *core.Project, u *core.User, c core.RefChange) {
+		s.Warn("branch of AI pipeline fix", s.fixerPushed(ctx, p.ID, c))
 		if u != nil && !c.Deleted() {
 			s.Later(ctx, "ci_push", core.Task{Project: p.ID, User: u.ID}.With(c))
 		}

@@ -25,6 +25,9 @@ var (
 	GitSkill string
 	//go:embed scion.skill.md
 	ScionSkill string
+	// PipelineSkill is for the work on a failed pipeline, which nobody follows.
+	//go:embed pipeline.skill.md
+	PipelineSkill string
 
 	// Skill is what the model reads first.
 	Skill = strings.TrimSpace(AssistantSkill) + "\n\n" + strings.TrimSpace(APISkill)

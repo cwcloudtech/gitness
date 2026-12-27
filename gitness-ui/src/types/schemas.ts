@@ -1610,6 +1610,33 @@ export interface AIShare {
   group: Record<string, unknown> | null;
 }
 
+export interface AIPipelineFix {
+  /** The failed pipelines go to a code harness */
+  enabled: boolean;
+  /** The setting is the one of this project or of this group, not an inherited one */
+  own: boolean;
+  /** Path of the group which gives the setting */
+  inherited_from: string | null;
+  /** The owner who switched it on: their subscription, and their rights */
+  user: UserSummary | null;
+  /** Why it doesn't work any more: no active account, not an owner any more, or no subscription with the code harness */
+  problem: "nobody" | "not_owner" | "no_harness" | null;
+}
+
+export interface AIFix {
+  /** Identifier */
+  id: number;
+  pipeline_id: number;
+  /** success: the work is over, its answer tells the result */
+  status: "pending" | "running" | "success" | "failed";
+  /** What the harness answered, in Markdown */
+  answer: string;
+  /** Whose subscription it used */
+  user: UserSummary | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
 export interface AITest {
   ok: boolean;
   /** Status of the provider */

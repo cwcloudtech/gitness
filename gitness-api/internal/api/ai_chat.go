@@ -165,6 +165,8 @@ type question struct {
 	code func(token string) string
 	// about is the description of its token.
 	about string
+	// fixer: it corrects a failed pipeline.
+	fixer bool
 }
 
 type answer struct {
@@ -254,6 +256,7 @@ func (s *assistantAPI) reply(c *C, u *core.User, in chatInput, project, group st
 	if in.ticket != nil {
 		q.system += "\n\n" + in.ticket.text
 		v.IssueID, v.MergeRequestID, q.about = in.ticket.issue, in.ticket.merge, in.ticket.about
+		q.fixer = in.ticket.fixer
 	}
 	a, err := s.answer(c, u, q)
 	if err != nil {
@@ -354,7 +357,11 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 	with := s.WithAgentToken
 	if q.code != nil {
 		ctx = ai.Patient(ctx)
-		with = func(ctx context.Context, x *core.Auth, f func(token string)) { f(s.CodeToken(ctx, x, q.about)) }
+		prefix := core.CodeTokenPrefix
+		if q.fixer {
+			prefix = core.FixerTokenPrefix
+		}
+		with = func(ctx context.Context, x *core.Auth, f func(token string)) { f(s.CodeToken(ctx, x, prefix, q.about)) }
 	} else if request.Tools = []ai.Tool{apiTool(true), skillTool(false)}; u.Admin {
 		request.Tools = append(request.Tools, lookTool(true))
 	}

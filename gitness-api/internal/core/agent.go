@@ -14,10 +14,12 @@ import (
 
 // The names of the tokens made by gitness itself: AgentTokenPrefix starts the one of an answer
 // of the assistant, CodeTokenPrefix the one given to a code harness, which clones and pushes too.
+// FixerTokenPrefix is the latter, when it corrects a failed pipeline.
 // PromptToken is the one written in the prompt for the other chats.
 const (
 	AgentTokenPrefix = "ai-agent-"
 	CodeTokenPrefix  = AgentTokenPrefix + "code-"
+	FixerTokenPrefix = CodeTokenPrefix + "ci-"
 	PromptToken      = "gitness-mcp-prompt" // #nosec G101 -- the name of a token
 	mcpPath          = "/v1/ai/mcp"
 )
@@ -131,12 +133,12 @@ func (a *App) WithAgentToken(ctx context.Context, x *Auth, f func(token string))
 
 // CodeToken is a temporary token for a code harness, whose work may go on after its answer: the
 // agent revokes it at the end, else it expires. about is its description.
-func (a *App) CodeToken(ctx context.Context, x *Auth, about string) string {
+func (a *App) CodeToken(ctx context.Context, x *Auth, prefix, about string) string {
 	scopes := AgentScopes(x)
 	if slices.Contains(scopes, "read_api") && x.Can("read_repository") {
 		scopes = append(scopes, "read_repository") // to clone
 	}
-	_, value := a.agentToken(ctx, x, CodeTokenPrefix, about, scopes, a.Cfg.AICodeTokenTTL)
+	_, value := a.agentToken(ctx, x, prefix, about, scopes, a.Cfg.AICodeTokenTTL)
 	return value
 }
 
