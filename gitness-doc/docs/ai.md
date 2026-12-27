@@ -65,7 +65,7 @@ The round button then becomes the *Code assistant* in the pages of a project, wi
 
 ### Get an agent {#get-an-agent}
 
-You don't have to set up the agent yourself: [contact CWCloud](./contact.mdx) to have **Claude Code** or **opencode** deployed for you, as an external adapter of CWCloud. It can work with the key of a subscription, which costs less than paying for each token.
+You don't have to set up the agent yourself: [contact CWCloud](./contact.mdx) to have **Claude Code** deployed for you, as an external adapter of CWCloud AI API. It can work with the key of your subscription, which costs less than paying for each token.
 
 You then add CWCloud as a subscription in Gitness, with this adapter as the model, and switch on *Code harness*.
 
