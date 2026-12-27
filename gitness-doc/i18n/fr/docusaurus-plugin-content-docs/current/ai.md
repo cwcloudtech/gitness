@@ -40,7 +40,7 @@ L'assistant ne reçoit jamais votre session ni votre propre jeton. Pour chaque q
 | Variable | Défaut | |
 |---|---|---|
 | `GITNESS_AI_TOKEN_TTL_MINUTES` | `120` | Durée de vie du jeton que l'assistant utilise pour une question |
-| `GITNESS_AI_CODE_TOKEN_TTL_MINUTES` | `2880` | La même chose pour le jeton donné à un [code harness](#lassistant-de-code) |
+| `GITNESS_AI_CODE_TOKEN_TTL_MINUTES` | `2880` | Durée de vie du jeton donné à un [code harness](#lassistant-de-code) |
 | `GITNESS_AI_ALLOW_PRIVATE_NETWORK` | `true` | Permet à un abonnement de viser le réseau local, pour une passerelle, et aussi aux [sources des skills](./skills.md#depuis-dautres-dépôts) |
 
 Une réponse peut prendre plus d'une minute : un reverse proxy placé devant Gitness doit attendre assez longtemps.
@@ -78,11 +78,12 @@ L'agent fait le reste de son côté, et ne demande pas avant chaque modification
 
 ### Le jeton de l'agent
 
-Il est nommé `ai-agent-code-` suivi de 6 caractères. Il est révoqué dès que l'agent a répondu, après une erreur, ou si vous appuyez sur *Arrêter* ou quittez Gitness : le travail pas encore poussé est alors perdu pour Gitness.
+Il est nommé `ai-agent-code-` suivi de 6 caractères. Il est valable 48 heures, car le travail peut continuer après la réponse. L'agent le révoque lui-même quand il a terminé, avec `DELETE /api/v4/personal_access_tokens/self` : ses consignes le lui demandent.
 
 - Il a vos droits, sur tous vos projets, sauf pour [`!ai-spec`](#depuis-les-commentaires-dun-ticket) où il ne peut que lire : n'activez *Code harness* que pour un service de confiance.
 - Contrairement à celui de l'assistant habituel, il ouvre git et scion. Il n'atteint pas non plus les autres secrets.
-- Si Gitness s'arrête avant de le révoquer, il expire tout seul après 48 heures : `GITNESS_AI_CODE_TOKEN_TTL_MINUTES`.
+- Gitness ne le révoque pas, même après une erreur, ou si vous appuyez sur *Arrêter* ou quittez la page. Un agent qui l'oublie le laisse valable jusqu'à sa fin : `GITNESS_AI_CODE_TOKEN_TTL_MINUTES` change les 48 heures.
+- Pour y mettre fin vous-même, et arrêter l'agent : *Paramètres utilisateur > Jetons d'accès*. Chacun indique son projet, ou le commentaire dont il vient.
 - Un harness partagé par quelqu'un d'autre n'est jamais choisi par défaut, et Gitness vous demande votre accord avant la première question.
 
 ### Les longues réponses
@@ -114,7 +115,7 @@ Pour continuer, écrivez une autre commande dans le même ticket : l'assistant s
 - **Relisez le ticket avant `!ai-code`** : l'agent reçoit le texte du ticket et ses 50 derniers commentaires, écrits par d'autres. Il a pour consigne de n'obéir qu'à vous, mais aucun modèle n'est à l'abri d'un piège.
 - Une commande dans une citation, dans un bloc de code ou dans un commentaire modifié après coup n'appelle personne. Les assistants eux-mêmes et les jobs de CI non plus.
 
-Ces commandes marchent aussi avec l'API, à la création d'un commentaire sur un ticket. Si Gitness s'arrête pendant le travail, il le dit dans le fil au lieu de recommencer, et met fin au jeton.
+Ces commandes marchent aussi avec l'API, à la création d'un commentaire sur un ticket. Si Gitness s'arrête pendant le travail, il le dit dans le fil au lieu de recommencer.
 
 ## Serveur MCP
 

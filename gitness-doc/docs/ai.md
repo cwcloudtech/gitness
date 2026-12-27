@@ -40,7 +40,7 @@ The assistant never gets your session nor your own token. For each question, Git
 | Variable | Default | |
 |---|---|---|
 | `GITNESS_AI_TOKEN_TTL_MINUTES` | `120` | Life of the token which the assistant uses for a question |
-| `GITNESS_AI_CODE_TOKEN_TTL_MINUTES` | `2880` | The same for the token given to a [code harness](#the-code-assistant) |
+| `GITNESS_AI_CODE_TOKEN_TTL_MINUTES` | `2880` | Life of the token given to a [code harness](#the-code-assistant) |
 | `GITNESS_AI_ALLOW_PRIVATE_NETWORK` | `true` | Lets a subscription point to the local network, for a gateway, and the [sources of the skills](./skills.md#from-other-repositories) too |
 
 An answer can take more than a minute: a reverse proxy in front of Gitness has to wait long enough.
@@ -78,11 +78,12 @@ The agent does the rest on its side, and doesn't ask before each change as the u
 
 ### The token of the agent
 
-It's named `ai-agent-code-` and 6 characters. It's revoked as soon as the agent has answered, after an error, or when you press *Stop* or leave Gitness: the work which isn't pushed yet is then lost for Gitness.
+It's named `ai-agent-code-` and 6 characters. It's valid for 48 hours, since the work may go on after the answer. The agent revokes it itself when it's done, with `DELETE /api/v4/personal_access_tokens/self`: its instructions ask for it.
 
 - It has your rights, on all your projects, except for [`!ai-spec`](#from-the-comments-of-an-issue) where it can only read: only switch on *Code harness* for a service which you trust.
 - Unlike the one of the usual assistant, it opens git and scion. It can't reach the other credentials either.
-- If Gitness stops before revoking it, it ends by itself after 48 hours: `GITNESS_AI_CODE_TOKEN_TTL_MINUTES`.
+- Gitness doesn't revoke it, even after an error, or when you press *Stop* or leave the page. An agent which forgets it leaves it valid until its end: `GITNESS_AI_CODE_TOKEN_TTL_MINUTES` changes the 48 hours.
+- To end it yourself, and stop the agent: *User settings > Access tokens*. Each one tells its project, or the comment which it comes from.
 - A harness shared by someone else is never chosen by default, and Gitness asks you before the first question.
 
 ### Long answers
@@ -114,7 +115,7 @@ To go on, write another command in the same issue: the assistant remembers what 
 - **Read the issue before `!ai-code`**: the agent gets the text of the issue and its last 50 comments, which other people wrote. It's told to follow only your orders, but no model is safe from a trap.
 - A command in a quote, in a block of code or in a comment changed afterwards calls nobody. Neither do the assistants themselves, nor the jobs of CI.
 
-These commands work with the API too, when a comment is created on an issue. If Gitness stops during the work, it says so in the thread instead of starting again, and ends the token.
+These commands work with the API too, when a comment is created on an issue. If Gitness stops during the work, it says so in the thread instead of starting again.
 
 ## MCP server
 
