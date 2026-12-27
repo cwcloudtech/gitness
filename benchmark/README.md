@@ -1,6 +1,6 @@
 # Benchmark
 
-Compares GitLab CE and gitness on the same data, on one machine with Docker (8 CPUs and 8 GB at least), Go and Python 3. The results are in [the documentation](https://www.gitness.eu/docs/benchmark).
+Compares GitLab CE and gitness on the same data, on one machine with Docker (8 CPUs and 8 GB at least), Go and Python 3. The results are in [the documentation](https://www.gitness.tech/docs/benchmark).
 
 ```shell
 docker build --target api -t gitness-api:bench ..

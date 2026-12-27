@@ -70,7 +70,7 @@ export default function Sidebar({ menu, open, onClose }: { menu: Menu; open: boo
             <li><Link to="/admin" title={t("Admin area")} className="nav-item"><FiTool aria-hidden /><span>{t("Admin area")}</span></Link></li>
           )}
         </ul>
-        <a className="nav-item doc" href="https://www.gitness.eu/docs" target="_blank" rel="noopener" title={t("Documentation")}><FiBookOpen aria-hidden /><span>{t("Documentation")}</span></a>
+        <a className="nav-item doc" href="https://www.gitness.tech/docs" target="_blank" rel="noopener" title={t("Documentation")}><FiBookOpen aria-hidden /><span>{t("Documentation")}</span></a>
         <button type="button" className="nav-item collapse" onClick={() => narrow.set(!small)}>
           {small ? <FiChevronsRight className="flip" aria-hidden /> : <FiChevronsLeft className="flip" aria-hidden />}<span>{small ? t("Expand") : t("Collapse sidebar")}</span>
         </button>

@@ -63,7 +63,7 @@ gitlab_urls:
 brews:
   - name: gitness
     description: Command line of gitness and GitLab, with an MCP server and an AI agent
-    homepage: https://www.gitness.eu
+    homepage: https://www.gitness.tech
     license: MIT
     directory: Formula
     # Without a pipeline: it would be green before the one which builds the images, and the bump rules would
