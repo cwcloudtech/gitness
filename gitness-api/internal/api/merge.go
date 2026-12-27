@@ -1368,8 +1368,7 @@ func (s *API) MergeRoutes() {
 	s.Add("GET", one+"/raw_diffs", "Merge requests", "The changes, as a patch", "", "string", s.aMerge(func(c *C, p *Project, m *mergeRequest) error {
 		c.W.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		cmd := s.Repo(p.Project).Command(c.R.Context(), nil, "diff", "--full-index", core.Deref(m.BaseSHA), core.Deref(m.HeadSHA))
-		cmd.Stdout = c.W
-		return cmd.Run()
+		return gitx.Stream(c.R.Context(), cmd, c.W)
 	}))
 	s.Add("GET", one+"/versions", "Merge requests", "The versions, one for each push", "", "object[]", s.aMerge(func(c *C, p *Project, m *mergeRequest) error {
 		list, err := core.Rows[mergeDiff](c.R.Context(), s.Pool, diffSelect+`WHERE merge_request_id = $1 AND diff_type = 1 ORDER BY id DESC`, m.ID)

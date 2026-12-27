@@ -83,6 +83,25 @@ func (r Repo) Command(ctx context.Context, env []string, args ...string) *exec.C
 	return cmd
 }
 
+// Stream runs a command which writes to a client. The client may be slow: with cmd.Stdout, the end of
+// the output would be lost WaitDelay after the end of the command.
+func Stream(ctx context.Context, cmd *exec.Cmd, w io.Writer) error {
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	defer context.AfterFunc(ctx, func() { _ = out.Close() })()
+	_, err = io.Copy(w, out)
+	_ = out.Close() // git stops when nobody reads it
+	if end := cmd.Wait(); err == nil {
+		err = end
+	}
+	return err
+}
+
 func (r Repo) run(ctx context.Context, in io.Reader, env []string, args ...string) ([]byte, error) {
 	cmd := r.Command(ctx, env, args...)
 	var out, stderr bytes.Buffer
@@ -576,9 +595,7 @@ func (r Repo) CatFile(ctx context.Context, id string, w io.Writer) error {
 	if r.Native != nil {
 		return r.native().catFile(ctx, id, w)
 	}
-	cmd := r.Command(ctx, nil, "cat-file", "blob", id)
-	cmd.Stdout = w
-	return cmd.Run()
+	return Stream(ctx, r.Command(ctx, nil, "cat-file", "blob", id), w)
 }
 
 // ReadFile reads a file of at most max bytes (0: no limit).
@@ -604,9 +621,7 @@ func (r Repo) Archive(ctx context.Context, sha, format, prefix, path string, w i
 	if path != "" {
 		args = append(args, "--", path)
 	}
-	cmd := r.Command(ctx, nil, args...)
-	cmd.Stdout = w
-	return cmd.Run()
+	return Stream(ctx, r.Command(ctx, nil, args...), w)
 }
 
 // BlameLine is a group of lines last changed by the same commit.

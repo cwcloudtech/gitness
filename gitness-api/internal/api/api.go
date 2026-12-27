@@ -121,7 +121,11 @@ type statusWriter struct {
 	http.ResponseWriter
 	status int
 	size   int64
+	gone   bool
 }
+
+// Progress is for httpx.Adapt.
+func (w *statusWriter) Progress() (started, gone bool) { return w.status != 0, w.gone }
 
 func (w *statusWriter) WriteHeader(code int) {
 	if w.status == 0 {
@@ -136,6 +140,7 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	}
 	n, err := w.ResponseWriter.Write(b)
 	w.size += int64(n)
+	w.gone = w.gone || err != nil
 	return n, err
 }
 
@@ -168,23 +173,25 @@ func (s *API) middleware(next http.Handler) http.Handler {
 		sw := &statusWriter{ResponseWriter: w}
 		rctx := chi.NewRouteContext()
 		tr, r := newTrail(r, rctx, cid)
+		defer func() { // even when the answer is cut
+			route := rctx.RoutePattern()
+			if route == "" || route == "/*" {
+				route = "other"
+			}
+			took := time.Since(start)
+			s.Observe(r.Context(), route, r.Method, sw.status, took)
+			s.track(tr, r, route, sw.status, took)
+			level := slog.LevelInfo
+			if r.URL.Path == "/v1/health" || strings.HasPrefix(r.URL.Path, "/-/") || r.URL.Path == "/metrics" || strings.HasSuffix(r.URL.Path, "/jobs/request") && sw.status == 204 {
+				level = slog.LevelDebug
+			}
+			slog.Log(r.Context(), level, "request", "cid", cid, "method", r.Method, "path", r.URL.Path, "status", sw.status, "size", sw.size, "ms", took.Milliseconds(), "ip", tr.IP)
+		}()
 		if !probe(r.URL.Path) && s.Banned(r.Context(), tr.IP) {
 			s.refuse(sw, r, tr.IP, cid)
 		} else {
 			next.ServeHTTP(sw, r)
 		}
-		route := rctx.RoutePattern()
-		if route == "" || route == "/*" {
-			route = "other"
-		}
-		took := time.Since(start)
-		s.Observe(r.Context(), route, r.Method, sw.status, took)
-		s.track(tr, r, route, sw.status, took)
-		level := slog.LevelInfo
-		if r.URL.Path == "/v1/health" || strings.HasPrefix(r.URL.Path, "/-/") || r.URL.Path == "/metrics" || strings.HasSuffix(r.URL.Path, "/jobs/request") && sw.status == 204 {
-			level = slog.LevelDebug
-		}
-		slog.Log(r.Context(), level, "request", "cid", cid, "method", r.Method, "path", r.URL.Path, "status", sw.status, "size", sw.size, "ms", took.Milliseconds(), "ip", tr.IP)
 	})
 }
 

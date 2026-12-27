@@ -254,13 +254,13 @@ func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, c
 	if err != nil {
 		return say("ERROR: internal error")
 	}
-	cmd.Stdout, cmd.Stderr = ch, ch.Stderr()
-	if err := cmd.Start(); err != nil {
-		return say("ERROR: internal error")
-	}
+	cmd.Stderr = ch.Stderr()
 	go func() { _, _ = io.Copy(in, ch); _ = in.Close() }()
-	if err := cmd.Wait(); err != nil {
+	if err := gitx.Stream(cmdCtx, cmd, ch); err != nil {
 		s.report(ctx, err, service, m[2])
+		if cmd.ProcessState == nil {
+			return say("ERROR: internal error")
+		}
 		return max(cmd.ProcessState.ExitCode(), 1)
 	}
 	return 0

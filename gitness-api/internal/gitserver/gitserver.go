@@ -357,8 +357,7 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 			return
 		}
 		cmd := t.repo.Command(ctx, env, s.args(service, "--stateless-rpc", "--advertise-refs", t.repo.Dir)...)
-		cmd.Stdout = w
-		s.report(ctx, cmd.Run(), service, path)
+		s.report(ctx, gitx.Stream(ctx, cmd, w), service, path)
 		return
 	}
 	body := io.Reader(r.Body)
@@ -380,8 +379,8 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 	}
 	w.Header().Set("Content-Type", "application/x-git-"+service+"-result")
 	cmd := t.repo.Command(ctx, env, s.args(service, "--stateless-rpc", t.repo.Dir)...)
-	cmd.Stdin, cmd.Stdout = body, flusher{w, http.NewResponseController(w)}
-	s.report(ctx, cmd.Run(), service, path)
+	cmd.Stdin = body
+	s.report(ctx, gitx.Stream(ctx, cmd, flusher{w, http.NewResponseController(w)}), service, path)
 }
 
 func (s *Server) report(ctx context.Context, err error, service, path string) {

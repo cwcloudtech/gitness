@@ -86,6 +86,11 @@ type Handler func(c *C) error
 // OnServerError is told about the 5xx (logs, Discord). The client only gets the id.
 type OnServerError func(c *C, status int, err error)
 
+// Progress is a ResponseWriter which knows whether the answer has begun, and whether the client is gone.
+type Progress interface {
+	Progress() (started, gone bool)
+}
+
 // Adapt makes a net/http handler.
 func Adapt(h Handler, onError OnServerError, before ...func(c *C) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -125,8 +130,15 @@ func Adapt(h Handler, onError OnServerError, before ...func(c *C) error) http.Ha
 		if e != nil {
 			status = e.Status
 		}
-		if r.Context().Err() == nil {
+		var started, gone bool
+		if p, ok := w.(Progress); ok {
+			started, gone = p.Progress()
+		}
+		if r.Context().Err() == nil && !gone {
 			onError(c, status, err)
+		}
+		if started { // cut the connection: the client would take what it has for the whole file
+			panic(http.ErrAbortHandler)
 		}
 		_ = c.JSON(status, M{"message": fmt.Sprintf("%d %s", status, http.StatusText(status)), "cid": c.CID})
 	}

@@ -28,3 +28,28 @@ func TestServerErrors(t *testing.T) {
 		}
 	}
 }
+
+type begun struct {
+	*httptest.ResponseRecorder
+	gone bool
+}
+
+func (b begun) Progress() (started, gone bool) { return true, b.gone }
+
+// An answer which breaks on its way is cut, without a JSON error at the end of the file. A client which left isn't an error.
+func TestBrokenAnswer(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		told, w := false, begun{httptest.NewRecorder(), gone}
+		func() {
+			defer func() {
+				if v := recover(); v != http.ErrAbortHandler {
+					t.Errorf("gone %v: not cut, %v", gone, v)
+				}
+			}()
+			Adapt(func(*C) error { return errors.New("broken") }, func(*C, int, error) { told = true })(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		}()
+		if told == gone || w.Body.Len() > 0 {
+			t.Errorf("gone %v: told %v, %q", gone, told, w.Body)
+		}
+	}
+}
