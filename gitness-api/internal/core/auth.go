@@ -254,7 +254,7 @@ func (a *App) GitLogin(ctx context.Context, user, password string) (*Auth, error
 		if err != nil {
 			return nil, err
 		}
-		if t != nil && !ReservedToken(t.Name) {
+		if t != nil && (!ReservedToken(t.Name) || strings.HasPrefix(t.Name, CodeTokenPrefix)) {
 			u, err := a.UserByID(ctx, t.UserID)
 			if err != nil || u == nil || !u.Active() {
 				return nil, err

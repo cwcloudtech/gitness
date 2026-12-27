@@ -17,6 +17,14 @@ var (
 	APISkill string
 	//go:embed appearance.skill.md
 	AppearanceSkill string
+	// CodeSkill is what a code harness reads instead: it has its own tools.
+	//go:embed code.skill.md
+	CodeSkill string
+	// GitSkill and ScionSkill follow it: only the one of the kind of the repository.
+	//go:embed git.skill.md
+	GitSkill string
+	//go:embed scion.skill.md
+	ScionSkill string
 
 	// Skill is what the model reads first.
 	Skill = strings.TrimSpace(AssistantSkill) + "\n\n" + strings.TrimSpace(APISkill)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +25,8 @@ const (
 type conversation struct {
 	ID, UserID           int64
 	Title                string
+	ProjectID            *int64  // of the code assistant
+	Project              *string // its path
 	CreatedAt, UpdatedAt time.Time
 }
 
@@ -36,12 +39,14 @@ type exchange struct {
 	CreatedAt          time.Time
 }
 
+const conversationFrom = `SELECT c.*, r.path AS project FROM gitness_ai_conversations c LEFT JOIN routes r ON r.source_type = 'Project' AND r.source_id = c.project_id `
+
 func (v conversation) view() M {
-	return M{"id": v.ID, "title": v.Title, "created_at": httpx.Time(&v.CreatedAt), "updated_at": httpx.Time(&v.UpdatedAt)}
+	return M{"id": v.ID, "title": v.Title, "project": v.Project, "created_at": httpx.Time(&v.CreatedAt), "updated_at": httpx.Time(&v.UpdatedAt)}
 }
 
 func (s *assistantAPI) conversation(ctx context.Context, userID, id int64) (*conversation, []exchange, error) {
-	v, err := core.Row[conversation](ctx, s.Pool, `SELECT * FROM gitness_ai_conversations WHERE id = $1 AND user_id = $2`, id, userID)
+	v, err := core.Row[conversation](ctx, s.Pool, conversationFrom+`WHERE c.id = $1 AND c.user_id = $2`, id, userID)
 	if err == nil && v == nil {
 		err = httpx.NotFound("Conversation")
 	}
@@ -63,7 +68,7 @@ func title(question string) string {
 func (s *assistantAPI) chatRoutes() {
 	const tag = "AI assistant"
 	s.Add("POST", "/v1/ai/chat", tag, "Ask the assistant: it calls the API with my permissions, and asks before changing anything",
-		"message* string Question\nconversation_id integer Conversation to continue, a new one by default\nconnection_id integer Subscription to use, the first one by default\nmessages object[] History {role, message} kept by the client, without conversation_id\nproject string Project (id or path) the user is looking at\ngroup string Group (id or path) the user is looking at\nlng en|fr|es|it|de|ar|zh|ru Language of the interface\nsettings object {max_tokens}",
+		"message* string Question\nconversation_id integer Conversation to continue, a new one by default\nconnection_id integer Subscription to use, the first one by default\nmessages object[] History {role, message} kept by the client, without conversation_id\nproject string Project (id or path) the user is looking at\ngroup string Group (id or path) the user is looking at\ncode boolean Work on the code of the project with my subscription of a code harness. The usual assistant answers without one. A shared one has to be named by connection_id\npage string Page of the project the user is looking at, for the code harness\nstream boolean Answer as server-sent events, for the long answers: {type: answer} or {type: error, status}, with the same fields\nlng en|fr|es|it|de|ar|zh|ru Language of the interface\nsettings object {max_tokens}",
 		"AIAnswer", s.aiUser(false, s.chat))
 	s.Add("GET", "/v1/ai/conversations", tag, "List my conversations, the latest first", "", "AIConversation[]", s.aiUser(false, func(c *C, u *core.User) error {
 		p := c.Page()
@@ -71,7 +76,7 @@ func (s *assistantAPI) chatRoutes() {
 		if err != nil {
 			return err
 		}
-		list, err := core.Rows[conversation](c.R.Context(), s.Pool, `SELECT * FROM gitness_ai_conversations WHERE user_id = $1 ORDER BY updated_at DESC, id DESC LIMIT $2 OFFSET $3`, u.ID, p.PerPage, p.Offset())
+		list, err := core.Rows[conversation](c.R.Context(), s.Pool, conversationFrom+`WHERE c.user_id = $1 ORDER BY c.updated_at DESC, c.id DESC LIMIT $2 OFFSET $3`, u.ID, p.PerPage, p.Offset())
 		if err != nil {
 			return err
 		}
@@ -151,10 +156,11 @@ type question struct {
 	turns     []ai.Turn
 	system    string // what follows the skills
 	maxTokens int
-	// connection is the subscription to use, 0 for the first one.
-	connection int64
+	used      *aiConnection
 	// conversation has the changes which wait for an agreement.
 	conversation *int64
+	// code is what a code harness is told, with its token. Nil for the usual assistant.
+	code func(token string) string
 }
 
 type answer struct {
@@ -162,61 +168,117 @@ type answer struct {
 	used *aiConnection
 }
 
-func (s *assistantAPI) chat(c *C, u *core.User) error {
-	ctx := c.R.Context()
-	var in struct {
-		Message        string
-		ConversationID *int64 `json:"conversation_id"`
-		ConnectionID   int64  `json:"connection_id"`
-		Messages       []ai.AIMessage
-		Lng            string
-		Settings       struct {
-			MaxTokens int `json:"max_tokens"`
-		}
+type chatInput struct {
+	Message        string
+	ConversationID *int64 `json:"conversation_id"`
+	ConnectionID   int64  `json:"connection_id"`
+	Messages       []ai.AIMessage
+	Lng, Page      string
+	Code, Stream   bool
+	Settings       struct {
+		MaxTokens int `json:"max_tokens"`
 	}
+}
+
+func (s *assistantAPI) chat(c *C, u *core.User) error {
+	var in chatInput
 	project, group := c.P.Str("project"), c.P.Str("group")
 	delete(c.P, "project")
 	delete(c.P, "group")
 	if err := decode(c, &in); err != nil {
 		return err
 	}
+	if in.Stream {
+		return s.stream(c, func() (M, error) { return s.reply(c, u, in, project, group) })
+	}
+	m, err := s.reply(c, u, in, project, group)
+	if err != nil {
+		return answered(c, err)
+	}
+	return c.OK(m)
+}
+
+func (s *assistantAPI) reply(c *C, u *core.User, in chatInput, project, group string) (M, error) {
+	ctx := c.R.Context()
+	message := strings.TrimSpace(in.Message)
+	if message == "" {
+		return nil, httpx.Missing("message")
+	}
 	var turns []ai.Turn
+	v := conversation{Title: title(message)}
 	if in.ConversationID != nil {
-		_, list, err := s.conversation(ctx, u.ID, *in.ConversationID)
+		found, list, err := s.conversation(ctx, u.ID, *in.ConversationID)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		v = *found
 		for _, e := range list {
 			turns = append(turns, ai.TurnOf(ai.AIChatRoleUser, e.Question), ai.TurnOf(ai.AIChatRoleAssistant, e.Answer))
+		}
+		if in.Code = v.ProjectID != nil; in.Code { // it stays on its project
+			project, group = strconv.FormatInt(*v.ProjectID, 10), ""
 		}
 	} else {
 		turns, _ = turnsOf(in.Messages)
 	}
-	message := strings.TrimSpace(in.Message)
-	if message == "" {
-		return httpx.Missing("message")
-	}
 	turns = append(turns, ai.TurnOf(ai.AIChatRoleUser, message))
-	system := s.context(c, u, project, group) + "\n\n" + languageRule(in.Lng)
-	a, err := s.answer(c, u, question{turns: turns, system: system, maxTokens: in.Settings.MaxTokens, connection: in.ConnectionID, conversation: in.ConversationID})
-	if err != nil || a == nil {
-		return err
+	used, err := s.pick(ctx, u.ID, in.ConnectionID, in.Code && project != "")
+	if err != nil {
+		return nil, err
 	}
-	v := conversation{Title: title(message)}
-	if in.ConversationID != nil {
-		v.ID = *in.ConversationID
-	} else if v.ID, err = core.One[int64](ctx, s.Pool, `INSERT INTO gitness_ai_conversations (user_id, title) VALUES ($1, $2) RETURNING id`, u.ID, v.Title); err != nil {
-		return err
+	q := question{turns: turns, maxTokens: in.Settings.MaxTokens, used: used, conversation: in.ConversationID}
+	if in.Code && project != "" && used.Settings.CodeHarness && (!used.Shared || in.ConnectionID == used.ID) {
+		p, err := s.load(c, project)
+		if err != nil {
+			return nil, err
+		}
+		if p.Can(ReadCode) {
+			q.code, v.ProjectID = s.codeContext(c, p, in.Page), &p.ID
+		}
+	}
+	q.system = s.context(c, u, project, group) + "\n\n" + languageRule(in.Lng)
+	a, err := s.answer(c, u, q)
+	if err != nil {
+		return nil, err
+	}
+	if in.ConversationID == nil {
+		if v.ID, err = core.One[int64](ctx, s.Pool, `INSERT INTO gitness_ai_conversations (user_id, title, project_id) VALUES ($1, $2, $3) RETURNING id`, u.ID, v.Title, v.ProjectID); err != nil {
+			return nil, err
+		}
 	}
 	if v.Title, err = core.One[string](ctx, s.Pool, `WITH e AS (INSERT INTO gitness_ai_exchanges (conversation_id, question, answer, provider, model, connection, usage) VALUES ($1::bigint, $2, $3, $4, $5, $6, $7))
 		UPDATE gitness_ai_conversations SET updated_at = now() WHERE id = $1 RETURNING title`, v.ID, message, a.Message, a.used.Provider, a.Model, a.used.Name, a.Tokens); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := s.Pool.Exec(ctx, `UPDATE gitness_ai_confirmations SET conversation_id = $1 WHERE user_id = $2 AND prompt = $3`, v.ID, u.ID, c.CID); err != nil {
-		return err
+		return nil, err
 	}
 	s.spent(ctx, u, a, "prompted the assistant")
-	return c.OK(M{"message": a.Message, "usage": a.Tokens, "model": a.Model, "provider": a.used.Provider, "connection": a.used.Name, "conversation_id": v.ID, "title": v.Title})
+	return M{"message": a.Message, "usage": a.Tokens, "model": a.Model, "provider": a.used.Provider, "connection": a.used.Name, "conversation_id": v.ID, "title": v.Title, "code": q.code != nil}, nil
+}
+
+// pick is the subscription which answers. By default, the first one of the kind which is asked for,
+// else the first of all. The harness of someone else gets a token of the user: they have to name it.
+func (s *assistantAPI) pick(ctx context.Context, userID, id int64, code bool) (*aiConnection, error) {
+	list, err := s.connections(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		a := &list[i]
+		if id == a.ID || id == 0 && a.Settings.CodeHarness == code && !(code && a.Shared) {
+			return a, nil
+		}
+	}
+	switch {
+	case id != 0:
+		return nil, httpx.NotFound("AI connection")
+	case len(list) == 0:
+		return nil, &httpx.Error{Status: 428, Body: M{"message": "Add an AI subscription first", "code": "ai_not_configured"}}
+	case code:
+		return s.pick(ctx, userID, 0, false)
+	}
+	return &list[0], nil
 }
 
 // spent tells what an answer consumed, in the metrics and on Discord.
@@ -244,27 +306,10 @@ func turnsOf(list []ai.AIMessage) (turns []ai.Turn, system string) {
 	return turns, system
 }
 
-// answer asks the model, and runs the tools it wants with a temporary token. A failure of the
-// provider is already answered: nil is returned.
+// answer asks the model, and runs the tools it wants with a temporary token. A code harness gets
+// the token itself, and does its work on its side.
 func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
-	ctx := c.R.Context()
-	list, err := s.connections(ctx, u.ID)
-	if err != nil {
-		return nil, err
-	}
-	var used *aiConnection
-	for i := range list {
-		if q.connection == 0 || list[i].ID == q.connection {
-			used = &list[i]
-			break
-		}
-	}
-	if used == nil {
-		if q.connection != 0 {
-			return nil, httpx.NotFound("AI connection")
-		}
-		return nil, &httpx.Error{Status: 428, Body: M{"message": "Add an AI subscription first", "code": "ai_not_configured"}}
-	}
+	ctx, used := c.R.Context(), q.used
 	secrets, err := s.open(used)
 	if err != nil {
 		return nil, err
@@ -279,16 +324,27 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 	if _, err := s.Pool.Exec(ctx, `DELETE FROM gitness_ai_confirmations WHERE expires_at < now()`); err != nil {
 		return nil, err
 	}
-	system := assistant.Skill + "\n\n" + q.system
+	skill := assistant.Skill
+	if q.code != nil {
+		skill = assistant.CodeSkill
+	}
+	system := strings.TrimSpace(skill) + "\n\n" + q.system
 	if p := s.pending(ctx, u.ID, q.conversation); p != "" {
 		system += "\n\n" + p
 	}
-	request := ai.Request{System: system, Messages: q.turns, Tools: []ai.Tool{apiTool(true), skillTool(false)}, MaxTokens: q.maxTokens}
-	if u.Admin {
+	request := ai.Request{System: system, Messages: q.turns, MaxTokens: q.maxTokens}
+	with := s.WithAgentToken
+	if q.code != nil {
+		with, ctx = s.WithCodeToken, ai.Patient(ctx)
+	} else if request.Tools = []ai.Tool{apiTool(true), skillTool(false)}; u.Admin {
 		request.Tools = append(request.Tools, lookTool(true))
 	}
 	var out *answer
-	s.WithAgentToken(ctx, core.AuthOf(c), func(token string) {
+	var failure error
+	with(ctx, core.AuthOf(c), func(token string) {
+		if q.code != nil {
+			request.System += "\n\n" + q.code(token)
+		}
 		who := toolCaller{user: u, token: token, prompt: c.CID}
 		traced, trace := ai.WithTrace(ctx)
 		var total ai.Usage
@@ -298,14 +354,14 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 			}
 			r, err := s.client.Ask(traced, model, request)
 			if err != nil {
-				s.providerError(c, used, model, trace, token, err)
+				failure = s.providerError(c, used, model, trace, token, err)
 				return
 			}
 			total = ai.Usage{Input: total.Input + r.Tokens.Input, Output: total.Output + r.Tokens.Output, Cached: total.Cached + r.Tokens.Cached}
 			if len(r.ToolCalls) == 0 || request.Tools == nil {
 				r.Tokens = total
 				if r.Message == "" {
-					s.providerError(c, used, model, trace, token, ai.ErrNoAnswer)
+					failure = s.providerError(c, used, model, trace, token, ai.ErrNoAnswer)
 					return
 				}
 				if r.Model == "" {
@@ -332,14 +388,14 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 			}
 		}
 	})
-	return out, nil
+	return out, failure
 }
 
 // providerError answers a failure of the provider. The owner of the subscription also gets the
 // provider's answer and the request to reproduce, without any secret.
-func (s *assistantAPI) providerError(c *C, used *aiConnection, model ai.AIConnection, trace *ai.Trace, token string, err error) {
+func (s *assistantAPI) providerError(c *C, used *aiConnection, model ai.AIConnection, trace *ai.Trace, token string, err error) error {
 	if c.R.Context().Err() != nil {
-		return // the client left
+		return refusal{499, M{"message": "499 Client Closed Request"}}
 	}
 	code, detail := "ai_unreachable", err.Error()
 	var status any
@@ -354,7 +410,7 @@ func (s *assistantAPI) providerError(c *C, used *aiConnection, model ai.AIConnec
 		request, tokenRequest := trace.Failed(model, token)
 		merge(body, M{"upstream": M{"http_code": status, "body": detail}, "request": request, "token_request": tokenRequest})
 	}
-	_ = c.JSON(502, body)
+	return refusal{502, body}
 }
 
 // context tells the model who asks, and what they are looking at.

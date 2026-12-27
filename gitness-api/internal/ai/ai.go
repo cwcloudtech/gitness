@@ -41,6 +41,14 @@ const RoleTool = "tool"
 // organization's data takes its time, so it is deliberately generous.
 const requestTimeout = 300 * time.Second
 
+// codeTimeout is the same for a code harness, which clones, changes and tests before it answers.
+const codeTimeout = 2 * time.Hour
+
+type patientKey struct{}
+
+// Patient gives the calls made with ctx the time of a code harness.
+func Patient(ctx context.Context) context.Context { return context.WithValue(ctx, patientKey{}, true) }
+
 // Client talks to one user's connection.
 type Client struct {
 	http *http.Client

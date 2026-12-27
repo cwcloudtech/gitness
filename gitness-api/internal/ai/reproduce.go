@@ -64,18 +64,21 @@ func (t *Trace) add(ex *exchange) {
 	}
 }
 
-// httpFor is the HTTP client of a call made with ctx: c.http, through a
+// httpFor is the HTTP client of a call made with ctx: the one of c, through a
 // recording transport when ctx carries a Trace.
 func (c *Client) httpFor(ctx context.Context) *http.Client {
-	trace := traceFrom(ctx)
-	if trace == nil {
-		return c.http
+	trace, timeout := traceFrom(ctx), c.http.Timeout
+	if ctx.Value(patientKey{}) != nil {
+		timeout = codeTimeout
 	}
 	base := c.http.Transport
 	if base == nil {
 		base = http.DefaultTransport
 	}
-	return &http.Client{Timeout: c.http.Timeout, Transport: &tracer{base: base, trace: trace}}
+	if trace != nil {
+		base = &tracer{base: base, trace: trace}
+	}
+	return &http.Client{Timeout: timeout, Transport: base}
 }
 
 // tracer is a RoundTripper recording the requests sent on a Trace. The answer

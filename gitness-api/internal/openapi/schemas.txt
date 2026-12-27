@@ -1136,6 +1136,7 @@ AIConnection
   provider string = openai
   model string = gpt-4o-mini
   shared boolean Shared by someone else: only its name, provider, model and owner are given
+  code_harness boolean A coding agent is behind it, for the pages of the projects
   owner object? {id, username, name}, for a shared one
   base_url string = https://api.openai.com/v1
   max_tokens integer = 4096
@@ -1187,10 +1188,12 @@ AIAnswer
   connection string Name of the subscription
   conversation_id integer = 9
   title string Title of the conversation
+  code boolean A code harness answered
 
 AIConversation
   id integer Identifier = 9
   title string Title
+  project string? Path of the project, with a code harness = acme/shop
   created_at datetime Creation
   updated_at datetime
   exchanges AIExchange[] For one conversation only

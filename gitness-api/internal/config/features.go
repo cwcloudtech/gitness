@@ -23,6 +23,8 @@ type Features struct {
 
 	// AITokenTTL is the life of the assistant's temporary token, revoked after each answer.
 	AITokenTTL time.Duration
+	// AICodeTokenTTL is the same for the token given to a code harness, whose work may be long.
+	AICodeTokenTTL time.Duration
 	// AIAllowPrivate lets the AI subscriptions reach private addresses (a gateway or a
 	// local model). The link-local ones are always refused.
 	AIAllowPrivate bool
@@ -101,6 +103,7 @@ func loadFeatures() Features {
 		OIDCAutoCreate: EnvBool("GITNESS_OIDC_AUTO_CREATE", false),
 		SAML:           loadSAML(),
 		AITokenTTL:     time.Duration(max(EnvInt("GITNESS_AI_TOKEN_TTL_MINUTES", 120), 1)) * time.Minute,
+		AICodeTokenTTL: time.Duration(max(EnvInt("GITNESS_AI_CODE_TOKEN_TTL_MINUTES", 48*60), 1)) * time.Minute,
 		AIAllowPrivate: EnvBool("GITNESS_AI_ALLOW_PRIVATE_NETWORK", true),
 		S3AllowPrivate: EnvBool("GITNESS_SCION_S3_ALLOW_PRIVATE_NETWORK", true),
 		ScionCache:     Env("GITNESS_SCION_CACHE_PATH", filepath.Join(os.TempDir(), "gitness-scion-cache")),

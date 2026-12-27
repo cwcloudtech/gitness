@@ -13,9 +13,11 @@ import (
 )
 
 // The names of the tokens made by gitness itself: AgentTokenPrefix starts the one of an answer
-// of the assistant, PromptToken is the one written in the prompt for the other chats.
+// of the assistant, CodeTokenPrefix the one given to a code harness, which clones and pushes too.
+// PromptToken is the one written in the prompt for the other chats.
 const (
 	AgentTokenPrefix = "ai-agent-"
+	CodeTokenPrefix  = AgentTokenPrefix + "code-"
 	PromptToken      = "gitness-mcp-prompt" // #nosec G101 -- the name of a token
 	mcpPath          = "/v1/ai/mcp"
 )
@@ -112,6 +114,15 @@ func AgentScopes(x *Auth) []string {
 // WithAgentToken gives f a temporary token of the user, revoked when f is done, even after a
 // panic. Without one f gets "": the credential of the caller never replaces it.
 func (a *App) WithAgentToken(ctx context.Context, x *Auth, f func(token string)) {
+	a.withToken(ctx, x, AgentTokenPrefix, a.Cfg.AITokenTTL, f)
+}
+
+// WithCodeToken is the same for a code harness.
+func (a *App) WithCodeToken(ctx context.Context, x *Auth, f func(token string)) {
+	a.withToken(ctx, x, CodeTokenPrefix, a.Cfg.AICodeTokenTTL, f)
+}
+
+func (a *App) withToken(ctx context.Context, x *Auth, prefix string, ttl time.Duration, f func(token string)) {
 	scopes := AgentScopes(x)
 	if len(scopes) == 0 || x.User == nil {
 		f("")
@@ -121,7 +132,7 @@ func (a *App) WithAgentToken(ctx context.Context, x *Auth, f func(token string))
 		WHERE e.token_id = p.id AND p.user_id = $1 AND p.name LIKE $2 AND e.expires_at < now()`, x.User.ID, AgentTokenPrefix+"%"); err != nil {
 		slog.Warn("the assistant's old tokens aren't deleted", "error", err)
 	}
-	t, value, err := a.TemporaryToken(ctx, x.User.ID, AgentTokenPrefix+agentSuffix(), scopes, a.Cfg.AITokenTTL)
+	t, value, err := a.TemporaryToken(ctx, x.User.ID, prefix+agentSuffix(), scopes, ttl)
 	if err != nil {
 		slog.Error("no token for the assistant", "error", err)
 		f("")

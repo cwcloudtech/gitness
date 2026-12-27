@@ -64,9 +64,13 @@ func (s *assistantAPI) adapter(c *C, u *core.User) error {
 	if instructions != "" {
 		system += "\n\n" + adapterCallerRule + instructions
 	}
-	a, err := s.answer(c, u, question{turns: turns, system: system, maxTokens: in.Settings.MaxTokens, connection: pickConnection(list, in.Adapter)})
-	if err != nil || a == nil {
+	used, err := s.pick(c.R.Context(), u.ID, pickConnection(list, in.Adapter), false)
+	if err != nil {
 		return err
+	}
+	a, err := s.answer(c, u, question{turns: turns, system: system, maxTokens: in.Settings.MaxTokens, used: used})
+	if err != nil {
+		return answered(c, err)
 	}
 	s.spent(c.R.Context(), u, a, "prompted via the CWCloud adapter")
 	return c.OK(M{"status": "ok", "message": a.Message, "usage": M{"prompt_tokens": a.Tokens.Input, "completion_tokens": a.Tokens.Output, "total_tokens": a.Tokens.Input + a.Tokens.Output}})

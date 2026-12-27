@@ -19,6 +19,7 @@ type assistantAPI struct {
 	*API
 	client *ai.Client
 	tokens func(ctx context.Context, provider string, input, output, cached int64)
+	remote remoteSkills
 }
 
 // aiConnection is a row of gitness_ai_connections, with its owner.
@@ -38,6 +39,8 @@ type aiConnection struct {
 type aiSettings struct {
 	OIDC    *ai.AIConnectionOIDC    `json:"oidc,omitempty"`
 	LiteLLM *ai.AIConnectionLiteLLM `json:"litellm,omitempty"`
+	// CodeHarness: a coding agent is behind it, for the pages of the projects.
+	CodeHarness bool `json:"code_harness,omitempty"`
 }
 
 type aiSecrets struct {
@@ -62,8 +65,9 @@ type aiInput struct {
 		Name  string  `json:"name"`
 		Value *string `json:"value"`
 	} `json:"headers"`
-	OIDC    *ai.AIConnectionOIDC    `json:"oidc"`
-	LiteLLM *ai.AIConnectionLiteLLM `json:"litellm"`
+	OIDC        *ai.AIConnectionOIDC    `json:"oidc"`
+	LiteLLM     *ai.AIConnectionLiteLLM `json:"litellm"`
+	CodeHarness *bool                   `json:"code_harness"`
 }
 
 // aiUser asks for an account, not a CI/CD job. write asks for the api scope too.
@@ -143,7 +147,7 @@ func (a *aiConnection) model(x aiSecrets) ai.AIConnection {
 }
 
 func (s *assistantAPI) view(a *aiConnection) (M, error) {
-	m := M{"id": a.ID, "name": a.Name, "provider": a.Provider, "model": a.Model, "shared": a.Shared}
+	m := M{"id": a.ID, "name": a.Name, "provider": a.Provider, "model": a.Model, "shared": a.Shared, "code_harness": a.Settings.CodeHarness}
 	if a.Shared {
 		m["owner"] = M{"id": a.UserID, "username": a.OwnerUsername, "name": a.Owner}
 		return m, nil
@@ -207,6 +211,9 @@ func (in *aiInput) apply(a *aiConnection, x *aiSecrets) error {
 	a.BaseURL = strings.TrimRight(a.BaseURL, "/")
 	if in.MaxTokens != nil {
 		a.MaxTokens = *in.MaxTokens
+	}
+	if in.CodeHarness != nil {
+		a.Settings.CodeHarness = *in.CodeHarness
 	}
 	if a.MaxTokens == 0 {
 		a.MaxTokens = ai.DefaultMaxTokens
@@ -277,7 +284,7 @@ func (in *aiInput) apply(a *aiConnection, x *aiSecrets) error {
 		o.CredentialsKind = kind
 		return nil
 	}
-	a.Settings, x.Credentials, x.P12Password = aiSettings{}, "", ""
+	a.Settings, x.Credentials, x.P12Password = aiSettings{CodeHarness: a.Settings.CodeHarness}, "", ""
 	if x.Token == "" {
 		return httpx.Missing("token")
 	}
@@ -289,6 +296,7 @@ name string Name shown to the users
 base_url string Address of the API, the provider's own by default
 model string Model
 max_tokens integer Longest answer (4096 by default)
+code_harness boolean A coding agent is behind it: in the pages of the projects, it gets the skills and a temporary token with the rights of the user, and works on the repository
 token string Key of the provider: kept when it isn't sent
 clear_token boolean Forget the key (LiteLLM without authentication)
 headers object[] Extra HTTP headers {name, value}: a value which isn't sent is kept
@@ -299,7 +307,7 @@ p12_password string Password of the PKCS#12 bundle`
 
 // AIRoutes adds the AI subscriptions and the assistant. tokens is told what each answer consumed.
 func (s *API) AIRoutes(client *ai.Client, tokens func(ctx context.Context, provider string, input, output, cached int64)) {
-	a := &assistantAPI{s, client, tokens}
+	a := &assistantAPI{API: s, client: client, tokens: tokens}
 	a.connectionRoutes()
 	a.chatRoutes()
 	a.mcpRoutes()
