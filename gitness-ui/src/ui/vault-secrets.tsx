@@ -30,15 +30,17 @@ interface EntriesProps {
 }
 /** The entries of a secret, whose values are hidden until they are asked for. */
 function Entries({ list, shown, path, onEdit, onDelete }: EntriesProps) {
+  // The path for a variable, which can't have another colon.
+  const full = (e: VaultEntry) => (path && !path.includes(":") && !e.key.includes(":") ? `${path}:${e.key}` : "");
   return (
     <div className="table-scroll"><table className="table">
       <thead><tr><th>{t("Key")}</th><th>{t("Value")}</th>{onEdit && <th />}</tr></thead>
       <tbody>
         {list.map((e) => (
           <tr key={e.key}>
-            <td><span className="mono">{e.key}</span>{e.json && <div className="badges"><Badge>JSON</Badge></div>}</td>
+            <td><span className="mono">{e.key}</span>{full(e) && <CopyButton text={full(e)} title={t("Copy the path for a CI/CD variable")} />}{e.json && <div className="badges"><Badge>JSON</Badge></div>}</td>
             <td className="mono value pre">{shown ? e.value : "•••••"}<CopyButton text={e.value} title={t("Copy value")} /></td>
-            {onEdit && <td className="nowrap"><div className="actions"><Button small onClick={() => onEdit(e)}>{t("Edit")}</Button><Button small onClick={() => onDelete?.(e)}>{t("Delete")}</Button>{path && !path.includes(":") && !e.key.includes(":") && <CopyButton kind={undefined} text={`${path}:${e.key}`} title={t("Copy path")} />}</div></td>}
+            {onEdit && <td className="nowrap"><div className="actions"><Button small onClick={() => onEdit(e)}>{t("Edit")}</Button><Button small onClick={() => onDelete?.(e)}>{t("Delete")}</Button>{full(e) && <CopyButton kind={undefined} text={full(e)} title={t("Copy path")} />}</div></td>}
           </tr>
         ))}
       </tbody>

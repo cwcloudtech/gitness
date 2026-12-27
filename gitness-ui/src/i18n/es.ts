@@ -1890,6 +1890,7 @@ export default {
   "{n} minutes": "{n} minutos",
   "{n} hour": "{n} hora",
   "{n} hours": "{n} horas",
+  "Copy the path for a CI/CD variable": "Copiar la ruta para una variable de CI/CD",
   "Copy path": "Copiar la ruta",
   "The value is JSON": "El valor es JSON",
   "One-time secret": "Secreto de un solo uso",
