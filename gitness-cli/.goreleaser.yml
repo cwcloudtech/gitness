@@ -66,6 +66,9 @@ brews:
     homepage: https://www.gitness.eu
     license: MIT
     directory: Formula
+    # Without a pipeline: it would be green before the one which builds the images, and the bump rules would
+    # deploy a version whose images are missing.
+    commit_msg_template: "Brew formula update for {{ .ProjectName }} version {{ .Tag }} [ci skip]"
     skip_upload: auto # not for a pre-release
     repository:
       owner: '{{ envOrDefault "RELEASE_OWNER" "oss" }}'
