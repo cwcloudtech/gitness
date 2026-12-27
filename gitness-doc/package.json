@@ -1,6 +1,6 @@
 {
   "name": "gitness-doc",
-  "version": "1.14.15",
+  "version": "1.14.16",
   "private": true,
   "scripts": {
     "start": "docusaurus start",
