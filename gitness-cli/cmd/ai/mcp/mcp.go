@@ -21,7 +21,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const instructions = `These tools run the commands of gitness, a forge with the REST API of GitLab: projects, groups, issues, labels, milestones, merge requests, branches, tags, releases, pipelines, jobs, variables, runners, webhooks, users, tokens and schedules.
+const instructions = `These tools run the commands of gitness, a forge with the REST API of GitLab: projects, groups, issues, labels, milestones, epics, merge requests, branches, tags, releases, pipelines, jobs, variables, runners, webhooks, users, tokens and schedules.
 A project or a group is given by its id or by its full path, such as group/project. An iid is the number of an issue or of a merge request in its project.
 The lists are paged: look at page and per_page before saying that something doesn't exist.
 The tools whose names start with admin_ administrate the whole instance: they are only there for an administrator.

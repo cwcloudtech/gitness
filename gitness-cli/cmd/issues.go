@@ -26,7 +26,7 @@ func issueCmd() *cobra.Command {
 	const base = "/projects/{project}/issues"
 	cols := []string{"IID:iid", "Title:title", "State:state", "Labels:labels", "Assignees:assignees", "Milestone:milestone.title", "Author:author.username", "URL:web_url", "Description:description"}
 	filters := []string{"state opened or closed", "search The text to find", "labels list Only with these labels", "milestone The title of the milestone", "assignee=assignee_username The assignee", "author=author_username The author", "order-by created_at, updated_at, due_date...", "sort asc or desc"}
-	fields := []string{"description The description, in Markdown", "labels list The labels", "assignees=assignee_ids users The assignees", "milestone-id int The id of the milestone", "due-date The due date, as 2030-01-31", "confidential bool Only for the members", "weight int The weight"}
+	fields := []string{"description The description, in Markdown", "labels list The labels", "assignees=assignee_ids users The assignees", "milestone-id int The id of the milestone", "due-date The due date, as 2030-01-31", "confidential bool Only for the members", "weight int The weight", "epic-id int The id of its epic, 0 to take it out"}
 	all := []op{
 		{use: "ls", short: "List the issues of a project", path: base, list: true, cols: cols[:7], fields: filters},
 		{use: "mine", short: "List the issues assigned to you", path: "/issues", list: true, cols: append([]string{"Reference:references.full"}, cols[1:7]...), fixed: client.Object{"scope": "assigned_to_me"}, fields: filters[:4]},
@@ -39,6 +39,28 @@ func issueCmd() *cobra.Command {
 		{use: "delete <iid>", short: "Delete an issue", method: "DELETE", path: base + "/{iid}", done: "Issue deleted"},
 	}
 	return ops("issue", "Manage the issues", append(all, notes(base, "an issue")...)...)
+}
+
+func epicCmd() *cobra.Command {
+	const base = "/groups/{group}/epics"
+	cols := []string{"ID:id", "IID:iid", "Title:title", "State:state", "Start:start_date", "Due:due_date", "Labels:labels", "Parent:parent.reference", "URL:web_url", "Description:description"}
+	fields := []string{"description The description, in Markdown", "labels list The labels", "parent-id int The id of the parent epic", "start-date=start_date_fixed The first day, as 2030-01-31", "due-date=due_date_fixed The last day, as 2030-01-31", "confidential bool Only for the members"}
+	return ops("epic", "Manage the epics of a group",
+		op{use: "ls", short: "List the epics of a group and of its subgroups", path: base, list: true, cols: cols[:8], fields: []string{"state opened, closed or all", "search The text to find", "labels list Only with these labels", "parent-id The id of the parent epic, or None for the first level", "order-by created_at, updated_at or title", "sort asc or desc"}},
+		op{use: "get <iid>", short: "Show an epic", path: base + "/{iid}", cols: cols},
+		op{use: "epics <iid>", short: "List the epics directly in an epic", path: base + "/{iid}/epics", list: true, cols: cols[:7]},
+		op{use: "issues <iid>", short: "List the issues directly in an epic", path: base + "/{iid}/issues", list: true, cols: []string{"ID:id", "Epic issue:epic_issue_id", "Reference:references.full", "Title:title", "State:state", "Assignees:assignees"}},
+		op{use: "create", short: "Create an epic", method: "POST", path: base, cols: cols, fields: append([]string{"title string* The title"}, fields...)},
+		op{use: "update <iid>", short: "Change an epic", method: "PUT", path: base + "/{iid}", cols: cols, fields: append([]string{"title The title", "add-labels list Labels to add", "remove-labels list Labels to remove", "start-date-is-fixed bool Without it, the first day is the one of the children", "due-date-is-fixed bool Without it, the last day is the one of the children"}, fields...)},
+		op{use: "add-issue <iid> <issue_id>", short: "Put an issue in an epic, by its id", method: "POST", path: base + "/{iid}/issues/{issue_id}", done: "Issue added"},
+		op{use: "remove-issue <iid> <epic_issue_id>", short: "Take an issue out of an epic, by the id of \"epic issues\"", method: "DELETE", path: base + "/{iid}/issues/{epic_issue_id}", done: "Issue removed"},
+		op{use: "add-epic <iid> <epic_id>", short: "Put an epic in an epic, by its id", method: "POST", path: base + "/{iid}/epics/{epic_id}", done: "Epic added"},
+		op{use: "remove-epic <iid> <epic_id>", short: "Take an epic out of an epic, by its id", method: "DELETE", path: base + "/{iid}/epics/{epic_id}", done: "Epic removed"},
+		op{use: "close <iid>", short: "Close an epic, its children stay open", method: "PUT", path: base + "/{iid}", cols: cols, fixed: client.Object{"state_event": "close"}},
+		op{use: "close-all <iid>", short: "Close an epic with all the epics and the issues inside: each one is reopened on its own", method: "POST", path: "/v1" + base + "/{iid}/close", cols: []string{"Closed epics:closed_epics", "Closed issues:closed_issues", "Still open:still_open"}},
+		op{use: "reopen <iid>", short: "Reopen an epic alone", method: "PUT", path: base + "/{iid}", cols: cols, fixed: client.Object{"state_event": "reopen"}},
+		op{use: "delete <iid>", short: "Delete an epic, its children stay", method: "DELETE", path: base + "/{iid}", done: "Epic deleted"},
+	)
 }
 
 func labelCmd() *cobra.Command {
