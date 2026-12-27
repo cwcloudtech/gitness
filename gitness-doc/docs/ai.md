@@ -114,7 +114,7 @@ A line which begins with one of these commands calls an assistant, and what foll
 
 ![A plan asked for with !ai-spec, then the work with !ai-code](/img/screenshots/en/ai-ticket.webp)
 
-It puts 👀 on the comment when it begins, and answers in its thread as *AI assistant*. You can leave the page. Without a prompt, the description of the issue is the prompt, or its title when there is no description.
+It puts 👀 on the comment when it begins, and answers in its thread as *AI assistant*. You can leave the page. Since version 1.14.16, when `!ai-code` made a commit, the agent ends with a comment in the thread: *I'm done, here is the commit:* and its sha, in the language of your prompt. It writes it with your account, even when the work goes on after its answer. Without a prompt, the description of the issue is the prompt, or its title when there is no description.
 
 To go on, write another command in the same issue or merge request: the assistant remembers what you said to each other there. `!ai-code I agree` starts the plan of the last `!ai-spec`, and `!ai-ask yes` accepts a change which the usual assistant suggests, for 24 hours.
 

@@ -114,7 +114,7 @@ Une ligne qui commence par une de ces commandes appelle un assistant, et la suit
 
 ![Un plan demandé avec !ai-spec, puis le travail avec !ai-code](/img/screenshots/fr/ai-ticket.webp)
 
-Il met 👀 sur le commentaire quand il commence, et répond dans son fil sous le nom *AI assistant*. Vous pouvez quitter la page. Sans prompt, c'est la description du ticket qui sert de prompt, ou son titre s'il n'a pas de description.
+Il met 👀 sur le commentaire quand il commence, et répond dans son fil sous le nom *AI assistant*. Vous pouvez quitter la page. Depuis la version 1.14.16, quand `!ai-code` a fait un commit, l'agent termine par un commentaire dans le fil : *J'ai terminé, voici le commit :* et son sha, dans la langue de votre prompt. Il l'écrit avec votre compte, même quand le travail continue après sa réponse. Sans prompt, c'est la description du ticket qui sert de prompt, ou son titre s'il n'a pas de description.
 
 Pour continuer, écrivez une autre commande dans le même ticket ou la même merge request : l'assistant se souvient de ce que vous vous y êtes dit. `!ai-code je valide` lance le plan du dernier `!ai-spec`, et `!ai-ask oui` accepte une modification proposée par l'assistant habituel, pendant 24 heures.
 
