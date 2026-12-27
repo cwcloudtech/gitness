@@ -219,9 +219,9 @@ func lineOf(raw *string) string {
 	return at.NewPath
 }
 
-// ticketText tells the model where it answers, and what the issue or the merge request says. The
-// internal comments are left out of an answer which everyone reads.
-func (s *assistantAPI) ticketText(ctx context.Context, now *Issuable, asked *note, action string) (string, error) {
+// ticketData is what an issue or a merge request says, as JSON, with its comments before one of them. The internal ones are
+// left out of an answer which everyone reads.
+func (s *assistantAPI) ticketData(ctx context.Context, now *Issuable, before int64, internal bool) (string, error) {
 	type said struct {
 		Author   string    `json:"author"`
 		At       time.Time `json:"at"`
@@ -233,7 +233,7 @@ func (s *assistantAPI) ticketText(ctx context.Context, now *Issuable, asked *not
 	}
 	list, err := core.Rows[said](ctx, s.Pool, `SELECT coalesce(u.username, '') author, t.created_at "at", CASE WHEN t.type IS NOT NULL THEN coalesce(t.discussion_id, '') ELSE '' END thread, t.position, t.resolved_at IS NOT NULL resolved, coalesce(t.note, '') "text"
 		FROM notes t LEFT JOIN users u ON u.id = t.author_id
-		WHERE t.noteable_type = $1 AND t.noteable_id = $2 AND NOT t.system AND t.id < $3 AND ($4 OR NOT coalesce(t.confidential, t.internal, false)) ORDER BY t.id DESC LIMIT $5`, now.Kind, now.ID, asked.ID, asked.Confidential, ticketComments)
+		WHERE t.noteable_type = $1 AND t.noteable_id = $2 AND NOT t.system AND t.id < $3 AND ($4 OR NOT coalesce(t.confidential, t.internal, false)) ORDER BY t.id DESC LIMIT $5`, now.Kind, now.ID, before, internal, ticketComments)
 	if err != nil {
 		return "", err
 	}
@@ -247,7 +247,6 @@ func (s *assistantAPI) ticketText(ctx context.Context, now *Issuable, asked *not
 	}
 	slices.Reverse(comments)
 	about := M{"iid": now.IID, "title": now.Title, "state": now.State(), "description": shorten(core.Deref(now.Description), maxTicketText), "comments": comments}
-	name, ref := "issue", fmt.Sprintf("#%d", now.IID)
 	if now.Kind == mrKind {
 		m, err := s.mergeByID(ctx, now.ID)
 		if err != nil {
@@ -256,12 +255,21 @@ func (s *assistantAPI) ticketText(ctx context.Context, now *Issuable, asked *not
 		if m == nil {
 			return "", httpx.NotFound(mrKind)
 		}
-		name, ref = "merge request", fmt.Sprintf("!%d", now.IID)
 		about["source_branch"], about["target_branch"], about["source_project_id"] = m.SourceBranch, m.TargetBranch, m.SourceProjectID
 	}
 	raw, err := json.Marshal(about)
+	return string(raw), err
+}
+
+// ticketText tells the model where it answers, and what the issue or the merge request says.
+func (s *assistantAPI) ticketText(ctx context.Context, now *Issuable, asked *note, action string) (string, error) {
+	raw, err := s.ticketData(ctx, now, asked.ID, asked.Confidential)
 	if err != nil {
 		return "", err
+	}
+	name, ref := "issue", fmt.Sprintf("#%d", now.IID)
+	if now.Kind == mrKind {
+		name, ref = "merge request", fmt.Sprintf("!%d", now.IID)
 	}
 	out := fmt.Sprintf(`# The %[1]s
 

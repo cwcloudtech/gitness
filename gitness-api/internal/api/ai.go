@@ -310,11 +310,15 @@ func (s *API) AIRoutes(client *ai.Client, tokens func(ctx context.Context, provi
 	a := &assistantAPI{API: s, client: client, tokens: tokens}
 	s.HandleMany(ticketKind, ticketWorkers, a.ticketJob)
 	s.HandleMany(fixKind, fixWorkers, a.fixJob)
+	s.HandleMany(devKind, devWorkers, a.devJob)
+	s.Every("ai_auto_dev", devEvery, a.dueIssues)
 	a.connectionRoutes()
 	a.chatRoutes()
 	a.mcpRoutes()
 	a.adapterRoutes()
-	a.fixerRoutes()
+	a.switchRoutes(pipelineFix)
+	a.fixRoutes()
+	a.switchRoutes(autoDev)
 }
 
 func (s *assistantAPI) connectionRoutes() {

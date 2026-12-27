@@ -1623,6 +1623,19 @@ export interface AIPipelineFix {
   problem: "nobody" | "not_owner" | "no_harness" | null;
 }
 
+export interface AIAutoDev {
+  /** The open issues with the label todo go to a code harness */
+  enabled: boolean;
+  /** The setting is the one of this project or of this group, not an inherited one */
+  own: boolean;
+  /** Path of the group which gives the setting */
+  inherited_from: string | null;
+  /** The owner who switched it on: their subscription, and their rights */
+  user: UserSummary | null;
+  /** Why it doesn't work any more: no active account, not an owner any more, or no subscription with the code harness */
+  problem: "nobody" | "not_owner" | "no_harness" | null;
+}
+
 export interface AIFix {
   /** Identifier */
   id: number;

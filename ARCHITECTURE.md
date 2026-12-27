@@ -49,6 +49,9 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
   branch elsewhere in the same way, always with git: a scion project of gitness takes its commits.
 * `internal/api/ai_pipeline.go`: "AI pipeline fix" hands the logs of a failed pipeline to the code harness of an owner. The branches
   which this agent pushes are known by the name of its token (`core.FixerTokenPrefix`), so that it never works on its own failures.
+* `internal/api/ai_dev.go`: "AI auto dev" does the same with the open issues which have the label `todo`. `dueIssues` looks for the new
+  `label_links` every 10 seconds. `gitness_ai_issue_tokens` tells which issue a token works on: its merge request changes the label.
+  Only a developer puts a label or calls an agent, so that a stranger never starts one.
 * `internal/vault`: reads HashiCorp Vault and OpenBao. `internal/api/vault.go` has the one of the instance. A variable whose
   value is a path stays in GitLab's tables, and `gitness_vault_variables` tells which ones: `fromVault` replaces the
   paths by the secrets only when a runner gets the job, or when a rule needs its credentials.

@@ -38,6 +38,14 @@ const (
 	fixerHarness = "no_harness"
 )
 
+// aiSwitch is a work which the owners hand to their code harness, for a project or for a group.
+type aiSwitch struct{ tag, path, table, schema, what string }
+
+var (
+	pipelineFix = aiSwitch{"AI pipeline fix", "ai_pipeline_fix", "gitness_ai_fixers", "AIPipelineFix", "failed pipelines"}
+	autoDev     = aiSwitch{"AI auto dev", "ai_auto_dev", "gitness_ai_devs", "AIAutoDev", "open todo issues"}
+)
+
 // fixer is the setting of a project or of a group.
 type fixer struct {
 	GroupID, ProjectID, UserID *int64
@@ -46,8 +54,8 @@ type fixer struct {
 }
 
 // fixerOf is the setting which a project or a group follows: the nearest one, nil without any.
-func (s *API) fixerOf(ctx context.Context, project int64, groups []int64) (*fixer, error) {
-	return core.Row[fixer](ctx, s.Pool, `SELECT x.group_id, x.project_id, x.user_id, x.enabled, r.path AS full_path FROM gitness_ai_fixers x
+func (s *API) fixerOf(ctx context.Context, w aiSwitch, project int64, groups []int64) (*fixer, error) {
+	return core.Row[fixer](ctx, s.Pool, `SELECT x.group_id, x.project_id, x.user_id, x.enabled, r.path AS full_path FROM `+w.table+` x
 		JOIN routes r ON r.source_type = CASE WHEN x.group_id IS NULL THEN 'Project' ELSE 'Namespace' END AND r.source_id = coalesce(x.group_id, x.project_id)
 		WHERE x.project_id = $1 OR x.group_id = ANY($2) ORDER BY x.project_id NULLS LAST, array_position($2, x.group_id) DESC LIMIT 1`, project, groups)
 }
@@ -75,9 +83,9 @@ func (s *assistantAPI) fixerUser(ctx context.Context, id *int64, level func(u *c
 	return u, harness, problem, err
 }
 
-func (s *assistantAPI) fixerView(ctx context.Context, project int64, groups []int64, level func(u *core.User) (int, error)) (M, error) {
+func (s *assistantAPI) fixerView(ctx context.Context, w aiSwitch, project int64, groups []int64, level func(u *core.User) (int, error)) (M, error) {
 	m := M{"enabled": false, "own": false, "inherited_from": nil, "user": nil, "problem": nil}
-	x, err := s.fixerOf(ctx, project, groups)
+	x, err := s.fixerOf(ctx, w, project, groups)
 	if err != nil || x == nil {
 		return m, err
 	}
@@ -103,11 +111,8 @@ func (s *assistantAPI) fixerView(ctx context.Context, project int64, groups []in
 	return m, nil
 }
 
-func (s *assistantAPI) fixerRoutes() {
-	const (
-		tag  = "AI pipeline fix"
-		body = "enabled* boolean Switch it on, with my subscription and my rights, or off"
-	)
+func (s *assistantAPI) switchRoutes(w aiSwitch) {
+	const body = "enabled* boolean Switch it on, with my subscription and my rights, or off"
 	// The person who switches it on lends their rights: neither a job nor a bot does it.
 	person := func(c *C) error {
 		if x := core.AuthOf(c); x.Job != nil || x.User.IsBot() {
@@ -132,7 +137,7 @@ func (s *assistantAPI) fixerRoutes() {
 				return &httpx.Error{Status: http.StatusUnprocessableEntity, Body: M{"message": "Add an AI subscription with the code harness switched on first", "code": fixerHarness}}
 			}
 		}
-		_, err := s.Pool.Exec(c.R.Context(), `INSERT INTO gitness_ai_fixers (`+column+`, enabled, user_id) VALUES ($1, $2, $3)
+		_, err := s.Pool.Exec(c.R.Context(), `INSERT INTO `+w.table+` (`+column+`, enabled, user_id) VALUES ($1, $2, $3)
 			ON CONFLICT (`+column+`) DO UPDATE SET enabled = excluded.enabled, user_id = excluded.user_id, updated_at = now()`, id, on, u.ID)
 		return err
 	}
@@ -140,12 +145,12 @@ func (s *assistantAPI) fixerRoutes() {
 		if err := person(c); err != nil {
 			return err
 		}
-		_, err := s.Pool.Exec(c.R.Context(), `DELETE FROM gitness_ai_fixers WHERE `+column+` = $1`, id)
+		_, err := s.Pool.Exec(c.R.Context(), `DELETE FROM `+w.table+` WHERE `+column+` = $1`, id)
 		return err
 	}
 	ofProject := func(c *C, p *Project) error {
 		ctx := c.R.Context()
-		m, err := s.fixerView(ctx, p.ID, p.TraversalIDs, func(u *core.User) (int, error) { return s.ProjectAccess(ctx, u, p.Project) })
+		m, err := s.fixerView(ctx, w, p.ID, p.TraversalIDs, func(u *core.User) (int, error) { return s.ProjectAccess(ctx, u, p.Project) })
 		if err != nil {
 			return err
 		}
@@ -153,40 +158,43 @@ func (s *assistantAPI) fixerRoutes() {
 	}
 	ofGroup := func(c *C, g *Group) error {
 		ctx := c.R.Context()
-		m, err := s.fixerView(ctx, 0, g.TraversalIDs, func(u *core.User) (int, error) { return s.GroupAccess(ctx, u, g.ID) })
+		m, err := s.fixerView(ctx, w, 0, g.TraversalIDs, func(u *core.User) (int, error) { return s.GroupAccess(ctx, u, g.ID) })
 		if err != nil {
 			return err
 		}
 		return c.OK(m)
 	}
-	const project, group = "/v1/projects/:id/ai_pipeline_fix", "/v1/groups/:id/ai_pipeline_fix"
-	s.Add("GET", project, tag, "Whether the failed pipelines of the project go to a code harness (owner)", "", "AIPipelineFix", s.project(Own, ofProject))
-	s.Add("PUT", project, tag, "Send the failed pipelines of the project to my code harness, or not. It needs an AI subscription with the code harness switched on (owner)", body, "AIPipelineFix", s.project(Own, func(c *C, p *Project) error {
+	project, group := "/v1/projects/:id/"+w.path, "/v1/groups/:id/"+w.path
+	s.Add("GET", project, w.tag, "Whether the "+w.what+" of the project go to a code harness (owner)", "", w.schema, s.project(Own, ofProject))
+	s.Add("PUT", project, w.tag, "Send the "+w.what+" of the project to my code harness, or not. It needs an AI subscription with the code harness switched on (owner)", body, w.schema, s.project(Own, func(c *C, p *Project) error {
 		if err := set(c, p.User, "project_id", p.ID); err != nil {
 			return err
 		}
 		return ofProject(c, p)
 	}))
-	s.Add("DELETE", project, tag, "Follow the setting of the groups of the project again (owner)", "", "AIPipelineFix", s.project(Own, func(c *C, p *Project) error {
+	s.Add("DELETE", project, w.tag, "Follow the setting of the groups of the project again (owner)", "", w.schema, s.project(Own, func(c *C, p *Project) error {
 		if err := drop(c, "project_id", p.ID); err != nil {
 			return err
 		}
 		return ofProject(c, p)
 	}))
-	s.Add("GET", group, tag, "Whether the failed pipelines of the projects of the group go to a code harness (owner)", "", "AIPipelineFix", s.group(core.Owner, ofGroup))
-	s.Add("PUT", group, tag, "Send the failed pipelines of the projects of the group to my code harness, or not. The subgroups and the projects without a setting of their own follow it (owner)", body, "AIPipelineFix", s.group(core.Owner, func(c *C, g *Group) error {
+	s.Add("GET", group, w.tag, "Whether the "+w.what+" of the projects of the group go to a code harness (owner)", "", w.schema, s.group(core.Owner, ofGroup))
+	s.Add("PUT", group, w.tag, "Send the "+w.what+" of the projects of the group to my code harness, or not. The subgroups and the projects without a setting of their own follow it (owner)", body, w.schema, s.group(core.Owner, func(c *C, g *Group) error {
 		if err := set(c, g.User, "group_id", g.ID); err != nil {
 			return err
 		}
 		return ofGroup(c, g)
 	}))
-	s.Add("DELETE", group, tag, "Follow the setting of the parent group again (owner)", "", "AIPipelineFix", s.group(core.Owner, func(c *C, g *Group) error {
+	s.Add("DELETE", group, w.tag, "Follow the setting of the parent group again (owner)", "", w.schema, s.group(core.Owner, func(c *C, g *Group) error {
 		if err := drop(c, "group_id", g.ID); err != nil {
 			return err
 		}
 		return ofGroup(c, g)
 	}))
-	s.Add("GET", "/v1/projects/:id/pipelines/:pipeline_id/ai_fixes", tag, "What a code harness did after the failure of a pipeline, the last one first (members)", "", "AIFix[]", s.project(ReadMembership, func(c *C, p *Project) error {
+}
+
+func (s *assistantAPI) fixRoutes() {
+	s.Add("GET", "/v1/projects/:id/pipelines/:pipeline_id/ai_fixes", pipelineFix.tag, "What a code harness did after the failure of a pipeline, the last one first (members)", "", "AIFix[]", s.project(ReadMembership, func(c *C, p *Project) error {
 		if !p.Can(ReadBuilds) {
 			return httpx.Forbidden("")
 		}
@@ -235,7 +243,7 @@ func (s *API) queueFix(ctx context.Context, p *core.Project, x *pipeline) error 
 	if p.Archived || x.Status != "failed" {
 		return nil
 	}
-	on, err := s.fixerOf(ctx, p.ID, p.TraversalIDs)
+	on, err := s.fixerOf(ctx, pipelineFix, p.ID, p.TraversalIDs)
 	if err != nil || on == nil || !on.Enabled || on.UserID == nil {
 		return err
 	}

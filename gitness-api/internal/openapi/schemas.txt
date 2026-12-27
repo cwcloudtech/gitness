@@ -1163,6 +1163,13 @@ AIPipelineFix
   user UserSummary? The owner who switched it on: their subscription, and their rights
   problem nobody|not_owner|no_harness? Why it doesn't work any more: no active account, not an owner any more, or no subscription with the code harness
 
+AIAutoDev
+  enabled boolean The open issues with the label todo go to a code harness
+  own boolean The setting is the one of this project or of this group, not an inherited one
+  inherited_from string? Path of the group which gives the setting = acme
+  user UserSummary? The owner who switched it on: their subscription, and their rights
+  problem nobody|not_owner|no_harness? Why it doesn't work any more: no active account, not an owner any more, or no subscription with the code harness
+
 AIFix
   id integer Identifier = 7
   pipeline_id integer = 42

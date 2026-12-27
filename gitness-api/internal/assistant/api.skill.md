@@ -129,6 +129,8 @@ An owner can hand the failed pipelines of a project or of a group to their code 
 | Follow the group above again | `DELETE` on the same path |
 | What was done for a pipeline | `GET /v1/projects/:id/pipelines/:pipeline_id/ai_fixes` |
 
+They can also hand over the open issues which have the label `todo` (*AI auto dev*), with the same conditions: the same calls, on `/v1/projects/:id/ai_auto_dev` and `/v1/groups/:id/ai_auto_dev`. The harness opens a merge request and the label becomes `doing`, or it asks its questions in a comment. The issues which already have the label are handed over too: say it before you switch it on.
+
 ## Skills of the AI agents
 
 A skill is a `SKILL.md`: a name, a description which tells **when** to use it, and instructions in Markdown. The ones of a project are files of its repository, in `.agents/skills/<name>/`; every change is a commit, which also writes the links to them in `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` and `.claude/skills`. Those of a group are written in its new projects.

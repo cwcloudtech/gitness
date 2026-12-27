@@ -937,6 +937,7 @@ func (s *API) createMerge(c *C, p *Project) error {
 		return err
 	}
 	s.Later(ctx, "merge_created", core.Task{User: u.ID, Project: target.ID, ID: i.ID})
+	s.Warn("label of AI auto dev", s.devProposed(ctx, core.AuthOf(c)))
 	v, err := s.mergeView(c, target, i.IID)
 	if err != nil {
 		return err

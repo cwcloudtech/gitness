@@ -9,6 +9,7 @@ import type { Crumb } from "../lib/page";
 import { useApi, usePaged } from "../lib/useApi";
 import type { GroupPage, ProjectPage } from "../routes";
 import type { AccessLevel, Conversion, DeployKey, Group, Namespace, Project, ProtectedBranch, ProtectedTag, Webhook } from "../types";
+import { AiDev } from "../ui/ai-switch";
 import { Alert, Badge, Card, Empty, Failure, Loaded, PageHead, Pager, Time } from "../ui/bits";
 import { Action, Button, Modal } from "../ui/controls";
 import { BumpRules } from "../ui/bump-rules";
@@ -150,6 +151,7 @@ export function General({ project, scope, name, level, reloadProject }: ProjectP
             { name: "request_access_enabled", label: t("Users can request access"), type: "checkbox" },
           ]} />
       </Card>
+      {level >= OWNER && <AiDev scope={scope} />}
       {level >= OWNER && project.repository_type === "scion" && <ScionStorage project scope={scope} reload={reloadProject} />}
       {level >= OWNER && (
         <Card title={t("Advanced")}>
@@ -372,6 +374,7 @@ export function GroupGeneral({ group, scope, name, level, reloadGroup }: GroupPa
             { name: "subgroup_creation_level", label: t("Roles allowed to create subgroups"), type: "select", options: [["owner", t("Owners")], ["maintainer", t("Maintainers")]] },
           ]} />
       </Card>
+      <AiDev scope={scope} group />
       <ScionStorage scope={scope} />
       <Card title={t("Advanced")}>
         <Alert kind="warning">{t("The addresses of every project of the group change with its URL.")}</Alert>

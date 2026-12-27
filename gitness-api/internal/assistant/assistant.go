@@ -28,6 +28,9 @@ var (
 	// PipelineSkill is for the work on a failed pipeline, which nobody follows.
 	//go:embed pipeline.skill.md
 	PipelineSkill string
+	// DevSkill is for the work on an issue which nobody asked for in a comment.
+	//go:embed dev.skill.md
+	DevSkill string
 
 	// Skill is what the model reads first.
 	Skill = strings.TrimSpace(AssistantSkill) + "\n\n" + strings.TrimSpace(APISkill)

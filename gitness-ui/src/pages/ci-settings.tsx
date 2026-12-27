@@ -7,7 +7,7 @@ import { usePage } from "../lib/page";
 import { usePaged } from "../lib/useApi";
 import type { GroupPage, ProjectPage } from "../routes";
 import type { Project, Trigger } from "../types";
-import { AiFixer } from "../ui/ai-fix";
+import { AiFixer } from "../ui/ai-switch";
 import { Alert, Card, Loaded, PageHead, Time } from "../ui/bits";
 import { Action, Button, CopyField } from "../ui/controls";
 import { Form } from "../ui/form";
