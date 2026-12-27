@@ -65,6 +65,8 @@ Vous ajoutez ensuite CWCloud comme abonnement dans Gitness, avec cet adapter com
 
 Chaque changement va sur une nouvelle branche, avec des [commits sémantiques](https://www.conventionalcommits.org/fr) comme `feat(cart): add a discount`, et se termine par une merge request vers la branche par défaut. Les [skills](./skills.md) du dépôt passent avant : écrivez-y une autre façon de nommer les branches, une autre cible, ou qu'il ne faut pas de merge request.
 
+L'agent écrit comment il a testé dans un commentaire de la merge request : ce qu'il a lancé, les résultats, et ce qu'il n'a pas pu lancer. Quand vous l'appelez depuis [un ticket](#depuis-les-commentaires-dun-ticket), sa réponse les donne aussi à cet endroit. Une skill du dépôt peut demander de ne pas commenter la merge request.
+
 ### Ce que l'agent reçoit
 
 À chaque question, Gitness lui donne :

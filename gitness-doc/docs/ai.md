@@ -65,6 +65,8 @@ You then add CWCloud as a subscription in Gitness, with this adapter as the mode
 
 Each change goes on a new branch, with [semantic commits](https://www.conventionalcommits.org) such as `feat(cart): add a discount`, and ends with a merge request to the default branch. The [skills](./skills.md) of the repository win over this: write there another way to name the branches, another target, or that no merge request is needed.
 
+The agent writes how it tested in a comment of the merge request: what it ran, the results, and what it couldn't run. When you call it from [an issue](#from-the-comments-of-an-issue), its answer there has them too. A skill of the repository can say not to comment on the merge request.
+
 ### What the agent receives
 
 For each question, Gitness gives it:
