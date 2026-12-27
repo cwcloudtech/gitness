@@ -237,7 +237,7 @@ func (s *assistantAPI) reply(c *C, u *core.User, in chatInput, project, group st
 			return nil, err
 		}
 		if p.Can(ReadCode) {
-			q.code, v.ProjectID = s.codeContext(c, p, in.Page), &p.ID
+			q.code, q.about, v.ProjectID = s.codeContext(c, p, in.Page), p.FullPath, &p.ID
 		}
 		if used.Shared { // the user named it: their comments may use it from now on
 			if _, err := s.Pool.Exec(ctx, `INSERT INTO gitness_ai_accepted (user_id, connection_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, u.ID, used.ID); err != nil {
@@ -349,7 +349,7 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 	with := s.WithAgentToken
 	if q.code != nil {
 		ctx = ai.Patient(ctx)
-		with = func(ctx context.Context, x *core.Auth, f func(token string)) { s.WithCodeToken(ctx, x, q.about, f) }
+		with = func(ctx context.Context, x *core.Auth, f func(token string)) { f(s.CodeToken(ctx, x, q.about)) }
 	} else if request.Tools = []ai.Tool{apiTool(true), skillTool(false)}; u.Admin {
 		request.Tools = append(request.Tools, lookTool(true))
 	}

@@ -37,7 +37,13 @@ The rest goes through the API, which is **GitLab's REST API v4**: merge a merge 
 
 ## The token
 
-It has the rights of the user, and it's revoked as soon as you have answered: finish your work before.
+It has the rights of the user, and it's valid for a limited time: 48 hours by default. gitness doesn't revoke it after your answer: **you do, when your work is over**, whether it succeeded or not:
+
+`DELETE /api/v4/personal_access_tokens/self`, with the header `PRIVATE-TOKEN`. It answers 204.
+
+- It's the last thing you do with gitness: the pushes and the merge request come before.
+- If your work goes on after your answer, revoke it at the real end.
+- If you stop to ask a question, revoke it too: each message of the user comes with a new one.
 
 - Only use it with the address of this gitness, and never repeat it: neither in an answer, nor in a file, a commit or a log.
 - Never write any other secret either. When you find one in the repository, say where, and that it should be replaced.

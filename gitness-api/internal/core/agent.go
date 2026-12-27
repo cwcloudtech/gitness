@@ -32,6 +32,8 @@ func tokenMayCall(t *Token, escapedPath string) bool {
 	switch {
 	case t.Name == PromptToken:
 		return escapedPath == mcpPath
+	case strings.HasPrefix(t.Name, CodeTokenPrefix) && escapedPath == "/api/v4/personal_access_tokens/self":
+		return true // the agent ends it when its work is done
 	case strings.HasPrefix(t.Name, AgentTokenPrefix):
 		return AgentMayCall(escapedPath)
 	}
@@ -111,31 +113,36 @@ func AgentScopes(x *Auth) []string {
 	return nil
 }
 
-// RevokeCodeTokens ends the tokens of a work which was interrupted.
-func (a *App) RevokeCodeTokens(ctx context.Context, userID int64, about string) error {
-	_, err := a.Pool.Exec(ctx, `UPDATE personal_access_tokens SET revoked = true, updated_at = now() WHERE user_id = $1 AND name LIKE $2 AND description = $3 AND NOT revoked`, userID, CodeTokenPrefix+"%", about)
-	return err
-}
-
 // WithAgentToken gives f a temporary token of the user, revoked when f is done, even after a
 // panic. Without one f gets "": the credential of the caller never replaces it.
 func (a *App) WithAgentToken(ctx context.Context, x *Auth, f func(token string)) {
-	a.withToken(ctx, x, AgentTokenPrefix, "", AgentScopes(x), a.Cfg.AITokenTTL, f)
+	t, value := a.agentToken(ctx, x, AgentTokenPrefix, "", AgentScopes(x), a.Cfg.AITokenTTL)
+	if t != nil {
+		defer func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if _, err := a.Pool.Exec(ctx, `UPDATE personal_access_tokens SET revoked = true, updated_at = now() WHERE id = $1`, t.ID); err != nil {
+				slog.Warn("the assistant's token isn't revoked, it will expire", "error", err)
+			}
+		}()
+	}
+	f(value)
 }
 
-// WithCodeToken is the same for a code harness. about is the description of the token.
-func (a *App) WithCodeToken(ctx context.Context, x *Auth, about string, f func(token string)) {
+// CodeToken is a temporary token for a code harness, whose work may go on after its answer: the
+// agent revokes it at the end, else it expires. about is its description.
+func (a *App) CodeToken(ctx context.Context, x *Auth, about string) string {
 	scopes := AgentScopes(x)
 	if slices.Contains(scopes, "read_api") && x.Can("read_repository") {
 		scopes = append(scopes, "read_repository") // to clone
 	}
-	a.withToken(ctx, x, CodeTokenPrefix, about, scopes, a.Cfg.AICodeTokenTTL, f)
+	_, value := a.agentToken(ctx, x, CodeTokenPrefix, about, scopes, a.Cfg.AICodeTokenTTL)
+	return value
 }
 
-func (a *App) withToken(ctx context.Context, x *Auth, prefix, about string, scopes []string, ttl time.Duration, f func(token string)) {
+func (a *App) agentToken(ctx context.Context, x *Auth, prefix, about string, scopes []string, ttl time.Duration) (*Token, string) {
 	if len(scopes) == 0 || x.User == nil {
-		f("")
-		return
+		return nil, ""
 	}
 	if _, err := a.Pool.Exec(ctx, `DELETE FROM personal_access_tokens p USING gitness_token_expirations e
 		WHERE e.token_id = p.id AND p.user_id = $1 AND p.name LIKE $2 AND e.expires_at < now()`, x.User.ID, AgentTokenPrefix+"%"); err != nil {
@@ -144,17 +151,9 @@ func (a *App) withToken(ctx context.Context, x *Auth, prefix, about string, scop
 	t, value, err := a.TemporaryToken(ctx, x.User.ID, prefix+agentSuffix(), about, scopes, ttl)
 	if err != nil {
 		slog.Error("no token for the assistant", "error", err)
-		f("")
-		return
+		return nil, ""
 	}
-	defer func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if _, err := a.Pool.Exec(ctx, `UPDATE personal_access_tokens SET revoked = true, updated_at = now() WHERE id = $1`, t.ID); err != nil {
-			slog.Warn("the assistant's token isn't revoked, it will expire", "error", err)
-		}
-	}()
-	f(value)
+	return t, value
 }
 
 func agentSuffix() string {

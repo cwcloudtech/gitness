@@ -4,7 +4,7 @@ This project is a **scion** one: work with `gitness scion`, not with `git`. The 
 
 The `gitness` command reads `GITNESS_URL` and `GITNESS_TOKEN`. If it isn't installed: https://www.gitness.eu/docs/cli
 
-1. `gitness scion clone <project>` in a new directory, or `gitness scion rebase` in the copy you already have. Use the token of this message: the one of an earlier message is revoked.
+1. `gitness scion clone <project>` in a new directory, or `gitness scion rebase` in the copy you already have. Use the token of this message, not the one of an earlier message.
 2. When the user names a merge request, go on its branch first: `gitness scion goto <branch>`.
 3. After your changes: `gitness scion status`, `gitness scion diff`, then `gitness scion commit -m "feat: ..."`, with a semantic message. All the files count, the new ones too. A second commit makes a second change on top of the first one.
 4. Open the merge request of your changes: `gitness scion mr`.

@@ -23,7 +23,7 @@ type Features struct {
 
 	// AITokenTTL is the life of the assistant's temporary token, revoked after each answer.
 	AITokenTTL time.Duration
-	// AICodeTokenTTL is the same for the token given to a code harness, whose work may be long.
+	// AICodeTokenTTL is the life of the token given to a code harness, which revokes it when its work is done.
 	AICodeTokenTTL time.Duration
 	// AIAllowPrivate lets the AI subscriptions reach private addresses (a gateway or a
 	// local model). The link-local ones are always refused.

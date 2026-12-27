@@ -94,10 +94,7 @@ func (s *assistantAPI) ticketJob(ctx context.Context, t core.Task, p *core.Proje
 		return err
 	}
 	if try, _ := core.Try(ctx); try > 1 { // it may have pushed something: only the user knows whether to begin again
-		if err := s.RevokeCodeTokens(ctx, u.ID, s.workOf(p, &i, n)); err != nil {
-			return err
-		}
-		return s.answerNote(ctx, p, bot, &i, n, "gitness stopped during this work. Look at what is already there, then ask again.")
+		return s.answerNote(ctx, p, bot, &i, n, "gitness stopped during this work, and lost its answer. Look at what is already there, then ask again.")
 	}
 	if _, err := s.Pool.Exec(ctx, `INSERT INTO award_emoji (name, user_id, awardable_type, awardable_id, created_at, updated_at, namespace_id) VALUES ('eyes', $1, 'Note', $2, now(), now(), $3)`, bot.ID, n.ID, p.ProjectNamespaceID); err != nil {
 		slog.Warn("no reaction to the call of the assistant", "error", err)
@@ -150,7 +147,7 @@ func (s *assistantAPI) ticketAnswer(c *C, t core.Task, p *core.Project, u *core.
 	if err != nil {
 		return "", err
 	}
-	in.ticket = &ticket{i.ID, about, s.workOf(p, i, n)}
+	in.ticket = &ticket{i.ID, about, fmt.Sprintf("%s#%d (comment %d)", p.FullPath, i.IID, n.ID)}
 	// The next command of the same person goes on with the same conversation: !ai-code after the plan of !ai-spec.
 	before, err := core.Col[int64](ctx, s.Pool, `SELECT id FROM gitness_ai_conversations WHERE issue_id = $1 AND user_id = $2 AND (project_id IS NOT NULL) = $3 ORDER BY id DESC LIMIT 1`, i.ID, u.ID, in.Code)
 	if err != nil {
@@ -165,11 +162,6 @@ func (s *assistantAPI) ticketAnswer(c *C, t core.Task, p *core.Project, u *core.
 	}
 	text, _ := m["message"].(string)
 	return text, nil
-}
-
-// workOf names the work of a comment, in the list of the tokens.
-func (s *assistantAPI) workOf(p *core.Project, i *Issuable, n *note) string {
-	return fmt.Sprintf("%s#%d (comment %d)", p.FullPath, i.IID, n.ID)
 }
 
 // harness is the code harness of a user: theirs, else a shared one which they already accepted. 0 without any.
