@@ -69,6 +69,7 @@ const refs = from(() => import("./pages/refs"));
 const issues = from(() => import("./pages/issues"));
 const board = from(() => import("./pages/board"));
 const planning = from(() => import("./pages/planning"));
+const epics = from(() => import("./pages/epics"));
 const merges = from(() => import("./pages/merges"));
 const scion = from(() => import("./pages/scion"));
 const pipelines = from(() => import("./pages/pipelines"));
@@ -232,6 +233,9 @@ export const projectRoutes: Route<ProjectPage>[] = [
 export const groupRoutes: Route<GroupPage>[] = [
   ["/", group("Overview")],
   ["/issues", group("Issues")],
+  ["/epics", epics("Epics")],
+  ["/epics/:iid", epics("Epic")],
+  ["/roadmap", epics("Roadmap")],
   ["/merge_requests", group("MergeRequests")],
   ["/skills/*", skills("GroupSkills")],
   ["/labels", planning("Labels")],

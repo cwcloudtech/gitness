@@ -5,6 +5,7 @@ import type { Project, User } from "../types";
 export type Me = User | null | undefined;
 
 export const GUEST = 10;
+export const PLANNER = 15;
 export const REPORTER = 20;
 export const DEVELOPER = 30;
 export const MAINTAINER = 40;

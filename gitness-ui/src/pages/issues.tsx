@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t, tn } from "../i18n";
 import { REPORTER } from "../lib/access";
 import { api, enc } from "../lib/api";
+import { localPath } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useApi } from "../lib/useApi";
 import type { Issue as IssueData, MergeRequest, Milestone, Project, UserSummary } from "../types";
@@ -18,8 +19,8 @@ import { Form } from "../ui/form";
 import { ItemList } from "../ui/items";
 import { Markdown } from "../ui/Markdown";
 import MarkdownEditor from "../ui/MarkdownEditor";
-import { LabelPicker } from "../ui/pickers";
-import { ItemSidebar } from "../ui/sidebar";
+import { EpicPicker, LabelPicker } from "../ui/pickers";
+import { Block, ItemSidebar, None } from "../ui/sidebar";
 import { attempt } from "../ui/toast";
 import type { ProjectPage } from "../routes";
 
@@ -93,8 +94,8 @@ export function NewIssue({ project, scope, at, name, level }: ProjectPage) {
 
 export interface DescriptionProps {
   item: Pick<IssueData, "title" | "description">;
-  project: Project;
-  name: string;
+  project?: Project;
+  name?: string;
   can: boolean;
   save: (changes: Record<string, unknown>) => unknown;
   editing: boolean;
@@ -113,10 +114,10 @@ export function Description({ item, project, name, can, save, editing, setEditin
         {children}
       </Form>
     );
-  return item.description ? <div className="description"><Markdown text={item.description} context={{ project: name, projectId: project.id }} /></div> : <p className="muted">{t("No description.")} {can && <button type="button" className="link" onClick={() => setEditing(true)}>{t("Add one")}</button>}</p>;
+  return item.description ? <div className="description"><Markdown text={item.description} context={{ project: name, projectId: project?.id }} /></div> : <p className="muted">{t("No description.")} {can && <button type="button" className="link" onClick={() => setEditing(true)}>{t("Add one")}</button>}</p>;
 }
 
-function DescriptionEditor({ initial, onChange, project }: { initial: string; onChange: (text: string) => void; project: Project }) {
+function DescriptionEditor({ initial, onChange, project }: { initial: string; onChange: (text: string) => void; project?: Project }) {
   const [text, setText] = useState(initial);
   const change = (v: string) => {
     setText(v);
@@ -173,7 +174,13 @@ export function Issue({ project, scope, at, name, iid, level, user }: ProjectPag
           <Discussions path={`${scope}/issues/${iid}`} project={project} name={name} user={user} level={level}
             extra={(run, busy, text, send) => can && <Action run={async () => { if (text.trim()) await run(send); await toggle(); }}>{text.trim() ? (open ? t("Comment and close") : t("Comment and reopen")) : open ? t("Close issue") : t("Reopen issue")}</Action>} />
         </div>
-        <ItemSidebar item={x} kind="issues" scope={scope} at={at} user={user} can={level >= REPORTER} save={save} />
+        <ItemSidebar item={x} kind="issues" scope={scope} at={at} user={user} can={level >= REPORTER} save={save}>
+          {project.namespace?.kind === "group" && (
+            <Block title={t("Epic")} edit={level >= REPORTER && <EpicPicker group={project.namespace.id} value={x.epic?.id} onPick={(id) => attempt(() => save({ epic_id: id }))} />}>
+              {x.epic ? <Link to={localPath(x.epic.url)}>{x.epic.title}</Link> : <None />}
+            </Block>
+          )}
+        </ItemSidebar>
       </div>
     </>
   );

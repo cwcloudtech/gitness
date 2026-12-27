@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import type { Params } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import type { Path } from "../lib/useApi";
-import type { Branch, Label as LabelData, Milestone, Project, User } from "../types";
+import type { Branch, Epic, Label as LabelData, Milestone, Project, User } from "../types";
 import { Avatar, Label } from "./bits";
 import { Dropdown, MenuItem } from "./controls";
 import { useErrorToast } from "./toast";
@@ -117,6 +117,11 @@ export const LabelPicker = <Extra = never,>({ scope, value, ...rest }: ScopedPro
 );
 
 export const MilestonePicker = <Extra = never,>({ scope, ...rest }: ScopedProps<Milestone, Extra>) => <Picker path={`${scope}/milestones`} params={{ state: "active", include_ancestors: true }} textOf={(m) => m.title} render={(m) => m.title} {...rest} />;
+
+/** Chooses an epic among the ones of a group and of the groups above. */
+export const EpicPicker = ({ group, value, onPick }: { group: number; value?: number | null; onPick: (id: number) => void }) => (
+  <Picker<Epic, { id: 0 }> small align="right" label={t("Edit")} path={`/groups/${group}/epics`} params={{ state: "opened", include_ancestor_groups: true }} value={[value]} extra={value ? [[{ id: 0 }, t("No epic")]] : undefined} render={(x) => <span><span className="muted">{x.references?.full}</span> {x.title}</span>} onPick={(x) => onPick(x.id)} />
+);
 
 type RefKind = "branches" | "tags";
 interface RefPickerProps extends PickerLook {

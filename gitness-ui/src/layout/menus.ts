@@ -137,7 +137,7 @@ export const groupMenu = (group: Group, user: Me, level?: { access_level: number
     context: { ...group, to: at },
     menus: [
       { label: t("Manage"), icon: FiUsers, items: [user && [t("Members"), `${at}/-/group_members`], [t("Labels"), `${at}/-/labels`]] },
-      { label: t("Plan"), icon: FiCheckSquare, items: [[t("Issues"), `${at}/-/issues`], [t("Milestones"), `${at}/-/milestones`]] },
+      { label: t("Plan"), icon: FiCheckSquare, items: [[t("Issues"), `${at}/-/issues`], [t("Epics"), `${at}/-/epics`], [t("Roadmap"), `${at}/-/roadmap`], [t("Milestones"), `${at}/-/milestones`]] },
       { label: t("Code"), icon: FiCode, items: [[t("Merge requests"), `${at}/-/merge_requests`], [t("AI skills"), `${at}/-/skills`]] },
       {
         label: t("Settings"), icon: FiSettings, hidden: groupLevel(group, user, level) < MAINTAINER,

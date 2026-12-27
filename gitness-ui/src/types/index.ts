@@ -55,6 +55,7 @@ export type Project = With<Api.Project, {
 export type Group = With<Api.Group, { shared_with_groups?: SharedGroup[] }>;
 
 export type Issue = With<Api.Issue, { references?: References; task_completion_status?: TaskStatus; time_stats?: TimeStats }>;
+export type Epic = With<Api.Epic, { references?: References }>;
 export type MergeRequest = With<Api.MergeRequest, {
   references?: References;
   task_completion_status?: TaskStatus;

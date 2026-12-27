@@ -15,7 +15,7 @@ import type { Item, ItemKind } from "./lists";
 import { LabelPicker, MilestonePicker, UserPicker } from "./pickers";
 import { attempt } from "./toast";
 
-const Block = ({ title, edit, children }: { title: string; edit?: ReactNode; children: ReactNode }) => <section className="side-block"><header><h2>{title}</h2>{edit}</header><div>{children}</div></section>;
+export const Block = ({ title, edit, children }: { title: string; edit?: ReactNode; children: ReactNode }) => <section className="side-block"><header><h2>{title}</h2>{edit}</header><div>{children}</div></section>;
 
 /** The e-mails about this discussion, whatever the notification level. */
 function Follow({ item, path }: { item: Item; path: string }) {
@@ -27,7 +27,7 @@ function Follow({ item, path }: { item: Item; path: string }) {
   );
 }
 
-const None = () => <span className="muted">{t("None")}</span>;
+export const None = () => <span className="muted">{t("None")}</span>;
 
 interface PeopleProps {
   title: string;
