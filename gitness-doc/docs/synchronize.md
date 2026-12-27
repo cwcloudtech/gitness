@@ -46,7 +46,7 @@ gitness admin remote conflicts 1
 
 They keep their paths, their numbers, their authors and their dates. Nobody gets an e-mail, a to-do or a webhook for what is copied, and no pipeline starts.
 
-These ones aren't copied: CI/CD variables, pipelines, runners, webhooks, deploy keys, packages, snippets, avatars, reactions, time tracking, links between issues, approvals, and groups invited in a project.
+These ones aren't copied: CI/CD variables, pipelines, runners, webhooks, deploy keys, packages, snippets, avatars, reactions, time tracking, links between issues, epics, approvals, and groups invited in a project.
 
 ## The accounts
 

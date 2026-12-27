@@ -26,7 +26,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 | Service desk, e-mails entrants | |
 | Import de projets depuis GitHub, Bitbucket et d'autres | [GitLab et Gitness](./synchronize.md) se copient |
 | Verrous de fichiers de Git LFS | LFS lui-même marche |
-| Fonctions des éditions payantes (epics, règles d'approbation, tableaux de bord de sécurité…) | |
+| Fonctions des éditions payantes (règles d'approbation, tableaux de bord de sécurité…) | |
 | Duo et les autres fonctions d'IA | Gitness a [les siennes](#plus-que-gitlab-ce-pour-les-agents-ia) |
 
 ## Différent
@@ -87,6 +87,10 @@ Quand une pipeline est toute verte, Gitness écrit la version du projet dans le 
 ## Mirrors {#mirrors}
 
 Les mirrors de GitLab (push) ne sont pas lus. Les [mirror rules](./mirror-rules.md) de Gitness les remplacent : elles attendent une pipeline verte, leurs identifiants sont dans une variable CI/CD, et la branche peut y avoir un autre nom. Elles marchent aussi avec [scion](./scion.md). Elles ne poussent que les branches protégées que vous choisissez, pas les tags.
+
+## Plus que GitLab CE : les epics {#more-than-gitlab-ce-the-epics}
+
+GitLab réserve les epics et leur feuille de route à ses éditions payantes. Gitness a [les deux](./epics.md), sur les tables de GitLab et avec la même API : les epics d'un GitLab Premium ou Ultimate sont là après une migration. Dans Gitness, un epic se ferme avec tout ce qu'il contient depuis sa page. Les tableaux d'epics, les epics liés, l'état de santé et les commentaires des epics n'y sont pas.
 
 ## Plus que GitLab CE : les secrets dans Vault {#more-than-gitlab-ce-the-secrets-in-vault}
 

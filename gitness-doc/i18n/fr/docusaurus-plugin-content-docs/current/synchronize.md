@@ -46,7 +46,7 @@ gitness admin remote conflicts 1
 
 Ils gardent leurs chemins, leurs numéros, leurs auteurs et leurs dates. Personne ne reçoit d'e-mail, de tâche ni de webhook pour ce qui est copié, et aucun pipeline ne démarre.
 
-Ne sont pas copiés : les variables CI/CD, les pipelines, les runners, les webhooks, les clés de déploiement, les paquets, les extraits de code, les avatars, les réactions, le temps passé, les liens entre tickets, les approbations et les groupes invités dans un projet.
+Ne sont pas copiés : les variables CI/CD, les pipelines, les runners, les webhooks, les clés de déploiement, les paquets, les extraits de code, les avatars, les réactions, le temps passé, les liens entre tickets, les epics, les approbations et les groupes invités dans un projet.
 
 ## Les comptes
 
