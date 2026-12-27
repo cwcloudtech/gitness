@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -8,7 +9,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +21,7 @@ import (
 	"gitness-api/internal/assistant"
 	"gitness-api/internal/core"
 	"gitness-api/internal/httpx"
+	"gitness-api/internal/scionserver"
 	"gitness-api/internal/skills"
 )
 
@@ -106,8 +110,9 @@ func (s *assistantAPI) eventOf(c *C, err error) M {
 	return merge(merge(M{"cid": c.CID}, r.body), M{"type": "error", "status": r.status})
 }
 
-// codeContext tells a code harness what it works on. The token is only known later.
-func (s *assistantAPI) codeContext(c *C, p *Project, page string) func(token string) string {
+// codeContext tells a code harness what it works on: m is the merge request of the page, if any. The
+// token is only known later.
+func (s *assistantAPI) codeContext(c *C, p *Project, page string, m *mergeRequest) func(token string) string {
 	repo := s.Repo(p.Project)
 	branch := repo.DefaultBranch(c.R.Context())
 	base := strings.TrimRight(s.Cfg.ExternalURL, "/")
@@ -121,6 +126,9 @@ func (s *assistantAPI) codeContext(c *C, p *Project, page string) func(token str
 	fmt.Fprintf(out, "# The project\n\n- Project: %s (id: %d), a %s project: %s/%s\n- Default branch: %s\n- API: %s/api/v4/projects/%d\n", p.FullPath, p.ID, p.RepositoryType(), base, p.FullPath, branch, base, p.ID)
 	if page = cleanPage(page); page != "" {
 		fmt.Fprintf(out, "- The page on their screen: `%s`. \"This file\" or \"this merge request\" is the one of this page.\n", page)
+	}
+	if m != nil {
+		s.codeMerge(c, out, p, m, branch)
 	}
 	s.codeSkills(c, out, p)
 	text := out.String()
@@ -139,6 +147,52 @@ func (s *assistantAPI) codeContext(c *C, p *Project, page string) func(token str
 		}
 		return text + "\n# The token\n\n- Token: `" + token + "`\n- API: the header `PRIVATE-TOKEN`\n" + clone
 	}
+}
+
+var mergePageRe = regexp.MustCompile(`^/-/merge_requests/(\d{1,18})(?:/|$)`)
+
+// pageMerge is the merge request of a page of a project, nil for the other pages.
+func (s *API) pageMerge(ctx context.Context, p *Project, page string) (*mergeRequest, error) {
+	rest, ok := strings.CutPrefix(page, "/"+p.FullPath)
+	at := mergePageRe.FindStringSubmatch(rest)
+	if !ok || at == nil || !p.Can(ReadMRs) {
+		return nil, nil
+	}
+	iid, _ := strconv.ParseInt(at[1], 10, 64)
+	i, err := s.issuable(ctx, s.Pool, mrKind, p.ID, iid)
+	if err != nil || i == nil {
+		return nil, err
+	}
+	return s.mergeByID(ctx, i.ID)
+}
+
+// codeMerge tells a code harness to work on a merge request, instead of opening another one.
+func (s *assistantAPI) codeMerge(c *C, out *strings.Builder, p *Project, m *mergeRequest, main string) {
+	fmt.Fprintf(out, "\n# The merge request to work on\n\nThe user calls you from the merge request !%d: `%s` into `%s`. Read its changes and its comments first when the request is about them: `GET /api/v4/projects/%d/merge_requests/%d/diffs` and `/discussions`.\n\n", m.IID, m.SourceBranch, m.TargetBranch, p.ID, m.IID)
+	if m.State() != "opened" {
+		fmt.Fprintf(out, "It's %s: a commit on its branch wouldn't reach `%s` any more. A change needs a new branch and a new merge request: say it.\n", m.State(), m.TargetBranch)
+		return
+	}
+	out.WriteString("**What you change goes on this merge request**, and this wins over the rule of the new branch: commit on its source branch, and open neither another branch nor another merge request, unless the user asks for it.\n\n")
+	switch from := core.Deref(m.SourceProjectID); {
+	case from != p.ID:
+		src, err := s.load(c, strconv.FormatInt(from, 10))
+		if err != nil {
+			out.WriteString("- Its branch is in another project, which the user can't open: tell them that you can't commit there.\n")
+			return
+		}
+		fmt.Fprintf(out, "- Its branch is in another project, `%s`: clone that one and push there, with the same token.\n", src.FullPath)
+	case p.RepositoryType() == "scion" && strings.HasPrefix(m.SourceBranch, scionserver.ReviewPrefix):
+		fmt.Fprintf(out, "- `gitness scion goto %s`, your changes, then `gitness scion amend`: the merge request gets the new revision.\n", m.SourceBranch)
+	case p.RepositoryType() == "scion":
+		fmt.Fprintf(out, "- `gitness scion goto %s`, your changes, `gitness scion commit -m \"...\"`, then `gitness scion land --ref %s`: the merge request gets the commit.\n", m.SourceBranch, m.SourceBranch)
+	default:
+		fmt.Fprintf(out, "- Check `%s` out, commit on top of it and push it, never by force: the merge request follows.\n", m.SourceBranch)
+	}
+	if core.Deref(m.SourceProjectID) == p.ID && m.SourceBranch == main {
+		fmt.Fprintf(out, "- `%s` is the default branch: ask before you commit on it, unless the user already told you to.\n", main)
+	}
+	out.WriteString("- Answer with what you changed, and the link of the merge request.\n")
 }
 
 // cleanPage keeps the path of a page of gitness, on one line.

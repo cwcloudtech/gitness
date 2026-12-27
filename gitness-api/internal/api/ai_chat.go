@@ -27,6 +27,7 @@ type conversation struct {
 	Title                string
 	ProjectID            *int64  // of the code assistant
 	IssueID              *int64  // where it began, in a comment
+	MergeRequestID       *int64  // the same
 	Project              *string // its path
 	CreatedAt, UpdatedAt time.Time
 }
@@ -237,7 +238,11 @@ func (s *assistantAPI) reply(c *C, u *core.User, in chatInput, project, group st
 			return nil, err
 		}
 		if p.Can(ReadCode) {
-			q.code, q.about, v.ProjectID = s.codeContext(c, p, in.Page), p.FullPath, &p.ID
+			m, err := s.pageMerge(ctx, p, in.Page)
+			if err != nil {
+				return nil, err
+			}
+			q.code, q.about, v.ProjectID = s.codeContext(c, p, in.Page, m), p.FullPath, &p.ID
 		}
 		if used.Shared { // the user named it: their comments may use it from now on
 			if _, err := s.Pool.Exec(ctx, `INSERT INTO gitness_ai_accepted (user_id, connection_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, u.ID, used.ID); err != nil {
@@ -248,14 +253,14 @@ func (s *assistantAPI) reply(c *C, u *core.User, in chatInput, project, group st
 	q.system = s.context(c, u, project, group) + "\n\n" + languageRule(in.Lng)
 	if in.ticket != nil {
 		q.system += "\n\n" + in.ticket.text
-		v.IssueID, q.about = &in.ticket.issue, in.ticket.about
+		v.IssueID, v.MergeRequestID, q.about = in.ticket.issue, in.ticket.merge, in.ticket.about
 	}
 	a, err := s.answer(c, u, q)
 	if err != nil {
 		return nil, err
 	}
 	if in.ConversationID == nil {
-		if v.ID, err = core.One[int64](ctx, s.Pool, `INSERT INTO gitness_ai_conversations (user_id, title, project_id, issue_id) VALUES ($1, $2, $3, $4) RETURNING id`, u.ID, v.Title, v.ProjectID, v.IssueID); err != nil {
+		if v.ID, err = core.One[int64](ctx, s.Pool, `INSERT INTO gitness_ai_conversations (user_id, title, project_id, issue_id, merge_request_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`, u.ID, v.Title, v.ProjectID, v.IssueID, v.MergeRequestID); err != nil {
 			return nil, err
 		}
 	}

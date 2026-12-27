@@ -23,3 +23,33 @@ func TestTicketCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestLineOf(t *testing.T) {
+	line := 12
+	added := position{NewPath: "a.go", OldPath: "a.go", NewLine: &line, HeadSHA: "0123456789abcdef", BaseSHA: "fedcba9876543210"}
+	removed := position{NewPath: "b.go", OldPath: "a.go", OldLine: &line, HeadSHA: "0123456789abcdef", BaseSHA: "fedcba9876543210"}
+	for want, p := range map[string]*position{"a.go:12 at 01234567": &added, "a.go:12 at fedcba98, a removed line": &removed} {
+		raw := p.yaml()
+		if got := lineOf(&raw); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	if got := lineOf(nil); got != "" {
+		t.Errorf("a comment without a line is on %q", got)
+	}
+}
+
+func TestMergePage(t *testing.T) {
+	for page, want := range map[string]string{
+		"/-/merge_requests/12": "12", "/-/merge_requests/12/diffs": "12", "/-/merge_requests/new": "", "/-/merge_requests/12x": "",
+		"-two/-/merge_requests/12": "", "/-/issues/12": "", "/-/tree/main/-/merge_requests/12": "",
+	} {
+		got := ""
+		if m := mergePageRe.FindStringSubmatch(page); m != nil {
+			got = m[1]
+		}
+		if got != want {
+			t.Errorf("%s: got %q, want %q", page, got, want)
+		}
+	}
+}

@@ -219,7 +219,7 @@ export function DiscussionList({ talk, project, name, user, level, extra, where 
   if (talk.error) return <Failure error={talk.error} retry={talk.reload} />;
   if (!talk.list) return <Skeleton lines={4} />;
   const isCommit = talk.path.includes("/commits/");
-  const isIssue = /^\/projects\/[^/]+\/issues\//.test(talk.path);
+  const callsAI = /^\/projects\/[^/]+\/(issues|merge_requests)\//.test(talk.path);
   const comments = talk.list.filter((d) => !d.notes[0]?.system).length;
   const shown = talk.list.filter((d) => d.notes.length && (only === "all" || (only === "comments") !== !!d.notes[0].system));
   const send = (kind: string) => async (body: string) => {
@@ -232,7 +232,7 @@ export function DiscussionList({ talk, project, name, user, level, extra, where 
         <Select aria-label={t("Show")} value={only} onChange={setOnly} options={[["all", t("Show all activity")], ["comments", t("Show comments only")], ["history", t("Show history only")]]} />
       </div>
       {shown.map((d) => (d.notes[0].system ? <ul key={d.id}>{d.notes.map((n) => <SystemNote key={n.id} note={n} labels={labels} name={name} />)}</ul> : <Thread key={d.id} thread={d} talk={talk} project={project} name={name} user={user} level={level} where={where?.(d)} />))}
-      {user && isIssue && <AICommands />}
+      {user && callsAI && <AICommands />}
       {user ? (
         <CommentForm project={project} onSend={send(isCommit ? "discussions" : "notes")}
           extra={(run, busy, text) => <>{!isCommit && <Button busy={busy || !text.trim()} onClick={() => run(send("discussions"))}>{t("Start thread")}</Button>}{extra?.(run, busy, text, send("notes"))}</>} />

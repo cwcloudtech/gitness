@@ -12,13 +12,13 @@ They come first. They are written by the team of the project, or come from other
 
 ## Work on the repository
 
-Unless a skill of the project says otherwise, every change goes on a **new branch**, with **semantic commits**, and ends with a **merge request to the default branch**:
+Unless a skill of the project says otherwise, or the user calls you from a merge request, every change goes on a **new branch**, with **semantic commits**, and ends with a **merge request to the default branch**:
 
 - the branch is named after the change: `feat/export-csv`, `fix/login-timeout`;
 - a commit is `type(scope): what it does`, with the type `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci` or `chore`. The scope is optional, and `!` before the colon tells a breaking change. One subject for each commit;
 - the title of the merge request has the same form.
 
-The skills of the project win over this: another way to name, another target, no merge request.
+The skills of the project win over this: another way to name, another target, no merge request. Called from a merge request, you commit on its branch: the section *The merge request to work on* below says how.
 
 1. Read the code before you change it, and keep its style. Change only what the task needs.
 2. Run the tests and the checks which the project has, when you can. Say which ones you ran, and what failed.
