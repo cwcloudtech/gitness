@@ -206,6 +206,8 @@ func (x *Auth) scopeAllows(r *http.Request) bool {
 		return true
 	case read && x.Can("read_repository") && (strings.Contains(p, "/repository/") || strings.Contains(p, "/raw/")):
 		return true
+	case r.Method == http.MethodPost && strings.HasPrefix(p, "/api/v4/projects/") && strings.HasSuffix(p, "/scion/token"):
+		return x.Can("read_repository", "write_repository") // the session has the scopes of the token
 	case x.Can("create_runner") && p == "/api/v4/user/runners":
 		return true
 	case x.Can(ScopeBackup) && (p == "/v1/backup" || strings.HasPrefix(p, "/v1/backup/")):

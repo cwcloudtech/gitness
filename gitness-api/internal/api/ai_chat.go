@@ -26,6 +26,7 @@ type conversation struct {
 	ID, UserID           int64
 	Title                string
 	ProjectID            *int64  // of the code assistant
+	IssueID              *int64  // where it began, in a comment
 	Project              *string // its path
 	CreatedAt, UpdatedAt time.Time
 }
@@ -161,6 +162,8 @@ type question struct {
 	conversation *int64
 	// code is what a code harness is told, with its token. Nil for the usual assistant.
 	code func(token string) string
+	// about is the description of its token.
+	about string
 }
 
 type answer struct {
@@ -178,6 +181,7 @@ type chatInput struct {
 	Settings       struct {
 		MaxTokens int `json:"max_tokens"`
 	}
+	ticket *ticket
 }
 
 func (s *assistantAPI) chat(c *C, u *core.User) error {
@@ -235,14 +239,23 @@ func (s *assistantAPI) reply(c *C, u *core.User, in chatInput, project, group st
 		if p.Can(ReadCode) {
 			q.code, v.ProjectID = s.codeContext(c, p, in.Page), &p.ID
 		}
+		if used.Shared { // the user named it: their comments may use it from now on
+			if _, err := s.Pool.Exec(ctx, `INSERT INTO gitness_ai_accepted (user_id, connection_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, u.ID, used.ID); err != nil {
+				return nil, err
+			}
+		}
 	}
 	q.system = s.context(c, u, project, group) + "\n\n" + languageRule(in.Lng)
+	if in.ticket != nil {
+		q.system += "\n\n" + in.ticket.text
+		v.IssueID, q.about = &in.ticket.issue, in.ticket.about
+	}
 	a, err := s.answer(c, u, q)
 	if err != nil {
 		return nil, err
 	}
 	if in.ConversationID == nil {
-		if v.ID, err = core.One[int64](ctx, s.Pool, `INSERT INTO gitness_ai_conversations (user_id, title, project_id) VALUES ($1, $2, $3) RETURNING id`, u.ID, v.Title, v.ProjectID); err != nil {
+		if v.ID, err = core.One[int64](ctx, s.Pool, `INSERT INTO gitness_ai_conversations (user_id, title, project_id, issue_id) VALUES ($1, $2, $3, $4) RETURNING id`, u.ID, v.Title, v.ProjectID, v.IssueID); err != nil {
 			return nil, err
 		}
 	}
@@ -250,7 +263,7 @@ func (s *assistantAPI) reply(c *C, u *core.User, in chatInput, project, group st
 		UPDATE gitness_ai_conversations SET updated_at = now() WHERE id = $1 RETURNING title`, v.ID, message, a.Message, a.used.Provider, a.Model, a.used.Name, a.Tokens); err != nil {
 		return nil, err
 	}
-	if _, err := s.Pool.Exec(ctx, `UPDATE gitness_ai_confirmations SET conversation_id = $1 WHERE user_id = $2 AND prompt = $3`, v.ID, u.ID, c.CID); err != nil {
+	if _, err := s.Pool.Exec(ctx, `UPDATE gitness_ai_confirmations SET conversation_id = $1, expires_at = CASE WHEN $4 THEN now() + $5::interval ELSE expires_at END WHERE user_id = $2 AND prompt = $3`, v.ID, u.ID, c.CID, in.ticket != nil, ticketConfirmTTL); err != nil {
 		return nil, err
 	}
 	s.spent(ctx, u, a, "prompted the assistant")
@@ -335,7 +348,8 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 	request := ai.Request{System: system, Messages: q.turns, MaxTokens: q.maxTokens}
 	with := s.WithAgentToken
 	if q.code != nil {
-		with, ctx = s.WithCodeToken, ai.Patient(ctx)
+		ctx = ai.Patient(ctx)
+		with = func(ctx context.Context, x *core.Auth, f func(token string)) { s.WithCodeToken(ctx, x, q.about, f) }
 	} else if request.Tools = []ai.Tool{apiTool(true), skillTool(false)}; u.Admin {
 		request.Tools = append(request.Tools, lookTool(true))
 	}

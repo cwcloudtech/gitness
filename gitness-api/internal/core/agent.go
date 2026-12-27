@@ -85,10 +85,10 @@ func AgentMayCall(escapedPath string) bool {
 }
 
 // TemporaryToken creates a token which ends after ttl, to the second.
-func (a *App) TemporaryToken(ctx context.Context, userID int64, name string, scopes []string, ttl time.Duration) (*Token, string, error) {
+func (a *App) TemporaryToken(ctx context.Context, userID int64, name, about string, scopes []string, ttl time.Duration) (*Token, string, error) {
 	end := time.Now().Add(ttl)
 	day := end.UTC().AddDate(0, 0, 1) // the column is a day, the first one without access
-	t, value, err := a.CreateToken(ctx, userID, name, "", scopes, &day, nil)
+	t, value, err := a.CreateToken(ctx, userID, name, about, scopes, &day, nil)
 	if err != nil {
 		return nil, "", err
 	}
@@ -111,19 +111,28 @@ func AgentScopes(x *Auth) []string {
 	return nil
 }
 
+// RevokeCodeTokens ends the tokens of a work which was interrupted.
+func (a *App) RevokeCodeTokens(ctx context.Context, userID int64, about string) error {
+	_, err := a.Pool.Exec(ctx, `UPDATE personal_access_tokens SET revoked = true, updated_at = now() WHERE user_id = $1 AND name LIKE $2 AND description = $3 AND NOT revoked`, userID, CodeTokenPrefix+"%", about)
+	return err
+}
+
 // WithAgentToken gives f a temporary token of the user, revoked when f is done, even after a
 // panic. Without one f gets "": the credential of the caller never replaces it.
 func (a *App) WithAgentToken(ctx context.Context, x *Auth, f func(token string)) {
-	a.withToken(ctx, x, AgentTokenPrefix, a.Cfg.AITokenTTL, f)
+	a.withToken(ctx, x, AgentTokenPrefix, "", AgentScopes(x), a.Cfg.AITokenTTL, f)
 }
 
-// WithCodeToken is the same for a code harness.
-func (a *App) WithCodeToken(ctx context.Context, x *Auth, f func(token string)) {
-	a.withToken(ctx, x, CodeTokenPrefix, a.Cfg.AICodeTokenTTL, f)
-}
-
-func (a *App) withToken(ctx context.Context, x *Auth, prefix string, ttl time.Duration, f func(token string)) {
+// WithCodeToken is the same for a code harness. about is the description of the token.
+func (a *App) WithCodeToken(ctx context.Context, x *Auth, about string, f func(token string)) {
 	scopes := AgentScopes(x)
+	if slices.Contains(scopes, "read_api") && x.Can("read_repository") {
+		scopes = append(scopes, "read_repository") // to clone
+	}
+	a.withToken(ctx, x, CodeTokenPrefix, about, scopes, a.Cfg.AICodeTokenTTL, f)
+}
+
+func (a *App) withToken(ctx context.Context, x *Auth, prefix, about string, scopes []string, ttl time.Duration, f func(token string)) {
 	if len(scopes) == 0 || x.User == nil {
 		f("")
 		return
@@ -132,7 +141,7 @@ func (a *App) withToken(ctx context.Context, x *Auth, prefix string, ttl time.Du
 		WHERE e.token_id = p.id AND p.user_id = $1 AND p.name LIKE $2 AND e.expires_at < now()`, x.User.ID, AgentTokenPrefix+"%"); err != nil {
 		slog.Warn("the assistant's old tokens aren't deleted", "error", err)
 	}
-	t, value, err := a.TemporaryToken(ctx, x.User.ID, prefix+agentSuffix(), scopes, ttl)
+	t, value, err := a.TemporaryToken(ctx, x.User.ID, prefix+agentSuffix(), about, scopes, ttl)
 	if err != nil {
 		slog.Error("no token for the assistant", "error", err)
 		f("")
@@ -160,7 +169,7 @@ func agentSuffix() string {
 
 // RenewPromptToken replaces the token of the prompt for the other chats.
 func (a *App) RenewPromptToken(ctx context.Context, userID int64, ttl time.Duration) (t *Token, value string, err error) {
-	if t, value, err = a.TemporaryToken(ctx, userID, PromptToken, []string{"api"}, ttl); err != nil {
+	if t, value, err = a.TemporaryToken(ctx, userID, PromptToken, "", []string{"api"}, ttl); err != nil {
 		return nil, "", err
 	}
 	// Only the older ones: when two instances renew it at once, the last one stays.

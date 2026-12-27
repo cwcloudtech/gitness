@@ -308,6 +308,7 @@ p12_password string Password of the PKCS#12 bundle`
 // AIRoutes adds the AI subscriptions and the assistant. tokens is told what each answer consumed.
 func (s *API) AIRoutes(client *ai.Client, tokens func(ctx context.Context, provider string, input, output, cached int64)) {
 	a := &assistantAPI{API: s, client: client, tokens: tokens}
+	s.HandleMany(ticketKind, ticketWorkers, a.ticketJob)
 	a.connectionRoutes()
 	a.chatRoutes()
 	a.mcpRoutes()

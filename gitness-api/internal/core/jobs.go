@@ -111,6 +111,12 @@ func (a *App) HandleLong(kind string, w Worker) {
 	a.jobs.pools[kind] = longWorkers
 }
 
+// HandleMany is Handle for the jobs which wait for a long time without any work here: they have n workers of their own.
+func (a *App) HandleMany(kind string, n int, w Worker) {
+	a.Handle(kind, w)
+	a.jobs.pools[kind] = n
+}
+
 // Every runs a task at an interval, on one instance at a time. To call before Work.
 func (a *App) Every(name string, interval time.Duration, run func(ctx context.Context) error) {
 	a.jobs.every = append(a.jobs.every, periodic{name, interval, run})

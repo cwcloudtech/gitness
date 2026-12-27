@@ -891,19 +891,34 @@ func (s *API) deleteUserRoutes() {
 }
 
 func (s *API) ghost(ctx context.Context) (int64, error) {
-	const find = `SELECT coalesce((SELECT id FROM users WHERE user_type = 5 ORDER BY id LIMIT 1), 0)`
-	id, err := core.One[int64](ctx, s.Pool, find)
+	return s.systemUser(ctx, core.NewUser{Username: "ghost", Name: "Ghost User", Email: "ghost@users.noreply.gitness", Type: 5})
+}
+
+// systemUser finds an account of gitness itself, or creates it. There's one ghost, whoever made it:
+// the others are known by their address.
+func (s *API) systemUser(ctx context.Context, n core.NewUser) (int64, error) {
+	name, host, _ := strings.Cut(n.Email, "@")
+	emails := []string{n.Email, name + "1@" + host, name + "2@" + host}
+	find := func(ctx context.Context) (int64, error) {
+		return core.One[int64](ctx, s.Pool, `SELECT coalesce((SELECT id FROM users WHERE user_type = $1 AND ($1 = 5 OR email = ANY($2)) ORDER BY id LIMIT 1), 0)`, n.Type, emails)
+	}
+	id, err := find(ctx)
 	if err != nil || id != 0 {
 		return id, err
 	}
-	err = s.WithLock(ctx, "ghost_user", time.Minute, func(ctx context.Context) error {
-		if id, err = core.One[int64](ctx, s.Pool, find); err != nil || id != 0 {
+	err = s.WithLock(ctx, "system_user:"+n.Username, time.Minute, func(ctx context.Context) error {
+		if id, err = find(ctx); err != nil || id != 0 {
 			return err
 		}
-		for _, name := range []string{"ghost", "ghost1", "ghost2"} { // the name may be taken
+		username := n.Username
+		for k, email := range emails { // the name may be taken
 			raw := make([]byte, 24)
 			_, _ = rand.Read(raw)
-			u, err := s.CreateUser(ctx, core.NewUser{Username: name, Name: "Ghost User", Email: name + "@users.noreply.gitness", Password: hex.EncodeToString(raw), Type: 5, State: "active", Confirmed: true})
+			if n.Email = email; k > 0 {
+				n.Username = username + strconv.Itoa(k)
+			}
+			n.Password, n.State, n.Confirmed = hex.EncodeToString(raw), "active", true
+			u, err := s.CreateUser(ctx, n)
 			if errors.Is(err, core.ErrTaken) {
 				continue
 			}

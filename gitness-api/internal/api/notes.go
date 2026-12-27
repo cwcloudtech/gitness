@@ -354,7 +354,11 @@ func (s *API) noteRoutes(kind, base, tag string) {
 			return nil, &httpx.Error{Status: 202, Body: M{"commands_changes": changes, "summary": []string{"Applied the commands."}}}
 		}
 		n.Text = text
-		return s.createNote(c.R.Context(), p.Project, p.User, i, n)
+		made, err := s.createNote(c.R.Context(), p.Project, p.User, i, n)
+		if err == nil {
+			s.callAI(c, p, i, made)
+		}
+		return made, err
 	}
 	edit := func(c *C, p *Project, i *Issuable, n *note) (*note, error) {
 		ctx := c.R.Context()
@@ -422,7 +426,7 @@ func (s *API) noteRoutes(kind, base, tag string) {
 		}
 		return one(c, 200, n, i)
 	}))
-	s.Add("POST", base+"/notes", tag, "Comment. The quick actions of GitLab work: /close, /reopen, /label, /unlabel, /assign, /unassign, /milestone, /due, /estimate, /spend, /title, /draft, /ready", "body* string Markdown\ninternal boolean Only for the members", "Note", s.anIssuable(kind, func(c *C, p *Project, i *Issuable) error {
+	s.Add("POST", base+"/notes", tag, "Comment. The quick actions of GitLab work: /close, /reopen, /label, /unlabel, /assign, /unassign, /milestone, /due, /estimate, /spend, /title, /draft, /ready. In an issue, a line which begins with !ai-ask, !ai-code or !ai-spec calls the assistant, which answers in the thread. Without a prompt after it, the description of the issue is the prompt", "body* string Markdown\ninternal boolean Only for the members", "Note", s.anIssuable(kind, func(c *C, p *Project, i *Issuable) error {
 		n, err := write(c, p, i, newNote{})
 		if err != nil {
 			return err
