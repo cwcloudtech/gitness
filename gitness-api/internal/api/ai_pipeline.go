@@ -299,7 +299,7 @@ func (s *assistantAPI) fixJob(ctx context.Context, t core.Task, p *core.Project,
 	if err != nil {
 		return end("failed", s.ticketFailure(c, err))
 	}
-	about, err := s.fixText(ctx, p, x, i)
+	about, err := s.fixText(ctx, p, x, i, languageName(core.Deref(u.PreferredLanguage)))
 	if err != nil {
 		return end("failed", s.ticketFailure(c, err))
 	}
@@ -310,6 +310,7 @@ func (s *assistantAPI) fixJob(ctx context.Context, t core.Task, p *core.Project,
 		return end("failed", s.ticketFailure(c, err))
 	}
 	text, _ := m["message"].(string)
+	name, _ := m["connection"].(string)
 	if err := end("success", text); err != nil {
 		return err
 	}
@@ -318,7 +319,7 @@ func (s *assistantAPI) fixJob(ctx context.Context, t core.Task, p *core.Project,
 	}
 	bot, err := s.aiBot(ctx)
 	if err == nil {
-		_, err = s.createNote(ctx, p, bot, i, newNote{Text: fmt.Sprintf("**[Pipeline #%d](%s) failed**\n\n%s", x.ID, s.WebURL("%s/-/pipelines/%d", p.FullPath, x.ID), text)})
+		_, err = s.createNote(ctx, p, bot, i, newNote{Text: fmt.Sprintf("**[Pipeline #%d](%s) failed**\n\n%s", x.ID, s.WebURL("%s/-/pipelines/%d", p.FullPath, x.ID), signed(text, name))})
 	}
 	s.Warn("comment of AI pipeline fix", err)
 	return nil // the work is done: it must not begin again
@@ -334,7 +335,7 @@ func (s *API) pipelineMerge(ctx context.Context, p *core.Project, x *pipeline) (
 }
 
 // fixText tells the harness what failed, with the end of the logs.
-func (s *assistantAPI) fixText(ctx context.Context, p *core.Project, x *pipeline, i *Issuable) (string, error) {
+func (s *assistantAPI) fixText(ctx context.Context, p *core.Project, x *pipeline, i *Issuable, language string) (string, error) {
 	w := &core.Where{}
 	w.Add("b.commit_id = ? AND b.partition_id = ? AND b.type = 'Ci::Build' AND b.status = 'failed' AND NOT b.allow_failure AND NOT coalesce(b.retried, false)", x.ID, x.PartitionID)
 	jobs, err := builds(ctx, s.Pool, w, fmt.Sprintf("ORDER BY b.stage_idx, b.finished_at, b.id LIMIT %d", fixJobs))
@@ -388,7 +389,7 @@ func (s *assistantAPI) fixText(ctx context.Context, p *core.Project, x *pipeline
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(assistant.PipelineSkill) + "\n\n## The pipeline\n\nAs JSON:\n\n" + string(raw) + "\n\nThe end of the log of each failed job:" + cmp.Or(logs.String(), " there is none."), nil
+	return strings.TrimSpace(assistant.PipelineSkill) + "\n\n## The language of the owner\n\nTheir language is **" + language + "**: write the issue and your answer in it.\n\n## The pipeline\n\nAs JSON:\n\n" + string(raw) + "\n\nThe end of the log of each failed job:" + cmp.Or(logs.String(), " there is none."), nil
 }
 
 var logSection = regexp.MustCompile(`section_(?:start|end):\d+:[^\r\n]*\r?`)

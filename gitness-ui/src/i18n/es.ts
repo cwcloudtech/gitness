@@ -2047,7 +2047,7 @@ export default {
   "This person isn't an owner any more: an owner has to switch it on again.": "Esta persona ya no es propietaria: un propietario tiene que volver a activarlo.",
   "This person has no AI subscription with the code harness any more.": "Esta persona ya no tiene una suscripción de IA con el code harness.",
   "AI pipeline fix": "AI pipeline fix",
-  "When a pipeline fails, its logs go to your code assistant. It opens a merge request which corrects the error, or repairs the machine with one of its MCP tools, for example when its disk is full.": "Cuando un pipeline falla, sus logs van a su asistente de código. Abre una merge request que corrige el error, o repara la máquina con una de sus herramientas MCP, por ejemplo cuando el disco está lleno.",
+  "When a pipeline fails, its logs go to your code assistant. It opens a merge request which corrects the error, or repairs the machine with one of its MCP tools, for example when its disk is full. When it can't, it opens an issue with what it found.": "Cuando un pipeline falla, sus logs van a su asistente de código. Abre una merge request que corrige el error, o repara la máquina con una de sus herramientas MCP, por ejemplo cuando el disco está lleno. Si no puede, abre una incidencia con lo que ha encontrado.",
   "Switched on by the group {group}": "Activado por el grupo {group}",
   "Switched off by the group {group}": "Desactivado por el grupo {group}",
   "With the subscription and the rights of": "Con la suscripción y los permisos de",

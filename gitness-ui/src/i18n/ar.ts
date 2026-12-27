@@ -2047,7 +2047,7 @@ export default {
   "This person isn't an owner any more: an owner has to switch it on again.": "لم يعد هذا الشخص مالكًا: على أحد المالكين إعادة التفعيل.",
   "This person has no AI subscription with the code harness any more.": "لم يعد لدى هذا الشخص اشتراك ذكاء اصطناعي مع code harness.",
   "AI pipeline fix": "AI pipeline fix",
-  "When a pipeline fails, its logs go to your code assistant. It opens a merge request which corrects the error, or repairs the machine with one of its MCP tools, for example when its disk is full.": "عندما يفشل خط أنابيب، تُرسل سجلاته إلى مساعد الشيفرة الخاص بك. يفتح طلب دمج يصحّح الخطأ، أو يصلح الجهاز بإحدى أدوات MCP لديه، مثلًا عند امتلاء القرص.",
+  "When a pipeline fails, its logs go to your code assistant. It opens a merge request which corrects the error, or repairs the machine with one of its MCP tools, for example when its disk is full. When it can't, it opens an issue with what it found.": "عندما يفشل خط أنابيب، تُرسل سجلاته إلى مساعد الشيفرة الخاص بك. يفتح طلب دمج يصحّح الخطأ، أو يصلح الجهاز بإحدى أدوات MCP لديه، مثلًا عند امتلاء القرص. وإن لم يستطع، يفتح تذكرة بما وجده.",
   "Switched on by the group {group}": "مُفعَّل من المجموعة {group}",
   "Switched off by the group {group}": "مُعطَّل من المجموعة {group}",
   "With the subscription and the rights of": "باشتراك وصلاحيات",

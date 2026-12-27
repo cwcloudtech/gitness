@@ -21,7 +21,7 @@ export function AiFixer({ scope, group }: { scope: string; group?: boolean }) {
   if (!s) return null;
   const save = async ({ mode }: { mode: string }) => setData(mode === "inherited" ? await api.del<AIPipelineFix>(path) : await api.put<AIPipelineFix>(path, { enabled: mode === "on" }));
   return (
-    <Card title={t("AI pipeline fix")} sub={t("When a pipeline fails, its logs go to your code assistant. It opens a merge request which corrects the error, or repairs the machine with one of its MCP tools, for example when its disk is full.")}>
+    <Card title={t("AI pipeline fix")} sub={t("When a pipeline fails, its logs go to your code assistant. It opens a merge request which corrects the error, or repairs the machine with one of its MCP tools, for example when its disk is full. When it can't, it opens an issue with what it found.")}>
       {!s.own && s.inherited_from && <p>{s.enabled ? t("Switched on by the group {group}", { group: s.inherited_from }) : t("Switched off by the group {group}", { group: s.inherited_from })}</p>}
       {s.enabled && s.user && <p>{t("With the subscription and the rights of")} <UserLink user={s.user} /></p>}
       {s.problem && <Alert kind="warning">{problems()[s.problem]}</Alert>}

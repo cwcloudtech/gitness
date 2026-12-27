@@ -2047,7 +2047,7 @@ export default {
   "This person isn't an owner any more: an owner has to switch it on again.": "此人已不再是所有者：需要由所有者重新开启。",
   "This person has no AI subscription with the code harness any more.": "此人已没有启用 code harness 的 AI 订阅。",
   "AI pipeline fix": "AI pipeline fix",
-  "When a pipeline fails, its logs go to your code assistant. It opens a merge request which corrects the error, or repairs the machine with one of its MCP tools, for example when its disk is full.": "流水线失败时，其日志会发送给您的代码助手。它会创建修复错误的合并请求，或用其 MCP 工具修复机器，例如磁盘已满时。",
+  "When a pipeline fails, its logs go to your code assistant. It opens a merge request which corrects the error, or repairs the machine with one of its MCP tools, for example when its disk is full. When it can't, it opens an issue with what it found.": "流水线失败时，其日志会发送给您的代码助手。它会创建修复错误的合并请求，或用其 MCP 工具修复机器，例如磁盘已满时。无法修复时，它会创建一个议题说明所发现的情况。",
   "Switched on by the group {group}": "由群组 {group} 开启",
   "Switched off by the group {group}": "由群组 {group} 关闭",
   "With the subscription and the rights of": "使用以下人员的订阅和权限：",
