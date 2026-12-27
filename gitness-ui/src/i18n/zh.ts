@@ -1890,7 +1890,7 @@ export default {
   "{n} minutes": {"other": "{n} 分钟"},
   "{n} hour": "{n} 小时",
   "{n} hours": {"other": "{n} 小时"},
-  "Copy the path for a CI/CD variable": "复制用于 CI/CD 变量的路径",
+  "Copy path": "复制路径",
   "The value is JSON": "该值为 JSON",
   "One-time secret": "一次性密钥",
   "Copy this token now: it won't be shown again. The first one who uses it reads the secret, then nobody can.": "请立即复制此令牌：它不会再次显示。第一个使用它的人可以读取密钥，之后任何人都无法读取。",

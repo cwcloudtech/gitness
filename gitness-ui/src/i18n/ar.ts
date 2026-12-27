@@ -1890,7 +1890,7 @@ export default {
   "{n} minutes": {"zero": "{n} دقيقة", "one": "دقيقة واحدة ({n})", "two": "دقيقتان ({n})", "few": "{n} دقائق", "many": "{n} دقيقة", "other": "{n} دقيقة"},
   "{n} hour": "ساعة واحدة ({n})",
   "{n} hours": {"zero": "{n} ساعة", "one": "ساعة واحدة ({n})", "two": "ساعتان ({n})", "few": "{n} ساعات", "many": "{n} ساعة", "other": "{n} ساعة"},
-  "Copy the path for a CI/CD variable": "نسخ المسار لمتغير CI/CD",
+  "Copy path": "نسخ المسار",
   "The value is JSON": "القيمة بصيغة JSON",
   "One-time secret": "سر للاستخدام مرة واحدة",
   "Copy this token now: it won't be shown again. The first one who uses it reads the secret, then nobody can.": "انسخ هذا الرمز الآن: لن يُعرض مرة أخرى. أول من يستخدمه يقرأ السر، ثم لا يمكن لأحد قراءته.",

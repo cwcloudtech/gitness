@@ -1890,7 +1890,7 @@ export default {
   "{n} minutes": {"one": "{n} минута", "few": "{n} минуты", "many": "{n} минут", "other": "{n} минуты"},
   "{n} hour": "{n} час",
   "{n} hours": {"one": "{n} час", "few": "{n} часа", "many": "{n} часов", "other": "{n} часа"},
-  "Copy the path for a CI/CD variable": "Скопировать путь для переменной CI/CD",
+  "Copy path": "Скопировать путь",
   "The value is JSON": "Значение — JSON",
   "One-time secret": "Одноразовый секрет",
   "Copy this token now: it won't be shown again. The first one who uses it reads the secret, then nobody can.": "Скопируйте этот токен сейчас: он больше не будет показан. Первый, кто его использует, прочитает секрет, после чего никто не сможет.",

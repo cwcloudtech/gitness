@@ -1890,7 +1890,7 @@ export default {
   "{n} minutes": "{n} minutos",
   "{n} hour": "{n} hora",
   "{n} hours": "{n} horas",
-  "Copy the path for a CI/CD variable": "Copiar la ruta para una variable de CI/CD",
+  "Copy path": "Copiar la ruta",
   "The value is JSON": "El valor es JSON",
   "One-time secret": "Secreto de un solo uso",
   "Copy this token now: it won't be shown again. The first one who uses it reads the secret, then nobody can.": "Copie este token ahora: no se volverá a mostrar. La primera persona que lo use leerá el secreto, y después nadie más podrá.",
