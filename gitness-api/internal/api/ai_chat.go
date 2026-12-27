@@ -349,7 +349,7 @@ func (s *assistantAPI) answer(c *C, u *core.User, q question) (*answer, error) {
 	if q.code != nil {
 		skill = assistant.CodeSkill
 	}
-	system := strings.TrimSpace(skill) + "\n\n" + q.system
+	system := strings.TrimSpace(skill) + "\n\n" + q.system + "\n\n" + signatureRule(used.Name)
 	if p := s.pending(ctx, u.ID, q.conversation); p != "" {
 		system += "\n\n" + p
 	}
@@ -486,11 +486,35 @@ func (s *assistantAPI) tellSkills(c *C, out *strings.Builder, p *Project) {
 	}
 }
 
+// aiSignature is the last line of what an assistant writes for others: the name of its subscription, in italics.
+func aiSignature(name string) string {
+	return "*" + markdownMarks.Replace(strings.Join(strings.Fields(name), " ")) + "*"
+}
+
+var markdownMarks = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "`", "\\`", "[", `\[`, "]", `\]`, "<", `\<`)
+
+func signatureRule(name string) string {
+	return "# Your signature\n\nThe last line of the comments and of the descriptions which you write, as told above:\n\n" + aiSignature(name)
+}
+
+// signed is an answer which gitness publishes as a comment. The model may have signed it already.
+func signed(text, name string) string {
+	text, end := strings.TrimSpace(text), aiSignature(name)
+	if text == end || strings.HasSuffix(text, "\n"+end) {
+		return text
+	}
+	return text + "\n\n" + end
+}
+
 func languageRule(lng string) string {
+	return "Answer in the language of the user's latest message. If that is unclear, answer in " + languageName(lng) + "."
+}
+
+func languageName(lng string) string {
 	code, _, _ := strings.Cut(strings.ToLower(strings.ReplaceAll(lng, "_", "-")), "-")
 	name := map[string]string{"fr": "French", "es": "Spanish", "it": "Italian", "de": "German", "ar": "Arabic", "zh": "Mandarin Chinese (simplified characters)", "ru": "Russian"}[code]
 	if name == "" {
 		name = "English"
 	}
-	return "Answer in the language of the user's latest message. If that is unclear, answer in " + name + "."
+	return name
 }

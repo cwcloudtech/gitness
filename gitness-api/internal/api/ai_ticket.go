@@ -171,7 +171,8 @@ func (s *assistantAPI) ticketAnswer(c *C, t core.Task, p *core.Project, u *core.
 		return "", err
 	}
 	text, _ := m["message"].(string)
-	return text, nil
+	name, _ := m["connection"].(string)
+	return signed(text, name), nil
 }
 
 // harness is the code harness of a user: theirs, else a shared one which they already accepted. 0 without any.

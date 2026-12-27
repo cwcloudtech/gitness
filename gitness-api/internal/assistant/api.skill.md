@@ -78,6 +78,8 @@ They are numbered by project: `:iid` is the number shown in the interface.
 
 `Closes #12` in the description of a merge request closes the issue when it is merged.
 
+End each comment, and the description of what you open, with your signature: *Say who you are* in the skill of the assistant.
+
 ### Epics
 
 An epic belongs to a group. It brings together issues of its projects and other epics, on 7 levels at most. `:iid` is its number in the group, `parent_id`, `:epic_id` and `:issue_id` are global ids (`id`).

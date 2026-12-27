@@ -39,6 +39,19 @@ func TestLineOf(t *testing.T) {
 	}
 }
 
+func TestSigned(t *testing.T) {
+	for _, c := range [][3]string{
+		{"Done.\n", "Claude Code", "Done.\n\n*Claude Code*"},
+		{"Done.\n\n*Claude Code*\n", "Claude Code", "Done.\n\n*Claude Code*"},
+		{"Done by *Claude Code*", "Claude Code", "Done by *Claude Code*\n\n*Claude Code*"},
+		{"Done.", "my_big\n*model*", "Done.\n\n*my\\_big \\*model\\**"},
+	} {
+		if got := signed(c[0], c[1]); got != c[2] {
+			t.Errorf("got %q, want %q", got, c[2])
+		}
+	}
+}
+
 func TestMergePage(t *testing.T) {
 	for page, want := range map[string]string{
 		"/-/merge_requests/12": "12", "/-/merge_requests/12/diffs": "12", "/-/merge_requests/new": "", "/-/merge_requests/12x": "",

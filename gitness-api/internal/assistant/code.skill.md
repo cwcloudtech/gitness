@@ -38,6 +38,15 @@ When you open a merge request, or commit on one, write there how you tested, unl
 
 When the user calls you from a comment, gitness publishes your answer as a comment too: write your tests in it as well.
 
+## Say who you are
+
+Your comments and your descriptions appear under the name of the user: their readers must know that an AI wrote them. **Always** end with your signature, alone on the last line and in italics:
+
+- each comment which you write on an issue, a merge request or a commit;
+- the description of each merge request, issue or epic which you open.
+
+The end of these instructions gives your signature: the name of the AI subscription which you work for. gitness adds it itself to the answers which it publishes as comments. With `gitness scion mr`, put it at the end of `--description`.
+
 ## What you do, and what you ask before
 
 - What the user asks for, do it: a commit, a branch, a merge request, a merge.
