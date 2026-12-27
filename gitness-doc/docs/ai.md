@@ -55,6 +55,16 @@ Gitness doesn't run this agent. It's on the other side of a subscription, for ex
 
 The round button then becomes the *Code assistant* in the pages of a project, with one conversation for each project. Everywhere else, and without such a subscription, the usual assistant answers.
 
+### Get an agent {#get-an-agent}
+
+You don't have to set up the agent yourself: [contact CWCloud](./contact.mdx) to have **Claude Code** or **opencode** deployed for you, as an external adapter of CWCloud. It can work with the key of a subscription, which costs less than paying for each token.
+
+You then add CWCloud as a subscription in Gitness, with this adapter as the model, and switch on *Code harness*.
+
+### How it works by default
+
+Each change goes on a new branch, with [semantic commits](https://www.conventionalcommits.org) such as `feat(cart): add a discount`, and ends with a merge request to the default branch. The [skills](./skills.md) of the repository win over this: write there another way to name the branches, another target, or that no merge request is needed.
+
 ### What the agent receives
 
 For each question, Gitness gives it:
@@ -70,7 +80,7 @@ The agent does the rest on its side, and doesn't ask before each change as the u
 
 It's named `ai-agent-code-` and 6 characters. It's revoked as soon as the agent has answered, after an error, or when you press *Stop* or leave Gitness: the work which isn't pushed yet is then lost for Gitness.
 
-- It has your rights, on all your projects: only switch on *Code harness* for a service which you trust.
+- It has your rights, on all your projects, except for [`!ai-spec`](#from-the-comments-of-an-issue) where it can only read: only switch on *Code harness* for a service which you trust.
 - Unlike the one of the usual assistant, it opens git and scion. It can't reach the other credentials either.
 - If Gitness stops before revoking it, it ends by itself after 48 hours: `GITNESS_AI_CODE_TOKEN_TTL_MINUTES`.
 - A harness shared by someone else is never chosen by default, and Gitness asks you before the first question.
@@ -80,6 +90,31 @@ It's named `ai-agent-code-` and 6 characters. It's revoked as soon as the agent 
 Gitness waits for the agent for 2 hours at most. In between, it sends something to your browser every 15 seconds, so that a reverse proxy doesn't cut the connection. The gateway between Gitness and the agent has to wait as long: an external adapter of CWCloud has its own *timeout*, 30 seconds by default, to raise there.
 
 With the API, `POST /v1/ai/chat` takes `code: true` and `project`, and `stream: true` to get the answer as server-sent events.
+
+## From the comments of an issue
+
+Since version 1.14.4, a line which begins with one of these commands calls an assistant, and what follows is its prompt:
+
+| Comment | Who answers |
+|---|---|
+| `!ai-ask <prompt>` | The usual [assistant](#the-assistant) |
+| `!ai-spec <prompt>` | The [code assistant](#the-code-assistant), with a plan to approve. It changes nothing |
+| `!ai-code <prompt>` | The code assistant, which does the work and opens the merge request |
+
+![A plan asked for with !ai-spec, then the work with !ai-code](/img/screenshots/en/ai-ticket.webp)
+
+It puts 👀 on the comment when it begins, and answers in its thread as *AI assistant*. You can leave the page. Without a prompt, the description of the issue is the prompt, or its title when there is no description.
+
+To go on, write another command in the same issue: the assistant remembers what you said to each other there. `!ai-code I agree` starts the plan of the last `!ai-spec`, and `!ai-ask yes` accepts a change which the usual assistant suggests, for 24 hours.
+
+- **Whose subscription and rights?** The ones of the author of the comment. Someone without a subscription gets an answer which says how to add one, and never uses yours.
+- **A shared harness** has to be accepted first: ask one question to the code assistant in the pages of a project.
+- **The plan is only read**: the token of `!ai-spec` can clone, but neither push nor change anything.
+- **Who reads the answer?** Everyone who reads the issue. An internal comment gets an internal answer. The assistant sees the internal comments only then.
+- **Read the issue before `!ai-code`**: the agent gets the text of the issue and its last 50 comments, which other people wrote. It's told to follow only your orders, but no model is safe from a trap.
+- A command in a quote, in a block of code or in a comment changed afterwards calls nobody. Neither do the assistants themselves, nor the jobs of CI.
+
+These commands work with the API too, when a comment is created on an issue. If Gitness stops during the work, it says so in the thread instead of starting again, and ends the token.
 
 ## MCP server
 

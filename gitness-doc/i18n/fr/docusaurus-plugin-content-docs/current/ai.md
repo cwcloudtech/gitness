@@ -55,6 +55,16 @@ Gitness n'exécute pas cet agent. Il est de l'autre côté d'un abonnement, par 
 
 Le bouton rond devient alors l'*Assistant de code* dans les pages d'un projet, avec une conversation par projet. Partout ailleurs, et sans un tel abonnement, c'est l'assistant habituel qui répond.
 
+### Obtenir un agent {#get-an-agent}
+
+Vous n'avez pas à installer l'agent vous-même : [contactez CWCloud](./contact.mdx) pour faire déployer **Claude Code** ou **opencode**, sous forme d'external adapter de CWCloud. Il peut fonctionner avec la clé d'un abonnement, ce qui coûte moins cher que de payer chaque token.
+
+Vous ajoutez ensuite CWCloud comme abonnement dans Gitness, avec cet adapter comme modèle, et vous activez *Code harness*.
+
+### Sa façon de travailler par défaut
+
+Chaque changement va sur une nouvelle branche, avec des [commits sémantiques](https://www.conventionalcommits.org/fr) comme `feat(cart): add a discount`, et se termine par une merge request vers la branche par défaut. Les [skills](./skills.md) du dépôt passent avant : écrivez-y une autre façon de nommer les branches, une autre cible, ou qu'il ne faut pas de merge request.
+
 ### Ce que l'agent reçoit
 
 À chaque question, Gitness lui donne :
@@ -70,7 +80,7 @@ L'agent fait le reste de son côté, et ne demande pas avant chaque modification
 
 Il est nommé `ai-agent-code-` suivi de 6 caractères. Il est révoqué dès que l'agent a répondu, après une erreur, ou si vous appuyez sur *Arrêter* ou quittez Gitness : le travail pas encore poussé est alors perdu pour Gitness.
 
-- Il a vos droits, sur tous vos projets : n'activez *Code harness* que pour un service de confiance.
+- Il a vos droits, sur tous vos projets, sauf pour [`!ai-spec`](#depuis-les-commentaires-dun-ticket) où il ne peut que lire : n'activez *Code harness* que pour un service de confiance.
 - Contrairement à celui de l'assistant habituel, il ouvre git et scion. Il n'atteint pas non plus les autres secrets.
 - Si Gitness s'arrête avant de le révoquer, il expire tout seul après 48 heures : `GITNESS_AI_CODE_TOKEN_TTL_MINUTES`.
 - Un harness partagé par quelqu'un d'autre n'est jamais choisi par défaut, et Gitness vous demande votre accord avant la première question.
@@ -80,6 +90,31 @@ Il est nommé `ai-agent-code-` suivi de 6 caractères. Il est révoqué dès que
 Gitness attend l'agent pendant 2 heures au maximum. Entre-temps, il envoie un signe de vie à votre navigateur toutes les 15 secondes, pour qu'un reverse proxy ne coupe pas la connexion. La passerelle entre Gitness et l'agent doit attendre aussi longtemps : un external adapter de CWCloud a son propre *timeout*, de 30 secondes par défaut, à augmenter là-bas.
 
 Avec l'API, `POST /v1/ai/chat` prend `code: true` et `project`, et `stream: true` pour recevoir la réponse en server-sent events.
+
+## Depuis les commentaires d'un ticket
+
+Depuis la version 1.14.4, une ligne qui commence par une de ces commandes appelle un assistant, et la suite est son prompt :
+
+| Commentaire | Qui répond |
+|---|---|
+| `!ai-ask <prompt>` | L'[assistant](#lassistant) habituel |
+| `!ai-spec <prompt>` | L'[assistant de code](#lassistant-de-code), avec un plan à valider. Il ne modifie rien |
+| `!ai-code <prompt>` | L'assistant de code, qui fait le travail et ouvre la merge request |
+
+![Un plan demandé avec !ai-spec, puis le travail avec !ai-code](/img/screenshots/fr/ai-ticket.webp)
+
+Il met 👀 sur le commentaire quand il commence, et répond dans son fil sous le nom *AI assistant*. Vous pouvez quitter la page. Sans prompt, c'est la description du ticket qui sert de prompt, ou son titre s'il n'a pas de description.
+
+Pour continuer, écrivez une autre commande dans le même ticket : l'assistant se souvient de ce que vous vous y êtes dit. `!ai-code je valide` lance le plan du dernier `!ai-spec`, et `!ai-ask oui` accepte une modification proposée par l'assistant habituel, pendant 24 heures.
+
+- **Quel abonnement, quels droits ?** Ceux de l'auteur du commentaire. Quelqu'un sans abonnement reçoit une réponse qui explique comment en ajouter un, et n'utilise jamais le vôtre.
+- **Un harness partagé** doit d'abord être accepté : posez une question à l'assistant de code dans les pages d'un projet.
+- **Le plan ne fait que lire** : le jeton de `!ai-spec` peut cloner, mais ni pousser ni modifier quoi que ce soit.
+- **Qui lit la réponse ?** Tous ceux qui lisent le ticket. Un commentaire interne reçoit une réponse interne. L'assistant ne voit les commentaires internes que dans ce cas.
+- **Relisez le ticket avant `!ai-code`** : l'agent reçoit le texte du ticket et ses 50 derniers commentaires, écrits par d'autres. Il a pour consigne de n'obéir qu'à vous, mais aucun modèle n'est à l'abri d'un piège.
+- Une commande dans une citation, dans un bloc de code ou dans un commentaire modifié après coup n'appelle personne. Les assistants eux-mêmes et les jobs de CI non plus.
+
+Ces commandes marchent aussi avec l'API, à la création d'un commentaire sur un ticket. Si Gitness s'arrête pendant le travail, il le dit dans le fil au lieu de recommencer, et met fin au jeton.
 
 ## Serveur MCP
 
