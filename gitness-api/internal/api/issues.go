@@ -279,7 +279,7 @@ func (s *API) createIssue(c *C, p *Project) error {
 			return err
 		}
 		if p.Can(Report) || i.AuthorID != nil {
-			if _, err := s.applyLabels(c, tx, u, p.Project, i); err != nil {
+			if _, err := s.applyLabels(c, tx, u, p, i); err != nil {
 				return err
 			}
 			if ids, ok := s.assigneeParam(c); ok {
@@ -449,7 +449,7 @@ func (s *API) updateIssue(c *C, p *Project, i *Issuable) error {
 		if err != nil {
 			return err
 		}
-		changed, err := s.applyLabels(c, tx, u, p.Project, i)
+		changed, err := s.applyLabels(c, tx, u, p, i)
 		if err != nil || !changed {
 			return err
 		}
@@ -517,7 +517,7 @@ func (s *API) moveIssue(ctx context.Context, i *Issuable, after, before int64) e
 
 const issueFilters = "state opened|closed|all State\nlabels string[] Labels, None or Any\nmilestone string Title of the milestone, None or Any\nscope created_by_me|assigned_to_me|all Scope\nauthor_id integer Author\nauthor_username string Author\nassignee_id string Assignee id, None or Any\nassignee_username string[] Assignee\nsearch string Text of the title and the description\nin title|description|title,description Where to search\niids integer[] Numbers\ndue_date 0|any|today|tomorrow|overdue|week|month Due date\nconfidential boolean Confidential only\nissue_type issue|incident|task Type\nepic_id string Global id of an epic, None or Any\ncreated_after datetime Created after\ncreated_before datetime Created before\nupdated_after datetime Changed after\nupdated_before datetime Changed before\norder_by created_at|updated_at|due_date|relative_position|title Order\nsort asc|desc Direction\nwith_labels_details boolean Whole labels instead of their names"
 
-const issueFields = "description string Markdown\nlabels string[] Labels, separated by commas\nassignee_ids integer[] Assignees\nmilestone_id integer Milestone (0: none)\ndue_date date Due date\nconfidential boolean Confidential\nissue_type issue|incident|task Type\nepic_id integer Global id of an epic (0: none)"
+const issueFields = "description string Markdown\nlabels string[] Labels, separated by commas (developers, ignored for the others)\nassignee_ids integer[] Assignees\nmilestone_id integer Milestone (0: none)\ndue_date date Due date\nconfidential boolean Confidential\nissue_type issue|incident|task Type\nepic_id integer Global id of an epic (0: none)"
 
 // IssueRoutes adds the issues.
 func (s *API) IssueRoutes() {
@@ -601,7 +601,7 @@ func (s *API) IssueRoutes() {
 		}
 		return s.createIssue(c, p)
 	}))
-	s.Add("PUT", one, "Issues", "Change an issue", "title string Title\n"+issueFields+"\nadd_labels string[] Labels to add\nremove_labels string[] Labels to remove\nstate_event close|reopen Close or reopen\ndiscussion_locked boolean Only the members comment", "Issue", s.anIssuable(issueKind, s.updateIssue))
+	s.Add("PUT", one, "Issues", "Change an issue", "title string Title\n"+issueFields+"\nadd_labels string[] Labels to add (developers)\nremove_labels string[] Labels to remove (developers)\nstate_event close|reopen Close or reopen\ndiscussion_locked boolean Only the members comment", "Issue", s.anIssuable(issueKind, s.updateIssue))
 	s.Add("PUT", one+"/reorder", "Issues", "Move an issue on the boards", "move_after_id integer Global id of the issue to put it after\nmove_before_id integer Global id of the issue to put it before", "Issue", s.anIssuable(issueKind, func(c *C, p *Project, i *Issuable) error {
 		if !p.mayEdit(i) {
 			return httpx.Forbidden("")
@@ -676,12 +676,14 @@ func (s *API) copyIssue(c *C, p, to *Project, i *Issuable) error {
 		}
 		copied := *i
 		copied.ID, copied.IID, copied.ProjectID = id, iid, to.ID
-		names, err := s.labelsOf(ctx, tx, issueKind, []int64{i.ID})
-		if err != nil {
-			return err
-		}
-		if _, err := s.setLabels(ctx, tx, p.User, to.Project, &copied, titles(names[i.ID])); err != nil {
-			return err
+		if to.Can(Develop) {
+			names, err := s.labelsOf(ctx, tx, issueKind, []int64{i.ID})
+			if err != nil {
+				return err
+			}
+			if _, err := s.setLabels(ctx, tx, p.User, to.Project, &copied, titles(names[i.ID])); err != nil {
+				return err
+			}
 		}
 		for _, sql := range []string{
 			`INSERT INTO notes (note, noteable_type, noteable_id, author_id, project_id, namespace_id, system, discussion_id, type, created_at, updated_at, confidential) SELECT note, noteable_type, $2, author_id, $3, $4, system, discussion_id, type, created_at, updated_at, confidential FROM notes WHERE noteable_type = 'Issue' AND noteable_id = $1 ORDER BY id`,

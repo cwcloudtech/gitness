@@ -61,11 +61,11 @@ func ticketCommand(text string) (action, prompt string) {
 	return "", ""
 }
 
-// callAI hands the command of a new comment to an assistant. The assistants can't call each other:
+// callAI hands the command of a new comment to an assistant, for the developers of the project only. The assistants can't call each other:
 // their token doesn't, and their answers don't come this way.
 func (s *API) callAI(c *C, p *Project, i *Issuable, n *note) {
 	x := core.AuthOf(c)
-	if x.Job != nil || p.User.IsBot() || !x.Can("api") || x.Token != nil && core.ReservedToken(x.Token.Name) {
+	if !p.Can(Develop) || x.Job != nil || p.User.IsBot() || !x.Can("api") || x.Token != nil && core.ReservedToken(x.Token.Name) {
 		return
 	}
 	if action, prompt := ticketCommand(n.Note); action != "" {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FiEdit2, FiTrash2 } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
 import { t } from "../i18n";
-import { REPORTER } from "../lib/access";
+import { DEVELOPER, REPORTER } from "../lib/access";
 import { api } from "../lib/api";
 import { day } from "../lib/format";
 import { usePage } from "../lib/page";
@@ -29,7 +29,7 @@ export function Labels({ project, scope, at, name, level }: PlanningPage) {
   const [query, setQuery] = useQuery();
   const [editing, setEditing] = useState<Partial<LabelData> | null>(null);
   const list = usePaged<CountedLabel[]>(`${scope}/labels`, { search: query.get("search"), with_counts: true, per_page: 50 });
-  const can = level >= REPORTER;
+  const can = level >= DEVELOPER;
   // The labels of the groups above are changed where they are.
   const own = (l: LabelData) => !project || l.is_project_label !== false;
   const create = can && <Button kind="confirm" onClick={() => setEditing({ color: "#6699cc" })}>{t("New label")}</Button>;

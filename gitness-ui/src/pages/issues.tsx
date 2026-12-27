@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { FiEyeOff, FiLock } from "react-icons/fi";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t, tn } from "../i18n";
-import { REPORTER } from "../lib/access";
+import { DEVELOPER, REPORTER } from "../lib/access";
 import { api, enc } from "../lib/api";
 import { localPath } from "../lib/format";
 import { usePage } from "../lib/page";
@@ -38,7 +38,7 @@ export function Issues({ project, scope, at, name, level, user }: ProjectPage) {
         bulk={level >= REPORTER ? (iids, done) => (
           <>
             <span>{tn(iids.length, "{n} issue selected", "{n} issues selected")}</span>
-            <LabelPicker scope={scope} label={t("Add a label")} small onPick={(l) => attempt(each(iids, { add_labels: l.name }, done))} />
+            {level >= DEVELOPER && <LabelPicker scope={scope} label={t("Add a label")} small onPick={(l) => attempt(each(iids, { add_labels: l.name }, done))} />}
             <Action small done={t("Issue successfully closed")} run={each(iids, { state_event: "close" }, done)}>{t("Close")}</Action>
             <Action small done={t("Issue successfully reopened")} run={each(iids, { state_event: "reopen" }, done)}>{t("Reopen")}</Action>
           </>
@@ -85,7 +85,7 @@ export function NewIssue({ project, scope, at, name, level }: ProjectPage) {
             </div>
             <MarkdownEditor value={description} onChange={setDescription} project={project} label={t("Description")} rows={10} placeholder="" />
           </div>
-          {level >= REPORTER && <div className="field"><div className="toolbar"><span className="legend">{t("Labels")}</span><LabelPicker scope={scope} small label={labels.length ? labels.join(", ") : t("Select labels")} value={labels} onPick={(l) => setLabels(labels.includes(l.name) ? labels.filter((x) => x !== l.name) : [...labels, l.name])} /></div></div>}
+          {level >= DEVELOPER && <div className="field"><div className="toolbar"><span className="legend">{t("Labels")}</span><LabelPicker scope={scope} small label={labels.length ? labels.join(", ") : t("Select labels")} value={labels} onPick={(l) => setLabels(labels.includes(l.name) ? labels.filter((x) => x !== l.name) : [...labels, l.name])} /></div></div>}
         </Form>
       </Card>
     </>
@@ -174,7 +174,7 @@ export function Issue({ project, scope, at, name, iid, level, user }: ProjectPag
           <Discussions path={`${scope}/issues/${iid}`} project={project} name={name} user={user} level={level}
             extra={(run, busy, text, send) => can && <Action run={async () => { if (text.trim()) await run(send); await toggle(); }}>{text.trim() ? (open ? t("Comment and close") : t("Comment and reopen")) : open ? t("Close issue") : t("Reopen issue")}</Action>} />
         </div>
-        <ItemSidebar item={x} kind="issues" scope={scope} at={at} user={user} can={level >= REPORTER} save={save}>
+        <ItemSidebar item={x} kind="issues" scope={scope} at={at} user={user} can={level >= REPORTER} canLabel={level >= DEVELOPER} save={save}>
           {project.namespace?.kind === "group" && (
             <Block title={t("Epic")} edit={level >= REPORTER && <EpicPicker group={project.namespace.id} value={x.epic?.id} onPick={(id) => attempt(() => save({ epic_id: id }))} />}>
               {x.epic ? <Link to={localPath(x.epic.url)}>{x.epic.title}</Link> : <None />}

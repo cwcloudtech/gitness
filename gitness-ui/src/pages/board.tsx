@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { FiMoreVertical, FiPlus, FiTrash2 } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
 import { t } from "../i18n";
-import { REPORTER } from "../lib/access";
+import { DEVELOPER, REPORTER } from "../lib/access";
 import { api, getPage } from "../lib/api";
 import type { Problem } from "../lib/api";
 import { day } from "../lib/format";
@@ -110,10 +110,12 @@ interface ColumnsProps extends Pick<ProjectPage, "scope" | "at"> {
   board: BoardData;
   lists: BoardList[];
   can: boolean;
+  /** Moving an issue changes its labels. */
+  canMove: boolean;
   reload: () => void;
   filters: BoardFilters;
 }
-function Columns({ scope, at, board, lists, can, reload, filters }: ColumnsProps) {
+function Columns({ scope, at, board, lists, can, canMove, reload, filters }: ColumnsProps) {
   const columns = useMemo(() => columnsOf(lists), [lists]);
   const [state, setState, load] = useColumns(scope, columns, filters);
   const [drag, setDrag] = useState<{ issue: BoardIssue; from: Column } | null>(null);
@@ -146,13 +148,13 @@ function Columns({ scope, at, board, lists, can, reload, filters }: ColumnsProps
           return (
             <section key={c.id} className={`board-list${drag && drag.from.id !== c.id ? " target" : ""}`} aria-label={c.title} onDragOver={(e) => drag && e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (drag) move(drag.issue, drag.from, c); }}>
               <header>{c.label ? <Label label={c.label} /> : <strong>{c.title}</strong>}<span className="muted">{total ?? ""}</span><span className="push" />
-                {can && c.id !== "closed" && <Button small kind="ghost" icon={FiPlus} title={t("New issue")} aria-label={t("New issue in {name}", { name: c.title })} onClick={() => setAdding(c)} />}
+                {(c.label ? canMove : can) && c.id !== "closed" && <Button small kind="ghost" icon={FiPlus} title={t("New issue")} aria-label={t("New issue in {name}", { name: c.title })} onClick={() => setAdding(c)} />}
                 {can && c.label && <Action small kind="ghost" icon={FiTrash2} title={t("Remove list")} aria-label={t("Remove list {name}", { name: c.title })} confirm={t("The list is removed from the board. Its issues stay as they are.")} confirmLabel={t("Remove list")} run={async () => { await api.del(`${scope}/boards/${board.id}/lists/${c.id}`); reload(); }} />}
               </header>
               <ul>
                 {!items && <li className="skeleton"><span /><span /></li>}
                 {error && <li className="muted pad">{t("This can't be shown")}</li>}
-                {items?.map((x) => <CardView key={x.id} issue={x} at={at} column={c} columns={columns} can={can} onMove={move} onDrag={(issue) => setDrag({ issue, from: c })} onDrop={(before) => drag && drag.issue.id !== before.id && move(drag.issue, drag.from, c, before)} />)}
+                {items?.map((x) => <CardView key={x.id} issue={x} at={at} column={c} columns={columns} can={canMove} onMove={move} onDrag={(issue) => setDrag({ issue, from: c })} onDrop={(before) => drag && drag.issue.id !== before.id && move(drag.issue, drag.from, c, before)} />)}
                 {next && <li><Button small onClick={() => load(c, next)}>{t("Show more")}</Button></li>}
               </ul>
             </section>
@@ -189,7 +191,7 @@ export function Board({ project, scope, at, name, id, level }: ProjectPage) {
       </PageHead>
       <Filters scope={scope} kind="issues" query={query} setQuery={setQuery} sortable={false} />
       <Loaded from={boards}>
-        {() => (board ? <Columns key={board.id} scope={scope} at={at} board={board} lists={board.lists} can={can} reload={boards.reload} filters={filters} />
+        {() => (board ? <Columns key={board.id} scope={scope} at={at} board={board} lists={board.lists} can={can} canMove={level >= DEVELOPER && !project.archived} reload={boards.reload} filters={filters} />
           : <Empty title={t("No board yet")} action={can && <Button kind="confirm" onClick={() => setCreating(true)}>{t("New board")}</Button>}>{t("A board shows the issues in lists, one per label: drag them from a step to the next.")}</Empty>)}
       </Loaded>
       {creating && <Modal title={t("New board")} onClose={() => setCreating(false)}><Form submit={t("Create board")} onCancel={() => setCreating(false)} fields={[{ name: "name", label: t("Name"), required: true, autoFocus: true }]} onSubmit={async (form) => { const b = await api.post<BoardData>(`${scope}/boards`, form); boards.reload(); setCreating(false); navigate(`${at}/boards/${b.id}`); }} /></Modal>}

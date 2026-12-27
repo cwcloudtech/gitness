@@ -535,9 +535,10 @@ func labelColor(name string) string {
 	return palette[int(h[0])%len(palette)]
 }
 
-// applyLabels reads the labels, add_labels and remove_labels parameters.
-func (s *API) applyLabels(c *C, tx pgx.Tx, u *core.User, p *core.Project, i *Issuable) (bool, error) {
-	if !c.P.Has("labels") && !c.P.Has("add_labels") && !c.P.Has("remove_labels") {
+// applyLabels reads the labels, add_labels and remove_labels parameters. They are ignored below developer: a label can call
+// an agent.
+func (s *API) applyLabels(c *C, tx pgx.Tx, u *core.User, p *Project, i *Issuable) (bool, error) {
+	if !p.Can(Develop) || !c.P.Has("labels") && !c.P.Has("add_labels") && !c.P.Has("remove_labels") {
 		return false, nil
 	}
 	ctx := c.R.Context()
@@ -552,7 +553,7 @@ func (s *API) applyLabels(c *C, tx pgx.Tx, u *core.User, p *core.Project, i *Iss
 	names = append(names, c.P.List("add_labels")...)
 	drop := c.P.List("remove_labels")
 	names = slices.DeleteFunc(names, func(n string) bool { return slices.Contains(drop, n) })
-	return s.setLabels(ctx, tx, u, p, i, names)
+	return s.setLabels(ctx, tx, u, p.Project, i, names)
 }
 
 // setPeople replaces the assignees or the reviewers. It returns the new ones.

@@ -76,6 +76,8 @@ They are numbered by project: `:iid` is the number shown in the interface.
 | Merge | `PUT /api/v4/projects/:id/merge_requests/:iid/merge` `{"squash", "should_remove_source_branch"}` |
 | Labels and milestones | `GET /api/v4/projects/:id/labels`, `GET /api/v4/projects/:id/milestones?state=active` |
 
+Only the developers and above can put, remove or make a label. gitness ignores the `labels` of the others without an error: look at the answer.
+
 `Closes #12` in the description of a merge request closes the issue when it is merged.
 
 End each comment, and the description of what you open, with your signature: *Say who you are* in the skill of the assistant.

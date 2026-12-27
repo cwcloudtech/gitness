@@ -4,7 +4,7 @@ import { FiCheck, FiChevronDown, FiChevronRight, FiCornerDownRight, FiEyeOff, Fi
 import { LuUnlink } from "react-icons/lu";
 import { Link, useNavigate } from "react-router-dom";
 import { t, tn } from "../i18n";
-import { OWNER, PLANNER } from "../lib/access";
+import { DEVELOPER, OWNER, PLANNER } from "../lib/access";
 import { api, getAll } from "../lib/api";
 import type { Params, Problem } from "../lib/api";
 import { epicPath, progressOf, whenOf } from "../lib/epics";
@@ -283,6 +283,7 @@ export function Epic({ group, scope, at, name, iid, level }: GroupPage) {
   const changed = useCallback(() => { reload(); setVersion((v) => v + 1); }, [reload]);
   if (!e) return found.error ? <Loaded from={found} /> : <Skeleton />;
   const can = level >= PLANNER;
+  const canLabel = level >= DEVELOPER;
   const open = e.state === "opened";
   const save = async (body: Record<string, unknown>) => found.setData(await api.put<EpicData>(url, body));
   const put = (run: () => unknown) => attempt(async () => { await run(); changed(); });
@@ -324,8 +325,8 @@ export function Epic({ group, scope, at, name, iid, level }: GroupPage) {
         <aside className="side" aria-label={t("Details")}>
           <EpicDate title={t("Start date")} value={e.start_date} fixed={e.start_date_is_fixed} inherited={e.start_date_from_inherited_source} can={can} onSave={(fixed, date) => save({ start_date_is_fixed: fixed, ...(fixed && { start_date_fixed: date || "" }) })} />
           <EpicDate title={t("Due date")} value={e.due_date} fixed={e.due_date_is_fixed} inherited={e.due_date_from_inherited_source} can={can} onSave={(fixed, date) => save({ due_date_is_fixed: fixed, ...(fixed && { due_date_fixed: date || "" }) })} />
-          <Block title={t("Labels")} edit={can && <LabelPicker scope={scope} label={t("Edit")} small align="right" value={e.labels} onPick={(l) => attempt(() => save(e.labels.includes(l.name) ? { remove_labels: l.name } : { add_labels: l.name }))} />}>
-            {e.labels.length ? <div className="badges">{e.labels.map((n) => <Label key={n} label={labels.find((l) => l.name === n) || n} onRemove={can ? () => attempt(() => save({ remove_labels: n })) : undefined} />)}</div> : <None />}
+          <Block title={t("Labels")} edit={canLabel && <LabelPicker scope={scope} label={t("Edit")} small align="right" value={e.labels} onPick={(l) => attempt(() => save(e.labels.includes(l.name) ? { remove_labels: l.name } : { add_labels: l.name }))} />}>
+            {e.labels.length ? <div className="badges">{e.labels.map((n) => <Label key={n} label={labels.find((l) => l.name === n) || n} onRemove={canLabel ? () => attempt(() => save({ remove_labels: n })) : undefined} />)}</div> : <None />}
           </Block>
           <Block title={t("Parent epic")} edit={can && <EpicPicker group={e.group_id} value={e.parent_id} onPick={(id) => attempt(() => save({ parent_id: id }))} />}>
             {e.parent ? <Link to={localPath(e.parent.url)}>{e.parent.title}</Link> : <None />}

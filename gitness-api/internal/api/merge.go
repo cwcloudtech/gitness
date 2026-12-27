@@ -898,7 +898,7 @@ func (s *API) createMerge(c *C, p *Project) error {
 			"---\nforce_remove_source_branch: '"+remove+"'\n", c.P.Bool("allow_collaboration", true)).Scan(&i.ID); err != nil {
 			return err
 		}
-		if _, err := s.applyLabels(c, tx, u, target.Project, i); err != nil {
+		if _, err := s.applyLabels(c, tx, u, target, i); err != nil {
 			return err
 		}
 		if ids, ok := s.assigneeParam(c); ok {
@@ -1085,7 +1085,7 @@ func (s *API) updateMerge(c *C, p *Project, i *Issuable) error {
 		if err != nil {
 			return err
 		}
-		changed, err := s.applyLabels(c, tx, u, p.Project, i)
+		changed, err := s.applyLabels(c, tx, u, p, i)
 		if err != nil || !changed {
 			return err
 		}
@@ -1235,7 +1235,7 @@ func (s *API) AutoMerge(ctx context.Context, p *core.Project, sha string) {
 
 const mergeFilters = "state opened|closed|merged|all State\nlabels string[] Labels, None or Any\nmilestone string Title of the milestone\nscope created_by_me|assigned_to_me|reviews_for_me|all Scope\nauthor_id integer Author\nauthor_username string Author\nassignee_id string Assignee id, None or Any\nreviewer_id string Reviewer id, None or Any\nreviewer_username string Reviewer\nsource_branch string Source branch\ntarget_branch string Target branch\ndraft yes|no Drafts\nsearch string Text of the title and the description\niids integer[] Numbers\ncreated_after datetime Created after\ncreated_before datetime Created before\nupdated_after datetime Changed after\nupdated_before datetime Changed before\norder_by created_at|updated_at|title Order\nsort asc|desc Direction"
 
-const mergeFields = "description string Markdown\nlabels string[] Labels, separated by commas\nassignee_ids integer[] Assignees\nreviewer_ids integer[] Reviewers\nmilestone_id integer Milestone (0: none)\nsquash boolean Squash the commits\nremove_source_branch boolean Delete the source branch after the merge\nallow_collaboration boolean Members of the target project may push"
+const mergeFields = "description string Markdown\nlabels string[] Labels, separated by commas (developers, ignored for the others)\nassignee_ids integer[] Assignees\nreviewer_ids integer[] Reviewers\nmilestone_id integer Milestone (0: none)\nsquash boolean Squash the commits\nremove_source_branch boolean Delete the source branch after the merge\nallow_collaboration boolean Members of the target project may push"
 
 // MergeRoutes adds the merge requests.
 func (s *API) MergeRoutes() {
@@ -1264,7 +1264,7 @@ func (s *API) MergeRoutes() {
 		}
 		return c.OK(v)
 	}))
-	s.Add("PUT", one, "Merge requests", "Change a merge request", "title string Title\ntarget_branch string Target branch\n"+mergeFields+"\nadd_labels string[] Labels to add\nremove_labels string[] Labels to remove\nstate_event close|reopen Close or reopen\ndiscussion_locked boolean Only the members comment", "MergeRequest", s.anIssuable(mrKind, s.updateMerge))
+	s.Add("PUT", one, "Merge requests", "Change a merge request", "title string Title\ntarget_branch string Target branch\n"+mergeFields+"\nadd_labels string[] Labels to add (developers)\nremove_labels string[] Labels to remove (developers)\nstate_event close|reopen Close or reopen\ndiscussion_locked boolean Only the members comment", "MergeRequest", s.anIssuable(mrKind, s.updateMerge))
 	s.Add("DELETE", one, "Merge requests", "Delete a merge request", "", "", s.anIssuable(mrKind, func(c *C, p *Project, i *Issuable) error {
 		if !p.Can(Own) {
 			return httpx.Forbidden("")

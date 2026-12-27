@@ -192,7 +192,7 @@ func (s *API) labelRoutes() {
 		}
 		return c.OK(view(o)(*l))
 	})
-	s.owned("POST", "/labels", "Labels", "Create a label", "name* string Name\ncolor* string #RRGGBB\ndescription string Description\npriority integer Priority, 0 is the highest", "Label", ReadProject, core.Planner, func(c *C, o *owner) error {
+	s.owned("POST", "/labels", "Labels", "Create a label", "name* string Name\ncolor* string #RRGGBB\ndescription string Description\npriority integer Priority, 0 is the highest", "Label", ReadProject, core.Developer, func(c *C, o *owner) error {
 		name, err := need(c, "name")
 		if err != nil {
 			return err
@@ -297,10 +297,10 @@ func (s *API) labelRoutes() {
 		return s.deleted(c, "Label", `DELETE FROM labels WHERE id = $1`, l.ID)
 	}
 	const fields = "new_name string New name\ncolor string #RRGGBB\ndescription string Description\npriority integer Priority\narchived boolean Archived"
-	s.owned("PUT", "/labels/:name", "Labels", "Change a label", fields, "Label", ReadProject, core.Planner, update)
-	s.owned("PUT", "/labels", "Labels", "Change a label named in the parameters", "name* string Name\n"+fields, "Label", ReadProject, core.Planner, update)
-	s.owned("DELETE", "/labels/:name", "Labels", "Delete a label", "", "", ReadProject, core.Planner, remove)
-	s.owned("DELETE", "/labels", "Labels", "Delete a label named in the parameters", "name* string Name", "", ReadProject, core.Planner, remove)
+	s.owned("PUT", "/labels/:name", "Labels", "Change a label", fields, "Label", ReadProject, core.Developer, update)
+	s.owned("PUT", "/labels", "Labels", "Change a label named in the parameters", "name* string Name\n"+fields, "Label", ReadProject, core.Developer, update)
+	s.owned("DELETE", "/labels/:name", "Labels", "Delete a label", "", "", ReadProject, core.Developer, remove)
+	s.owned("DELETE", "/labels", "Labels", "Delete a label named in the parameters", "name* string Name", "", ReadProject, core.Developer, remove)
 	s.Add("PUT", "/projects/:id/labels/:name/promote", "Labels", "Make a project label a group label", "", "Label", s.project(Report, func(c *C, p *Project) error {
 		o := &owner{project: p, level: p.Level}
 		l, err := find(c, o)

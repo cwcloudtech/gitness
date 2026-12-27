@@ -360,7 +360,7 @@ export function MergeRequest({ project, scope, at, name, iid, tab = "", level, u
               where={(d) => d.notes[0].position && <Link className="mono" to={`${base}/diffs`}>{d.notes[0].position.new_path}:{d.notes[0].position.new_line || d.notes[0].position.old_line}</Link>}
               extra={(run, busy, text, send) => can && mr.state !== "merged" && <Action run={async () => { if (text.trim()) await run(send); await toggle(); }}>{text.trim() ? (open ? t("Comment and close") : t("Comment and reopen")) : open ? t("Close merge request") : t("Reopen merge request")}</Action>} />
           </div>
-          <ItemSidebar item={mr} kind="merge_requests" scope={scope} at={at} user={user} can={level >= DEVELOPER} save={save} />
+          <ItemSidebar item={mr} kind="merge_requests" scope={scope} at={at} user={user} can={level >= DEVELOPER} canLabel={level >= DEVELOPER} save={save} />
         </div>
       )}
       {tab === "commits" && <Loaded from={commits} empty={<Empty title={t("No commit")} />}>{(list) => <CommitList commits={list} at={at} page={commits.page} />}</Loaded>}

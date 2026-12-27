@@ -492,12 +492,15 @@ func (s *API) saveDates(ctx context.Context, tx pgx.Tx, id int64) error {
 	return err
 }
 
-// epicLabelParams applies labels, add_labels and remove_labels. The missing ones are made in the group.
+// epicLabelParams applies labels, add_labels and remove_labels, for the developers. The missing ones are made in the group.
 func (s *API) epicLabelParams(c *C, tx pgx.Tx, u *core.User, e *epic) error {
 	if !c.P.Has("labels") && !c.P.Has("add_labels") && !c.P.Has("remove_labels") {
 		return nil
 	}
 	ctx := c.R.Context()
+	if level, err := s.GroupAccess(ctx, u, e.GroupID); err != nil || level < core.Developer {
+		return err
+	}
 	now, err := s.epicLabels(ctx, tx, []epic{*e})
 	if err != nil {
 		return err

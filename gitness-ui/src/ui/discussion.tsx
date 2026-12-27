@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { FiCheckCircle, FiEdit2, FiGitCommit, FiLink, FiTrash2 } from "react-icons/fi";
 import { Link, useLocation } from "react-router-dom";
 import { t, tn } from "../i18n";
-import { MAINTAINER } from "../lib/access";
+import { DEVELOPER, MAINTAINER } from "../lib/access";
 import type { Me } from "../lib/access";
 import { api, getAll } from "../lib/api";
 import type { Problem } from "../lib/api";
@@ -232,7 +232,7 @@ export function DiscussionList({ talk, project, name, user, level, extra, where 
         <Select aria-label={t("Show")} value={only} onChange={setOnly} options={[["all", t("Show all activity")], ["comments", t("Show comments only")], ["history", t("Show history only")]]} />
       </div>
       {shown.map((d) => (d.notes[0].system ? <ul key={d.id}>{d.notes.map((n) => <SystemNote key={n.id} note={n} labels={labels} name={name} />)}</ul> : <Thread key={d.id} thread={d} talk={talk} project={project} name={name} user={user} level={level} where={where?.(d)} />))}
-      {user && callsAI && <AICommands />}
+      {user && callsAI && level >= DEVELOPER && <AICommands />}
       {user ? (
         <CommentForm project={project} onSend={send(isCommit ? "discussions" : "notes")}
           extra={(run, busy, text) => <>{!isCommit && <Button busy={busy || !text.trim()} onClick={() => run(send("discussions"))}>{t("Start thread")}</Button>}{extra?.(run, busy, text, send("notes"))}</>} />

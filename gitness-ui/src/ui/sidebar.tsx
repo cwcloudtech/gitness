@@ -57,6 +57,8 @@ export interface ItemSidebarProps {
   at: string;
   user: User | null;
   can?: boolean;
+  /** The labels are for the developers. */
+  canLabel: boolean;
   save: (changes: Record<string, unknown>) => unknown;
   children?: ReactNode;
 }
@@ -64,7 +66,7 @@ export interface ItemSidebarProps {
 /**
  * The column on the right of an issue or a merge request. `save(changes)` sends them.
  */
-export function ItemSidebar({ item, kind, scope, at, user, can, save, children }: ItemSidebarProps) {
+export function ItemSidebar({ item, kind, scope, at, user, can, canLabel, save, children }: ItemSidebarProps) {
   const [date, setDate] = useState(false);
   const labels = useApi<LabelData[]>(`${scope}/labels`, { per_page: 100 }).data || [];
   const participants = useApi<UserSummary[]>(`${scope}/${kind}/${item.iid}/participants`).data || [];
@@ -76,8 +78,8 @@ export function ItemSidebar({ item, kind, scope, at, user, can, save, children }
     <aside className="side" aria-label={t("Details")}>
       <People title={t("Assignees")} list={item.assignees || []} scope={scope} can={can} me={user} onSave={setPeople("assignee_ids")} />
       {kind === "merge_requests" && <People title={t("Reviewers")} list={item.reviewers || []} scope={scope} can={can} onSave={setPeople("reviewer_ids")} />}
-      <Block title={t("Labels")} edit={can && <LabelPicker scope={scope} label={t("Edit")} small align="right" value={names} onPick={(l) => change(names.includes(l.name) ? { remove_labels: l.name } : { add_labels: l.name })} />}>
-        {names.length ? <div className="badges">{names.map((n) => <Label key={n} label={label(n)} to={`${at}/${kind}?label_name[]=${encodeURIComponent(n)}`} onRemove={can ? () => change({ remove_labels: n }) : undefined} />)}</div> : <None />}
+      <Block title={t("Labels")} edit={canLabel && <LabelPicker scope={scope} label={t("Edit")} small align="right" value={names} onPick={(l) => change(names.includes(l.name) ? { remove_labels: l.name } : { add_labels: l.name })} />}>
+        {names.length ? <div className="badges">{names.map((n) => <Label key={n} label={label(n)} to={`${at}/${kind}?label_name[]=${encodeURIComponent(n)}`} onRemove={canLabel ? () => change({ remove_labels: n }) : undefined} />)}</div> : <None />}
       </Block>
       <Block title={t("Milestone")} edit={can && <MilestonePicker scope={scope} label={t("Edit")} small align="right" value={[item.milestone?.id]} extra={item.milestone ? [[{ id: 0 }, t("No milestone")]] : undefined} onPick={(m) => change({ milestone_id: m.id })} />}>
         {item.milestone ? <Link to={localPath(item.milestone.web_url)}>{item.milestone.title}</Link> : <None />}
