@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -170,32 +171,35 @@ func TestCacheLimit(t *testing.T) {
 	}
 }
 
+// In a synctest, the bucket answers when everyone waits, however slow the machine is.
 func TestCacheTogether(t *testing.T) {
-	const size = 8 * cacheBlock
-	want := content(size)
-	s := &slow{files: map[string][]byte{"a": want}, wait: 30 * time.Millisecond}
-	c := NewCache(t.TempDir(), 5*cacheBlock) // smaller than the file
-	left, leave := context.WithCancel(t.Context())
-	var g sync.WaitGroup
-	g.Go(func() { _, _ = c.Range(left, s, "a", size, 0, size) })
-	time.Sleep(5 * time.Millisecond)
-	leave() // the others still get what it asked for
-	for i := range 20 {
-		g.Go(func() {
-			at := int64(i) * 1000
-			if got, err := c.Range(t.Context(), s, "a", size, at, size-at); err != nil || !bytes.Equal(got, want[at:]) {
-				t.Error(i, err)
-			}
-		})
-	}
-	g.Wait()
-	if n := s.asked.Load(); n != 1 {
-		t.Errorf("%d requests for the same blocks at once", n)
-	}
-	c.settled()
-	if _, size := onDisk(t, c.root); size > c.limit {
-		t.Errorf("%d bytes are kept", size)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		const size = 8 * cacheBlock
+		want := content(size)
+		s := &slow{files: map[string][]byte{"a": want}, wait: 30 * time.Millisecond}
+		c := NewCache(t.TempDir(), 5*cacheBlock) // smaller than the file
+		left, leave := context.WithCancel(t.Context())
+		var g sync.WaitGroup
+		g.Go(func() { _, _ = c.Range(left, s, "a", size, 0, size) })
+		time.Sleep(5 * time.Millisecond)
+		leave() // the others still get what it asked for
+		for i := range 20 {
+			g.Go(func() {
+				at := int64(i) * 1000
+				if got, err := c.Range(t.Context(), s, "a", size, at, size-at); err != nil || !bytes.Equal(got, want[at:]) {
+					t.Error(i, err)
+				}
+			})
+		}
+		g.Wait()
+		if n := s.asked.Load(); n != 1 {
+			t.Errorf("%d requests for the same blocks at once", n)
+		}
+		c.settled()
+		if _, size := onDisk(t, c.root); size > c.limit {
+			t.Errorf("%d bytes are kept", size)
+		}
+	})
 }
 
 // Without the disk or without the bucket: nothing wrong is ever given.
