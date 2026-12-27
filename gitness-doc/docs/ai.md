@@ -118,6 +118,7 @@ It puts 👀 on the comment when it begins, and answers in its thread as *AI ass
 
 To go on, write another command in the same issue or merge request: the assistant remembers what you said to each other there. `!ai-code I agree` starts the plan of the last `!ai-spec`, and `!ai-ask yes` accepts a change which the usual assistant suggests, for 24 hours.
 
+- **Who can call them?** The [developers](#who-calls-an-agent) of the project and above.
 - **Whose subscription and rights?** The ones of the author of the comment. Someone without a subscription gets an answer which says how to add one, and never uses yours.
 - **A shared harness** has to be accepted first: ask one question to the code assistant in the pages of a project.
 - **The plan is only read**: the token of `!ai-spec` can clone, but neither push nor change anything.
@@ -138,6 +139,38 @@ These commands work with the API too, when a comment is created. If Gitness stop
 - **From a fork**, the agent pushes to the fork: you need the right to push there.
 - **Closed or merged**, its branch leads nowhere any more: the agent has to say so, and to use a new branch.
 - **When its branch is the default one**, as from `main` to `production`, the agent has to ask you before it commits.
+
+## Let an agent develop the issues {#ai-auto-dev}
+
+Since version 1.14.17, the [code assistant](#the-code-assistant) can work on the issues by itself. An owner switches on *AI auto dev*, in *Settings > General* of a project or of a group. The subgroups and the projects follow the setting of the closest group, unless they have their own.
+
+The agent takes the **open issues which have the label `todo`**, in less than half a minute, and puts 👀 on them. The title and the description are its prompt, and it also reads the comments.
+
+- **It has a merge request to propose**: it opens it to the default branch. Gitness replaces the label `todo` by `doing`, and creates this label if it doesn't exist. The agent never merges.
+- **It has questions**: it asks them in a comment, and the label stays `todo`. Answer with a comment which begins with [`!ai-code`](#from-the-comments-of-an-issue): the label changes with the merge request which follows. This answer uses your own subscription.
+- **There is nothing to change in the code**: it says why in a comment.
+
+:::warning
+
+The issues which already have the label when you switch it on are taken too. Look at them first: each one uses your subscription.
+
+The agent works with the rights of the owner who switched it on, and doesn't ask before it begins. Read an issue which someone else wrote before you label it: the agent is told that an issue gives no other right, but no model is safe from a trap.
+
+:::
+
+- **To begin again**, remove the label and put it back.
+- **Without an owner or a subscription** which works any more, the page of the settings says it, and the issues wait.
+- `Todo` and `TODO` work too.
+- An internal comment isn't given to the agent, whose answer is for everyone.
+
+With the API: `GET`, `PUT` `{"enabled": true}` and `DELETE` on `/v1/projects/:id/ai_auto_dev`, and the same for `/v1/groups/:id`.
+
+### Who can call an agent? {#who-calls-an-agent}
+
+The **developers** of the project and above. Since version 1.14.17, the others, external reporters or members with the role *Reporter*, *Planner* or *Guest*, create issues and comment, but:
+
+- their `!ai-ask`, `!ai-spec` and `!ai-code` are plain comments: nobody answers;
+- they can't put, remove or create a label. The API ignores the labels which they send, as GitLab does for those who can't.
 
 ## When a pipeline fails {#ai-pipeline-fix}
 

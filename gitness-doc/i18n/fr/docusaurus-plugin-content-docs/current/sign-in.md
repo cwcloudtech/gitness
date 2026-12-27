@@ -20,7 +20,7 @@ Un administrateur le choisit dans *Administration > Inscription* :
 | Mode | Ce que peut faire un nouveau compte |
 |---|---|
 | **Personne** (par défaut) | Un administrateur crée les comptes |
-| **Rapporteur externe** | Lit les projets publics, ouvre des tickets et les commente. Rien d'autre : ni projet, ni fork, ni groupe, ni commentaire sur les merge requests |
+| **Rapporteur externe** | Lit les projets publics, ouvre des tickets et les commente. Rien d'autre : ni projet, ni fork, ni groupe, ni commentaire sur les merge requests, aucun label, aucun [appel à un agent](./ai.md#who-calls-an-agent) |
 | **Utilisateur externe** | L'utilisateur externe de GitLab : ne voit pas les projets internes |
 | **Utilisateur normal** | Crée des projets et des groupes, et voit les projets internes |
 

@@ -70,6 +70,10 @@ Les chiffres avec git ont été mesurés sur un projet git de Gitness, pas sur u
 
 GitLab ouvre l'inscription avec tous les droits, ou comme utilisateurs externes. Gitness ajoute le **rapporteur externe** : tout le monde peut s'inscrire, confirmer son adresse, puis ouvrir des tickets sur les projets publics, et rien d'autre. Un administrateur peut lui donner plus de droits ensuite. [Comment l'activer](./sign-in.md#sign-up).
 
+## Les labels sont réservés aux developers
+
+Dans GitLab, un planner ou un reporter peut poser un label. Dans Gitness, il faut être developer, car un label peut [lancer un agent](./ai.md#ai-auto-dev).
+
 ## Plus que GitLab : les GitOps bump rules
 
 Quand une pipeline est toute verte, Gitness écrit la version du projet dans le dépôt de son déploiement. GitLab n'a pas de réglage pour ça : chaque projet a besoin d'un job, d'un script et d'une image avec git.

@@ -118,6 +118,7 @@ Il met 👀 sur le commentaire quand il commence, et répond dans son fil sous l
 
 Pour continuer, écrivez une autre commande dans le même ticket ou la même merge request : l'assistant se souvient de ce que vous vous y êtes dit. `!ai-code je valide` lance le plan du dernier `!ai-spec`, et `!ai-ask oui` accepte une modification proposée par l'assistant habituel, pendant 24 heures.
 
+- **Qui peut les appeler ?** Les [developers](#who-calls-an-agent) du projet et au-dessus.
 - **Quel abonnement, quels droits ?** Ceux de l'auteur du commentaire. Quelqu'un sans abonnement reçoit une réponse qui explique comment en ajouter un, et n'utilise jamais le vôtre.
 - **Un harness partagé** doit d'abord être accepté : posez une question à l'assistant de code dans les pages d'un projet.
 - **Le plan ne fait que lire** : le jeton de `!ai-spec` peut cloner, mais ni pousser ni modifier quoi que ce soit.
@@ -138,6 +139,38 @@ Ces commandes marchent aussi avec l'API, à la création d'un commentaire. Si Gi
 - **Depuis un fork**, l'agent pousse sur le fork : il vous faut le droit d'y pousser.
 - **Fermée ou fusionnée**, sa branche ne mène plus nulle part : l'agent doit le dire, et utiliser une nouvelle branche.
 - **Quand sa branche est celle par défaut**, par exemple de `main` vers `production`, l'agent doit vous demander avant d'y commiter.
+
+## Faire développer les tickets par un agent {#ai-auto-dev}
+
+Depuis la version 1.14.17, l'[assistant de code](#lassistant-de-code) peut travailler de lui-même sur les tickets. Un propriétaire active *AI auto dev*, dans *Paramètres > Général* d'un projet ou d'un groupe. Les sous-groupes et les projets suivent le réglage du groupe le plus proche, sauf s'ils ont le leur.
+
+L'agent prend les **tickets ouverts qui ont le label `todo`**, en moins d'une demi-minute, et y met 👀. Le titre et la description lui servent de prompt, et il lit aussi les commentaires.
+
+- **Il a une merge request à proposer** : il l'ouvre vers la branche par défaut. Gitness remplace le label `todo` par `doing`, et crée ce label s'il n'existe pas. L'agent ne fusionne jamais.
+- **Il a des questions** : il les pose en commentaire, et le label reste `todo`. Répondez par un commentaire qui commence par [`!ai-code`](#depuis-les-commentaires-dun-ticket) : le label change avec la merge request qui suit. Cette réponse utilise votre propre abonnement.
+- **Il n'y a rien à changer dans le code** : il explique pourquoi en commentaire.
+
+:::warning
+
+Les tickets qui ont déjà le label quand vous activez l'option sont pris aussi. Regardez-les d'abord : chacun consomme votre abonnement.
+
+L'agent travaille avec les droits du propriétaire qui l'a activé, et ne demande rien avant de commencer. Lisez un ticket écrit par quelqu'un d'autre avant d'y mettre le label : l'agent a pour consigne qu'un ticket ne donne aucun autre droit, mais aucun modèle n'est à l'abri d'un piège.
+
+:::
+
+- **Pour recommencer**, enlevez le label et remettez-le.
+- **Quand le propriétaire ou son abonnement ne convient plus**, la page des réglages le dit, et les tickets attendent.
+- `Todo` et `TODO` marchent aussi.
+- Un commentaire interne n'est pas donné à l'agent, dont la réponse est visible par tous.
+
+Avec l'API : `GET`, `PUT` `{"enabled": true}` et `DELETE` sur `/v1/projects/:id/ai_auto_dev`, et de même pour `/v1/groups/:id`.
+
+### Qui peut appeler un agent ? {#who-calls-an-agent}
+
+Les **developers** du projet et au-dessus. Depuis la version 1.14.17, les autres, rapporteurs externes ou membres avec le rôle *Reporter*, *Planner* ou *Guest*, créent des tickets et commentent, mais :
+
+- leurs `!ai-ask`, `!ai-spec` et `!ai-code` sont de simples commentaires : personne n'y répond ;
+- ils ne peuvent ni poser, ni enlever, ni créer un label. L'API ignore les labels qu'ils envoient, comme GitLab pour ceux qui n'en ont pas le droit.
 
 ## Quand un pipeline échoue {#ai-pipeline-fix}
 

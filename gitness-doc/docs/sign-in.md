@@ -20,7 +20,7 @@ An administrator chooses it in *Admin area > Sign-up*:
 | Mode | What a new account can do |
 |---|---|
 | **Nobody** (default) | An administrator creates the accounts |
-| **External reporter** | Reads the public projects, opens issues and comments on them. Nothing else: no project, no fork, no group, no comment on the merge requests |
+| **External reporter** | Reads the public projects, opens issues and comments on them. Nothing else: no project, no fork, no group, no comment on the merge requests, no label, no [call to an agent](./ai.md#who-calls-an-agent) |
 | **External user** | GitLab's external user: doesn't see the internal projects |
 | **Regular user** | Creates projects and groups, and sees the internal projects |
 

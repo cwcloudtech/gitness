@@ -70,6 +70,10 @@ The figures with git were measured on a git project of Gitness, not on a GitLab 
 
 GitLab opens the sign-up with all the rights, or as external users. Gitness adds the **external reporter**: anyone can register, confirm their address, then open issues on the public projects, and nothing else. An administrator can give them more rights later. [How to turn it on](./sign-in.md#sign-up).
 
+## The labels are for the developers
+
+In GitLab, a planner or a reporter can put a label. In Gitness, it takes a developer, because a label can [start an agent](./ai.md#ai-auto-dev).
+
 ## More than GitLab: the GitOps bump rules
 
 When a pipeline is all green, Gitness writes the version of the project in the repository of its deployment. GitLab has no setting for it: each project needs a job, a script and an image with git.
