@@ -38,7 +38,7 @@ export function Issues({ project, scope, at, name, level, user }: ProjectPage) {
         bulk={level >= REPORTER ? (iids, done) => (
           <>
             <span>{tn(iids.length, "{n} issue selected", "{n} issues selected")}</span>
-            {level >= DEVELOPER && <LabelPicker scope={scope} label={t("Add a label")} small onPick={(l) => attempt(each(iids, { add_labels: l.name }, done))} />}
+            {level >= DEVELOPER && <LabelPicker creates scope={scope} label={t("Add a label")} small onPick={(l) => attempt(each(iids, { add_labels: l.name }, done))} />}
             <Action small done={t("Issue successfully closed")} run={each(iids, { state_event: "close" }, done)}>{t("Close")}</Action>
             <Action small done={t("Issue successfully reopened")} run={each(iids, { state_event: "reopen" }, done)}>{t("Reopen")}</Action>
           </>
@@ -85,7 +85,7 @@ export function NewIssue({ project, scope, at, name, level }: ProjectPage) {
             </div>
             <MarkdownEditor value={description} onChange={setDescription} project={project} label={t("Description")} rows={10} placeholder="" />
           </div>
-          {level >= DEVELOPER && <div className="field"><div className="toolbar"><span className="legend">{t("Labels")}</span><LabelPicker scope={scope} small label={labels.length ? labels.join(", ") : t("Select labels")} value={labels} onPick={(l) => setLabels(labels.includes(l.name) ? labels.filter((x) => x !== l.name) : [...labels, l.name])} /></div></div>}
+          {level >= DEVELOPER && <div className="field"><div className="toolbar"><span className="legend">{t("Labels")}</span><LabelPicker creates scope={scope} small label={labels.length ? labels.join(", ") : t("Select labels")} value={labels} onPick={(l) => setLabels(labels.includes(l.name) ? labels.filter((x) => x !== l.name) : [...labels, l.name])} /></div></div>}
         </Form>
       </Card>
     </>

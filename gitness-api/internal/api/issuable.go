@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strconv"
@@ -481,7 +482,7 @@ func (s *API) setLabels(ctx context.Context, tx pgx.Tx, u *core.User, p *core.Pr
 		}
 		id, ok := byName[n]
 		if !ok {
-			if err := tx.QueryRow(ctx, `INSERT INTO labels (title, color, project_id, type, created_at, updated_at) VALUES ($1, $2, $3, 'ProjectLabel', now(), now()) RETURNING id`, n, labelColor(n), p.ID).Scan(&id); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO labels (title, color, project_id, type, created_at, updated_at) VALUES ($1, $2, $3, 'ProjectLabel', now(), now()) RETURNING id`, n, labelColor(), p.ID).Scan(&id); err != nil {
 				return false, err
 			}
 			byName[n] = id
@@ -529,10 +530,10 @@ func (s *API) setLabels(ctx context.Context, tx pgx.Tx, u *core.User, p *core.Pr
 	return changed, nil
 }
 
-func labelColor(name string) string {
+// labelColor is a random one, for a label which is created without any.
+func labelColor() string {
 	palette := []string{"#6699cc", "#dc143c", "#ed9121", "#009966", "#9400d3", "#36454f", "#cd5b45", "#8fbc8f", "#00b140", "#808080"}
-	h := sha1.Sum([]byte(name))
-	return palette[int(h[0])%len(palette)]
+	return palette[rand.IntN(len(palette))] // #nosec G404 -- a color isn't a secret
 }
 
 // applyLabels reads the labels, add_labels and remove_labels parameters. They are ignored below developer: a label can call

@@ -199,7 +199,7 @@ func (s *API) labelRoutes() {
 		}
 		color := colorOf(c.P.Str("color"))
 		if color == "" {
-			color = labelColor(name)
+			color = labelColor()
 		}
 		if !colorRe.MatchString(color) {
 			return httpx.Invalid(M{"color": []string{"must be a valid color code"}})

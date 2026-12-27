@@ -719,7 +719,7 @@ func (k *copier) setLabels(ctx context.Context, tx pgx.Tx, p *source, i *Issuabl
 		id := p.labels[name]
 		p.mu.Unlock()
 		if id == 0 { // one of a group which isn't copied. Another worker may add it too
-			if _, err := k.Pool.Exec(ctx, `INSERT INTO labels (title, color, project_id, type, created_at, updated_at) VALUES ($1, $2, $3, 'ProjectLabel', now(), now()) ON CONFLICT DO NOTHING`, name, labelColor(name), p.here.ID); err != nil {
+			if _, err := k.Pool.Exec(ctx, `INSERT INTO labels (title, color, project_id, type, created_at, updated_at) VALUES ($1, $2, $3, 'ProjectLabel', now(), now()) ON CONFLICT DO NOTHING`, name, labelColor(), p.here.ID); err != nil {
 				return err
 			}
 			var err error

@@ -752,6 +752,7 @@ export default {
   "The label {name} is removed from every issue and merge request.": "标记 {name} 将从所有议题和合并请求中移除。",
   "Edit label": "编辑标记",
   "Create label": "创建标记",
+  "Create the label {name}": "创建标记 {name}",
   "With key::value, an issue has only one label per key.": "使用 key::value 时，每个议题的每个键只能有一个标记。",
   "Background color": "背景颜色",
   "Pick a color": "选择颜色",

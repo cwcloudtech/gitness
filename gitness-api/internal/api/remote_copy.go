@@ -754,7 +754,7 @@ func (k *copier) labels(ctx context.Context, o *place) error {
 			}
 			color := l.Color
 			if !colorRe.MatchString(color) {
-				color = labelColor(l.Name)
+				color = labelColor()
 			}
 			if err := o.once("label:"+l.Name, l.Label, func(replace bool) error {
 				args := []any{o.id, clean(l.Name), color, clean(l.Description)}

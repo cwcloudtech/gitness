@@ -74,6 +74,8 @@ GitLab ouvre l'inscription avec tous les droits, ou comme utilisateurs externes.
 
 Dans GitLab, un planner ou un reporter peut poser un label. Dans Gitness, il faut être developer, car un label peut [lancer un agent](./ai.md#ai-auto-dev).
 
+Dans la liste des labels d'un ticket, d'une merge request ou d'un epic, un developer peut aussi taper un nom qui n'existe pas et choisir **Créer le label**. Il reçoit une couleur aléatoire, modifiable dans *Gestion > Labels*.
+
 ## Plus que GitLab : les GitOps bump rules
 
 Quand une pipeline est toute verte, Gitness écrit la version du projet dans le dépôt de son déploiement. GitLab n'a pas de réglage pour ça : chaque projet a besoin d'un job, d'un script et d'une image avec git.

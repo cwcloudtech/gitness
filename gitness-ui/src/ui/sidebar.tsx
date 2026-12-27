@@ -68,17 +68,21 @@ export interface ItemSidebarProps {
  */
 export function ItemSidebar({ item, kind, scope, at, user, can, canLabel, save, children }: ItemSidebarProps) {
   const [date, setDate] = useState(false);
-  const labels = useApi<LabelData[]>(`${scope}/labels`, { per_page: 100 }).data || [];
+  const { data: labels = [], reload } = useApi<LabelData[]>(`${scope}/labels`, { per_page: 100 });
   const participants = useApi<UserSummary[]>(`${scope}/${kind}/${item.iid}/participants`).data || [];
   const names = item.labels.map(labelName);
   const label = (name: string) => labels.find((l) => l.name === name) || name;
   const change = (body: Record<string, unknown>) => attempt(() => save(body));
+  const pickLabel = async ({ name }: { name: string }) => {
+    await change(names.includes(name) ? { remove_labels: name } : { add_labels: name });
+    if (!labels.some((l) => l.name === name)) reload(); // it was created
+  };
   const setPeople = (key: string) => (ids: (number | null)[]) => change({ [key]: ids.includes(null) || !ids.length ? [0] : ids });
   return (
     <aside className="side" aria-label={t("Details")}>
       <People title={t("Assignees")} list={item.assignees || []} scope={scope} can={can} me={user} onSave={setPeople("assignee_ids")} />
       {kind === "merge_requests" && <People title={t("Reviewers")} list={item.reviewers || []} scope={scope} can={can} onSave={setPeople("reviewer_ids")} />}
-      <Block title={t("Labels")} edit={canLabel && <LabelPicker scope={scope} label={t("Edit")} small align="right" value={names} onPick={(l) => change(names.includes(l.name) ? { remove_labels: l.name } : { add_labels: l.name })} />}>
+      <Block title={t("Labels")} edit={canLabel && <LabelPicker creates scope={scope} label={t("Edit")} small align="right" value={names} onPick={pickLabel} />}>
         {names.length ? <div className="badges">{names.map((n) => <Label key={n} label={label(n)} to={`${at}/${kind}?label_name[]=${encodeURIComponent(n)}`} onRemove={canLabel ? () => change({ remove_labels: n }) : undefined} />)}</div> : <None />}
       </Block>
       <Block title={t("Milestone")} edit={can && <MilestonePicker scope={scope} label={t("Edit")} small align="right" value={[item.milestone?.id]} extra={item.milestone ? [[{ id: 0 }, t("No milestone")]] : undefined} onPick={(m) => change({ milestone_id: m.id })} />}>

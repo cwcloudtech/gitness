@@ -753,6 +753,7 @@ export default {
   "The label {name} is removed from every issue and merge request.": "Le label {name} est retiré de tous les tickets et de toutes les merge requests.",
   "Edit label": "Modifier le label",
   "Create label": "Créer le label",
+  "Create the label {name}": "Créer le label {name}",
   "With key::value, an issue has only one label per key.": "Avec clé::valeur, un ticket n'a qu'un label par clé.",
   "Background color": "Couleur de fond",
   "Pick a color": "Choisir une couleur",

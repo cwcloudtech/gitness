@@ -513,7 +513,7 @@ func (s *API) epicLabelParams(c *C, tx pgx.Tx, u *core.User, e *epic) error {
 	drop := c.P.List("remove_labels")
 	names = slices.DeleteFunc(names, func(n string) bool { return slices.Contains(drop, n) })
 	for _, n := range names {
-		if _, err := tx.Exec(ctx, `INSERT INTO labels (title, color, group_id, type, created_at, updated_at) SELECT $1::varchar, $2, $3::bigint, 'GroupLabel', now(), now() WHERE NOT EXISTS (SELECT 1 FROM labels WHERE title = $1 AND group_id = ANY($4))`, n, labelColor(n), e.GroupID, e.TraversalIDs); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO labels (title, color, group_id, type, created_at, updated_at) SELECT $1::varchar, $2, $3::bigint, 'GroupLabel', now(), now() WHERE NOT EXISTS (SELECT 1 FROM labels WHERE title = $1 AND group_id = ANY($4))`, n, labelColor(), e.GroupID, e.TraversalIDs); err != nil {
 			return err
 		}
 	}

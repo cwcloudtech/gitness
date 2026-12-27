@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import type { InputHTMLAttributes, ReactNode } from "react";
+import { useEffect, useState } from "react";
+import type { InputHTMLAttributes, KeyboardEvent, ReactNode } from "react";
 import type { IconType } from "react-icons";
-import { FiSearch } from "react-icons/fi";
+import { FiPlus, FiSearch } from "react-icons/fi";
 import { t } from "../i18n";
 import type { Params } from "../lib/api";
 import { useApi } from "../lib/useApi";
@@ -53,12 +53,15 @@ interface ChoicesProps<T, Extra> {
   render: (x: T) => ReactNode;
   /** The keys of what is chosen. */
   value?: (Key | null | undefined)[];
-  onPick: (x: T | Extra) => void;
+  onPick: (x: T | Extra) => unknown;
   /** Other choices, before the ones of the list. */
   extra?: [x: Extra, label: string][];
   many?: boolean;
   keyOf?: (x: T) => Key;
   textOf?: (x: T) => string;
+  /** What a text which isn't in the list would be, when it can be created. */
+  create?: (text: string) => T | undefined;
+  createText?: (text: string) => string;
 }
 interface Named {
   id: number;
@@ -66,23 +69,42 @@ interface Named {
 }
 
 /** A menu with a search, over a list read from the API when it opens. */
-function Choices<T, Extra = never>({ path, params, searchable = "search", local, render, value, onPick, extra, close, many, keyOf = (x) => (x as Named).id, textOf = (x) => (x as Named).name }: ChoicesProps<T, Extra> & { close: () => void }) {
+function Choices<T, Extra = never>({ path, params, searchable = "search", local, render, value, onPick, extra, close, many, keyOf = (x) => (x as Named).id, textOf = (x) => (x as Named).name, create, createText = (x) => x }: ChoicesProps<T, Extra> & { close: () => void }) {
   const [text, setText] = useState("");
   const search = useDebounced(text);
   const list = useApi<T[]>(path, { per_page: 50, ...params, ...(local ? {} : { [searchable]: search }) });
-  const shown = useMemo(() => (list.data || []).filter((x) => !local || textOf(x).toLowerCase().includes(text.toLowerCase())), [list.data, local, text, textOf]);
+  // What was chosen may wait to be created: it can still be unchosen.
+  const waiting = (create && list.data && value || []).filter((v) => v != null && !list.data!.some((x) => keyOf(x) === v)).flatMap((v) => create!(String(v)) ?? []);
+  const shown = [...waiting, ...(list.data || [])].filter((x) => !local || textOf(x).toLowerCase().includes(text.trim().toLowerCase()));
+  const typed = text.trim();
+  const same = shown.find((x) => textOf(x).toLowerCase() === typed.toLowerCase());
+  const fresh = typed && list.data && !same ? create?.(typed) : undefined;
   useErrorToast(list.error);
   const pick = (x: T | Extra) => {
     onPick(x);
     if (!many) close();
   };
+  const make = async (x: T) => {
+    setText("");
+    await onPick(x);
+    list.reload();
+  };
+  // Enter takes the first one, and doesn't send the form around.
+  const enter = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || !local) return;
+    e.preventDefault();
+    const first = same ?? shown[0];
+    if (typed && first) pick(first);
+    else if (fresh) make(fresh);
+  };
   return (
     <>
-      <SearchBox value={text} onChange={setText} autoFocus />
+      <SearchBox value={text} onChange={setText} onKeyDown={enter} autoFocus />
       <div className="choices">
         {!text && extra?.map(([x, label]) => <MenuItem key={label} onClick={() => pick(x)}>{label}</MenuItem>)}
         {shown.map((x) => <MenuItem key={keyOf(x)} active={value?.includes(keyOf(x))} aria-pressed={!!value?.includes(keyOf(x))} onClick={() => pick(x)}>{render(x)}</MenuItem>)}
-        {!list.loading && !shown.length && <p className="muted pad">{list.error ? t("This can't be shown") : t("Nothing found")}</p>}
+        {fresh && <MenuItem icon={FiPlus} onClick={() => make(fresh)}>{createText(typed)}</MenuItem>}
+        {!list.loading && !shown.length && !fresh && <p className="muted pad">{list.error ? t("This can't be shown") : t("Nothing found")}</p>}
         {list.loading && <p className="muted pad">{t("Loading")}…</p>}
       </div>
     </>
@@ -112,8 +134,10 @@ export const UserPicker = <Extra = never,>({ scope, ...rest }: ScopedProps<User,
   <Picker path={scope ? `${scope}/${scope.startsWith("/groups") ? "members/all" : "users"}` : "/users"} searchable={scope?.startsWith("/groups") ? "query" : "search"} render={person} {...rest} />
 );
 
-export const LabelPicker = <Extra = never,>({ scope, value, ...rest }: ScopedProps<LabelData, Extra>) => (
-  <Picker path={`${scope}/labels`} params={{ per_page: 100 }} local many keyOf={(l) => l.name} value={value} render={(l) => <Label label={l} />} {...rest} />
+/** creates: a name which isn't in the list is proposed too, and the API creates the label when it's put on something. */
+export const LabelPicker = ({ scope, creates, ...rest }: ScopedProps<Partial<LabelData> & Pick<LabelData, "name">, never> & { creates?: boolean }) => (
+  <Picker path={`${scope}/labels`} params={{ per_page: 100 }} local many keyOf={(l) => l.name} render={(l) => <Label label={l} />}
+    create={creates ? (name) => (name.includes(",") ? undefined : { name }) : undefined} createText={(name) => t("Create the label {name}", { name })} {...rest} />
 );
 
 export const MilestonePicker = <Extra = never,>({ scope, ...rest }: ScopedProps<Milestone, Extra>) => <Picker path={`${scope}/milestones`} params={{ state: "active", include_ancestors: true }} textOf={(m) => m.title} render={(m) => m.title} {...rest} />;

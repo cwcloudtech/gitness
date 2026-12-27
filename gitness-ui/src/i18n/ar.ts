@@ -752,6 +752,7 @@ export default {
   "The label {name} is removed from every issue and merge request.": "سيُزال التصنيف {name} من كل التذاكر وطلبات الدمج.",
   "Edit label": "تعديل التصنيف",
   "Create label": "إنشاء التصنيف",
+  "Create the label {name}": "إنشاء التصنيف {name}",
   "With key::value, an issue has only one label per key.": "مع key::value، لا تحمل التذكرة إلا تصنيفًا واحدًا لكل مفتاح.",
   "Background color": "لون الخلفية",
   "Pick a color": "اختيار لون",

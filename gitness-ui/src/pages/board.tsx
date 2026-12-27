@@ -179,7 +179,7 @@ export function Board({ project, scope, at, name, id, level }: ProjectPage) {
   const can = level >= REPORTER && !project.archived;
   const board = boards.data?.find((b) => b.id === Number(id)) || boards.data?.[0];
   const { state, order_by, sort, ...filters } = filtersOf(query, "issues");
-  const addList = async (label: LabelData) => {
+  const addList = async (label: Partial<LabelData>) => {
     if (await attempt(() => api.post(`${scope}/boards/${board!.id}/lists`, { label_id: label.id }))) boards.reload();
   };
   return (

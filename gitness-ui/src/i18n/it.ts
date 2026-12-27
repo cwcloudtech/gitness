@@ -752,6 +752,7 @@ export default {
   "The label {name} is removed from every issue and merge request.": "L'etichetta {name} viene rimossa da tutte le issue e merge request.",
   "Edit label": "Modifica etichetta",
   "Create label": "Crea etichetta",
+  "Create the label {name}": "Crea l'etichetta {name}",
   "With key::value, an issue has only one label per key.": "Con chiave::valore, una issue ha una sola etichetta per chiave.",
   "Background color": "Colore di sfondo",
   "Pick a color": "Scegli un colore",

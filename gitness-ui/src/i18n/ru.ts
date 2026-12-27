@@ -752,6 +752,7 @@ export default {
   "The label {name} is removed from every issue and merge request.": "Метка {name} будет снята со всех задач и запросов на слияние.",
   "Edit label": "Изменить метку",
   "Create label": "Создать метку",
+  "Create the label {name}": "Создать метку {name}",
   "With key::value, an issue has only one label per key.": "С форматом ключ::значение у задачи может быть только одна метка на ключ.",
   "Background color": "Цвет фона",
   "Pick a color": "Выбрать цвет",
