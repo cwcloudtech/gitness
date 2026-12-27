@@ -82,7 +82,7 @@ The [bump rules](./bump-rules.md) and the [mirror rules](./mirror-rules.md) can 
 - Add, change or delete an entry: the others stay as they are. With version 2 of the KV engine, each change makes a new version, and Gitness refuses to write over a change made by somebody else in the meantime.
 - *New secret* makes the folders of its path too.
 - *Delete secret* deletes it with **all its versions**. It can't be undone.
-- The button next to a key copies its path, ready for a CI/CD variable.
+- *Copy path*, the button after *Delete*, copies the full path of the entry, such as `/secrets/team/shop:access_key`, ready for a CI/CD variable.
 
 ![The entries of a secret, with their values](/img/screenshots/en/vault-secret.webp)
 
