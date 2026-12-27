@@ -1,7 +1,7 @@
 import type { Dictionary } from ".";
 
 export default {
-  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "يجيب وكيل برمجة خلف هذا الاشتراك، مثل Claude Code خلف external adapter من CWCloud. في صفحات المشروع، يمرّر إليه المساعد أسئلتك ومهارات المشروع ورمزًا مؤقتًا بصلاحياتك، يُلغى عند نهاية الإجابة.",
+  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, which the agent revokes when its work is done.": "يجيب وكيل برمجة خلف هذا الاشتراك، مثل Claude Code خلف external adapter من CWCloud. في صفحات المشروع، يمرّر إليه المساعد أسئلتك ومهارات المشروع ورمزًا مؤقتًا بصلاحياتك، يلغيه الوكيل عند انتهاء عمله.",
   "A line which begins with a command calls the assistant. It answers here, with your subscription and your rights:": "السطر الذي يبدأ بأمر يستدعي المساعد. يجيب هنا باشتراكك وبصلاحياتك:",
   "A new version is available": "تتوفر نسخة جديدة",
   "Code assistant": "مساعد البرمجة",
@@ -48,7 +48,7 @@ export default {
   "Use it": "استخدامه",
   "Use {name}?": "هل تريد استخدام {name}؟",
   "What should change in {project}?": "ما الذي يجب تغييره في {project}؟",
-  "Working on the code: this can take several minutes. Leaving gitness stops it.": "العمل على الشيفرة جارٍ: قد يستغرق ذلك عدة دقائق. مغادرة gitness توقفه.",
+  "Working on the code: this can take several minutes. If you leave gitness, you lose the answer.": "العمل على الشيفرة جارٍ: قد يستغرق ذلك عدة دقائق. إذا غادرت gitness فستفقد الإجابة.",
   "Your work": "عملك",
   "Projects": "المشاريع",
   "Groups": "المجموعات",
@@ -1121,7 +1121,7 @@ export default {
   "Reads everything through the API.": "يقرأ كل شيء عبر API.",
   "Clones and pulls over HTTP.": "يستنسخ ويسحب عبر HTTP.",
   "AI agent temporary token": "رمز مؤقت لوكيل الذكاء الاصطناعي",
-  "Made by the assistant for one answer, and revoked at its end. Revoke it to stop the assistant now.": "ينشئه المساعد لإجابة واحدة ويُلغى عند انتهائها. ألغِه لإيقاف المساعد الآن.",
+  "Made by the assistant for one question. Revoke it to stop the assistant now.": "أنشأه المساعد من أجل سؤال واحد. ألغِه لإيقاف المساعد الآن.",
   "Backs up the instance, and nothing else.": "ينسخ المثيل احتياطيًا، ولا شيء غير ذلك.",
   "Clones, pulls and pushes over HTTP.": "يستنسخ ويسحب ويدفع عبر HTTP.",
   "Pulls the container images.": "يسحب صور الحاويات.",

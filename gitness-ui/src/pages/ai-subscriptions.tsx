@@ -161,7 +161,7 @@ function Editor({ connection: c, providers, onClose, done }: EditorProps) {
       oidc && { name: "key_id", label: "Key ID", placeholder: optional },
       oidc && { name: "p12_password", label: t("P12 password"), type: "password", autoComplete: "new-password", placeholder: c.has_p12_password ? t("Leave blank to keep the stored key") : optional },
       oidc && { name: "scopes", label: t("Scopes"), placeholder: t("Optional, separated by spaces or commas") },
-      { name: "code_harness", label: t("Code harness"), type: "switch", hint: t("A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.") },
+      { name: "code_harness", label: t("Code harness"), type: "switch", hint: t("A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, which the agent revokes when its work is done.") },
       { name: "max_tokens", label: t("Max tokens"), type: "number", min: 1, placeholder: "4096" },
       { name: "headers", label: t("Extra headers"), type: "textarea", rows: 2, className: "mono", placeholder: "X-Tenant: acme", hint: t("One per line, sent with every request to the model. The values are never shown again: a name alone keeps the stored one.") },
     ];

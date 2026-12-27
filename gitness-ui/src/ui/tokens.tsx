@@ -90,7 +90,7 @@ export function Tokens({ path, createPath = path, revokePath = path, params, lev
               <tbody>
                 {rows.map((x) => (
                   <tr key={x.id}>
-                    <td><strong>{x.name}</strong>{ofAgent(x) && <> <Badge kind="warning" title={t("Made by the assistant for one answer, and revoked at its end. Revoke it to stop the assistant now.")}>{t("AI agent temporary token")}</Badge></>}{x.description && <p className="muted">{x.description}</p>}</td>
+                    <td><strong>{x.name}</strong>{ofAgent(x) && <> <Badge kind="warning" title={t("Made by the assistant for one question. Revoke it to stop the assistant now.")}>{t("AI agent temporary token")}</Badge></>}{x.description && <p className="muted">{x.description}</p>}</td>
                     <td className="badges">{x.scopes.map((s) => <Badge key={s}>{s}</Badge>)}</td>
                     <td>{day(x.created_at)}</td><td>{x.last_used_at ? <Time at={x.last_used_at} /> : t("Never")}</td><td>{x.ends_at ? dateTime(x.ends_at) : x.expires_at ? day(x.expires_at) : t("Never")}</td>
                     {level && <td>{roleName(x.access_level!)}</td>}

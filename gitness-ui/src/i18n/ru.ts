@@ -1,7 +1,7 @@
 import type { Dictionary } from ".";
 
 export default {
-  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "За этой подпиской отвечает агент для работы с кодом, например Claude Code за external adapter CWCloud. На страницах проекта ассистент передаёт ему ваши вопросы, навыки проекта и временный токен с вашими правами, который отзывается в конце ответа.",
+  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, which the agent revokes when its work is done.": "За этой подпиской отвечает агент для работы с кодом, например Claude Code за external adapter CWCloud. На страницах проекта ассистент передаёт ему ваши вопросы, навыки проекта и временный токен с вашими правами, который агент отзывает, когда закончит.",
   "A line which begins with a command calls the assistant. It answers here, with your subscription and your rights:": "Строка, начинающаяся с команды, вызывает ассистента. Он отвечает здесь, с вашей подпиской и вашими правами:",
   "A new version is available": "Доступна новая версия",
   "Code assistant": "Ассистент по коду",
@@ -48,7 +48,7 @@ export default {
   "Use it": "Использовать",
   "Use {name}?": "Использовать {name}?",
   "What should change in {project}?": "Что нужно изменить в {project}?",
-  "Working on the code: this can take several minutes. Leaving gitness stops it.": "Идёт работа с кодом: это может занять несколько минут. Если покинуть gitness, она остановится.",
+  "Working on the code: this can take several minutes. If you leave gitness, you lose the answer.": "Идёт работа с кодом: это может занять несколько минут. Если покинуть gitness, ответ будет потерян.",
   "Your work": "Ваша работа",
   "Projects": "Проекты",
   "Groups": "Группы",
@@ -1121,7 +1121,7 @@ export default {
   "Reads everything through the API.": "Читает всё через API.",
   "Clones and pulls over HTTP.": "Клонирует и получает код по HTTP.",
   "AI agent temporary token": "Временный токен ИИ-агента",
-  "Made by the assistant for one answer, and revoked at its end. Revoke it to stop the assistant now.": "Создан ассистентом для одного ответа и отзывается по его окончании. Отзовите его, чтобы сразу остановить ассистента.",
+  "Made by the assistant for one question. Revoke it to stop the assistant now.": "Создан ассистентом для одного вопроса. Отзовите его, чтобы остановить ассистента сейчас.",
   "Backs up the instance, and nothing else.": "Создаёт резервные копии экземпляра, и ничего больше.",
   "Clones, pulls and pushes over HTTP.": "Клонирует, получает и отправляет код по HTTP.",
   "Pulls the container images.": "Скачивает образы контейнеров.",

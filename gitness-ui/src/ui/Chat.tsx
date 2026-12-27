@@ -150,7 +150,7 @@ export function Chat({ chat, empty }: { chat: ChatState; empty?: ReactNode }) {
             <Console title={t("Troubleshooting console")} text={m.console} /><Console title={t("Request to reproduce")} text={m.reproduce} open={false} />
           </div>
         ))}
-        {sending && <div className="message assistant" role="status" aria-label={t("Loading")}><div className="log-live"><i /><i /><i /></div>{project && <p className="credit">{t("Working on the code: this can take several minutes. Leaving gitness stops it.")}</p>}</div>}
+        {sending && <div className="message assistant" role="status" aria-label={t("Loading")}><div className="log-live"><i /><i /><i /></div>{project && <p className="credit">{t("Working on the code: this can take several minutes. If you leave gitness, you lose the answer.")}</p>}</div>}
       </div>
       <form className="composer" onSubmit={send}>
         <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder={project ? t("What should change in {project}?", { project }) : t("Ask anything about your projects…")} aria-label={t("Your question")} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && send(e)} />

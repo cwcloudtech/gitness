@@ -1,7 +1,7 @@
 import type { Dictionary } from ".";
 
 export default {
-  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "此订阅背后由编程智能体回答，例如 CWCloud external adapter 背后的 Claude Code。在项目页面中，助手会将您的问题、项目的技能以及具有您权限的临时令牌交给它，令牌在回答结束时撤销。",
+  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, which the agent revokes when its work is done.": "此订阅背后由编程智能体回答，例如 CWCloud external adapter 背后的 Claude Code。在项目页面中，助手会将您的问题、项目的技能以及具有您权限的临时令牌交给它，智能体完成工作后会撤销该令牌。",
   "A line which begins with a command calls the assistant. It answers here, with your subscription and your rights:": "以命令开头的一行会呼叫助手。它会在此处回答，使用您的订阅和权限：",
   "A new version is available": "有新版本可用",
   "Code assistant": "代码助手",
@@ -48,7 +48,7 @@ export default {
   "Use it": "使用",
   "Use {name}?": "使用 {name}？",
   "What should change in {project}?": "{project} 中需要改什么？",
-  "Working on the code: this can take several minutes. Leaving gitness stops it.": "正在处理代码：可能需要几分钟。离开 gitness 会中止。",
+  "Working on the code: this can take several minutes. If you leave gitness, you lose the answer.": "正在处理代码：可能需要几分钟。如果离开 gitness，将丢失回答。",
   "Your work": "您的工作",
   "Projects": "项目",
   "Groups": "群组",
@@ -1121,7 +1121,7 @@ export default {
   "Reads everything through the API.": "通过 API 读取所有内容。",
   "Clones and pulls over HTTP.": "通过 HTTP 克隆和拉取。",
   "AI agent temporary token": "AI 代理临时令牌",
-  "Made by the assistant for one answer, and revoked at its end. Revoke it to stop the assistant now.": "由助手为单次回答创建，并在回答结束时撤销。撤销它可立即停止助手。",
+  "Made by the assistant for one question. Revoke it to stop the assistant now.": "由助手为一个问题创建。撤销它可立即停止助手。",
   "Backs up the instance, and nothing else.": "仅用于备份实例。",
   "Clones, pulls and pushes over HTTP.": "通过 HTTP 克隆、拉取和推送。",
   "Pulls the container images.": "拉取容器镜像。",

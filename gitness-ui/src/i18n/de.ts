@@ -1,7 +1,7 @@
 import type { Dictionary } from ".";
 
 export default {
-  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "Hinter diesem Abonnement antwortet ein Coding-Agent, etwa Claude Code hinter einem external adapter von CWCloud. Auf den Seiten eines Projekts übergibt ihm der Assistent Ihre Fragen, die Skills des Projekts und ein temporäres Token mit Ihren Rechten, das am Ende der Antwort widerrufen wird.",
+  "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, which the agent revokes when its work is done.": "Hinter diesem Abonnement antwortet ein Coding-Agent, etwa Claude Code hinter einem external adapter von CWCloud. Auf den Seiten eines Projekts übergibt ihm der Assistent Ihre Fragen, die Skills des Projekts und ein temporäres Token mit Ihren Rechten, das der Agent widerruft, wenn er fertig ist.",
   "A line which begins with a command calls the assistant. It answers here, with your subscription and your rights:": "Eine Zeile, die mit einem Befehl beginnt, ruft den Assistenten. Er antwortet hier, mit Ihrem Abonnement und Ihren Rechten:",
   "A new version is available": "Eine neue Version ist verfügbar",
   "Code assistant": "Code-Assistent",
@@ -48,7 +48,7 @@ export default {
   "Use it": "Verwenden",
   "Use {name}?": "{name} verwenden?",
   "What should change in {project}?": "Was soll in {project} geändert werden?",
-  "Working on the code: this can take several minutes. Leaving gitness stops it.": "Arbeit am Code läuft: Das kann mehrere Minuten dauern. Wenn Sie gitness verlassen, wird sie abgebrochen.",
+  "Working on the code: this can take several minutes. If you leave gitness, you lose the answer.": "Arbeit am Code läuft: Das kann mehrere Minuten dauern. Wenn Sie gitness verlassen, geht die Antwort verloren.",
   "Your work": "Ihre Arbeit",
   "Projects": "Projekte",
   "Groups": "Gruppen",
@@ -1121,7 +1121,7 @@ export default {
   "Reads everything through the API.": "Liest alles über die API.",
   "Clones and pulls over HTTP.": "Klont und pullt über HTTP.",
   "AI agent temporary token": "Temporäres Token des KI-Agenten",
-  "Made by the assistant for one answer, and revoked at its end. Revoke it to stop the assistant now.": "Vom Assistenten für eine einzige Antwort erstellt und danach widerrufen. Widerrufen Sie es, um den Assistenten sofort zu stoppen.",
+  "Made by the assistant for one question. Revoke it to stop the assistant now.": "Vom Assistenten für eine Frage erstellt. Widerrufen Sie es, um den Assistenten sofort zu stoppen.",
   "Backs up the instance, and nothing else.": "Sichert die Instanz, und sonst nichts.",
   "Clones, pulls and pushes over HTTP.": "Klont, pullt und pusht über HTTP.",
   "Pulls the container images.": "Pullt die Container-Images.",
