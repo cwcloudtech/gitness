@@ -2,9 +2,12 @@ import type { Dictionary } from ".";
 
 export default {
   "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "يجيب وكيل برمجة خلف هذا الاشتراك، مثل Claude Code خلف external adapter من CWCloud. في صفحات المشروع، يمرّر إليه المساعد أسئلتك ومهارات المشروع ورمزًا مؤقتًا بصلاحياتك، يُلغى عند نهاية الإجابة.",
+  "A line which begins with a command calls the assistant. It answers here, with your subscription and your rights:": "السطر الذي يبدأ بأمر يستدعي المساعد. يجيب هنا باشتراكك وبصلاحياتك:",
   "A new version is available": "تتوفر نسخة جديدة",
   "Code assistant": "مساعد البرمجة",
   "Code harness": "Code harness",
+  "for a plan to approve": "للحصول على خطة للموافقة عليها",
+  "for a question": "لطرح سؤال",
   "Tell me what to change in this project: I follow its skills, commit on a branch and open the merge request.": "أخبرني بما يجب تغييره في هذا المشروع: أتبع مهاراته، وأنشئ commit على فرع، وأفتح طلب الدمج.",
   "This code harness is shared by {owner}. For each question, it receives a temporary token with all your rights: only accept if you trust them.": "هذا الـ code harness مشترك من طرف {owner}. مع كل سؤال يتلقى رمزًا مؤقتًا بكل صلاحياتك: لا تقبل إلا إذا كنت تثق به.",
   "This page has a problem": "حدثت مشكلة في هذه الصفحة",
@@ -28,6 +31,7 @@ export default {
   "New group": "مجموعة جديدة",
   "Assigned issues": "التذاكر المسندة",
   "Merge requests": "طلبات الدمج",
+  "to change the code": "لتغيير الشيفرة",
   "To-Do List": "قائمة الأعمال",
   "Help": "المساعدة",
   "Documentation": "التوثيق",

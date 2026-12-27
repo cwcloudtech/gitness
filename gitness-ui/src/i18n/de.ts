@@ -2,9 +2,12 @@ import type { Dictionary } from ".";
 
 export default {
   "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "Hinter diesem Abonnement antwortet ein Coding-Agent, etwa Claude Code hinter einem external adapter von CWCloud. Auf den Seiten eines Projekts übergibt ihm der Assistent Ihre Fragen, die Skills des Projekts und ein temporäres Token mit Ihren Rechten, das am Ende der Antwort widerrufen wird.",
+  "A line which begins with a command calls the assistant. It answers here, with your subscription and your rights:": "Eine Zeile, die mit einem Befehl beginnt, ruft den Assistenten. Er antwortet hier, mit Ihrem Abonnement und Ihren Rechten:",
   "A new version is available": "Eine neue Version ist verfügbar",
   "Code assistant": "Code-Assistent",
   "Code harness": "Code harness",
+  "for a plan to approve": "für einen Plan zur Freigabe",
+  "for a question": "für eine Frage",
   "Tell me what to change in this project: I follow its skills, commit on a branch and open the merge request.": "Sagen Sie mir, was in diesem Projekt geändert werden soll: Ich folge seinen Skills, committe auf einem Branch und öffne den Merge Request.",
   "This code harness is shared by {owner}. For each question, it receives a temporary token with all your rights: only accept if you trust them.": "Dieser Code harness wird von {owner} geteilt. Bei jeder Frage erhält er ein temporäres Token mit all Ihren Rechten: Stimmen Sie nur zu, wenn Sie dieser Person vertrauen.",
   "This page has a problem": "Auf dieser Seite ist ein Problem aufgetreten",
@@ -28,6 +31,7 @@ export default {
   "New group": "Neue Gruppe",
   "Assigned issues": "Zugewiesene Issues",
   "Merge requests": "Merge Requests",
+  "to change the code": "um den Code zu ändern",
   "To-Do List": "To-do-Liste",
   "Help": "Hilfe",
   "Documentation": "Dokumentation",

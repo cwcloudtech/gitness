@@ -2,9 +2,12 @@ import type { Dictionary } from ".";
 
 export default {
   "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "За этой подпиской отвечает агент для работы с кодом, например Claude Code за external adapter CWCloud. На страницах проекта ассистент передаёт ему ваши вопросы, навыки проекта и временный токен с вашими правами, который отзывается в конце ответа.",
+  "A line which begins with a command calls the assistant. It answers here, with your subscription and your rights:": "Строка, начинающаяся с команды, вызывает ассистента. Он отвечает здесь, с вашей подпиской и вашими правами:",
   "A new version is available": "Доступна новая версия",
   "Code assistant": "Ассистент по коду",
   "Code harness": "Code harness",
+  "for a plan to approve": "для плана на утверждение",
+  "for a question": "для вопроса",
   "Tell me what to change in this project: I follow its skills, commit on a branch and open the merge request.": "Скажите, что изменить в этом проекте: я следую его навыкам, делаю коммит в ветке и открываю запрос на слияние.",
   "This code harness is shared by {owner}. For each question, it receives a temporary token with all your rights: only accept if you trust them.": "Этим code harness поделился(-ась) {owner}. При каждом вопросе он получает временный токен со всеми вашими правами: соглашайтесь, только если доверяете этому человеку.",
   "This page has a problem": "Проблема на этой странице",
@@ -28,6 +31,7 @@ export default {
   "New group": "Новая группа",
   "Assigned issues": "Назначенные задачи",
   "Merge requests": "Запросы на слияние",
+  "to change the code": "для изменения кода",
   "To-Do List": "Список дел",
   "Help": "Справка",
   "Documentation": "Документация",

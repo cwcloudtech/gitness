@@ -3,9 +3,12 @@ import type { Dictionary } from ".";
 
 export default {
   "A coding agent answers behind this subscription, such as Claude Code behind an external adapter of CWCloud. In the pages of a project, the assistant hands it your questions, the skills of the project and a temporary token with your rights, revoked at the end of the answer.": "Un agent de code répond derrière cet abonnement, comme Claude Code derrière un external adapter de CWCloud. Dans les pages d'un projet, l'assistant lui transmet vos questions, les skills du projet et un jeton temporaire avec vos droits, révoqué à la fin de la réponse.",
+  "A line which begins with a command calls the assistant. It answers here, with your subscription and your rights:": "Une ligne qui commence par une commande appelle l'assistant. Il répond ici, avec votre abonnement et vos droits :",
   "A new version is available": "Une nouvelle version est disponible",
   "Code assistant": "Assistant de code",
   "Code harness": "Code harness",
+  "for a plan to approve": "pour un plan à valider",
+  "for a question": "pour une question",
   "Tell me what to change in this project: I follow its skills, commit on a branch and open the merge request.": "Dites-moi quoi changer dans ce projet : je suis ses skills, je commite sur une branche et j'ouvre la merge request.",
   "This code harness is shared by {owner}. For each question, it receives a temporary token with all your rights: only accept if you trust them.": "Ce code harness est partagé par {owner}. À chaque question, il reçoit un jeton temporaire avec tous vos droits : n'acceptez que si vous lui faites confiance.",
   "This page has a problem": "Cette page a un problème",
@@ -29,6 +32,7 @@ export default {
   "New group": "Nouveau groupe",
   "Assigned issues": "Tickets assignés",
   "Merge requests": "Merge requests",
+  "to change the code": "pour modifier le code",
   "To-Do List": "Liste de tâches",
   "Help": "Aide",
   "Documentation": "Documentation",

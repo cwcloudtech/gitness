@@ -10,7 +10,7 @@ import type { Problem } from "../lib/api";
 import { useUser } from "../lib/session";
 import { useApi } from "../lib/useApi";
 import type * as Api from "../types";
-import type { Label, UserSummary, With } from "../types";
+import type { AIConnection, Label, UserSummary, With } from "../types";
 import { Avatar, Badge, Failure, Skeleton, Time } from "./bits";
 import { Action, Button, copy, Select } from "./controls";
 import { Markdown } from "./Markdown";
@@ -187,6 +187,19 @@ export function Thread({ thread, talk, project, name, user, level, where }: Thre
   );
 }
 
+/** Tells how to call the assistants from a comment, to those who have a subscription. */
+function AICommands() {
+  const list = useApi<AIConnection[]>("/v1/ai/connections").data;
+  if (!list?.length) return null;
+  const code = list.some((c) => c.code_harness);
+  return (
+    <p className="muted ai-commands">
+      {t("A line which begins with a command calls the assistant. It answers here, with your subscription and your rights:")} <code>!ai-ask</code> {t("for a question")}
+      {code && <>, <code>!ai-spec</code> {t("for a plan to approve")}, <code>!ai-code</code> {t("to change the code")}</>}.
+    </p>
+  );
+}
+
 export interface DiscussionListProps extends Omit<ThreadProps, "thread" | "where"> {
   /** More buttons, given what the form gives and what sends a plain comment. */
   extra?: (run: RunSend, busy: boolean, text: string, send: Send) => ReactNode;
@@ -206,6 +219,7 @@ export function DiscussionList({ talk, project, name, user, level, extra, where 
   if (talk.error) return <Failure error={talk.error} retry={talk.reload} />;
   if (!talk.list) return <Skeleton lines={4} />;
   const isCommit = talk.path.includes("/commits/");
+  const isIssue = /^\/projects\/[^/]+\/issues\//.test(talk.path);
   const comments = talk.list.filter((d) => !d.notes[0]?.system).length;
   const shown = talk.list.filter((d) => d.notes.length && (only === "all" || (only === "comments") !== !!d.notes[0].system));
   const send = (kind: string) => async (body: string) => {
@@ -218,6 +232,7 @@ export function DiscussionList({ talk, project, name, user, level, extra, where 
         <Select aria-label={t("Show")} value={only} onChange={setOnly} options={[["all", t("Show all activity")], ["comments", t("Show comments only")], ["history", t("Show history only")]]} />
       </div>
       {shown.map((d) => (d.notes[0].system ? <ul key={d.id}>{d.notes.map((n) => <SystemNote key={n.id} note={n} labels={labels} name={name} />)}</ul> : <Thread key={d.id} thread={d} talk={talk} project={project} name={name} user={user} level={level} where={where?.(d)} />))}
+      {user && isIssue && <AICommands />}
       {user ? (
         <CommentForm project={project} onSend={send(isCommit ? "discussions" : "notes")}
           extra={(run, busy, text) => <>{!isCommit && <Button busy={busy || !text.trim()} onClick={() => run(send("discussions"))}>{t("Start thread")}</Button>}{extra?.(run, busy, text, send("notes"))}</>} />
