@@ -82,7 +82,7 @@ Les [bump rules](./bump-rules.md) et les [mirror rules](./mirror-rules.md) peuve
 - Ajoutez, modifiez ou supprimez une entrée : les autres restent telles quelles. Avec la version 2 du moteur KV, chaque changement crée une nouvelle version, et Gitness refuse d'écraser un changement fait entre-temps par quelqu'un d'autre.
 - *Nouveau secret* crée aussi les dossiers de son chemin.
 - *Supprimer le secret* le supprime avec **toutes ses versions**. C'est irréversible.
-- *Copier le chemin*, le bouton après *Supprimer*, copie le chemin complet de l'entrée, comme `/secrets/team/shop:access_key`, prêt pour une variable CI/CD.
+- Le bouton à côté d'une clé, et *Copier le chemin* après *Supprimer*, copient le chemin complet de l'entrée, comme `/secrets/team/shop:access_key`, prêt pour une variable CI/CD.
 
 ![Les entrées d'un secret, avec leurs valeurs](/img/screenshots/fr/vault-secret.webp)
 
