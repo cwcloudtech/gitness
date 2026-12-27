@@ -80,7 +80,7 @@ L'agent fait le reste de son côté, et ne demande pas avant chaque modification
 
 ### Le jeton de l'agent
 
-Il est nommé `ai-agent-code-` suivi de 6 caractères. Il est valable 48 heures, car le travail peut continuer après la réponse. L'agent le révoque lui-même quand il a terminé, avec `DELETE /api/v4/personal_access_tokens/self` : ses consignes le lui demandent.
+Il est nommé `ai-agent-code-` suivi de 6 caractères, ou `ai-agent-code-ci-` pour un [pipeline en échec](#ai-pipeline-fix). Il est valable 48 heures, car le travail peut continuer après la réponse. L'agent le révoque lui-même quand il a terminé, avec `DELETE /api/v4/personal_access_tokens/self` : ses consignes le lui demandent.
 
 - Il a vos droits, sur tous vos projets, sauf pour [`!ai-spec`](#depuis-les-commentaires-dun-ticket) où il ne peut que lire : n'activez *Code harness* que pour un service de confiance.
 - Contrairement à celui de l'assistant habituel, il ouvre git et scion. Il n'atteint pas non plus les autres secrets.
@@ -130,6 +130,54 @@ Ces commandes marchent aussi avec l'API, à la création d'un commentaire. Si Gi
 - **Depuis un fork**, l'agent pousse sur le fork : il vous faut le droit d'y pousser.
 - **Fermée ou fusionnée**, sa branche ne mène plus nulle part : l'agent doit le dire, et utiliser une nouvelle branche.
 - **Quand sa branche est celle par défaut**, par exemple de `main` vers `production`, l'agent doit vous demander avant d'y commiter.
+
+## Quand un pipeline échoue {#ai-pipeline-fix}
+
+Depuis la version 1.14.13, l'[assistant de code](#lassistant-de-code) peut regarder de lui-même les pipelines en échec. Un propriétaire active *AI pipeline fix*, dans *Paramètres > CI/CD* d'un projet ou d'un groupe. Les sous-groupes et les projets suivent le réglage du groupe le plus proche, sauf s'ils ont le leur.
+
+![Un pipeline en échec, avec la cause et la merge request de l'assistant de code](/img/screenshots/fr/ai-pipeline-fix.webp)
+
+L'agent reçoit la fin des logs des jobs en échec, le nom de leurs runners et les [skills](./skills.md) du projet. Selon la cause :
+
+- **L'erreur est dans le dépôt** : il ouvre une merge request vers la branche en échec. Il ne la fusionne pas.
+- **La machine a un problème**, par exemple un disque plein : il cherche parmi ses outils MCP celui qui fait la réparation, le lance une fois, puis relance le pipeline.
+- **Ni l'un ni l'autre** : il dit ce qu'il a trouvé, et ce qui reste à faire.
+
+Sa réponse est sur la page du pipeline, pour les membres du projet, et dans un commentaire de la merge request ouverte de la branche quand il y en a une.
+
+### Quel abonnement, quels droits ?
+
+Ceux du propriétaire qui l'a activé, quelle que soit la personne qui a lancé le pipeline. Il lui faut un abonnement avec *Code harness* activé. S'il perd le rôle, son compte ou cet abonnement, la page des réglages le dit, et un autre propriétaire doit réactiver l'option.
+
+:::warning
+
+L'agent ne demande rien avant d'agir, et son [jeton](#le-jeton-de-lagent) a tous les droits de ce propriétaire. Ceux qui peuvent lancer un job peuvent écrire ce qu'ils veulent dans son log. L'agent a pour consigne de ne jamais prendre un log pour un ordre, mais aucun modèle n'est à l'abri d'un piège : n'activez l'option que pour des projets dont les développeurs ont votre confiance.
+
+Les logs partent chez le fournisseur de l'abonnement. Gitness y cache les variables *masquées*, pas les secrets qu'un script affiche autrement.
+
+:::
+
+### Réparer une machine {#repair-a-machine}
+
+Les serveurs MCP sont ceux de l'agent, pas de Gitness. Avec un code harness de CWCloud, ce sont les serveurs MCP de votre compte CWCloud.
+
+[cmd-api](https://gitness.cwcloud.tech/oss/cmd-api), par exemple, fait un outil MCP à partir d'une commande d'une machine. Pour nettoyer le disque d'un runner :
+
+1. Lancez une instance de cmd-api sur la machine du runner, avec `API_CMD=docker system prune -af`, une clef `CMD_API_KEY`, et le socket Docker de la machine.
+2. Dans `CMD_API_DESCRIPTION`, écrivez ce qu'elle fait et pour quelle machine : `Libère le disque du runner builder-1 : supprime les images et les caches Docker inutilisés`.
+3. Ajoutez son adresse, `https://cmd-api.example.com/v1/ai/mcp`, aux serveurs MCP de votre compte CWCloud.
+
+L'agent compare cette description avec l'erreur et avec la description du runner. Il a pour consigne de ne lancer un outil que s'il fait clairement cette réparation, pour cette machine, et ne supprime que ce qui peut être refait.
+
+### Ses limites
+
+- Un commit n'est regardé qu'une fois en 12 heures, même si son pipeline est relancé ou s'il en a plusieurs.
+- Les pipelines des branches que l'agent a poussées ne sont pas regardés, tant que personne d'autre n'y pousse : cela ne finirait jamais.
+- Un job avec `allow_failure`, ou un pipeline annulé, n'appelle personne. Un `.gitness-ci.yml` incorrect, si.
+- Le pipeline d'un fork suit le réglage du fork.
+- Une skill du projet peut changer la façon de travailler de l'agent, par exemple le nom des branches.
+
+Avec l'API : `GET`, `PUT` `{"enabled": true}` et `DELETE` sur `/v1/projects/:id/ai_pipeline_fix`, et pareil pour `/v1/groups/:id`.
 
 ## Serveur MCP
 

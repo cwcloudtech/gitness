@@ -75,6 +75,10 @@ When a pipeline of a protected branch is all green, a [mirror rule](./mirror-rul
 
 A CI/CD variable can be [a path in HashiCorp Vault or OpenBao](./vault.md): the jobs of the protected branches and tags get the secret.
 
+## Let an AI fix the failures {#ai-pipeline-fix}
+
+When a pipeline fails, [AI pipeline fix](./ai.md#ai-pipeline-fix) hands its logs to a coding agent, which opens a merge request or repairs the machine.
+
 ## Auto DevOps
 
 A project without any configuration file uses GitLab's Auto DevOps template, if Auto DevOps is on in the project, its group or the instance. Its jobs push images: they need a container registry, whose address is `GITNESS_REGISTRY`, and its `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD` variables.

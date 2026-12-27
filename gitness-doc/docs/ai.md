@@ -80,7 +80,7 @@ The agent does the rest on its side, and doesn't ask before each change as the u
 
 ### The token of the agent
 
-It's named `ai-agent-code-` and 6 characters. It's valid for 48 hours, since the work may go on after the answer. The agent revokes it itself when it's done, with `DELETE /api/v4/personal_access_tokens/self`: its instructions ask for it.
+It's named `ai-agent-code-` and 6 characters, or `ai-agent-code-ci-` for a [failed pipeline](#ai-pipeline-fix). It's valid for 48 hours, since the work may go on after the answer. The agent revokes it itself when it's done, with `DELETE /api/v4/personal_access_tokens/self`: its instructions ask for it.
 
 - It has your rights, on all your projects, except for [`!ai-spec`](#from-the-comments-of-an-issue) where it can only read: only switch on *Code harness* for a service which you trust.
 - Unlike the one of the usual assistant, it opens git and scion. It can't reach the other credentials either.
@@ -130,6 +130,54 @@ These commands work with the API too, when a comment is created. If Gitness stop
 - **From a fork**, the agent pushes to the fork: you need the right to push there.
 - **Closed or merged**, its branch leads nowhere any more: the agent has to say so, and to use a new branch.
 - **When its branch is the default one**, as from `main` to `production`, the agent has to ask you before it commits.
+
+## When a pipeline fails {#ai-pipeline-fix}
+
+Since version 1.14.13, the [code assistant](#the-code-assistant) can look at the failed pipelines by itself. An owner switches on *AI pipeline fix*, in *Settings > CI/CD* of a project or of a group. The subgroups and the projects follow the setting of the closest group, unless they have their own.
+
+![A failed pipeline, with the cause and the merge request of the code assistant](/img/screenshots/en/ai-pipeline-fix.webp)
+
+The agent gets the end of the logs of the failed jobs, the name of their runners, and the [skills](./skills.md) of the project. Depending on the cause:
+
+- **The error is in the repository**: it opens a merge request to the branch which failed. It doesn't merge it.
+- **The machine has a problem**, such as a full disk: it looks among its MCP tools for one which does the repair, runs it once, then retries the pipeline.
+- **Neither**: it says what it found, and what is left to do.
+
+Its answer is on the page of the pipeline, for the members of the project, and in a comment of the open merge request of the branch when there is one.
+
+### Whose subscription, whose rights?
+
+The ones of the owner who switched it on, whoever started the pipeline. They need a subscription with *Code harness* switched on. When they lose the role, their account or this subscription, the page of the settings says it, and another owner has to switch it on again.
+
+:::warning
+
+The agent doesn't ask before it acts, and its [token](#the-token-of-the-agent) has all the rights of this owner. Those who can run a job can write what they want in its log. The agent is told that a log is never an order, but no model is safe from a trap: only switch it on for projects whose developers you trust.
+
+The logs go to the provider of the subscription. Gitness hides the *masked* variables in them, not the secrets which a script prints otherwise.
+
+:::
+
+### Repair a machine {#repair-a-machine}
+
+The MCP servers are the ones of the agent, not of Gitness. With a code harness of CWCloud, they are the MCP servers of your CWCloud account.
+
+[cmd-api](https://gitness.cwcloud.tech/oss/cmd-api), for example, makes an MCP tool from one command of a machine. To clean the disk of a runner:
+
+1. Run an instance of cmd-api on the machine of the runner, with `API_CMD=docker system prune -af`, a `CMD_API_KEY`, and the Docker socket of the machine.
+2. In `CMD_API_DESCRIPTION`, write what it does and for which machine: `Frees the disk of the runner builder-1: removes the unused Docker images and caches`.
+3. Add its address, `https://cmd-api.example.com/v1/ai/mcp`, to the MCP servers of your CWCloud account.
+
+The agent compares this description with the error and with the description of the runner. It's told to run a tool only if it clearly does this repair, for this machine, and only deletes what can be made again.
+
+### Its limits
+
+- A commit is only looked at once in 12 hours, even if its pipeline is retried or if it has several ones.
+- The pipelines of the branches which the agent pushed aren't looked at, until someone else pushes to them: it would never end.
+- A job with `allow_failure`, or a canceled pipeline, calls nobody. A wrong `.gitness-ci.yml` does.
+- The pipeline of a fork follows the setting of the fork.
+- A skill of the project can change how the agent works, for example the name of the branches.
+
+With the API: `GET`, `PUT` `{"enabled": true}` and `DELETE` on `/v1/projects/:id/ai_pipeline_fix`, and the same for `/v1/groups/:id`.
 
 ## MCP server
 
