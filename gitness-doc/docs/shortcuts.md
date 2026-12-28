@@ -48,3 +48,12 @@ In a project:
 | `g` then `m` | Merge requests |
 | `g` then `p`, `j` | Pipelines, jobs |
 | `g` then `r`, `e` | Releases, environments |
+
+## An issue without leaving its board {#board-panel}
+
+Since version 1.14.19, a click on a card of an issue board opens the issue in a panel on the right, as on GitLab. You change its title, its description, its labels and its other details there, and you comment: the card follows on the board.
+
+- **The arrows** at the top of the panel open the page of the issue. `Ctrl`/`⌘` + click on the title of a card opens it in a tab.
+- **To close the panel**: its cross, `Esc`, or a click on the same card.
+- **To share it**: the address of the page keeps the open issue.
+- An issue created from a list of the board opens in the panel, to complete it.

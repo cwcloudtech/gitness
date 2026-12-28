@@ -48,3 +48,12 @@ Dans un projet :
 | `g` puis `m` | Merge requests |
 | `g` puis `p`, `j` | Pipelines, jobs |
 | `g` puis `r`, `e` | Releases, environnements |
+
+## Un ticket sans quitter son tableau {#board-panel}
+
+Depuis la version 1.14.19, un clic sur une carte d'un tableau des tickets ouvre le ticket dans un panneau à droite, comme sur GitLab. Vous y modifiez son titre, sa description, ses labels et ses autres détails, et vous y commentez : la carte suit sur le tableau.
+
+- **Les flèches** en haut du panneau ouvrent la page du ticket. `Ctrl`/`⌘` + clic sur le titre d'une carte l'ouvre dans un onglet.
+- **Pour fermer le panneau** : sa croix, `Échap`, ou un clic sur la même carte.
+- **Pour le partager** : l'adresse de la page garde le ticket ouvert.
+- Un ticket créé depuis une liste du tableau s'ouvre dans le panneau, pour le compléter.

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { FiEyeOff, FiLock } from "react-icons/fi";
+import { FiEyeOff, FiLock, FiMaximize2, FiX } from "react-icons/fi";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { t, tn } from "../i18n";
 import { DEVELOPER, REPORTER } from "../lib/access";
@@ -8,9 +8,10 @@ import { api, enc } from "../lib/api";
 import { localPath } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useApi } from "../lib/useApi";
+import type { Loading } from "../lib/useApi";
 import type { Issue as IssueData, MergeRequest, Milestone, Project, UserSummary } from "../types";
 import { Alert, Badge, Card, Empty, Loaded, PageHead, Skeleton, Time, UserLink } from "../ui/bits";
-import { Action, Button, Dropdown, MenuItem } from "../ui/controls";
+import { Action, Button, CopyButton, Dropdown, MenuItem } from "../ui/controls";
 import type { Option } from "../ui/controls";
 import { Discussions } from "../ui/discussion";
 import { doneText } from "../ui/done";
@@ -127,12 +128,73 @@ function DescriptionEditor({ initial, onChange, project }: { initial: string; on
   return <div className="field"><span className="legend">{t("Description")}</span><MarkdownEditor value={text} onChange={change} project={project} label={t("Description")} rows={12} placeholder="" /></div>;
 }
 
-export function Issue({ project, scope, at, name, iid, level, user }: ProjectPage) {
+export function Issue(props: ProjectPage) {
+  const { project, scope, at, name, iid } = props;
   const issue = useApi<IssueData>(`${scope}/issues/${iid}`, {}, { poll: 60000 });
   const x = issue.data;
-  usePage([x && `${x.title} (#${iid})`, t("Issues"), name], { crumbs: [[t("Issues"), `${at}/issues`], [`#${iid}`]], description: x?.description, index: project.visibility === "public" && x && !x.confidential });
-  const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
+  usePage([x && `${x.title} (#${iid})`, t("Issues"), name], { crumbs: [[t("Issues"), `${at}/issues`], [`#${iid}`]], description: x?.description, index: project.visibility === "public" && x && !x.confidential });
+  return <IssueView {...props} issue={issue} onDeleted={() => navigate(`${at}/issues`)} />;
+}
+
+export interface IssuePanelProps extends ProjectPage {
+  /** Changes when something outside of the panel changed the issue. */
+  stamp: number;
+  /** Called when the issue isn't what it was any more, or is deleted. */
+  onChange: () => void;
+  onClose: () => void;
+}
+/** An issue at the right of a board, which stays on screen. */
+export function IssuePanel({ stamp, onChange, onClose, ...props }: IssuePanelProps) {
+  const { scope, at, name, iid } = props;
+  const issue = useApi<IssueData>(`${scope}/issues/${iid}`, {}, { poll: 60000 });
+  const x = issue.data;
+  const head = useRef<HTMLAnchorElement>(null);
+  const last = useRef({ stamp, updated: "", onChange, onClose });
+  last.current.onChange = onChange;
+  last.current.onClose = onClose;
+  const { reload } = issue;
+  useEffect(() => {
+    if (last.current.stamp !== stamp) reload();
+    last.current.stamp = stamp;
+  }, [stamp, reload]);
+  useEffect(() => {
+    if (!x) return;
+    if (last.current.updated && last.current.updated !== x.updated_at) last.current.onChange();
+    last.current.updated = x.updated_at;
+  }, [x]);
+  useEffect(() => {
+    head.current?.focus({ preventScroll: true });
+    const press = (e: KeyboardEvent) => {
+      const from = e.target as Element;
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]") && !from.closest?.("input, textarea, select, [contenteditable], .panel, .chat-window")) last.current.onClose();
+    };
+    document.addEventListener("keydown", press);
+    return () => document.removeEventListener("keydown", press);
+  }, []);
+  const page = `${at}/issues/${iid}`;
+  return (
+    <aside className="issue-panel" aria-label={`${t("Issue")} #${iid}`}>
+      <header>
+        <Link ref={head} to={page} className="ellipsis">{name.split("/").at(-1)}#{iid}</Link>
+        <CopyButton text={window.location.origin + page} title={t("Copy link")} />
+        <span className="push" />
+        <Button small kind="ghost" icon={FiMaximize2} title={t("Full page")} aria-label={t("Full page")} to={page} />
+        <Button small kind="ghost" icon={FiX} title={t("Close")} aria-label={t("Close")} onClick={onClose} />
+      </header>
+      <div className="issue-panel-body"><IssueView {...props} issue={issue} panel onDeleted={() => { onChange(); onClose(); }} /></div>
+    </aside>
+  );
+}
+
+interface IssueViewProps extends ProjectPage {
+  issue: Loading<IssueData>;
+  panel?: boolean;
+  onDeleted: () => void;
+}
+function IssueView({ project, scope, at, name, iid, level, user, issue, panel, onDeleted }: IssueViewProps) {
+  const x = issue.data;
+  const [editing, setEditing] = useState(false);
   const linked = useApi<MergeRequest[]>(x && `${scope}/issues/${iid}/related_merge_requests`).data || [];
   const links = useApi<IssueData[]>(x && `${scope}/issues/${iid}/links`).data || [];
   if (!x) return issue.error ? <Loaded from={issue} /> : <Skeleton />;
@@ -140,10 +202,11 @@ export function Issue({ project, scope, at, name, iid, level, user }: ProjectPag
   const save = async (body: Record<string, unknown>) => issue.setData(await api.put<IssueData>(`${scope}/issues/${iid}`, body));
   const open = x.state === "opened";
   const toggle = () => save({ state_event: open ? "close" : "reopen" });
+  const Title = panel ? "h2" : "h1";
   return (
     <>
       <div className="item-head">
-        <h1>{x.title}</h1>
+        <Title>{x.title}</Title>
         {can && (
           <div className="actions">
             <Button onClick={() => setEditing(true)}>{t("Edit")}</Button>
@@ -152,7 +215,7 @@ export function Issue({ project, scope, at, name, iid, level, user }: ProjectPag
               {level >= REPORTER && <MenuItem onClick={() => attempt(() => save({ confidential: !x.confidential }))}>{x.confidential ? t("Turn off confidentiality") : t("Turn on confidentiality")}</MenuItem>}
               {level >= REPORTER && <MenuItem onClick={() => attempt(() => save({ discussion_locked: !x.discussion_locked }))}>{x.discussion_locked ? t("Unlock discussion") : t("Lock discussion")}</MenuItem>}
               <MenuItem to={`${at}/branches/new?branch_name=${enc(`${iid}-${x.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60)}`)}`}>{t("Create a branch")}</MenuItem>
-              {level >= 50 && <MenuItem danger onClick={() => window.confirm(t("Delete this issue for good?")) && attempt(async () => { await api.del(`${scope}/issues/${iid}`); navigate(`${at}/issues`); }, doneText(t("Delete issue")))}>{t("Delete issue")}</MenuItem>}
+              {level >= 50 && <MenuItem danger onClick={() => window.confirm(t("Delete this issue for good?")) && attempt(async () => { await api.del(`${scope}/issues/${iid}`); onDeleted(); }, doneText(t("Delete issue")))}>{t("Delete issue")}</MenuItem>}
             </Dropdown>
           </div>
         )}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, MouseEvent, SetStateAction } from "react";
 import { FiMoreVertical, FiPlus, FiTrash2 } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
 import { t } from "../i18n";
@@ -19,6 +19,7 @@ import type { Item } from "../ui/lists";
 import { LabelPicker } from "../ui/pickers";
 import { attempt } from "../ui/toast";
 import type { ProjectPage } from "../routes";
+import { IssuePanel } from "./issues";
 
 type BoardIssue = With<Issue, { labels: Item["labels"] }>;
 interface Column {
@@ -55,7 +56,7 @@ const moveTo = (from: Column, to: Column) => ({
 const plus = (total: number | null | undefined, n: number) => (total == null ? total : total + n);
 
 /** The issues of each list: {id: {items, total, next, page}}. */
-function useColumns(scope: string, columns: Column[], filters: BoardFilters): [Contents, Dispatch<SetStateAction<Contents>>, (c: Column, page?: number) => Promise<void>] {
+function useColumns(scope: string, columns: Column[], filters: BoardFilters): [Contents, Dispatch<SetStateAction<Contents>>, (c: Column, page?: number) => Promise<void>, (iid: number) => Promise<void>] {
   const [state, setState] = useState<Contents>({});
   const key = JSON.stringify([columns, filters]);
   const labels = columns.filter((c) => c.label).map((c) => c.label!.name);
@@ -71,13 +72,27 @@ function useColumns(scope: string, columns: Column[], filters: BoardFilters): [C
     const res = await attempt(() => read(c, page));
     if (res) setState((s) => ({ ...s, [c.id]: { items: page > 1 ? [...s[c.id].items, ...res.value.data] : res.value.data, total: res.value.page.total, next: res.value.page.next } }));
   };
+  /** Puts an issue which changed where it goes now, and out of the lists where the filters don't keep it. */
+  const refresh = async (iid: number) => {
+    const res = await attempt(() => api.get<BoardIssue[]>(`${scope}/issues`, { with_labels_details: true, ...filters, state: "all", iids: [iid] }));
+    if (!res) return;
+    const x = res.value.find((one) => one.iid === iid);
+    const names = x?.labels.map(labelName) || [];
+    const wants = (c: Column) => !!x && x.state === c.state && (c.label ? names.includes(c.label.name) : c.id === "closed" || !names.some((n) => labels.includes(n)));
+    setState((s) => Object.fromEntries(columns.filter((c) => s[c.id]).map((c) => {
+      const old = s[c.id];
+      const has = old.items.some((one) => one.iid === iid);
+      return [c.id, !has ? old : wants(c) ? { ...old, items: old.items.map((one) => (one.iid === iid ? x! : one)) } : { ...old, items: old.items.filter((one) => one.iid !== iid), total: plus(old.total, -1) }];
+    })));
+    for (const c of columns) if (wants(c) && !state[c.id]?.items.some((one) => one.iid === iid)) load(c);
+  };
   useEffect(() => {
     let left = false;
     setState({});
     for (const c of columns) read(c).then((res) => !left && setState((s) => ({ ...s, [c.id]: { items: res.data, total: res.page.total, next: res.page.next } })), (error) => !left && setState((s) => ({ ...s, [c.id]: { items: [], error } })));
     return () => void (left = true);
   }, [scope, key]);
-  return [state, setState, load];
+  return [state, setState, load, refresh];
 }
 
 interface CardViewProps {
@@ -86,16 +101,27 @@ interface CardViewProps {
   columns: Column[];
   column: Column;
   can: boolean;
+  /** The issue is in the panel. */
+  shown: boolean;
+  onShow: (issue: BoardIssue) => void;
   onMove: (issue: BoardIssue, from: Column, to: Column) => void;
   onDrag: (issue: BoardIssue) => void;
   onDrop: (before: BoardIssue) => void;
 }
-function CardView({ issue: x, at, columns, column, can, onMove, onDrag, onDrop }: CardViewProps) {
+function CardView({ issue: x, at, columns, column, can, shown, onShow, onMove, onDrag, onDrop }: CardViewProps) {
   const [over, setOver] = useState(false);
+  // Ctrl or cmd opens a tab, as everywhere. The panels of the buttons are out of the card, but their clicks come here.
+  const show = (e: MouseEvent<HTMLElement>) => {
+    const from = e.target as Element;
+    const link = from.closest("a");
+    if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || from.closest("button, .panel, dialog") || (link && !link.matches(".board-card-title")) || window.getSelection()?.toString()) return;
+    e.preventDefault();
+    onShow(x);
+  };
   return (
-    <li className={`board-card${over ? " over" : ""}`} draggable={can} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", x.title); onDrag(x); }}
+    <li className={`board-card${over ? " over" : ""}${shown ? " shown" : ""}`} onClick={show} draggable={can} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", x.title); onDrag(x); }}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.stopPropagation(); e.preventDefault(); setOver(false); onDrop(x); }}>
-      <div className="board-card-head"><Link to={`${at}/issues/${x.iid}`} draggable={false}>{x.title}</Link>
+      <div className="board-card-head"><Link className="board-card-title" id={`card-${x.iid}`} to={`${at}/issues/${x.iid}`} draggable={false} onClick={show} aria-current={shown || undefined}>{x.title}</Link>
         {can && <Dropdown small kind="ghost" icon={FiMoreVertical} caret={false} align="right" title={t("Move {name}", { name: x.title })}>
           {columns.filter((c) => c.id !== column.id).map((c) => <MenuItem key={c.id} onClick={() => onMove(x, column, c)}>{t("Move to {name}", { name: c.title })}</MenuItem>)}
         </Dropdown>}
@@ -106,7 +132,12 @@ function CardView({ issue: x, at, columns, column, can, onMove, onDrag, onDrop }
   );
 }
 
-interface ColumnsProps extends Pick<ProjectPage, "scope" | "at"> {
+interface ColumnsProps {
+  /** The page of the project. */
+  page: ProjectPage;
+  /** The number of the issue in the panel. */
+  shown: number;
+  onShow: (iid?: number) => void;
   board: BoardData;
   lists: BoardList[];
   can: boolean;
@@ -115,11 +146,17 @@ interface ColumnsProps extends Pick<ProjectPage, "scope" | "at"> {
   reload: () => void;
   filters: BoardFilters;
 }
-function Columns({ scope, at, board, lists, can, canMove, reload, filters }: ColumnsProps) {
+function Columns({ page, shown, onShow, board, lists, can, canMove, reload, filters }: ColumnsProps) {
+  const { scope, at } = page;
   const columns = useMemo(() => columnsOf(lists), [lists]);
-  const [state, setState, load] = useColumns(scope, columns, filters);
+  const [state, setState, load, refresh] = useColumns(scope, columns, filters);
   const [drag, setDrag] = useState<{ issue: BoardIssue; from: Column } | null>(null);
   const [adding, setAdding] = useState<Column | null>(null);
+  const [stamp, setStamp] = useState(0);
+  const close = () => {
+    onShow();
+    document.getElementById(`card-${shown}`)?.focus();
+  };
 
   const move = async (issue: BoardIssue, from: Column, to: Column, before?: BoardIssue) => {
     setDrag(null);
@@ -139,6 +176,7 @@ function Columns({ scope, at, board, lists, can, canMove, reload, filters }: Col
       if (to.id !== "closed" && target.length) await api.put(`${scope}/issues/${issue.iid}/reorder`, before ? { move_before_id: before.id, ...(index > 0 && { move_after_id: target[index - 1].id }) } : { move_after_id: target.at(-1)!.id });
     });
     if (!res) setState(old);
+    else if (issue.iid === shown) setStamp((n) => n + 1);
   };
   return (
     <>
@@ -154,7 +192,7 @@ function Columns({ scope, at, board, lists, can, canMove, reload, filters }: Col
               <ul>
                 {!items && <li className="skeleton"><span /><span /></li>}
                 {error && <li className="muted pad">{t("This can't be shown")}</li>}
-                {items?.map((x) => <CardView key={x.id} issue={x} at={at} column={c} columns={columns} can={canMove} onMove={move} onDrag={(issue) => setDrag({ issue, from: c })} onDrop={(before) => drag && drag.issue.id !== before.id && move(drag.issue, drag.from, c, before)} />)}
+                {items?.map((x) => <CardView key={x.id} issue={x} at={at} column={c} columns={columns} can={canMove} shown={x.iid === shown} onShow={(one) => (one.iid === shown ? close() : onShow(one.iid))} onMove={move} onDrag={(issue) => setDrag({ issue, from: c })} onDrop={(before) => drag && drag.issue.id !== before.id && move(drag.issue, drag.from, c, before)} />)}
                 {next && <li><Button small onClick={() => load(c, next)}>{t("Show more")}</Button></li>}
               </ul>
             </section>
@@ -163,14 +201,16 @@ function Columns({ scope, at, board, lists, can, canMove, reload, filters }: Col
       </div>
       {adding && (
         <Modal title={t("New issue in {name}", { name: adding.title })} onClose={() => setAdding(null)}>
-          <Form submit={t("Create issue")} onCancel={() => setAdding(null)} fields={[{ name: "title", label: t("Title"), required: true, autoFocus: true }]} onSubmit={async ({ title }) => { await api.post(`${scope}/issues`, { title, labels: adding.label?.name }); await load(adding); setAdding(null); }} />
+          <Form submit={t("Create issue")} onCancel={() => setAdding(null)} fields={[{ name: "title", label: t("Title"), required: true, autoFocus: true }]} onSubmit={async ({ title }) => { const { iid } = await api.post<Issue>(`${scope}/issues`, { title, labels: adding.label?.name }); await load(adding); setAdding(null); onShow(iid); }} />
         </Modal>
       )}
+      {shown > 0 && <IssuePanel key={shown} {...page} iid={String(shown)} stamp={stamp} onChange={() => refresh(shown)} onClose={close} />}
     </>
   );
 }
 
-export function Board({ project, scope, at, name, id, level }: ProjectPage) {
+export function Board(page: ProjectPage) {
+  const { project, scope, at, name, id, level } = page;
   usePage([t("Issue boards"), name], { crumbs: [[t("Issue boards")]] });
   const navigate = useNavigate();
   const [query, setQuery] = useQuery();
@@ -191,7 +231,7 @@ export function Board({ project, scope, at, name, id, level }: ProjectPage) {
       </PageHead>
       <Filters scope={scope} kind="issues" query={query} setQuery={setQuery} sortable={false} />
       <Loaded from={boards}>
-        {() => (board ? <Columns key={board.id} scope={scope} at={at} board={board} lists={board.lists} can={can} canMove={level >= DEVELOPER && !project.archived} reload={boards.reload} filters={filters} />
+        {() => (board ? <Columns key={board.id} page={page} shown={Number(query.get("show")) || 0} onShow={(iid) => setQuery({ show: iid }, { replace: false })} board={board} lists={board.lists} can={can} canMove={level >= DEVELOPER && !project.archived} reload={boards.reload} filters={filters} />
           : <Empty title={t("No board yet")} action={can && <Button kind="confirm" onClick={() => setCreating(true)}>{t("New board")}</Button>}>{t("A board shows the issues in lists, one per label: drag them from a step to the next.")}</Empty>)}
       </Loaded>
       {creating && <Modal title={t("New board")} onClose={() => setCreating(false)}><Form submit={t("Create board")} onCancel={() => setCreating(false)} fields={[{ name: "name", label: t("Name"), required: true, autoFocus: true }]} onSubmit={async (form) => { const b = await api.post<BoardData>(`${scope}/boards`, form); boards.reload(); setCreating(false); navigate(`${at}/boards/${b.id}`); }} /></Modal>}
