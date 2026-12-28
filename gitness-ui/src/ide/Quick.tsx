@@ -49,7 +49,7 @@ export function QuickBox({ quick, onClose }: { quick: Quick; onClose: () => void
       clearTimeout(timer);
     };
   }, [text, quick]);
-  useEffect(() => rows.current?.children[at]?.scrollIntoView({ block: "nearest" }), [at]);
+  useEffect(() => void rows.current?.children[at]?.scrollIntoView({ block: "nearest" }), [at]);
   const run = (pick?: Pick) => {
     if (!pick) return;
     onClose();

@@ -467,7 +467,7 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
 function Tabs({ ws, tools }: { ws: Workspace; tools: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
   const { tabs, active } = ws;
-  useEffect(() => list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }), [active]);
+  useEffect(() => void list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }), [active]);
   const title = (x: Tab) => (x.kind === "diff" ? t("{name} (changes)", { name: nameOf(x.path) }) : x.kind === "preview" ? t("{name} (preview)", { name: nameOf(x.path) }) : nameOf(x.path));
   return (
     <div className="ide-tabs">

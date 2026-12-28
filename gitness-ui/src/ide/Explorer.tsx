@@ -97,7 +97,8 @@ export function Explorer({ ws, tree, setTree, onUpload, onPickFiles, onDelete, o
   useEffect(() => {
     for (const dir of opened) if (!ws.isListed(dir)) ws.list(dir).catch(toast.error);
   }, [opened, ws, ws.version.get()]);
-  useEffect(() => list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }), [chosen]);
+  // The recent browsers give a promise, which React would take for the function that cleans up.
+  useEffect(() => void list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }), [chosen]);
 
   const entries = rows.filter((x): x is Row => "path" in x);
   const fold = (path: string, open: boolean) => {
