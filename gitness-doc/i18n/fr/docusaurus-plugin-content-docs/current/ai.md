@@ -65,7 +65,7 @@ Le bouton rond devient alors l'*Assistant de code* dans les pages d'un projet, a
 
 ### Obtenir un agent {#get-an-agent}
 
-Vous n'avez pas à installer l'agent vous-même : [contactez CWCloud](./contact.mdx) pour faire déployer **Claude Code**, sous forme d'external adapter de l'API IA de CWCloud. Il peut fonctionner avec la clé de votre abonnement, ce qui coûte moins cher que de payer chaque token.
+Vous n'avez pas à installer l'agent vous-même : [contactez CWCloud](./contact.mdx) pour faire déployer **Claude Code**, sous forme d'external adapter de l'API IA de CWCloud. Il fonctionne avec votre propre clé API d'Anthropic : l'usage est facturé directement sur votre compte, selon les conditions d'Anthropic.
 
 Vous ajoutez ensuite CWCloud comme abonnement dans Gitness, avec cet adapter comme modèle, et vous activez *Code harness*.
 
