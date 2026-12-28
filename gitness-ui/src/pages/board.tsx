@@ -18,6 +18,7 @@ import { labelName } from "../ui/lists";
 import type { Item } from "../ui/lists";
 import { LabelPicker } from "../ui/pickers";
 import { attempt } from "../ui/toast";
+import { JsonFiles } from "../ui/json-files";
 import type { ProjectPage } from "../routes";
 import { IssuePanel } from "./issues";
 
@@ -227,6 +228,8 @@ export function Board(page: ProjectPage) {
       <PageHead title={board?.name || t("Issue boards")}>
         {boards.data && boards.data.length > 1 && <Select aria-label={t("Switch board")} value={board!.id} onChange={(id) => navigate(`${at}/boards/${id}`)} options={boards.data.map((b) => [b.id, b.name])} />}
         {can && board && <LabelPicker scope={scope} label={t("Add list")} align="right" value={board.lists.map((l) => l.label?.name)} onPick={(l) => !board.lists.some((x) => x.label?.id === l.id) && addList(l)} />}
+        <JsonFiles path={`/v1${scope}/boards`} name="boards" some={!!boards.data?.length} title={t("Import boards")} wrong={t("This isn't an export of boards.")} onDone={level >= DEVELOPER && !project.archived ? () => boards.reload() : undefined}
+          told={(r) => t("Boards added: {created}, replaced: {replaced}, labels created: {labels}, refused: {errors}", { created: r.created.length, replaced: r.replaced.length, labels: r.labels?.length ?? 0, errors: r.errors.length })} />
         {can && <Button onClick={() => setCreating(true)}>{t("New board")}</Button>}
       </PageHead>
       <Filters scope={scope} kind="issues" query={query} setQuery={setQuery} sortable={false} />

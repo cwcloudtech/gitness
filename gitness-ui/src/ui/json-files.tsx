@@ -9,6 +9,8 @@ interface Imported {
   replaced: string[];
   /** What was already given by a group above. */
   kept?: string[];
+  /** The labels which the boards were missing. */
+  labels?: string[];
   errors: { index: number; name: string; error: string }[];
 }
 interface JsonFilesProps {
