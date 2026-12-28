@@ -27,7 +27,7 @@ func (s *Store) Frozen(ctx context.Context, p *core.Project) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := slices.DeleteFunc(slices.Collect(maps.Keys(branches)), scion.ValidRef)
+	out := slices.DeleteFunc(slices.AppendSeq([]string{}, maps.Keys(branches)), scion.ValidRef) // never null in the API
 	slices.Sort(out)
 	return out, nil
 }
