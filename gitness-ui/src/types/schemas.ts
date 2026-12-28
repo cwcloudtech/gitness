@@ -1752,6 +1752,16 @@ export interface AIExchange {
   created_at: string;
 }
 
+export interface TerminalToken {
+  /** Identifier of the token */
+  id: number;
+  name: string;
+  /** The token */
+  token: string;
+  /** Seconds before its end */
+  expires_in: number;
+}
+
 export interface AIPrompt {
   lng: "en" | "fr";
   /** Text to paste, the token included */

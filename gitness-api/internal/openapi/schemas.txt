@@ -1246,6 +1246,12 @@ AIExchange
   usage AIUsage
   created_at datetime Creation
 
+TerminalToken
+  id integer Identifier of the token
+  name string = web-ide-abc234
+  token string The token
+  expires_in integer Seconds before its end = 7200
+
 AIPrompt
   lng en|fr
   prompt string Text to paste, the token included

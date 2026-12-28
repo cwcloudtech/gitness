@@ -99,7 +99,7 @@ func newCommand(old, text string, mine bool) (action, prompt string) {
 // project only. The assistants can't call each other: their token doesn't, and their answers don't come this way.
 func (s *API) callAI(c *C, p *Project, i *Issuable, noteID int64, author *int64, old, text string) {
 	x := core.AuthOf(c)
-	if !p.Can(Develop) || x.Job != nil || p.User.IsBot() || !x.Can("api") || x.Token != nil && core.ReservedToken(x.Token.Name) {
+	if !p.Can(Develop) || x.Job != nil || p.User.IsBot() || !x.Can("api") || x.Token != nil && core.AssistantToken(x.Token.Name) {
 		return
 	}
 	if action, prompt := newCommand(old, text, core.Deref(author) == p.User.ID); action != "" {

@@ -16,16 +16,25 @@ import (
 // of the assistant, CodeTokenPrefix the one given to a code harness, which clones and pushes too.
 // FixerTokenPrefix is the latter, when it corrects a failed pipeline.
 // PromptToken is the one written in the prompt for the other chats.
+// TerminalTokenPrefix starts the one of the terminal of the Web IDE: the user types there, not an assistant.
 const (
 	AgentTokenPrefix = "ai-agent-"
 	CodeTokenPrefix  = AgentTokenPrefix + "code-"
 	FixerTokenPrefix = CodeTokenPrefix + "ci-"
 	PromptToken      = "gitness-mcp-prompt" // #nosec G101 -- the name of a token
 	mcpPath          = "/v1/ai/mcp"
+
+	TerminalTokenPrefix = "web-ide-"
+	TerminalTokenTTL    = 2 * time.Hour
 )
 
 // ReservedToken reports a name the users can't give to their own tokens.
 func ReservedToken(name string) bool {
+	return AssistantToken(name) || strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), TerminalTokenPrefix)
+}
+
+// AssistantToken reports the name of a token which an assistant uses.
+func AssistantToken(name string) bool {
 	name = strings.ToLower(strings.TrimSpace(name))
 	return strings.HasPrefix(name, AgentTokenPrefix) || name == PromptToken
 }
@@ -170,6 +179,11 @@ func agentSuffix() string {
 		raw[i] = alphabet[b%32]
 	}
 	return string(raw)
+}
+
+// TerminalToken is the token of a terminal of the Web IDE, which revokes it when it closes.
+func (a *App) TerminalToken(ctx context.Context, userID int64) (*Token, string, error) {
+	return a.TemporaryToken(ctx, userID, TerminalTokenPrefix+agentSuffix(), "", []string{"api"}, TerminalTokenTTL)
 }
 
 // RenewPromptToken replaces the token of the prompt for the other chats.

@@ -22,9 +22,13 @@ func TestAgentMayCall(t *testing.T) {
 }
 
 func TestReservedToken(t *testing.T) {
-	for name, want := range map[string]bool{"ai-agent-abc123": true, " AI-Agent-x": true, "gitness-mcp-prompt": true, "deploy": false, "my ai-agent-": false} {
+	for name, want := range map[string]bool{"ai-agent-abc123": true, " AI-Agent-x": true, "gitness-mcp-prompt": true, "web-ide-abc123": true, "deploy": false, "my ai-agent-": false} {
 		if got := ReservedToken(name); got != want {
 			t.Errorf("%q = %v", name, got)
 		}
+	}
+	// The user types in the terminal: they can call an assistant.
+	if AssistantToken("web-ide-abc123") || !AssistantToken("ai-agent-abc123") {
+		t.Error("the terminal isn't an assistant")
 	}
 }

@@ -548,7 +548,7 @@ func (s *API) newToken(c *C, caller *core.User, userID int64, groupID *int64) (M
 		return nil, err
 	}
 	if core.ReservedToken(name) {
-		return nil, httpx.Conflict("this name is reserved for the assistant")
+		return nil, httpx.Conflict("this name is reserved for gitness")
 	}
 	scopes := c.P.List("scopes")
 	if len(scopes) == 0 {
@@ -664,6 +664,14 @@ func (s *API) tokenRoutes() {
 			return err
 		}
 		return c.OK(tokenView(*t))
+	}))
+	s.Add("POST", "/v1/user/terminal-token", "Access tokens", "A token of 2 hours for the terminal of the Web IDE, which revokes it when it closes (signed in with the interface only)", "", "TerminalToken", s.webSession(func(c *C, u *core.User) error {
+		t, value, err := s.TerminalToken(c.R.Context(), u.ID)
+		if err != nil {
+			return err
+		}
+		c.W.Header().Set("Cache-Control", "no-store")
+		return c.Created(M{"id": t.ID, "name": t.Name, "token": value, "expires_in": int(core.TerminalTokenTTL.Seconds())})
 	}))
 	s.Add("POST", "/personal_access_tokens/:token_id/rotate", "Access tokens", "Replace a token by a new one with the same scopes", "expires_at date Without it the token never expires", "AccessToken", s.signedIn(func(c *C, u *core.User) error {
 		t, err := one(c, u)
