@@ -691,16 +691,34 @@ type GrepMatch struct {
 	Text string
 }
 
+// GrepOptions tell what Grep looks for.
+type GrepOptions struct {
+	// Case and Word: with the same case, and only whole words.
+	Case, Word bool
+	// PerFile is the most lines of a file, 0 for all of them.
+	PerFile, Limit int
+}
+
 // Grep searches a fixed string in the files of a revision.
-func (r Repo) Grep(ctx context.Context, sha, term string, limit int) []GrepMatch {
+func (r Repo) Grep(ctx context.Context, sha, term string, o GrepOptions) []GrepMatch {
 	if r.Native != nil {
-		return r.native().grep(ctx, sha, term, limit)
+		return r.native().grep(ctx, sha, term, o)
 	}
-	out, _ := r.Git(ctx, "grep", "-z", "-n", "-I", "-i", "--fixed-strings", "--max-count=3", "-e", term, sha)
+	args := []string{"grep", "-z", "-n", "-I", "--fixed-strings"}
+	if !o.Case {
+		args = append(args, "-i")
+	}
+	if o.Word {
+		args = append(args, "-w")
+	}
+	if o.PerFile > 0 {
+		args = append(args, "--max-count="+strconv.Itoa(o.PerFile))
+	}
+	out, _ := r.Git(ctx, append(args, "-e", term, sha)...)
 	var list []GrepMatch
 	for _, line := range strings.Split(out, "\n") {
 		p := strings.SplitN(strings.TrimPrefix(line, sha+":"), "\x00", 3)
-		if len(p) < 3 || len(list) >= limit {
+		if len(p) < 3 || len(list) >= o.Limit {
 			continue
 		}
 		n, _ := strconv.Atoi(p[1])

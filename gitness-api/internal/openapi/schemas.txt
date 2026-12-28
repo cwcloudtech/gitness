@@ -214,6 +214,11 @@ Namespace
   parent_id integer?
   web_url string Page of the interface = https://gitness.example.com/root
 
+CodeMatch
+  path string = src/main.go
+  line integer = 12
+  text string The line, cut around what was found when it is long = func main() {
+
 CommitSequence
   count integer Number of commits = 142
 

@@ -36,6 +36,7 @@ Access levels: 10 guest, 15 planner, 20 reporter, 30 developer, 40 maintainer, 5
 | What a commit changes | `GET /api/v4/projects/:id/repository/commits/:sha/diff` |
 | The difference of two references | `GET /api/v4/projects/:id/repository/compare?from=main&to=branch` |
 | A search in the code | `GET /api/v4/projects/:id/search?scope=blobs&search=…` |
+| Every line with a text, up to 2000 | `GET /v1/projects/:id/code-search?search=…&ref=main&match_case=true&whole_word=true` |
 
 ## Who did what
 

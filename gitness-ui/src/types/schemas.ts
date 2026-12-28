@@ -288,6 +288,13 @@ export interface Namespace {
   web_url: string;
 }
 
+export interface CodeMatch {
+  path: string;
+  line: number;
+  /** The line, cut around what was found when it is long */
+  text: string;
+}
+
 export interface CommitSequence {
   /** Number of commits */
   count: number;

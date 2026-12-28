@@ -292,7 +292,9 @@ func TestNativeReads(t *testing.T) {
 				m, _ := r.Tree(ctx, a, "", true)
 				return [][]TreeEntry{l, m}
 			})
-			both("grep", func(r Repo) any { return r.Grep(ctx, a, "CALL(1)", 40) })
+			both("grep", func(r Repo) any { return r.Grep(ctx, a, "CALL(1)", GrepOptions{PerFile: 3, Limit: 40}) })
+			both("grep, case", func(r Repo) any { return r.Grep(ctx, a, "call", GrepOptions{Case: true, Limit: 40}) })
+			both("grep, word", func(r Repo) any { return r.Grep(ctx, a, "a", GrepOptions{Word: true, Limit: 40}) })
 		}
 		both("merged", func(r Repo) any { m := r.MergedInto(ctx, w.git.Ref(ctx, "refs/heads/main")); return m })
 		for _, sort := range []string{"", "updated_desc", "name_desc", "version_desc"} {
@@ -501,6 +503,7 @@ func TestNativeWrites(t *testing.T) {
 		"missing":       {{Action: "delete", FilePath: "nothing"}},
 		"move":          {{Action: "move", PreviousPath: files[0], FilePath: "moved/" + files[0]}, {Action: "chmod", FilePath: files[1], Executable: true}},
 		"move, content": {{Action: "move", PreviousPath: files[2], FilePath: "m", Content: "y", HasContent: true}},
+		"move, stale":   {{Action: "move", PreviousPath: files[0], FilePath: "m", LastCommitID: head[:39] + "x"}},
 		"bad":           {{Action: "create", FilePath: "../x"}},
 		"twice":         {{Action: "create", FilePath: "t", Content: "1"}, {Action: "update", FilePath: "t", Content: "2"}},
 		"dir":           {{Action: "delete", FilePath: files[0]}, {Action: "create", FilePath: files[0] + "/in", Content: "2"}},

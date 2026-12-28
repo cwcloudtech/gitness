@@ -550,6 +550,24 @@ func (s *API) RepositoryRoutes() {
 		s.addAuthors(c.R.Context(), views(out, func(m M) M { return m["commit"].(M) }))
 		return c.OK(out)
 	}))
+	s.Add("GET", "/v1/projects/:id/code-search", "Repository", "Every line of the code which has a text, up to 2000", "search* string Text\nref string Branch, tag or commit\nmatch_case boolean With the same case\nwhole_word boolean Only the whole words", "CodeMatch[]", s.project(ReadCode, func(c *C, p *Project) error {
+		term, err := need(c, "search")
+		if err != nil {
+			return err
+		}
+		ctx, repo := c.R.Context(), s.Repo(p.Project)
+		if repo.IsEmpty(ctx) || strings.ContainsAny(term, "\x00\n") {
+			return c.OK([]M{})
+		}
+		sha, err := repo.Resolve(ctx, s.ref(c, p, "ref"))
+		if err != nil {
+			return httpx.NotFound("Ref")
+		}
+		o := gitx.GrepOptions{Case: c.P.Bool("match_case", false), Word: c.P.Bool("whole_word", false), Limit: 2000}
+		return c.OK(views(repo.Grep(ctx, sha, term, o), func(m gitx.GrepMatch) M {
+			return M{"path": m.Path, "line": m.Line, "text": excerpt(m.Text, term)}
+		}))
+	}))
 	write := func(action string) httpx.Handler {
 		return s.project(Develop, func(c *C, p *Project) error {
 			branch, err := need(c, "branch")
@@ -925,6 +943,18 @@ func (s *API) archive(c *C, p *Project, format string) error {
 	c.W.Header().Set("Content-Type", "application/octet-stream")
 	c.W.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + "." + format}))
 	return repo.Archive(c.R.Context(), sha, kind, name, strings.Trim(c.P.Str("path"), "/"), c.W)
+}
+
+// excerpt is the part of a line around what was found: the lines of a minified file are huge.
+func excerpt(line, term string) string {
+	const before, size = 60, 240
+	line = strings.TrimSpace(line)
+	if len(line) <= size {
+		return line
+	}
+	at := max(0, strings.Index(strings.ToLower(line), strings.ToLower(term)))
+	from := min(max(0, at-before), len(line)-1)
+	return strings.ToValidUTF8(line[from:min(len(line), from+size)], "")
 }
 
 // findFiles keeps the files whose path has all the words: first the ones with the last word in their name, then the

@@ -620,7 +620,7 @@ func (n native) blame(ctx context.Context, rev, p string) ([]BlameLine, error) {
 	return out, nil
 }
 
-func (n native) grep(ctx context.Context, rev, term string, limit int) (out []GrepMatch) {
+func (n native) grep(ctx context.Context, rev, term string, o GrepOptions) (out []GrepMatch) {
 	_, root, err := n.root(ctx, rev)
 	if err != nil {
 		return nil
@@ -634,7 +634,14 @@ func (n native) grep(ctx context.Context, rev, term string, limit int) (out []Gr
 	for _, i := range l {
 		ids = append(ids, i.SHA)
 	}
-	re := regexp.MustCompile("(?i)" + regexp.QuoteMeta(term))
+	pattern := regexp.QuoteMeta(term)
+	if o.Word {
+		pattern = `(?:^|\W)` + pattern + `(?:\W|$)`
+	}
+	if !o.Case {
+		pattern = "(?i)" + pattern
+	}
+	re := regexp.MustCompile("(?m)" + pattern)
 	stop := errors.New("enough")
 	_ = n.each(ctx, ids, func(i int, data []byte) error {
 		if gitn.Binary(data) || !re.Match(data) {
@@ -645,10 +652,10 @@ func (n native) grep(ctx context.Context, rev, term string, limit int) (out []Gr
 			number++
 			if re.Match(bytes.TrimSuffix(line, []byte("\n"))) {
 				out = append(out, GrepMatch{Path: l[i].Path, Line: number, Text: string(bytes.TrimSuffix(line, []byte("\n")))})
-				if len(out) >= limit {
+				if len(out) >= o.Limit {
 					return stop
 				}
-				if found++; found == 3 {
+				if found++; found == o.PerFile {
 					break
 				}
 			}
@@ -731,7 +738,7 @@ func (n native) commitActions(ctx context.Context, parent, message string, autho
 			return "", err
 		}
 		if a.LastCommitID != "" && a.Action != "create" && parent != "" {
-			last, err := n.lastChange(ctx, parent, p)
+			last, err := n.lastChange(ctx, parent, a.edited(p))
 			if err != nil {
 				return "", err
 			}
