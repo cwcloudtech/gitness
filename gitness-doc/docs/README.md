@@ -41,6 +41,7 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 * [AI assistant and MCP server](./ai.md)
 * [Skills of the AI agents](./skills.md)
 * [Search and keyboard shortcuts](./shortcuts.md)
+* [Web IDE](./web-ide.md)
 
 ## Tutorials
 

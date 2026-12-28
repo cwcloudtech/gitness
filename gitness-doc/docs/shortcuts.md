@@ -40,6 +40,7 @@ In a project:
 | | |
 |---|---|
 | `t` | Find a file |
+| `.` | [Web IDE](./web-ide.md) |
 | `g` then `o`, `v`, `f`, `c` | Overview, activity, repository, commits |
 | `g` then `n` | Repository graph |
 | `Shift` + `c` | Compare revisions |

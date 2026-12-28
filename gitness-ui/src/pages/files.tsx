@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { t } from "../i18n";
 import { DEVELOPER } from "../lib/access";
 import { api, enc } from "../lib/api";
-import { bytes, decodeText, encPath } from "../lib/format";
+import { bytes, decodeText, encPath, ideUrl } from "../lib/format";
 import { highlightLines, languageOf } from "../lib/highlight";
 import { usePage } from "../lib/page";
 import { useRefPath } from "../lib/refs";
@@ -58,6 +58,7 @@ export function Tree({ project, at, name, level, rest = "" }: ProjectPage) {
         <span className="push" />
         <Button to={`${at}/commits/${here}`}>{t("History")}</Button>
         {level >= DEVELOPER && <Button to={`${at}/new/${here}`}>{t("New file")}</Button>}
+        {level >= DEVELOPER && <Button to={ideUrl(name, ref)}>{t("Web IDE")}</Button>}
         <Button icon={FiDownload} title={t("Download source code")} aria-label={t("Download source code")} href={`${at}/archive/${encPath(ref)}/${project.path}-${ref.replaceAll("/", "-")}.zip`} download />
       </div>
       <LastCommit project={project} gitRef={ref} path={path} at={at} />
@@ -163,6 +164,7 @@ export function Blob({ project, at, name, level, rest = "" }: ProjectPage) {
                 <span className="push" />
                 {isMarkdown && text != null && <Button small kind="ghost" icon={source ? FiEye : FiCode} onClick={() => setPlain(!source)}>{source ? t("Preview") : t("Source")}</Button>}
                 {canEdit && text != null && !lfs && <Button small to={`${at}/edit/${here}`}>{t("Edit")}</Button>}
+                {canEdit && !lfs && <Button small to={ideUrl(name, ref, path)}>{t("Web IDE")}</Button>}
                 {own && own.can_push !== false && <Button small onClick={() => setDeleting(true)}>{t("Delete")}</Button>}
                 {text != null && !lfs && <CopyButton text={text} title={t("Copy file contents")} />}
                 <Button small kind="ghost" href={raw} title={t("Open raw")}>{t("Raw")}</Button>

@@ -1,0 +1,73 @@
+/* The Web IDE: the whole window, with the colors of the instance. */
+.ide { --ide-side: 270px; --row: 22px; position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); font-size: 13px; line-height: 1.4; }
+.ide-wait { padding: 40px; }
+.ide .icon-btn { padding: 3px; }
+.ide .count { padding: 0 6px; border-radius: 9px; background: var(--neutral-bg); color: var(--neutral); font-size: 11px; line-height: 16px; }
+
+.ide-top { display: flex; align-items: center; gap: 6px; height: 36px; flex: none; padding: 0 8px; background: var(--nav); border-bottom: 1px solid var(--line); }
+.ide-top > .icon-btn { color: inherit; }
+.ide-menubar { display: flex; } .ide-menubar > button { border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+.ide-menubar > button:hover, .ide-menubar > [aria-expanded="true"] { background: var(--nav-hover); } .ide-menubar > .ide-burger { display: none; }
+.ide-center { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 0 1 420px; min-width: 0; margin: 0 auto; height: 24px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); color: var(--muted); font: inherit; cursor: pointer; } .ide-center:hover { color: var(--text); }
+.ide-end { min-width: 24px; } .ide-warn { color: var(--danger); white-space: nowrap; }
+.ide-menu { position: fixed; z-index: 60; min-width: 240px; max-width: calc(100vw - 8px); max-height: calc(100dvh - 8px); overflow: auto; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--shadow); outline: 0; }
+.ide-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 10px 4px 4px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ide-menu button:focus { background: var(--accent); color: var(--on-accent); outline: 0; } .ide-menu button:focus kbd { color: inherit; } .ide-menu button:disabled { opacity: .45; cursor: default; } .ide-menu .danger { color: var(--danger-text); }
+.ide-menu hr { margin: 4px 0; } .ide kbd, .ide-menu kbd { border: 0; box-shadow: none; padding: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; } .ide-check { width: 16px; flex: none; }
+
+.ide-body { flex: 1; min-height: 0; display: flex; position: relative; }
+.ide-activity { flex: none; width: 46px; display: flex; flex-direction: column; background: var(--nav); border-inline-end: 1px solid var(--line); }
+.ide-activity > * { position: relative; display: grid; place-items: center; height: 46px; border: 0; background: none; color: var(--muted); font-size: 21px; cursor: pointer; } .ide-activity > a { margin-top: auto; }
+.ide-activity > :hover { color: var(--text); } .ide-activity [aria-pressed="true"] { color: var(--text); box-shadow: inset 2px 0 var(--accent); } [dir="rtl"] .ide-activity [aria-pressed="true"] { box-shadow: inset -2px 0 var(--accent); }
+.ide-activity .count { position: absolute; inset-inline-end: 5px; bottom: 6px; padding: 0 4px; background: var(--accent); color: var(--on-accent); font-size: 10px; line-height: 15px; }
+.ide-side { flex: none; width: min(var(--ide-side), 70vw); min-width: 0; display: flex; flex-direction: column; background: var(--soft); overflow: hidden; }
+.ide-grip { flex: none; width: 5px; margin-inline: -2px; z-index: 3; cursor: col-resize; touch-action: none; border-inline-start: 1px solid var(--line); } .ide-grip:hover { background: var(--accent); }
+.ide-side > header { display: flex; align-items: center; gap: 2px; height: 35px; flex: none; padding-inline: 14px 8px; } .ide-side h2, .ide-side h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.ide-note { padding: 4px 14px; color: var(--muted); font-size: 12px; }
+
+.ide-tree, .ide-found, .ide-changes { flex: 1; min-height: 0; overflow: auto; padding-bottom: 20px; outline: 0; } .ide-tree.over, .ide-row.over { background: var(--accent-bg); }
+.ide-row { display: flex; align-items: center; gap: 5px; min-height: var(--row); padding-inline-end: 10px; white-space: nowrap; cursor: pointer; } .ide-row:hover { background: var(--hover); }
+.ide-row[aria-selected="true"] { background: var(--hover); } .ide-tree:focus .ide-row[aria-selected="true"] { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent); }
+.ide-row input { flex: 1; min-width: 0; min-height: 20px; height: 20px; padding: 0 4px; font: inherit; border-radius: 3px; } .ide-fold { width: 16px; flex: none; display: inline-flex; } .ide-row .file-icon { margin: 0; }
+.ide-state { width: 14px; flex: none; text-align: center; font-size: 11px; font-weight: 600; } .ide-dot { width: 6px; height: 6px; margin-inline-end: 4px; flex: none; border-radius: 50%; background: currentColor; opacity: .6; }
+.state-A { color: var(--tone-green); } .state-M { color: var(--tone-orange); } .state-R { color: var(--tone-blue); } .state-D { color: var(--tone-red); } .state-D .ide-name { text-decoration: line-through; }
+
+.ide-find { display: flex; align-items: center; gap: 2px; margin: 0 10px; padding-inline-end: 4px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); } .ide-find:focus-within { border-color: var(--focus); }
+.ide-find input { flex: 1; min-width: 0; min-height: 26px; border: 0; box-shadow: none; outline: 0; background: none; font: inherit; } .ide-find [aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); }
+.ide-found button.ide-row { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; padding-inline-start: 8px; } .ide-found button.ide-row:hover { background: var(--hover); } .ide-found small, .ide-changes small { color: var(--muted); font-size: 11.5px; }
+.ide-found button.ide-line { padding-inline-start: 34px; font: 12px var(--mono); color: var(--muted); direction: ltr; } .ide-line mark { background: var(--picked); color: var(--text); border-radius: 2px; box-shadow: 0 0 0 1px var(--line-strong); }
+
+.ide-commit { display: grid; gap: 7px; padding: 0 12px 10px; } .ide-commit textarea { min-height: 58px; resize: vertical; font: inherit; } .ide-commit .ide-note { padding: 0; } .ide-commit .btn { width: 100%; justify-content: center; min-height: 28px; font-size: 13px; } .ide-commit .select .btn { justify-content: space-between; } .ide-commit input.mono { min-height: 28px; }
+.ide-done { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 12px 10px; padding: 7px 10px; border-radius: 6px; background: var(--success-bg); color: var(--success); overflow-wrap: anywhere; } .ide-done a { color: inherit; text-decoration: underline; }
+.ide-part { display: flex; align-items: center; gap: 3px; height: 26px; padding-inline: 14px 10px; } .ide-changes ul { padding: 0; list-style: none; } .ide-changes .ide-row { padding-inline-start: 14px; }
+.ide-open { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: var(--row); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; } .ide-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; } .ide-open small { flex: 1 1 0; }
+.ide-actions { display: none; color: var(--text); } .ide-row:is(:hover, :focus-within) .ide-actions { display: inline-flex; } @media (hover: none) { .ide-actions { display: inline-flex; } }
+
+.ide-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ide-tabs { display: flex; height: 35px; flex: none; background: var(--nav); border-bottom: 1px solid var(--line); } .ide-tablist { flex: 1; min-width: 0; display: flex; overflow: auto hidden; scrollbar-width: none; } .ide-tools { display: flex; align-items: center; gap: 2px; padding: 0 8px; }
+.ide-tab { display: flex; align-items: center; flex: none; max-width: 260px; padding-inline-end: 6px; border-inline-end: 1px solid var(--line); color: var(--muted); } .ide-tab > [role="tab"] { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding-inline: 10px 4px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+.ide-tab:has([aria-selected="true"]) { background: var(--bg); color: var(--text); box-shadow: inset 0 2px var(--accent); height: 35px; } .ide-tab.passing [role="tab"] span { font-style: italic; } .ide-tab small { color: var(--muted); }
+.ide-tab .icon-btn { position: relative; opacity: 0; } .ide-tab:is(:hover, :focus-within, .dirty) .icon-btn, .ide-tab:has([aria-selected="true"]) .icon-btn { opacity: 1; }
+.ide-tab.dirty:not(:hover, :focus-within) .icon-btn svg { opacity: 0; } .ide-tab.dirty:not(:hover, :focus-within) .icon-btn::after { content: ""; position: absolute; inset: 0; margin: auto; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.ide-path { display: flex; align-items: center; height: 22px; flex: none; padding: 0 14px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; direction: ltr; } .ide-path .file-icon { margin-inline-end: 6px; } .ide-path span + span::before { content: "›"; margin: 0 6px; }
+.ide-view { flex: 1; min-height: 0; position: relative; overflow: auto; } .ide-code { position: absolute; inset: 0; } .ide-code svg { width: revert-layer; height: revert-layer; }
+.ide-image { display: grid; place-items: center; min-height: 100%; padding: 24px; background: repeating-conic-gradient(var(--soft) 0 25%, var(--bg) 0 50%) 0 0 / 20px 20px; } .ide-image img { max-width: 100%; }
+.ide-preview { max-width: 900px; margin: 0 auto; padding: 20px 28px 60px; font-size: 14px; } .ide-welcome { display: grid; align-content: center; justify-items: center; gap: 8px; min-height: 100%; } .ide-welcome p { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 290px; }
+
+.ide-status { display: flex; align-items: center; height: 24px; flex: none; background: var(--nav); border-top: 1px solid var(--line); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.ide-status > :not(.push) { display: inline-flex; align-items: center; gap: 4px; height: 100%; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; } .ide-status > button { cursor: pointer; } .ide-status > button:hover { background: var(--nav-hover); } .ide-status > .ide-branch, .ide-status > .ide-branch:hover { background: var(--accent); color: var(--on-accent); max-width: 40vw; }
+.ide-turn { animation: ide-turn 1s linear infinite; } @keyframes ide-turn { to { transform: rotate(360deg); } }
+
+.ide-quick { width: min(620px, calc(100vw - 20px)); margin: 6px auto auto; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); box-shadow: var(--shadow); font-size: 13px; } .ide-quick::backdrop { background: none; }
+.ide-quick input { width: 100%; min-height: 28px; font: inherit; } .ide-quick [role="listbox"] { max-height: min(440px, 60dvh); overflow: auto; margin-top: 4px; } .ide-quick p { padding: 6px 8px; }
+.ide-quick [role="option"] { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 24px; padding: 2px 8px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; } .ide-quick [aria-selected="true"] { background: var(--accent-bg); } .ide-quick small { flex: 1 1 0; color: var(--muted); } .ide-quick [role="option"] > span { flex: 0 1 auto; }
+
+/* The button of the assistant leaves the status bar and the corner of the code. */
+body:has(.ide) .chat-button { bottom: 36px; width: 38px; height: 38px; } body:has(.ide) .chat-window { bottom: 84px; }
+
+@media (max-width: 860px) {
+  .ide-menubar > button { display: none; } .ide-menubar > .ide-burger { display: inline-flex; } .ide-wide, .ide-warn span, .ide-status > .ide-wide { display: none; }
+  .ide-side { position: absolute; z-index: 5; inset-block: 0; inset-inline-start: 46px; width: min(330px, calc(100vw - 46px)); box-shadow: var(--shadow); } .ide-grip { display: none; } .ide { --row: 30px; }
+}
+/* The notifications leave the tabs and their buttons. */
+body:has(.ide) .Toastify__toast-container { top: 78px; }

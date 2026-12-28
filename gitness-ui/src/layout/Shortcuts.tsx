@@ -4,7 +4,9 @@ import type { NavigateFunction } from "react-router-dom";
 import { t } from "../i18n";
 import { session } from "../lib/session";
 import { act, enabled, keyName, opened, place } from "../lib/shortcuts";
+import { DEVELOPER, projectLevel } from "../lib/access";
 import type { Me } from "../lib/access";
+import { ideUrl } from "../lib/format";
 import type { Project } from "../types";
 import { Modal } from "../ui/controls";
 import Palette from "./Palette";
@@ -14,6 +16,17 @@ import type { Menu } from "./menus";
 type Run = (() => unknown) | false | null | undefined;
 type Shortcut = [keys: string[], label: string, run?: Run];
 type ShortcutGroup = [title: string, list: Shortcut[]];
+
+/** The branch and the file on screen, for the Web IDE. The names with a slash are only known for the default branch. */
+const ideFile = (project: Project): [branch: string, path?: string] => {
+  const main = project.default_branch || "main";
+  const rest = decodeURIComponent(/\/-\/(?:blob|tree|blame|edit)\/(.+)$/.exec(window.location.pathname)?.[1] || "");
+  if (!rest || rest === main) return [main];
+  const file = /\/-\/tree\//.test(window.location.pathname) ? undefined : rest;
+  if (rest.startsWith(`${main}/`)) return [main, file?.slice(main.length + 1)];
+  const [first, ...path] = rest.split("/");
+  return [first, file && path.join("/")];
+};
 
 /** The shortcuts, with the keys of GitLab: [title, [[keys, label, what to do]]]. Without the last one, the page handles it itself. */
 const shortcuts = ({ navigate, menu, project, user }: { navigate: NavigateFunction; menu?: Menu; project?: Project; user: Me }): ShortcutGroup[] => {
@@ -47,6 +60,7 @@ const shortcuts = ({ navigate, menu, project, user }: { navigate: NavigateFuncti
       inside(["g v"], t("Activity"), "/activity"),
       inside(["g f"], t("Repository"), `/-/tree/${branch}`),
       [["t"], t("Find a file"), project && (() => opened.set("~"))],
+      [["."], t("Web IDE"), project && projectLevel(project, user) >= DEVELOPER && (() => navigate(ideUrl(project.path_with_namespace, ...ideFile(project))))],
       inside(["g c"], t("Commits"), `/-/commits/${branch}`),
       inside(["g n"], t("Repository graph"), "/-/network"),
       inside(["shift+c"], t("Compare revisions"), "/-/compare"),

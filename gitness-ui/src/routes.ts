@@ -62,6 +62,7 @@ const create = from(() => import("./pages/create"));
 const project = from(() => import("./pages/project"));
 const files = from(() => import("./pages/files"));
 const editor = from(() => import("./pages/editor"));
+const ide = from(() => import("./pages/ide"));
 const commits = from(() => import("./pages/commits"));
 const graphs = from(() => import("./pages/graphs"));
 const skills = from(() => import("./pages/skills"));
@@ -124,6 +125,7 @@ export const rootRoutes: RootRoute[] = [
   ["/groups", home("ExploreGroups"), { open: true, menu: "explore" }],
   ["/-/assistant", assistant("Assistant"), { menu: "work" }],
   ["/-/ai_prompt", assistant("ExternalPrompt"), { menu: "work" }],
+  ["/-/ide/project/*", ide("Ide"), { bare: true }],
   ["/-/scion/device", scion("Device"), { menu: "work" }],
   ["/-/profile", account("Profile"), { menu: "settings" }],
   ["/-/user_settings/profile", account("Profile"), { menu: "settings" }],

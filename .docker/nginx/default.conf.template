@@ -103,6 +103,12 @@ server {
         proxy_pass http://gitness_api;
     }
 
+    # The Web IDE: its addresses end with the path of a file, which may look like the ones below.
+    location ^~ /-/ide/ {
+        expires -1;
+        try_files $uri @page;
+    }
+
     # What the API serves raw outside of /api
     location ~ "(^|/)uploads/([0-9a-f]{32}/|-/)" {
         proxy_pass http://gitness_api;

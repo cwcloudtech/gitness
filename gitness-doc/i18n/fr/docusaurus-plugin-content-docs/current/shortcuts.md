@@ -40,6 +40,7 @@ Dans un projet :
 | | |
 |---|---|
 | `t` | Trouver un fichier |
+| `.` | [Web IDE](./web-ide.md) |
 | `g` puis `o`, `v`, `f`, `c` | Accueil du projet, activité, dépôt, commits |
 | `g` puis `n` | Graphe du dépôt |
 | `Maj` + `c` | Comparer des révisions |

@@ -6,11 +6,11 @@ const api = process.env.GITNESS_API_URL || "http://localhost:8080";
 // The paths which nginx also gives to the API (.docker/nginx/default.conf.template).
 const toApi = [
   "^/(api|v1)/",
-  "^/(.*/)?uploads/([0-9a-f]{32}/|-/)",
-  "^/.*\\.git/(info|git-upload-pack|git-receive-pack|gitlab-lfs)",
-  "^/.*/-/(raw|archive)/",
-  "^/.*/-/releases/.+/downloads/",
-  "^/.*/-/jobs/\\d+/(artifacts/(download|raw|file)|raw)",
+  "^/(?!-/ide/)(.*/)?uploads/([0-9a-f]{32}/|-/)",
+  "^/(?!-/ide/).*\\.git/(info|git-upload-pack|git-receive-pack|gitlab-lfs)",
+  "^/(?!-/ide/).*/-/(raw|archive)/",
+  "^/(?!-/ide/).*/-/releases/.+/downloads/",
+  "^/(?!-/ide/).*/-/jobs/\\d+/(artifacts/(download|raw|file)|raw)",
   "^/-/(health|liveness|readiness)$",
   "^/openapi.json$",
   "^/oauth/(token|token/info|revoke|introspect|userinfo|discovery/keys)$",

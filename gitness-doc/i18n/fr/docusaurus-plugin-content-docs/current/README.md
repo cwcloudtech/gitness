@@ -41,6 +41,7 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 * [Assistant IA et serveur MCP](./ai.md)
 * [Skills des agents IA](./skills.md)
 * [Recherche et raccourcis clavier](./shortcuts.md)
+* [Web IDE](./web-ide.md)
 
 ## Tutoriels
 

@@ -56,6 +56,9 @@ export const textOn = (color?: string | null) => {
 /** Encodes a path of a repository for an address, keeping its slashes. */
 export const encPath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
+/** The address of the Web IDE, the one of GitLab. */
+export const ideUrl = (project: string, branch: string, path = "") => `/-/ide/project/${encPath(project)}/edit/${encPath(branch)}/-/${encPath(path)}`;
+
 /** The text of a file given in Base64, or null when it's binary. */
 export const decodeText = (base64: string) => {
   const data = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));

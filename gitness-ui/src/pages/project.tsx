@@ -5,7 +5,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { t, tn } from "../i18n";
 import { DEVELOPER, MAINTAINER, ownsProjects } from "../lib/access";
 import { api } from "../lib/api";
-import { encPath } from "../lib/format";
+import { encPath, ideUrl } from "../lib/format";
 import { languageColor } from "../lib/languages";
 import { usePage } from "../lib/page";
 import { useApi } from "../lib/useApi";
@@ -135,6 +135,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }: 
             {level >= DEVELOPER && (
               <Dropdown icon={FiPlus} title={t("Add")}>
                 <MenuItem to={`${at}/new/${encPath(ref)}`}>{t("New file")}</MenuItem>
+                <MenuItem to={ideUrl(name, ref)}>{t("Web IDE")}</MenuItem>
                 {project.jobs_enabled && <MenuItem to={`${at}/ci/editor`}>{t("CI/CD configuration")}</MenuItem>}
                 <MenuItem to={`${at}/branches/new`}>{t("New branch")}</MenuItem>
                 <MenuItem to={`${at}/tags/new`}>{t("New tag")}</MenuItem>

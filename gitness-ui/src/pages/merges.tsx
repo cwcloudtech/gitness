@@ -328,6 +328,7 @@ export function MergeRequest({ project, scope, at, name, iid, tab = "", level, u
         <div className="actions">
           {can && <Button onClick={() => setEditing(true)}>{t("Edit")}</Button>}
           <Dropdown align="right" label={t("Code")}>
+            {!!user && open && <MenuItem to={`/-/ide/project/${encPath(name)}/merge_requests/${iid}`}>{t("Open in the Web IDE")}</MenuItem>}
             <MenuItem onClick={() => setCheckout(true)}>{t("Check out branch")}</MenuItem>
             <MenuItem href={`/api/v4${url}/raw_diffs`}>{t("Plain diff")}</MenuItem>
           </Dropdown>
