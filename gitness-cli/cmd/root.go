@@ -6,7 +6,6 @@ import (
 	"os"
 
 	"gitness-cli/client"
-	"gitness-cli/cmd/ai"
 
 	"github.com/spf13/cobra"
 	"moul.io/banner"
@@ -31,12 +30,12 @@ func New(version string) *cobra.Command {
 		}
 		help(cmd, args)
 	})
-	root.AddCommand(configureCmd(), loginCmd(), versionCmd(version),
+	root.AddCommand(loginCmd(), versionCmd(version),
 		projectCmd(), groupCmd(), issueCmd(), labelCmd(), milestoneCmd(), epicCmd(), mrCmd(),
-		scionCmd(), branchCmd(), commitCmd(), tagCmd(), releaseCmd(),
+		branchCmd(), commitCmd(), tagCmd(), releaseCmd(),
 		pipelineCmd(), jobCmd(), variableCmd(), bumpRuleCmd(), mirrorRuleCmd(), skillCmd(), runnerCmd(), scheduleCmd(),
 		webhookCmd(), chatCmd("a project", "/v1/projects/{project}/integrations", "/projects/{project}/integrations"), userCmd(), tokenCmd(), applicationCmd(), apiCmd(), adminCmd())
-	root.AddCommand(ai.New(func() *cobra.Command { return New(version) }, version))
+	root.AddCommand(machineCmds(version)...)
 	return root
 }
 

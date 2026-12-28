@@ -34,6 +34,11 @@ They are distributed under the MIT License:
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+## The terminal of the Web IDE
+
+`awk` is [GoAWK](https://github.com/benhoyt/goawk), Copyright (c) 2022 Ben Hoyt, under the MIT License above.
+`wasm_exec.js` comes from [Go](https://go.dev), Copyright 2009 The Go Authors, under its BSD 3-Clause license.
+
 ## scion
 
 The scion projects follow the protocol of [CarterT27/scion](https://github.com/CarterT27/scion), an independent

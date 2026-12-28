@@ -3,6 +3,7 @@ module gitness-cli
 go 1.26.0
 
 require (
+	github.com/benhoyt/goawk v1.34.0
 	github.com/klauspost/compress v1.21.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0

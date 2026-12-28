@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,7 +13,6 @@ import (
 	"gitness-cli/cmd/ai/mcp"
 	"gitness-cli/config"
 	"gitness-cli/output"
-	"gitness-cli/workcopy"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -294,11 +291,8 @@ func projectOf(cmd *cobra.Command) (string, error) {
 	if p := config.Get("project", ""); p != "" {
 		return p, nil
 	}
-	if c, err := workcopy.Open(); err == nil { // a scion working copy
-		defer c.Close()
-		if c.Project != "" {
-			return c.Project, nil
-		}
+	if p := copyProject(); p != "" {
+		return p, nil
 	}
 	remote, err := git("remote", "get-url", "origin")
 	if err == nil {
@@ -328,25 +322,6 @@ func projectPath(remote, server string) string {
 		return ""
 	}
 	return strings.TrimSuffix(strings.Trim(path, "/"), ".git")
-}
-
-func git(args ...string) (string, error) {
-	out, err := exec.Command("git", args...).Output()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		err = fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(exit.Stderr)))
-	}
-	return strings.TrimSpace(string(out)), err
-}
-
-// gitRun runs git with its output shown.
-func gitRun(args ...string) error {
-	c := exec.Command("git", args...)
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stderr, os.Stderr
-	if err := c.Run(); err != nil {
-		return fmt.Errorf("git %s: %w", args[0], err)
-	}
-	return nil
 }
 
 func format(cmd *cobra.Command) string {
