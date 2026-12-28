@@ -295,7 +295,7 @@ export function BumpRules({ project, scope }: { project: Project; scope: string 
   return (
     <Card id="bump-rules" title={t("GitOps bump rules")} sub={t("When a pipeline of the branch or of the tag is all green, the version of the project is written in the repository of a deployment.")} flush
       actions={<>
-        <JsonFiles path={path} name="bump_rules" some={rules.length > 0} chosen={chosen} title={t("Import bump rules")} wrong={t("This isn't an export of bump rules.")} told={rulesTold} onDone={() => list.reload()} />
+        <JsonFiles small path={path} name="bump_rules" some={rules.length > 0} chosen={chosen} title={t("Import bump rules")} wrong={t("This isn't an export of bump rules.")} told={rulesTold} onDone={() => list.reload()} />
         <Button small kind="confirm" onClick={() => setEditing(fresh(branches, project.default_branch))}>{t("Add bump rule")}</Button>
       </>}>
       <Loaded from={list} lines={2} empty={<p className="muted pad">{t("No bump rule.")}</p>}>

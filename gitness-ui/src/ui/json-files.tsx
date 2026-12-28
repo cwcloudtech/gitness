@@ -19,6 +19,8 @@ interface JsonFilesProps {
   /** There is something to export. */
   some: boolean;
   chosen?: number[];
+  /** In the head of a card. */
+  small?: boolean;
   /** What the import says. */
   title: string;
   /** What it answers to another file. */
@@ -32,7 +34,7 @@ interface JsonFilesProps {
 export const rulesTold = (r: Imported) => t("Rules added: {created}, replaced: {replaced}, refused: {errors}", { created: r.created.length, replaced: r.replaced.length, errors: r.errors.length });
 
 /** The export and the import of a list, in a JSON file. */
-export function JsonFiles({ path, name, some, chosen = [], title, wrong, told, onDone }: JsonFilesProps) {
+export function JsonFiles({ path, name, some, chosen = [], small, title, wrong, told, onDone }: JsonFilesProps) {
   const save = async () => {
     const data = await api.get(`${path}-export`, chosen.length ? { ids: chosen.join(",") } : undefined);
     const a = document.createElement("a");
@@ -54,8 +56,8 @@ export function JsonFiles({ path, name, some, chosen = [], title, wrong, told, o
   }, "");
   return (
     <>
-      {some && <Action small icon={FiDownload} done="" run={save}>{chosen.length ? tn(chosen.length, "Export {n} rule", "Export {n} rules") : t("Export")}</Action>}
-      {onDone && <span className="btn btn-default btn-sm pick-file"><FiUpload aria-hidden />{t("Import")}<input type="file" accept=".json,application/json" aria-label={title} onChange={(e) => { const [file] = e.target.files!; e.target.value = ""; if (file) load(file); }} /></span>}
+      {some && <Action small={small} icon={FiDownload} done="" run={save}>{chosen.length ? tn(chosen.length, "Export {n} rule", "Export {n} rules") : t("Export")}</Action>}
+      {onDone && <span className={`btn btn-default pick-file${small ? " btn-sm" : ""}`}><FiUpload aria-hidden />{t("Import")}<input type="file" accept=".json,application/json" aria-label={title} onChange={(e) => { const [file] = e.target.files!; e.target.value = ""; if (file) load(file); }} /></span>}
     </>
   );
 }
