@@ -386,6 +386,10 @@ func (s *API) labelRoutes() {
 	}
 }
 
+func labelName(s string) bool {
+	return s != "" && utf8.RuneCountInString(s) <= 255 && !strings.ContainsAny(s, ",\x00")
+}
+
 type importedLabel struct {
 	name, color string
 	httpx.Params
@@ -402,7 +406,7 @@ func labelsOf(list []httpx.Params) (good []importedLabel, refused []M) {
 		switch {
 		case l.name == "":
 			why = "the name is missing"
-		case utf8.RuneCountInString(l.name) > 255 || strings.ContainsAny(l.name, ",\x00"):
+		case !labelName(l.name):
 			why = "the name must have 255 characters at most, without a comma"
 		case !colorRe.MatchString(l.color):
 			why = "the color must be like #FF0000"
@@ -737,6 +741,35 @@ func (s *API) boardRoutes() {
 		}
 		return httpx.Slice(c, l)
 	})
+	s.ownedAt("/v1", "GET", "/boards-export", "Boards", "The boards as a JSON file, to import in another project or in a group", "", "BoardExport", ReadIssues, 0, func(c *C, o *owner) error {
+		all, err := fetch(c, o, 0)
+		if err != nil {
+			return err
+		}
+		c.W.Header().Set("Content-Disposition", `attachment; filename="gitness_boards.json"`)
+		return c.OK(M{"kind": "gitness_boards", "boards": views(all, func(b M) M {
+			names := views(b["lists"].([]M), func(l M) any { return l["label"].(M)["name"] })
+			return M{"name": b["name"], "hide_backlog_list": b["hide_backlog_list"], "hide_closed_list": b["hide_closed_list"], "lists": names}
+		})})
+	})
+	s.ownedAt("/v1", "POST", "/boards-import", "Boards", "Add the boards of an export. One which has the name of a board already there replaces its lists. A label which doesn't exist is created with a random color", "boards* object[] The boards of the file: name, lists (the names of their labels, in order), hide_backlog_list, hide_closed_list", "BoardImport", ReadIssues, core.Developer, func(c *C, o *owner) error {
+		if _, ok := c.P["boards"].([]any); !ok {
+			return httpx.Invalid("boards: this isn't an export of boards")
+		}
+		sent := c.P.Maps("boards")
+		if len(sent) > maxBoards {
+			return httpx.Invalid(fmt.Sprintf("boards: %d at most", maxBoards))
+		}
+		list, refused := boardsOf(sent)
+		created, replaced, labels, err := s.importBoards(c.R.Context(), o, list)
+		if db.UniqueViolation(err) {
+			return httpx.Conflict("Another import is running")
+		}
+		if err != nil {
+			return err
+		}
+		return c.OK(M{"created": created, "replaced": replaced, "labels": labels, "errors": refused})
+	})
 	s.owned("GET", "/boards/:board_id", "Boards", "A board", "", "Board", ReadIssues, 0, func(c *C, o *owner) error {
 		b, err := one(c, o)
 		if err != nil {
@@ -864,6 +897,110 @@ func (s *API) boardRoutes() {
 		}
 		return s.deleted(c, "List", `DELETE FROM lists WHERE id = $1`, l["id"])
 	})
+}
+
+const (
+	maxBoards = 100 // of an import
+	maxLists  = 100 // of each of its boards
+)
+
+type importedBoard struct {
+	name  string
+	lists []string // the names of the labels
+	httpx.Params
+}
+
+// boardsOf reads the boards of an export, and tells why some are refused.
+func boardsOf(list []httpx.Params) (good []importedBoard, refused []M) {
+	refused = []M{}
+	for i, x := range list {
+		b, why := importedBoard{name: strings.TrimSpace(x.Str("name")), Params: x}, ""
+		names, ok := x["lists"].([]any)
+		for _, n := range names {
+			s, isText := n.(string)
+			if s = strings.TrimSpace(s); !isText || !labelName(s) {
+				ok = false
+			} else if !slices.Contains(b.lists, s) {
+				b.lists = append(b.lists, s)
+			}
+		}
+		switch {
+		case b.name == "":
+			why = "the name is missing"
+		case utf8.RuneCountInString(b.name) > 255 || strings.Contains(b.name, "\x00"):
+			why = "the name must have 255 characters at most"
+		case !ok:
+			why = "lists must have the names of the labels, with 255 characters at most and without a comma"
+		case len(b.lists) > maxLists:
+			why = fmt.Sprintf("%d lists at most", maxLists)
+		}
+		if why != "" {
+			refused = append(refused, M{"index": i, "name": b.name, "error": why})
+		} else {
+			good = append(good, b)
+		}
+	}
+	return good, refused
+}
+
+// importBoards adds boards, and changes the lists of the ones which have the same name. The labels which are missing are created.
+func (s *API) importBoards(ctx context.Context, o *owner, list []importedBoard) (created, replaced, labels []string, err error) {
+	created, replaced, labels = []string{}, []string{}, []string{}
+	kind, project := "GroupLabel", int64(0)
+	if o.project != nil {
+		kind, project = "ProjectLabel", o.id()
+	}
+	err = s.Tx(ctx, func(tx pgx.Tx) error {
+		done := []int64{} // two boards can have the same name
+		for _, b := range list {
+			id, err := core.One[int64](ctx, tx, `SELECT id FROM boards WHERE `+o.col()+` = $1 AND lower(name) = lower($2) AND NOT id = ANY($3) ORDER BY id LIMIT 1`, o.id(), b.name, done)
+			if err != nil {
+				return err
+			}
+			if id == 0 {
+				if id, err = core.One[int64](ctx, tx, `INSERT INTO boards (name, `+o.col()+`, created_at, updated_at) VALUES ($1, $2, now(), now()) RETURNING id`, b.name, o.id()); err != nil {
+					return err
+				}
+				created = append(created, b.name)
+			} else {
+				replaced = append(replaced, b.name)
+			}
+			done = append(done, id)
+			set := setter{table: "boards", key: "id", id: id}
+			for _, k := range []string{"hide_backlog_list", "hide_closed_list"} {
+				if b.Has(k) {
+					set.add(k, b.Bool(k, false))
+				}
+			}
+			set.add("updated_at", core.Now())
+			if err := set.run(ctx, tx); err != nil {
+				return err
+			}
+			kept := []int64{}
+			for n, name := range b.lists {
+				label, err := core.One[int64](ctx, tx, `SELECT id FROM labels WHERE title = $1 AND (project_id = $2 OR group_id = ANY($3)) ORDER BY project_id NULLS LAST, id LIMIT 1`, name, project, o.groups())
+				if err != nil {
+					return err
+				}
+				if label == 0 {
+					if label, err = core.One[int64](ctx, tx, `INSERT INTO labels (title, color, `+o.col()+`, type, created_at, updated_at) VALUES ($1, $2, $3, $4, now(), now()) RETURNING id`, name, labelColor(), o.id(), kind); err != nil {
+						return err
+					}
+					labels = append(labels, name)
+				}
+				kept = append(kept, label)
+				if _, err := tx.Exec(ctx, `INSERT INTO lists (board_id, label_id, list_type, position, `+o.col()+`, created_at, updated_at) VALUES ($1, $2, 1, $3, $4, now(), now())
+					ON CONFLICT (board_id, label_id) DO UPDATE SET position = excluded.position, updated_at = now()`, id, label, n, o.id()); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM lists WHERE board_id = $1 AND list_type = 1 AND NOT label_id = ANY($2)`, id, kept); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return created, replaced, labels, err
 }
 
 // datesInOrder refuses a due date which isn't after the start date.

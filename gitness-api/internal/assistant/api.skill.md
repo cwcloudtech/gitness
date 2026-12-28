@@ -77,6 +77,7 @@ They are numbered by project: `:iid` is the number shown in the interface.
 | Open one | `POST /api/v4/projects/:id/merge_requests` `{"source_branch", "target_branch", "title", "description", "remove_source_branch"}` |
 | Merge | `PUT /api/v4/projects/:id/merge_requests/:iid/merge` `{"squash", "should_remove_source_branch"}` |
 | Copy the labels of a project or a group to another one | `GET /v1/projects/:id/labels-export` (or `/v1/groups/:id/…`), then its `labels` in `POST /v1/projects/:id/labels-import` (developer): the same names are replaced, those of the group above are kept |
+| Copy the issue boards the same way | `GET /v1/projects/:id/boards-export` (or `/v1/groups/:id/…`), then its `boards` in `POST /v1/projects/:id/boards-import` (developer): the lists of a board with the same name are replaced, and the missing labels are created with a random color |
 | Labels and milestones | `GET /api/v4/projects/:id/labels`, `GET /api/v4/projects/:id/milestones?state=active` |
 
 Only the developers and above can put, remove or make a label. gitness ignores the `labels` of the others without an error: look at the answer.

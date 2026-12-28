@@ -1818,6 +1818,23 @@ export interface Board {
   lists: BoardList[];
 }
 
+export interface BoardExport {
+  kind: string;
+  /** The boards: name, hide_backlog_list, hide_closed_list and lists, the names of their labels in order */
+  boards: Record<string, unknown>[];
+}
+
+export interface BoardImport {
+  /** The names of the new boards */
+  created: string[];
+  /** The names of the ones which were already there */
+  replaced: string[];
+  /** The names of the labels which were missing, created with a random color */
+  labels: string[];
+  /** {index, name, error} */
+  errors: Record<string, unknown>[];
+}
+
 export interface BoardList {
   /** Identifier */
   id: number;

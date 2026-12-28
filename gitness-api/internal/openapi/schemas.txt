@@ -1290,6 +1290,16 @@ Board
   name string Name = Development
   lists BoardList[]
 
+BoardExport
+  kind string = gitness_boards
+  boards object[] The boards: name, hide_backlog_list, hide_closed_list and lists, the names of their labels in order
+
+BoardImport
+  created string[] The names of the new boards
+  replaced string[] The names of the ones which were already there
+  labels string[] The names of the labels which were missing, created with a random color
+  errors object[] {index, name, error}
+
 BoardList
   id integer Identifier = 1
   label Label?
