@@ -1,6 +1,7 @@
 import type { editor } from "monaco-editor/editor/editor.api";
 import { t } from "../i18n";
-import { ApiError, api, enc, getAll } from "../lib/api";
+import { ApiError, api, enc } from "../lib/api";
+import type { Client } from "../lib/api";
 import { encodeText } from "../lib/format";
 import { store } from "../lib/store";
 import type { Branch, Commit, Compare, Project, RepositoryFile, TreeEntry, User } from "../types";
@@ -109,6 +110,11 @@ export class Workspace {
   /** The content of the directories, once read. */
   private listed = new Map<string, TreeEntry[]>();
   private reading = new Map<string, Promise<void>>();
+  /** The directories which only `walk` has read, and where it went. */
+  private passed = new Set<string>();
+  private walked = new Set<string>();
+  /** The texts which the terminal has read. */
+  private texts = new Map<string, string | null>();
   private removed = new Set<string>();
   /** The directories which are deleted or renamed, and the new ones which are still empty. */
   private gone = new Set<string>();
@@ -116,6 +122,9 @@ export class Workspace {
   private key = "";
   private timer = 0;
   private closed = false;
+
+  /** The terminal gives its own, with its token, while a command runs. */
+  api: Client = api;
 
   constructor(readonly project: Project, readonly user: User, ref: string, private developer: boolean) {
     this.branch = ref;
@@ -134,7 +143,7 @@ export class Workspace {
 
   private async findBranch(name: string) {
     if (this.project.empty_repo) return undefined;
-    const list = await getAll<Branch>(`${this.url}/branches`, { search: `^${name}$` });
+    const list = await this.api.all<Branch>(`${this.url}/branches`, { search: `^${name}$` });
     return list.find((b) => b.name === name);
   }
 
@@ -146,7 +155,7 @@ export class Workspace {
     this.editable = this.developer && !project.archived;
     if (own) return own.commit.id;
     if (project.empty_repo) return "";
-    return (await api.get<Commit>(`${this.url}/commits/${enc(branch)}`)).id;
+    return (await this.api.get<Commit>(`${this.url}/commits/${enc(branch)}`)).id;
   }
 
   /** Opens the branch, with the changes kept in this browser. Gives the files which someone else changed since. */
@@ -180,7 +189,7 @@ export class Workspace {
   private async follow(latest: string) {
     const before = this.head;
     // Without the former commit, after a forced push, every file may have changed.
-    const diffs = before ? await api.get<Compare>(`${this.url}/compare`, { from: before, to: latest, straight: true }).catch(() => null) : null;
+    const diffs = before ? await this.api.get<Compare>(`${this.url}/compare`, { from: before, to: latest, straight: true }).catch(() => null) : null;
     const touched = diffs && !diffs.compare_timeout ? new Set(diffs.diffs.flatMap((d) => [d.old_path, d.new_path])) : null;
     const hit = (path: string) => !touched || touched.has(path);
     this.head = latest;
@@ -227,15 +236,18 @@ export class Workspace {
   // --- The files of the branch ---
 
   private fetch(path: string) {
-    return api.get<RepositoryFile>(`${this.url}/files/${enc(path)}`, { ref: this.head }).catch((e: ApiError) => {
+    return this.api.get<RepositoryFile>(`${this.url}/files/${enc(path)}`, { ref: this.head }).catch((e: ApiError) => {
       if (e.status !== 404) throw e;
       return null;
     });
   }
 
   private async relist() {
-    const dirs = [...this.listed.keys()];
+    const dirs = [...this.listed.keys()].filter((dir) => !this.passed.has(dir));
     this.listed.clear();
+    this.passed.clear();
+    this.walked.clear();
+    this.texts.clear();
     await Promise.all(dirs.map((dir) => this.list(dir).catch(() => {})));
   }
 
@@ -243,6 +255,7 @@ export class Workspace {
 
   /** Reads a directory. */
   async list(dir: string): Promise<void> {
+    this.passed.delete(dir);
     if (this.isListed(dir)) return;
     const key = `${this.head}:${dir}`;
     const reading = this.reading.get(key) || this.readDir(dir).finally(() => this.reading.delete(key));
@@ -255,7 +268,7 @@ export class Workspace {
     if (dir) await this.list(dirOf(dir));
     // A new directory isn't in the branch.
     const known = !dir || this.listed.get(dirOf(dir))?.some((e) => e.path === dir && e.type === "tree");
-    const entries = known ? await getAll<TreeEntry>(`${this.url}/tree`, { ref: head, path: dir }, MAX) : [];
+    const entries = known ? await this.api.all<TreeEntry>(`${this.url}/tree`, { ref: head, path: dir }, MAX) : [];
     if (head !== this.head) return;
     this.listed.set(dir, entries);
     this.version.set((n) => n + 1);
@@ -291,11 +304,66 @@ export class Workspace {
     return this.children(dir).find((e) => e.path === path);
   }
 
+  /** What a directory has at all its levels, in order. */
+  async walk(dir: string): Promise<Entry[]> {
+    if (this.head && !["", dir, ...above(dir)].some((x) => this.walked.has(x))) {
+      const { head } = this;
+      const list = await this.api.all<TreeEntry>(`${this.url}/tree`, { ref: head, path: dir, recursive: true }, MAX).catch((e: ApiError) => {
+        if (e.status !== 404) throw e;
+        return [];
+      });
+      if (list.length >= MAX * 100) throw new Error(t("This folder has too many files"));
+      if (head === this.head) {
+        const found = new Map<string, TreeEntry[]>([[dir, []]]);
+        list.forEach((e) => e.type === "tree" && found.set(e.path, []));
+        list.forEach((e) => found.get(dirOf(e.path))?.push(e));
+        found.forEach((entries, at) => {
+          if (this.listed.has(at)) return;
+          this.listed.set(at, entries);
+          this.passed.add(at);
+        });
+        this.walked.add(dir);
+      }
+    }
+    const visit = (at: string): Entry[] => this.children(at).flatMap((e) => (e.type === "tree" ? [e, ...visit(e.path)] : [e]));
+    return visit(dir);
+  }
+
+  /** The text which a file has now, without opening it: null when it isn't one. */
+  async peek(path: string): Promise<string | null> {
+    const doc = this.find(path);
+    if (doc?.model) return (doc.bom ? "\ufeff" : "") + doc.model.getValue();
+    if (doc?.data !== undefined) return read(doc.data);
+    const from = doc?.from ?? path;
+    const known = this.texts.get(from);
+    if (known !== undefined) return known;
+    const { head } = this;
+    const file = await this.fetch(from);
+    if (!file) throw new ApiError(t("This file doesn't exist"), 404);
+    const text = read(file.content);
+    if (head === this.head) {
+      if (this.texts.size >= 1000) this.texts.clear();
+      this.texts.set(from, text);
+    }
+    return text;
+  }
+
+  /** Gives a text to a file, made if it isn't there. */
+  async write(path: string, text: string) {
+    path = cleanPath(path);
+    if ((await this.at(path))?.type !== "blob") return void (await this.create(path, encodeText(text)));
+    const doc = await this.doc(path);
+    // As typed in the editor: it can be undone.
+    if (doc.model) doc.model.pushEditOperations([], [{ range: doc.model.getFullModelRange(), text: text.replace(/^\ufeff/, "") }], () => null);
+    else await this.create(path, encodeText(text));
+    this.release(doc);
+  }
+
   /** The files of a directory, at all its levels. */
   private async inside(dir: string) {
     const mine = this.docs.filter((d) => within(dir, d.path)).map((d) => d.path);
     const list = this.head
-      ? await getAll<TreeEntry>(`${this.url}/tree`, { ref: this.head, path: dir, recursive: true }, MAX).catch((e: ApiError) => {
+      ? await this.api.all<TreeEntry>(`${this.url}/tree`, { ref: this.head, path: dir, recursive: true }, MAX).catch((e: ApiError) => {
           if (e.status !== 404) throw e;
           return [];
         })
@@ -617,7 +685,7 @@ export class Workspace {
       return { action: "create", file_path: path, ...this.content(doc) };
     });
     const other = branch !== this.branch;
-    const commit = await api.post<Commit>(`${this.url}/commits`, { branch, commit_message: message, actions, ...(other && this.head && { start_sha: this.head }) });
+    const commit = await this.api.post<Commit>(`${this.url}/commits`, { branch, commit_message: message, actions, ...(other && this.head && { start_sha: this.head }) });
     for (const { path, doc } of list) {
       this.staged.delete(path);
       if (!doc) {
@@ -657,9 +725,15 @@ export class Workspace {
   }
 
   async createBranch(name: string) {
-    await api.post(`${this.url}/branches`, { branch: name, ref: this.head });
+    await this.api.post(`${this.url}/branches`, { branch: name, ref: this.head });
     await this.moveTo(name);
     this.touch();
+  }
+
+  /** The names of the branches. */
+  async branches(start = "") {
+    if (this.project.empty_repo) return [];
+    return (await this.api.all<Branch>(`${this.url}/branches`, start ? { search: `^${start}` } : {})).map((b) => b.name);
   }
 
   /** Tells if a branch exists. */
@@ -674,10 +748,10 @@ export class Workspace {
 
   private save() {
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(this.write, 400);
+    this.timer = window.setTimeout(this.keepDrafts, 400);
   }
 
-  write = async () => {
+  keepDrafts = async () => {
     clearTimeout(this.timer);
     if (this.closed || !this.editable || !this.key) return;
     const { key, head } = this;
@@ -696,7 +770,7 @@ export class Workspace {
   };
 
   async leave() {
-    await this.write();
+    await this.keepDrafts();
     this.closed = true;
     this.docs.forEach((d) => d.model?.dispose());
   }

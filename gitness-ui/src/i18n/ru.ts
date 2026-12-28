@@ -2192,4 +2192,10 @@ export default {
   "Tabs: {n}": "Табуляция: {n}",
   "End of the lines": "Конец строк",
   "Open in the Web IDE": "Открыть в Web IDE",
+  "Terminal": "Терминал",
+  "Clear the terminal": "Очистить терминал",
+  "Close the terminal": "Закрыть терминал",
+  "Command": "Команда",
+  "Terminal {number}": "Терминал {number}",
+  "New terminal": "Новый терминал",
 } satisfies Dictionary;

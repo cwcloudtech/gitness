@@ -2192,4 +2192,10 @@ export default {
   "Tabs: {n}": "جدولة: {n}",
   "End of the lines": "نهاية الأسطر",
   "Open in the Web IDE": "الفتح في Web IDE",
+  "Terminal": "الطرفية",
+  "Clear the terminal": "مسح الطرفية",
+  "Close the terminal": "إغلاق الطرفية",
+  "Command": "الأمر",
+  "Terminal {number}": "الطرفية {number}",
+  "New terminal": "طرفية جديدة",
 } satisfies Dictionary;

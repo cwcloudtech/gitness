@@ -19,6 +19,15 @@ COPY VERSION manifest.jso[n] ./
 RUN pnpm run build && \
     if [ -f manifest.json ]; then cp manifest.json build/; else echo "{\"version\": \"$(cat VERSION)\"}" > build/manifest.json; fi
 
+# Stage cli build: the programs of the terminal of the Web IDE
+FROM golang:${GOLANG_IMAGE_TAG} AS cli-build
+WORKDIR /app
+COPY gitness-cli/go.mod gitness-cli/go.sum ./
+RUN go mod download
+COPY gitness-cli/ ./
+COPY VERSION /VERSION
+RUN ./web.sh /out "$(cat /VERSION)"
+
 # Stage ui run
 FROM nginx:${NGINX_IMAGE_TAG} AS ui
 ENV GITNESS_API_UPSTREAM=api:8080 \
@@ -26,6 +35,7 @@ ENV GITNESS_API_UPSTREAM=api:8080 \
     GITNESS_TRUSTED_PROXY=127.0.0.1 \
     NGINX_ENVSUBST_FILTER=^GITNESS_
 COPY --from=ui-build /app/build /usr/share/nginx/html
+COPY --from=cli-build /out /usr/share/nginx/html/cli
 COPY .docker/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY .docker/nginx/30-gitness-url.sh /docker-entrypoint.d/30-gitness-url.sh
 EXPOSE 80

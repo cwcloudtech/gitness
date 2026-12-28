@@ -16,7 +16,7 @@ echo "VERSION_SHA=${VERSION_SHA}" >> .env.ci
 sources_of() {
   case "${1}" in
     api) echo "gitness-api gitness-db/migrations Dockerfile VERSION" ;;
-    ui) echo "gitness-ui .docker Dockerfile VERSION" ;;
+    ui) echo "gitness-ui gitness-cli .docker Dockerfile VERSION" ;;
     runner) echo "gitness-runner VERSION" ;;
     doc) echo "gitness-doc VERSION" ;;
     *) echo "❌ Unknown image: ${1}" >&2; return 1 ;;

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
-import { VscArrowLeft, VscClose, VscDiff, VscFile, VscFiles, VscGitCommit, VscLock, VscOpenPreview, VscRepo, VscSearch, VscSourceControl, VscSymbolMethod, VscSync, VscWarning } from "react-icons/vsc";
+import { VscArrowLeft, VscClose, VscDiff, VscFile, VscFiles, VscGitCommit, VscLock, VscOpenPreview, VscRepo, VscSearch, VscSourceControl, VscSymbolMethod, VscSync, VscTerminal, VscWarning } from "react-icons/vsc";
 import { flushSync } from "react-dom";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { t, tn } from "../i18n";
@@ -35,6 +35,9 @@ import { FileIcon } from "../ui/FileIcon";
 import { monaco } from "../ui/monaco";
 import { attempt, toast } from "../ui/toast";
 import "../ide/ide.css";
+
+/** Only read when it opens. */
+const Terminal = lazy(() => import("../ide/Terminal"));
 
 /** The addresses of GitLab: group/project/edit/branch/-/path, and group/project/merge_requests/1. */
 export function Ide({ rest = "" }: { rest?: string }) {
@@ -151,9 +154,9 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
   }, [path, branch]);
   useEffect(() => {
     // Hiding a page is the last thing which a phone tells.
-    const hide = () => document.visibilityState === "hidden" && ws.write();
+    const hide = () => document.visibilityState === "hidden" && ws.keepDrafts();
     const warn = (e: BeforeUnloadEvent) => {
-      ws.write();
+      ws.keepDrafts();
       if (!ws.safe.get()) e.preventDefault();
     };
     document.addEventListener("visibilitychange", hide);
@@ -239,6 +242,16 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
     const i = ws.tabs.indexOf(active!);
     if (i >= 0) ws.activate(ws.tabs[(i + by + ws.tabs.length) % ws.tabs.length]);
   };
+  // It opens with the keyboard in it, and gives it back to the editor.
+  const wanted = useRef(false);
+  const terminal = () => {
+    const box = document.querySelector<HTMLElement>("#ide-shell");
+    if (box && document.activeElement !== box) return box.focus();
+    wanted.current = !box;
+    options.set((o) => ({ ...o, terminal: !box }));
+    if (box) code?.focus();
+    return undefined;
+  };
   const change = changes.find((x) => x.path === path);
   const readOnly = !ws.editable;
 
@@ -262,6 +275,11 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
     files: { label: t("Explorer"), keys: "mod+shift+e", run: () => view("files") },
     changes: { label: t("Source control"), keys: "mod+shift+g", run: () => view("changes") },
     side: { label: t("Side bar"), keys: "mod+b", checked: layout.side, run: () => flip("side") },
+    terminal: { label: t("Terminal"), keys: "mod+j", checked: !!layout.terminal, run: terminal },
+    newTerminal: { label: t("New terminal"), keys: "alt+t", run: async () => {
+      (await import("../ide/shell/shell")).addTerminal(ws);
+      options.set((o) => ({ ...o, terminal: true }));
+    } },
     wrap: { label: t("Word wrap"), keys: "alt+z", checked: layout.wrap, run: () => flip("wrap") },
     minimap: { label: t("Minimap"), checked: layout.minimap, run: () => flip("minimap") },
     split: { label: t("Changes side by side"), checked: layout.split, run: () => flip("split") },
@@ -291,7 +309,7 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
       act(t("Copy the line up"), "editor.action.copyLinesUpAction", "shift+alt+↑", true), act(t("Copy the line down"), "editor.action.copyLinesDownAction", "shift+alt+↓", true), act(t("Move the line up"), "editor.action.moveLinesUpAction", "alt+↑", true), act(t("Move the line down"), "editor.action.moveLinesDownAction", "alt+↓", true), line,
       act(t("Add a cursor above"), "editor.action.insertCursorAbove", undefined, true), act(t("Add a cursor below"), "editor.action.insertCursorBelow", undefined, true), act(t("Add the next occurrence"), "editor.action.addSelectionToNextFindMatch", "mod+d"), act(t("Select all the occurrences"), "editor.action.selectHighlights", "mod+shift+l"),
     ]],
-    [t("View"), [c.palette, line, c.files, { ...c.findIn, label: t("Search"), run: () => view("search") }, c.changes, line, c.side, c.wrap, c.minimap, c.split, line, c.compare, c.file, c.preview, c.language]],
+    [t("View"), [c.palette, line, c.files, { ...c.findIn, label: t("Search"), run: () => view("search") }, c.changes, line, c.terminal, c.newTerminal, line, c.side, c.wrap, c.minimap, c.split, line, c.compare, c.file, c.preview, c.language]],
     [t("Go"), [c.openFile, c.line, act(t("Go to a symbol…"), "editor.action.quickOutline", "mod+shift+o"), act(t("Go to the bracket"), "editor.action.jumpToBracket"), line, c.next, c.before, line, c.branch, c.sync]],
     [t("Help"), [c.palette, c.docs]],
   ];
@@ -349,7 +367,8 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (e.isComposing || document.querySelector("dialog[open]")) return;
-      const keys = e.key === "F1" ? "mod+shift+p" : pressed(e);
+      // Ctrl+` and Ctrl+Shift+` too, as in VS Code.
+      const keys = e.key === "F1" ? "mod+shift+p" : e.ctrlKey && e.shiftKey && e.code === "Backquote" ? "alt+t" : e.ctrlKey && e.key === "`" ? "mod+j" : pressed(e);
       const found = Object.values(latest.current).find((x) => !x.inner && x.keys === keys);
       if (!found) return;
       // Even when it can't run now: the browser would print or save the page.
@@ -368,6 +387,15 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
     target.onpointermove = (m) => options.set((o) => ({ ...o, width: Math.round(Math.max(180, Math.min(640, width + (m.clientX - from) * way))) }));
+    target.onpointerup = () => (target.onpointermove = null);
+  };
+
+  const raise = (e: PointerEvent<HTMLDivElement>) => {
+    const from = e.clientY;
+    const height = options.get().height || 240;
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    target.onpointermove = (m) => options.set((o) => ({ ...o, height: Math.round(Math.max(90, Math.min(window.innerHeight - 220, height + from - m.clientY))) }));
     target.onpointerup = () => (target.onpointermove = null);
   };
 
@@ -408,6 +436,16 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
           </>} />}
           {active && <nav className="ide-path" aria-label={t("Path")}><FileIcon path={path} />{path.split("/").map((x, i) => <span key={i}>{x}</span>)}</nav>}
           <div className="ide-view">{active ? <Editor ws={ws} tab={active} onEditor={setCode} /> : <Welcome actions={[c.openFile, c.palette, c.findIn, ...(readOnly ? [] : [c.newFile])].map((x) => ({ ...x, keys: x.keys && shown(x.keys) }))} />}</div>
+          {layout.terminal && (
+            <>
+              <div className="ide-grip across" role="separator" aria-orientation="horizontal" onPointerDown={raise} onDoubleClick={() => options.set((o) => ({ ...o, height: 240 }))} />
+              <div className="ide-panel" style={{ height: layout.height || 240 }}>
+                <Suspense fallback={null}>
+                  <Terminal ws={ws} desk={{ go, conflicts: toldConflicts }} onClose={() => options.set((o) => ({ ...o, terminal: false }))} onReady={() => { if (wanted.current) document.querySelector<HTMLElement>("#ide-shell")?.focus(); wanted.current = false; }} />
+                </Suspense>
+              </div>
+            </>
+          )}
         </main>
       </div>
       <footer className="ide-status">
@@ -416,6 +454,7 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
         {changes.length > 0 && <button type="button" onClick={() => view("changes", true)}>{tn(changes.length, "{n} change", "{n} changes")}</button>}
         {readOnly && <span><VscLock aria-hidden /> {t("Read only")}</span>}
         <span className="push" />
+        <button type="button" title={`${t("Terminal")} (${shown("mod+j")})`} aria-label={t("Terminal")} aria-pressed={!!layout.terminal} onClick={terminal}><VscTerminal aria-hidden /></button>
         {code && active?.doc?.model && <Place key={active.id} code={code} onLine={c.line.run} onLanguage={c.language.run} />}
       </footer>
       <input ref={picker} type="file" multiple hidden aria-label={t("Upload files")} onChange={(e) => { upload(ws, uploadTo.current, [...e.target.files!]); e.target.value = ""; }} />

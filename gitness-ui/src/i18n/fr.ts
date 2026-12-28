@@ -2193,4 +2193,10 @@ export default {
   "Tabs: {n}": "Tabulations : {n}",
   "End of the lines": "Fin des lignes",
   "Open in the Web IDE": "Ouvrir dans le Web IDE",
+  "Terminal": "Terminal",
+  "Clear the terminal": "Vider le terminal",
+  "Close the terminal": "Fermer le terminal",
+  "Command": "Commande",
+  "Terminal {number}": "Terminal {number}",
+  "New terminal": "Nouveau terminal",
 } satisfies Dictionary;
