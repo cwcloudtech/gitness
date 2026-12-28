@@ -91,6 +91,21 @@ gitness label export --project team/shop > labels.json
 gitness label import labels.json --project team/other
 ```
 
+## Plus que GitLab : exporter et importer les tableaux {#boards-files}
+
+*Planification > Tableaux des tickets* a les deux mêmes boutons. Le fichier contient le nom de chaque tableau et de ses listes, pas les tickets :
+
+- un tableau qui a le même nom prend les listes du fichier, dans leur ordre, et les autres tableaux restent comme ils sont,
+- un label qui n'existe ni dans le projet ni dans ses groupes est créé, avec une couleur au hasard. Pour garder les couleurs, importez d'abord les labels,
+- un tableau incorrect est refusé avec la raison, et les autres sont importés.
+
+Il faut être developer pour importer. Avec la [ligne de commande](./cli.md) :
+
+```shell
+gitness board export --project team/shop > boards.json
+gitness board import boards.json --project team/other
+```
+
 ## Plus que GitLab : les GitOps bump rules
 
 Quand une pipeline est toute verte, Gitness écrit la version du projet dans le dépôt de son déploiement. GitLab n'a pas de réglage pour ça : chaque projet a besoin d'un job, d'un script et d'une image avec git.

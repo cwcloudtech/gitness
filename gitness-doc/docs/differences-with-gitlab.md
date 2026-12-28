@@ -91,6 +91,21 @@ gitness label export --project team/shop > labels.json
 gitness label import labels.json --project team/other
 ```
 
+## More than GitLab: export and import the boards {#boards-files}
+
+*Plan > Issue boards* has the same two buttons. The file has the name of each board and of its lists, not the issues:
+
+- a board with the same name takes the lists of the file, in their order, and the other boards stay as they are,
+- a label which exists neither in the project nor in its groups is created, with a random color. To keep the colors, import the labels first,
+- a wrong board is refused with the reason, and the others are imported.
+
+It takes a developer to import. With the [command line](./cli.md):
+
+```shell
+gitness board export --project team/shop > boards.json
+gitness board import boards.json --project team/other
+```
+
 ## More than GitLab: the GitOps bump rules
 
 When a pipeline is all green, Gitness writes the version of the project in the repository of its deployment. GitLab has no setting for it: each project needs a job, a script and an image with git.
