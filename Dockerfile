@@ -13,6 +13,7 @@ COPY gitness-ui/package.json gitness-ui/pnpm-lock.yaml gitness-ui/pnpm-workspace
 RUN pnpm install --frozen-lockfile
 COPY gitness-ui/index.html gitness-ui/tsconfig.json gitness-ui/vite.config.ts ./
 COPY gitness-ui/public ./public
+COPY gitness-ui/tools ./tools
 COPY gitness-ui/src ./src
 # manifest.json is written by the CI: a local build only has the version.
 COPY VERSION manifest.jso[n] ./

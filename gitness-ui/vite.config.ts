@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { pythonFiles } from "./tools/python-files.ts";
 
 const api = process.env.GITNESS_API_URL || "http://localhost:8080";
 
@@ -19,10 +20,11 @@ const toApi = [
 ];
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pythonFiles()],
   server: {
     port: Number(process.env.PORT) || 3000,
     proxy: Object.fromEntries(toApi.map((path) => [path, { target: api }])),
   },
+  worker: { format: "es" },
   build: { outDir: "build", target: "es2022" },
 });

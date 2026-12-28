@@ -66,8 +66,8 @@ export const decodeText = (base64: string) => {
   return new TextDecoder().decode(data);
 };
 
-export const encodeText = (text: string) => {
-  const data = new TextEncoder().encode(text);
+export const encodeText = (text: string) => encodeData(new TextEncoder().encode(text));
+export const encodeData = (data: Uint8Array) => {
   let out = "";
   for (let i = 0; i < data.length; i += 0x8000) out += String.fromCharCode(...data.subarray(i, i + 0x8000));
   return btoa(out);

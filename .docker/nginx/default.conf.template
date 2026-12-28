@@ -30,10 +30,10 @@ map $args $gitness_seo {
     "~(^|&)go-get=1(&|$)" 1;
 }
 
-# Only the worker of the terminal of the Web IDE runs WebAssembly.
+# Only the workers of the terminal of the Web IDE run WebAssembly.
 map $uri $gitness_wasm {
     default                 "";
-    "~^/assets/cli\.worker-" " script-src 'self' 'wasm-unsafe-eval';";
+    "~^/assets/(cli|python)\.worker-" " script-src 'self' 'wasm-unsafe-eval';";
 }
 
 # Only for the files of the interface: an empty header isn't sent, and the API sets its own.

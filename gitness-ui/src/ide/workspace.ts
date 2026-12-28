@@ -2,7 +2,7 @@ import type { editor } from "monaco-editor/editor/editor.api";
 import { t } from "../i18n";
 import { ApiError, api, enc } from "../lib/api";
 import type { Client } from "../lib/api";
-import { encodeText } from "../lib/format";
+import { encodeData, encodeText } from "../lib/format";
 import { store } from "../lib/store";
 import type { Branch, Commit, Compare, Project, RepositoryFile, TreeEntry, User } from "../types";
 import { languageOf, monaco } from "../ui/monaco";
@@ -74,8 +74,9 @@ const above = (path: string) => {
 };
 
 /** The text of a file, or null when it isn't one in UTF-8: writing it back would break it. */
-const read = (base64: string) => {
-  const data = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+const read = (base64: string) => textOf(bytes(base64));
+const textOf = (data: Uint8Array) => {
   if (data.subarray(0, 8000).includes(0)) return null;
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
@@ -357,6 +358,23 @@ export class Workspace {
     if (doc.model) doc.model.pushEditOperations([], [{ range: doc.model.getFullModelRange(), text: text.replace(/^\ufeff/, "") }], () => null);
     else await this.create(path, encodeText(text));
     this.release(doc);
+  }
+
+  /** Gives any content to a file, made if it isn't there. */
+  async put(path: string, data: Uint8Array) {
+    const text = textOf(data);
+    if (text === null) await this.create(path, encodeData(data));
+    else await this.write(path, text);
+  }
+
+  /** What a directory has at all its levels, with the content of what is changed. */
+  async files(dir = "") {
+    const list = await this.walk(dir);
+    return list.map(({ path, type, mode }) => {
+      const doc = this.find(path);
+      const mine = doc && (doc.changed || !doc.from);
+      return { path, from: doc?.from ?? path, type: type === "blob" ? ("blob" as const) : ("tree" as const), mode, data: mine ? bytes(this.content(doc).content) : undefined };
+    });
   }
 
   /** The files of a directory, at all its levels. */

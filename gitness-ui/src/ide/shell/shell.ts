@@ -10,6 +10,8 @@ import { commands } from "./commands";
 import { gitCommands } from "./git";
 import { Usage, parse } from "./parse";
 import type { Command, Word } from "./parse";
+import { Python } from "./python";
+import type { PythonRun } from "./python.worker";
 
 /** What a command reads and writes. */
 export interface Io {
@@ -56,15 +58,20 @@ export class Shell {
   dir = "";
   columns = 80;
   busy = false;
+  /** The command which runs waits for lines. null is Ctrl+C. */
+  ask?: { prompt: string; answer: (lines: (string | null)[]) => void };
+  /** What was typed for it. */
+  answers: string[] = [];
   /** What is typed, while another terminal is on screen. */
   line = "";
   desk!: Desk;
   private programs = new Cli();
+  private snake = new Python();
   private job?: { stopped: boolean };
   private key?: { value: Promise<string>; known?: string; ends: number };
 
   constructor(public ws: Workspace, readonly number: number) {
-    this.print(this.block(), dim("ls, cat, find, grep, sed, awk, git and gitness work here. help lists all the commands.\n"));
+    this.print(this.block(), dim("ls, cat, find, grep, sed, awk, python, git and gitness work here. help lists all the commands.\n"));
   }
 
   // --- The token ---
@@ -88,6 +95,7 @@ export class Shell {
   /** The terminal closes: its token ends with it. */
   close = () => {
     if (this.busy) this.stop();
+    this.snake.stop();
     const key = this.key;
     this.key = undefined;
     const revoke = (token: string) => send("DELETE", apiUrl("/personal_access_tokens/self"), undefined, { keepalive: true, headers: { "Private-Token": token } }).catch(() => {});
@@ -127,6 +135,7 @@ export class Shell {
 
   clear = () => {
     this.blocks = this.busy ? this.blocks.slice(-1) : [];
+    if (this.ask) this.blocks[0].parts = [], this.blocks[0].version++;
     this.touch();
   };
 
@@ -318,14 +327,29 @@ export class Shell {
     this.touch();
   }
 
+  /** What is typed for the command which waits: several lines when they are pasted. */
+  answer(lines: (string | null)[]) {
+    const { ask } = this;
+    if (!ask) return;
+    this.ask = undefined;
+    for (const x of lines) if (x?.trim() && this.answers.at(-1) !== x) this.answers.push(x);
+    ask.answer(lines);
+    this.touch();
+  }
+
   /** Ctrl+C */
-  stop(typed = "") {
+  stop(typed = "", leave = true) {
+    if (this.ask && !leave) {
+      this.print(this.blocks.at(-1)!, `${this.ask.prompt}${typed}^C\nKeyboardInterrupt\n`);
+      return this.answer([null]);
+    }
     if (this.job && this.busy) {
       this.job.stopped = true;
       this.release(this.ws);
       this.job = undefined;
       this.busy = false;
       this.programs.stop();
+      this.snake.stop();
       const block = this.blocks.at(-1)!;
       block.note = undefined;
       this.print(block, "^C\n");
@@ -335,9 +359,8 @@ export class Shell {
     }
   }
 
-  /** Runs a program made with WebAssembly. */
-  cli = async (tool: "gitness" | "awk", args: string[], io: Pick<Io, "input" | "out" | "err">) => {
-    const token = tool === "gitness" ? await this.token() : undefined;
+  /** Tells that a program is loading, until it's ready. */
+  private loading(tool: string) {
     const block = this.blocks.at(-1);
     const note = (text?: string) => {
       if (!block || !this.busy) return;
@@ -346,13 +369,25 @@ export class Shell {
       this.touch();
     };
     const slow = setTimeout(note, 300, `Loading ${tool}…`);
+    return () => {
+      clearTimeout(slow);
+      note();
+    };
+  }
+
+  python = (run: PythonRun, io: Io) => {
+    const ready = this.loading("python");
+    return this.snake.run(run, io, this, ready).finally(ready);
+  };
+
+  /** Runs a program made with WebAssembly. */
+  cli = async (tool: "gitness" | "awk", args: string[], io: Pick<Io, "input" | "out" | "err">) => {
+    const token = tool === "gitness" ? await this.token() : undefined;
+    const ready = this.loading(tool);
     return this.programs.run(tool, args, this.ws, {
       input: io.input,
       token,
-      ready: () => {
-        clearTimeout(slow);
-        note();
-      },
+      ready,
       text: (text, error) => {
         try {
           (error ? io.err : io.out)(text);
@@ -361,7 +396,7 @@ export class Shell {
         }
       },
       read: async (path) => new TextEncoder().encode(await this.read(path)),
-    }).finally(() => clearTimeout(slow));
+    }).finally(ready);
   };
 
   // --- The Tab key ---

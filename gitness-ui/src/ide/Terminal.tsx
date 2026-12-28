@@ -75,7 +75,9 @@ function Screen({ shell, group, ws }: { shell: Shell; group: Terminals; ws: Work
   const input = useRef<HTMLTextAreaElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
   const caret = useRef<number | null>(null);
-  const { busy } = shell;
+  const { ask } = shell;
+  const busy = shell.busy && !ask;
+  const history = ask ? shell.answers : shell.history;
 
   const bottom = () => {
     if (screen.current) screen.current.scrollTop = screen.current.scrollHeight;
@@ -111,15 +113,16 @@ function Screen({ shell, group, ws }: { shell: Shell; group: Terminals; ws: Work
   const enter = () => {
     setLine("");
     setBack(0);
+    if (ask) return shell.answer([line]);
     // The commands move the focus only when they open something.
     shell.run(line);
   };
   const walk = (by: number) => {
-    const next = Math.max(0, Math.min(shell.history.length, back + by));
+    const next = Math.max(0, Math.min(history.length, back + by));
     if (next === back) return;
     if (!back) draft.current = line;
     setBack(next);
-    type(next ? shell.history[shell.history.length - next] : draft.current);
+    type(next ? history[history.length - next] : draft.current);
   };
   const complete = async () => {
     const at = input.current!.selectionStart;
@@ -145,9 +148,11 @@ function Screen({ shell, group, ws }: { shell: Shell; group: Terminals; ws: Work
     if (e.key === "Enter" && !e.shiftKey) only(() => !busy && enter());
     else if (e.key === "ArrowUp") only(() => walk(1));
     else if (e.key === "ArrowDown") only(() => walk(-1));
+    else if (e.key === "Tab" && !e.shiftKey && ask) only(() => type(`${line.slice(0, from)}    ${line.slice(to)}`, from + 4));
+    else if (ctrl && key === "d" && ask && !line) only(() => shell.answer(["exit()"]));
     // An empty line lets the keyboard go to the next button.
     else if (e.key === "Tab" && !e.shiftKey && line.trim()) only(() => !busy && complete());
-    else if (ctrl && key === "c" && from === to && !window.getSelection()?.toString()) only(() => { shell.stop(line); setLine(""); setBack(0); });
+    else if (ctrl && key === "c" && from === to && !window.getSelection()?.toString()) only(() => { shell.stop(line, false); setLine(""); setBack(0); });
     else if (ctrl && key === "l") only(shell.clear);
     else if (ctrl && key === "u") only(() => type(line.slice(from), 0));
     else if (ctrl && key === "w") only(() => { const kept = line.slice(0, from).replace(/\S+\s*$/, ""); type(kept + line.slice(from), kept.length); });
@@ -160,10 +165,10 @@ function Screen({ shell, group, ws }: { shell: Shell; group: Terminals; ws: Work
         <span ref={measure} className="ide-measure" aria-hidden>MMMMMMMMMM</span>
         <div role="log">{shell.blocks.map((x) => <Past key={x.id} block={x} version={x.version} />)}</div>
         <div className={`ide-line${busy ? " busy" : ""}`}>
-          {!busy && <Prompt of={shell.prompt} />}
+          {ask ? <span className="ide-prompt fg-5">{ask.prompt}</span> : !busy && <Prompt of={shell.prompt} />}
           <span className="ide-typed">
-            <span aria-hidden>{typed(line)}{"\u200b"}</span>
-            <textarea ref={input} id="ide-shell" rows={1} value={line} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" aria-label={t("Command")} onKeyDown={press} onChange={(e) => { const text = e.target.value.replace(/\r?\n/g, " "); setLine(text); setBack(0); }} />
+            <span aria-hidden>{ask ? line : typed(line)}{"\u200b"}</span>
+            <textarea ref={input} id="ide-shell" rows={1} value={line} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" aria-label={t("Command")} onKeyDown={press} onChange={(e) => { setBack(0); const lines = e.target.value.split(/\r?\n/); if (ask && lines.length > 1) shell.answer(lines.slice(0, -1)); setLine(ask ? lines.at(-1)! : lines.join(" ")); }} />
           </span>
         </div>
       </div>

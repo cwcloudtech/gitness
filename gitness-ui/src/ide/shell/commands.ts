@@ -3,6 +3,7 @@ import type { Entry } from "../workspace";
 import type { CodeMatch } from "../../types";
 import { git } from "./git";
 import { Usage, options, plain } from "./parse";
+import { python } from "./python";
 import { blue, bold, cyan, dim, green, magenta, paint, yellow } from "./colors";
 import type { Io, Program, Shell } from "./shell";
 import { escaped, linesOf, parseSed, sed as runSed, surely, toRegExp } from "./text";
@@ -520,6 +521,7 @@ const HELP: [string, string][] = [
   ["ls, cd, pwd", "The directories"],
   ["cat, head, tail, wc", "The files"],
   ["find, grep, sed, awk", "Find, and change"],
+  ["python", "Python 3, with its standard library (python -h)"],
   ["sort, uniq, xargs, echo", "With the tubes"],
   ["touch, mkdir, cp, mv, rm", "Create, copy, rename and delete"],
   ["git", "status, diff, add, commit, switch, log… (git help)"],
@@ -528,7 +530,7 @@ const HELP: [string, string][] = [
 ];
 
 export const commands: Record<string, Program> = {
-  ls, cat, head: some("head"), tail: some("tail"), wc, sort, uniq, grep, sed, awk, gitness, git, xargs, find, cd, rm,
+  ls, cat, head: some("head"), tail: some("tail"), wc, sort, uniq, grep, sed, awk, python, python3: python, gitness, git, xargs, find, cd, rm,
   pwd: (_, io, shell) => io.out(`${shell.prompt.dir}\n`),
   echo: (args, io) => {
     const bare = args[0] === "-n";
