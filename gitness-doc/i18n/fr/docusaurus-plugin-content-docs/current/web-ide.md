@@ -62,6 +62,7 @@ Il tourne entièrement dans votre navigateur : il n'y a pas de machine derrière
 | Texte | `sed`, `awk`, `sort`, `uniq`, `xargs`, `echo` |
 | Modifications | `touch`, `mkdir`, `cp`, `mv`, `rm`, `sed -i` |
 | Git | `git status`, `diff`, `add`, `restore`, `reset`, `rm`, `mv`, `commit`, `log`, `show`, `branch`, `switch`, `checkout`, `pull`, `push`, `tag`, `remote`, `grep` |
+| Python | `python`, [avec sa bibliothèque standard](#python) |
 | Gitness | `gitness`, la [ligne de commande](./cli.md), sur le projet et la branche ouverts |
 
 `|`, `>`, `>>`, `<`, `&&`, `||`, `;` et les noms avec `*` marchent. `Tab` complète les commandes, les fichiers, les branches et les sous-commandes de `gitness`. Les flèches parcourent l'historique, et `Ctrl` + `c` arrête une commande.
@@ -81,15 +82,38 @@ gitness mr create --title "Renomme ancienNom"
 
 `gitness configure`, `gitness scion` et `gitness ai` ont besoin d'une machine : ils n'y sont pas non plus.
 
+### Python
+
+Depuis la version 1.15.3, Python 3.14 est dans le terminal, sans rien à installer. C'est le vrai CPython, compilé en WebAssembly par [Pyodide](https://pyodide.org), avec sa bibliothèque standard : `json`, `csv`, `re`, `sqlite3`, `unittest`, `asyncio`…
+
+```shell
+python tools/report.py --year 2026
+cat data.csv | python -c 'import csv, sys; print(len(list(csv.reader(sys.stdin))))'
+python -m unittest
+```
+
+`python` seul est interactif : `Ctrl` + `d` ou `exit()` en sort.
+
+Les scripts voient les fichiers du projet, avec ce que vous n'avez pas encore commité. Ce qu'ils écrivent, renomment ou suppriment devient un changement du Web IDE à la fin du script, ou après chaque ligne en mode interactif. Un script arrêté par `Ctrl` + `c` ne change rien.
+
+Il tourne dans votre navigateur, ce qui a ses limites :
+
+- `pip` et les paquets de PyPI n'y sont pas.
+- Les scripts n'ont pas de réseau : un script du dépôt ne peut donc pas appeler Gitness avec votre session. Ils n'ont pas non plus votre jeton.
+- Il n'y a ni threads ni autres programmes : `subprocess` échoue.
+- `input()` ne lit que ce qui vient d'un tube : `echo "texte" | python script.py`.
+
+Pour lancer une application ou tous ses tests, utilisez une [pipeline](./ci-cd.md).
+
 ### Son jeton {#its-token}
 
 À chaque ouverture d'un terminal, Gitness crée un jeton d'accès pour `git` et `gitness`, avec vos droits. Il s'appelle `web-ide-` suivi de 6 caractères et il est valable 2 heures. Il est révoqué quand vous fermez l'onglet, le terminal ou la page. Si le terminal reste ouvert plus longtemps, un nouveau le remplace. Le jeton ne va jamais dans les fichiers ni dans l'historique du terminal.
 
 ### Ce qu'il télécharge {#what-it-downloads}
 
-`gitness` (4 Mo) et `awk` (1,4 Mo) sont compilés en WebAssembly. Le navigateur ne télécharge chacun qu'à sa première utilisation, jamais à l'ouverture d'une page de Gitness.
+`python` (6,3 Mo), `gitness` (4 Mo) et `awk` (1,4 Mo) sont compilés en WebAssembly. Le navigateur ne télécharge chacun qu'à sa première utilisation, jamais à l'ouverture d'une page de Gitness.
 
-Si vous servez l'interface avec votre propre proxy et une `Content-Security-Policy`, autorisez `'wasm-unsafe-eval'` dans `script-src` pour `/assets/cli.worker-*.js`. L'image de Gitness le fait déjà, pour ce seul fichier.
+Si vous servez l'interface avec votre propre proxy et une `Content-Security-Policy`, autorisez `'wasm-unsafe-eval'` dans `script-src` pour `/assets/cli.worker-*.js` et `/assets/python.worker-*.js`. L'image de Gitness le fait déjà, pour ces seuls fichiers.
 
 ## Raccourcis clavier {#keyboard-shortcuts}
 
