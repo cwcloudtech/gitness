@@ -46,6 +46,51 @@ A protected branch where you can't push, a tag or a commit always goes to a new 
 
 If the branch has moved since you opened it, its new version is loaded first. When a file you changed has also changed there, the commit stops and the difference opens: commit again once you have compared.
 
+## Terminal
+
+Since version 1.15.1, `Ctrl` + `` ` `` opens a terminal below the editor, and so do **View > Terminal** and its button in the status bar.
+
+![The terminal of the Web IDE, with git and gitness](/img/screenshots/en/web-ide-terminal.webp)
+
+`+` opens other terminals, each in its tab with its own directory, history and command. `Ctrl` + `Shift` + `` ` `` does it from the keyboard.
+
+It runs entirely in your browser: there is no machine behind it. It works on the files of the Web IDE, with what you haven't committed yet. The `*` after the branch says that there are changes to commit.
+
+| | |
+|---|---|
+| Files | `ls`, `cd`, `pwd`, `cat`, `head`, `tail`, `wc`, `find`, `grep` |
+| Text | `sed`, `awk`, `sort`, `uniq`, `xargs`, `echo` |
+| Changes | `touch`, `mkdir`, `cp`, `mv`, `rm`, `sed -i` |
+| Git | `git status`, `diff`, `add`, `restore`, `reset`, `rm`, `mv`, `commit`, `log`, `show`, `branch`, `switch`, `checkout`, `pull`, `push`, `tag`, `remote`, `grep` |
+| Gitness | `gitness`, the [command line](./cli.md), on the project and the branch which are open |
+
+`|`, `>`, `>>`, `<`, `&&`, `||`, `;` and the names with `*` work. `Tab` completes the commands, the files, the branches and the subcommands of `gitness`. The arrows go through the history, and `Ctrl` + `c` stops a command.
+
+```shell
+grep -rl oldName src | xargs sed -i 's/oldName/newName/g'
+git diff
+git switch -c rename
+git commit -am "Rename oldName"
+gitness mr create --title "Rename oldName"
+```
+
+`git` works the same on a scion project. Two things differ from the one of your machine:
+
+- `git commit` sends the commit to the branch at once, so `git push` has nothing left to send. With nothing staged, it commits nothing, unless you add `-a`.
+- `merge`, `rebase`, `stash` and `clone` aren't there. A merge request merges, and each branch keeps its own changes.
+
+`gitness configure`, `gitness scion` and `gitness ai` need a machine: they aren't there either.
+
+### Its token
+
+Each time a terminal opens, Gitness makes an access token for `git` and `gitness`, with your rights. It's named `web-ide-` and 6 characters, and it's valid for 2 hours. It's revoked when you close the tab, the terminal or the page. If the terminal stays open longer, a new one replaces it. The token never goes into the files nor the history of the terminal.
+
+### What it downloads
+
+`gitness` (4 MB) and `awk` (1.4 MB) are compiled to WebAssembly. The browser only downloads each one when you first use it, never when a page of Gitness opens.
+
+If you serve the interface with your own proxy and a `Content-Security-Policy`, allow `'wasm-unsafe-eval'` in `script-src` for `/assets/cli.worker-*.js`. The image of Gitness already does it, for this file only.
+
 ## Keyboard shortcuts
 
 | | |
@@ -55,6 +100,8 @@ If the branch has moved since you opened it, its new version is loaded first. Wh
 | `Ctrl`/`⌘` + `s` | Commit |
 | `Ctrl`/`⌘` + `Shift` + `e`, `f`, `g` | Files, search, changes |
 | `Ctrl`/`⌘` + `b` | Side bar |
+| `Ctrl` + `` ` `` or `Ctrl`/`⌘` + `j` | Terminal |
+| `Ctrl` + `Shift` + `` ` `` or `Alt` + `t` | New terminal |
 | `Ctrl`/`⌘` + `Shift` + `v` | Preview |
 | `Alt` + `n`, `w`, `z` | New file, close the tab, word wrap |
 | `Alt` + `PageUp`, `PageDown` | Previous tab, next tab |
@@ -63,4 +110,4 @@ The other ones are in the menus. The keys which the browser keeps for itself, su
 
 ## Not available
 
-There is no terminal, no extension, no debugger, and no completion which knows the whole project. For these, [clone the project](./git.md).
+There is no extension, no debugger, and no completion which knows the whole project. The terminal has no other program than the ones above: nothing builds or runs your project. For these, [clone the project](./git.md).

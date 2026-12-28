@@ -34,7 +34,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 - **Les e-mails** se configurent dans l'administration, pas dans un fichier : CWCloud, Brevo, SendGrid ou SMTP. Les réglages de `gitlab.rb` sont à retaper. Voir [E-mails](./emails.md). On ne peut pas répondre par e-mail, et il n'y a ni résumé d'un push ni signature S/MIME.
 - **Langues** : l'interface est en anglais, français, espagnol, italien, allemand, arabe, mandarin et russe. Elle suit le navigateur tant que l'utilisateur n'en choisit pas une.
 - **Thèmes** : les modes, les six thèmes et les sept colorations du code sont ceux de GitLab, et les utilisateurs gardent ceux qu'ils avaient. Le thème donne aussi sa couleur aux boutons, orange par défaut. Les utilisateurs ne règlent ni les couleurs des diffs ni la largeur des pages. Un administrateur choisit aussi le [thème par défaut, les logos et un CSS](./appearance.md) pour toute l'instance. De la page *Apparence* de GitLab, le titre, les logos et l'icône sont repris ; les textes de la page de connexion, les messages d'en-tête et de pied de page et les réglages PWA ne le sont pas.
-- **Modifier un fichier** : *Modifier* ouvre Monaco, avec la coloration de l'extension du fichier. Le changement est commité directement, ou ouvre une merge request depuis une branche temporaire, supprimée une fois mergée. Le [Web IDE](./web-ide.md) est fait avec Monaco lui aussi, pas avec VS Code : il n'a ni terminal ni extensions.
+- **Modifier un fichier** : *Modifier* ouvre Monaco, avec la coloration de l'extension du fichier. Le changement est commité directement, ou ouvre une merge request depuis une branche temporaire, supprimée une fois mergée. Le [Web IDE](./web-ide.md) est fait avec Monaco lui aussi, pas avec VS Code : il n'a pas d'extensions, mais il a [un terminal](#web-ide-terminal).
 - **Les jetons d'accès** peuvent vivre sans date d'expiration.
 - **Les tâches de fond** sont dans PostgreSQL. Il n'y a ni Redis, ni Sidekiq, ni Gitaly.
 - **Stockage objet** : un [stockage S3](./configuration.md#stockage-objet) pour les fichiers envoyés, les objets LFS, les artefacts, les journaux et les sauvegardes. Les fichiers passent toujours par l'API, jamais par une adresse du bucket. Les dépôts git restent sur le disque, comme dans GitLab. Ceux de scion peuvent aller [dans un bucket](./scion.md#le-stockage-dans-un-bucket).
@@ -108,6 +108,10 @@ Quand une pipeline est toute verte, Gitness écrit la version du projet dans le 
 ## Mirrors {#mirrors}
 
 Les mirrors de GitLab (push) ne sont pas lus. Les [mirror rules](./mirror-rules.md) de Gitness les remplacent : elles attendent une pipeline verte, leurs identifiants sont dans une variable CI/CD, et la branche peut y avoir un autre nom. Elles marchent aussi avec [scion](./scion.md). Elles ne poussent que les branches protégées que vous choisissez, pas les tags.
+
+## Plus que GitLab : un terminal dans le Web IDE {#web-ide-terminal}
+
+Le Web IDE de GitLab n'a un terminal qu'une fois relié à un workspace ou à une machine que vous installez. Celui de Gitness a [un terminal](./web-ide.md#terminal) qui tourne dans le navigateur, sans rien à installer : `git`, `gitness`, `ls`, `cat`, `find`, `grep`, `sed`, `awk` et leurs tubes. Il travaille sur les fichiers ouverts et s'authentifie seul avec un jeton de 2 heures. Il ne compile pas et ne lance pas votre projet.
 
 ## Plus que GitLab CE : les epics {#more-than-gitlab-ce-the-epics}
 

@@ -34,7 +34,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 - **E-mails** are set in the administration, not in a file: CWCloud, Brevo, SendGrid or SMTP. The settings of `gitlab.rb` have to be typed again. See [E-mails](./emails.md). Nobody can answer by e-mail, and there is no summary of a push nor S/MIME signature.
 - **Languages**: the interface is in English, French, Spanish, Italian, German, Arabic, Mandarin and Russian. It follows the browser until the user picks one.
 - **Themes**: the modes, the six themes and the seven colorings of the code are those of GitLab, and the users keep the ones they had. The theme also gives its color to the buttons, orange by default. The users can't change the colors of the diffs nor the width of the pages. An administrator also chooses the [default theme, the logos and a CSS](./appearance.md) for the whole instance. Of GitLab's *Appearance* page, the title, the logos and the icon are taken over; the texts of the sign-in page, the header and footer messages and the PWA settings aren't.
-- **Editing a file**: *Edit* opens Monaco, with the coloring of the extension of the file. The change is committed directly, or opens a merge request from a temporary branch, deleted once merged. The [Web IDE](./web-ide.md) is made with Monaco too, not with VS Code: it has no terminal and no extensions.
+- **Editing a file**: *Edit* opens Monaco, with the coloring of the extension of the file. The change is committed directly, or opens a merge request from a temporary branch, deleted once merged. The [Web IDE](./web-ide.md) is made with Monaco too, not with VS Code: it has no extensions, but it has [a terminal](#web-ide-terminal).
 - **Access tokens** can live without an expiry date.
 - **Background jobs** are in PostgreSQL. There is no Redis, no Sidekiq and no Gitaly.
 - **Object storage**: one [S3 storage](./configuration.md#object-storage) for the uploads, the LFS objects, the artifacts, the logs and the backups. The files always go through the API, never by an address of the bucket. The git repositories stay on the disk, as in GitLab. The scion ones can go [to a bucket](./scion.md#storage-in-a-bucket).
@@ -108,6 +108,10 @@ When a pipeline is all green, Gitness writes the version of the project in the r
 ## Mirrors
 
 The push mirrors of GitLab aren't read. The [mirror rules](./mirror-rules.md) of Gitness take their place: they wait for a green pipeline, their credentials are in a CI/CD variable, and the branch can have another name there. They also work with [scion](./scion.md). They only push the protected branches you choose, not the tags.
+
+## More than GitLab: a terminal in the Web IDE {#web-ide-terminal}
+
+The Web IDE of GitLab only has a terminal once it's connected to a workspace or to a machine which you set up. The one of Gitness has [a terminal](./web-ide.md#terminal) which runs in the browser, with nothing to install: `git`, `gitness`, `ls`, `cat`, `find`, `grep`, `sed`, `awk`, and their tubes. It works on the files which are open, and signs in on its own with a token of 2 hours. It doesn't build or run your project.
 
 ## More than GitLab CE: the epics
 
