@@ -57,7 +57,7 @@ Une réponse peut prendre plus d'une minute : un reverse proxy placé devant Git
 
 Depuis la version 1.14.3, un agent de code peut travailler sur vos dépôts depuis le chat : il modifie le code, commite sur une branche, ouvre la merge request, et la fusionne si vous le demandez.
 
-Gitness n'exécute pas cet agent. Il est de l'autre côté d'un abonnement, par exemple derrière un external adapter de CWCloud qui lance Claude Code. Pour le dire, activez *Code harness* dans l'abonnement.
+Gitness n'exécute pas cet agent. Il est de l'autre côté d'un abonnement, par exemple derrière un external adapter de CWCloud qui lance Claude Code ou OpenCode. Pour le dire, activez *Code harness* dans l'abonnement.
 
 ![L'assistant de code sur la page d'un projet, après l'ouverture d'une merge request](/img/screenshots/fr/code-assistant.webp)
 
@@ -65,7 +65,7 @@ Le bouton rond devient alors l'*Assistant de code* dans les pages d'un projet, a
 
 ### Obtenir un agent {#get-an-agent}
 
-Vous n'avez pas à installer l'agent vous-même : [contactez CWCloud](./contact.mdx) pour faire déployer **Claude Code**, sous forme d'external adapter de l'API IA de CWCloud. Il fonctionne avec votre propre clé API d'Anthropic : l'usage est facturé directement sur votre compte, selon les conditions d'Anthropic.
+Vous n'avez pas à installer l'agent vous-même : [contactez CWCloud](./contact.mdx) pour faire déployer **Claude Code** ou **OpenCode**, sous forme d'external adapter de l'API IA de CWCloud. Il fonctionne avec votre propre clé API, celle d'Anthropic pour Claude Code ou celle d'OpenCode pour OpenCode : l'usage est facturé directement sur votre compte, selon les conditions de ce fournisseur.
 
 Vous ajoutez ensuite CWCloud comme abonnement dans Gitness, avec cet adapter comme modèle, et vous activez *Code harness*.
 
