@@ -9,6 +9,7 @@ import { usePage } from "../lib/page";
 import { useApi, usePaged, useQuery } from "../lib/useApi";
 import type { Issue, Label as LabelData, Milestone as MilestoneData } from "../types";
 import { Badge, Card, Empty, Label, Loaded, PageHead, Pager } from "../ui/bits";
+import { JsonFiles } from "../ui/json-files";
 import { Action, Button, Modal, Tabs } from "../ui/controls";
 import { Form } from "../ui/form";
 import type { FormField } from "../ui/form";
@@ -36,7 +37,11 @@ export function Labels({ project, scope, at, name, level }: PlanningPage) {
   const defaults = [["bug", "#d9534f"], ["confirmed", "#d9534f"], ["critical", "#d9534f"], ["discussion", "#428bca"], ["documentation", "#f0ad4e"], ["enhancement", "#5cb85c"], ["suggestion", "#428bca"], ["support", "#f0ad4e"]];
   return (
     <>
-      <PageHead title={t("Labels")} sub={t("Labels sort the issues and the merge requests, and make the lists of the boards.")}>{create}</PageHead>
+      <PageHead title={t("Labels")} sub={t("Labels sort the issues and the merge requests, and make the lists of the boards.")}>
+        <JsonFiles path={`/v1${scope}/labels`} name="labels" some={!!list.data?.length} title={t("Import labels")} wrong={t("This isn't an export of labels.")} onDone={can ? () => list.reload() : undefined}
+          told={(r) => t("Labels added: {created}, replaced: {replaced}, already in the group: {kept}, refused: {errors}", { created: r.created.length, replaced: r.replaced.length, kept: r.kept?.length ?? 0, errors: r.errors.length })} />
+        {create}
+      </PageHead>
       <div className="filters"><FilterBox value={query.get("search") || ""} onChange={(search) => setQuery({ search })} /></div>
       <Loaded from={list} empty={<Empty title={query.get("search") ? t("No label matches") : t("No label yet")} action={can && !query.get("search") && <div className="actions">{create}<Action run={async () => { for (const [n, color] of defaults) await api.post(`${scope}/labels`, { name: n, color }); list.reload(); }}>{t("Generate a default set of labels")}</Action></div>} />}>
         {(labels) => (

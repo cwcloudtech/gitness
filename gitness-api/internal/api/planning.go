@@ -2,10 +2,13 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -82,7 +85,12 @@ func (o *owner) user() *core.User {
 
 // owned adds a route for the projects and the same one for the groups.
 func (s *API) owned(method, path, tag, summary, params, returns string, read Ability, level int, h func(c *C, o *owner) error) {
-	s.Add(method, "/projects/:id"+path, tag, summary, params, returns, s.project(read, func(c *C, p *Project) error {
+	s.ownedAt("", method, path, tag, summary, params, returns, read, level, h)
+}
+
+// ownedAt is owned under another root: /v1 for what GitLab doesn't have.
+func (s *API) ownedAt(root, method, path, tag, summary, params, returns string, read Ability, level int, h func(c *C, o *owner) error) {
+	s.Add(method, root+"/projects/:id"+path, tag, summary, params, returns, s.project(read, func(c *C, p *Project) error {
 		if p.Level < level {
 			if p.User == nil {
 				return httpx.Unauthorized()
@@ -91,7 +99,7 @@ func (s *API) owned(method, path, tag, summary, params, returns string, read Abi
 		}
 		return h(c, &owner{project: p, level: p.Level})
 	}))
-	s.Add(method, "/groups/:id"+path, tag, summary+" (group)", params, returns, s.group(level, func(c *C, g *Group) error {
+	s.Add(method, root+"/groups/:id"+path, tag, summary+" (group)", params, returns, s.group(level, func(c *C, g *Group) error {
 		return h(c, &owner{group: g, level: g.Level})
 	}))
 }
@@ -319,6 +327,44 @@ func (s *API) labelRoutes() {
 		l.ProjectID, l.GroupID = nil, &p.NamespaceID
 		return c.OK(view(o)(*l))
 	}))
+	s.ownedAt("/v1", "GET", "/labels-export", "Labels", "The labels as a JSON file, with the ones of the groups above, to import in another project or in a group", "", "LabelExport", ReadProject, 0, func(c *C, o *owner) error {
+		list, err := labels(c, o, "ORDER BY y.priority NULLS LAST, l.title, l.project_id NULLS LAST")
+		if err != nil {
+			return err
+		}
+		out, seen := []M{}, map[string]bool{}
+		for _, l := range list {
+			if seen[l.Title] { // the one of the project hides the one of its group
+				continue
+			}
+			seen[l.Title] = true
+			m := M{"name": l.Title, "color": l.Color, "description": core.Deref(l.Description), "archived": l.Archived}
+			if o.project != nil {
+				m["priority"] = l.Priority
+			}
+			out = append(out, m)
+		}
+		c.W.Header().Set("Content-Disposition", `attachment; filename="gitness_labels.json"`)
+		return c.OK(M{"kind": "gitness_labels", "labels": out})
+	})
+	s.ownedAt("/v1", "POST", "/labels-import", "Labels", "Add the labels of an export. One which has the name of a label already there replaces its color, its description and its priority. One which comes from a group above stays as it is", "labels* object[] The labels of the file: name, color, description, priority, archived", "LabelImport", ReadProject, core.Developer, func(c *C, o *owner) error {
+		if _, ok := c.P["labels"].([]any); !ok {
+			return httpx.Invalid("labels: this isn't an export of labels")
+		}
+		sent := c.P.Maps("labels")
+		if len(sent) > maxLabels {
+			return httpx.Invalid(fmt.Sprintf("labels: %d at most", maxLabels))
+		}
+		list, refused := labelsOf(sent)
+		created, replaced, kept, err := s.importLabels(c.R.Context(), o, list)
+		if db.UniqueViolation(err) {
+			return httpx.Conflict("Another import is running")
+		}
+		if err != nil {
+			return err
+		}
+		return c.OK(M{"created": created, "replaced": replaced, "kept": kept, "errors": refused})
+	})
 	for name, on := range map[string]bool{"subscribe": true, "unsubscribe": false} {
 		s.owned("POST", "/labels/:name/"+name, "Labels", map[bool]string{true: "Follow", false: "Stop following"}[on]+" a label", "", "Label", ReadProject, core.Guest, func(c *C, o *owner) error {
 			l, err := find(c, o)
@@ -338,6 +384,100 @@ func (s *API) labelRoutes() {
 			return c.Created(view(o)(*l))
 		})
 	}
+}
+
+type importedLabel struct {
+	name, color string
+	httpx.Params
+}
+
+// labelsOf reads the labels of an export, and tells why some are refused.
+func labelsOf(list []httpx.Params) (good []importedLabel, refused []M) {
+	refused = []M{}
+	for i, x := range list {
+		l, why := importedLabel{strings.TrimSpace(x.Str("name")), colorOf(x.Str("color")), x}, ""
+		if l.color == "" {
+			l.color = labelColor()
+		}
+		switch {
+		case l.name == "":
+			why = "the name is missing"
+		case utf8.RuneCountInString(l.name) > 255 || strings.ContainsAny(l.name, ",\x00"):
+			why = "the name must have 255 characters at most, without a comma"
+		case !colorRe.MatchString(l.color):
+			why = "the color must be like #FF0000"
+		case x.Str("priority") != "" && (x.Int("priority", -1) < 0 || x.Int("priority", 0) > 1<<30):
+			why = "the priority must be a number, 0 is the highest"
+		}
+		if why != "" {
+			refused = append(refused, M{"index": i, "name": l.name, "error": why})
+		} else {
+			good = append(good, l)
+		}
+	}
+	return good, refused
+}
+
+const maxLabels = 1000 // of an import
+
+// importLabels adds labels, and changes the ones which have the same name: their issues keep them.
+// The ones which a project already gets from its groups stay as they are.
+func (s *API) importLabels(ctx context.Context, o *owner, list []importedLabel) (created, replaced, kept []string, err error) {
+	created, replaced, kept = []string{}, []string{}, []string{}
+	kind, above := "ProjectLabel", o.groups()
+	if o.group != nil {
+		kind, above = "GroupLabel", slices.DeleteFunc(slices.Clone(above), func(id int64) bool { return id == o.id() })
+	}
+	err = s.Tx(ctx, func(tx pgx.Tx) error {
+		for _, l := range list {
+			id, err := core.One[int64](ctx, tx, `SELECT id FROM labels WHERE `+o.col()+` = $1 AND title = $2`, o.id(), l.name)
+			if err != nil {
+				return err
+			}
+			if id == 0 {
+				inherited, err := core.One[bool](ctx, tx, `SELECT EXISTS (SELECT 1 FROM labels WHERE group_id = ANY($1) AND title = $2)`, above, l.name)
+				if err != nil {
+					return err
+				}
+				if inherited {
+					kept = append(kept, l.name)
+					continue
+				}
+				if err := tx.QueryRow(ctx, `INSERT INTO labels (title, color, description, archived, `+o.col()+`, type, created_at, updated_at) VALUES ($1, $2, nullif($3, ''), $4, $5, $6, now(), now()) RETURNING id`,
+					l.name, l.color, l.Str("description"), l.Bool("archived", false), o.id(), kind).Scan(&id); err != nil {
+					return err
+				}
+				created = append(created, l.name)
+			} else {
+				set := setter{table: "labels", key: "id", id: id}
+				set.add("color", l.color)
+				if l.Has("description") {
+					set.add("description", l.StrPtr("description"))
+				}
+				if l.Has("archived") {
+					set.add("archived", l.Bool("archived", false))
+				}
+				set.add("updated_at", core.Now())
+				if err := set.run(ctx, tx); err != nil {
+					return err
+				}
+				replaced = append(replaced, l.name)
+			}
+			if o.project == nil || !l.Has("priority") {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM label_priorities WHERE project_id = $1 AND label_id = $2`, o.id(), id); err != nil {
+				return err
+			}
+			if l.Str("priority") != "" {
+				if _, err := tx.Exec(ctx, `INSERT INTO label_priorities (project_id, label_id, priority, created_at, updated_at) VALUES ($1, $2, $3, now(), now())`, o.id(), id, l.Int("priority", 0)); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	return created, replaced, kept, err
 }
 
 func (s *API) milestoneRoutes() {

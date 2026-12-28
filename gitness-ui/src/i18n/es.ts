@@ -2071,4 +2071,7 @@ export default {
   "This picture is too big: 200 KiB at most.": "Esta imagen pesa demasiado: 200 KiB como máximo.",
   "The first letter of the name takes its place.": "La primera letra del nombre ocupa su lugar.",
   "Remove the logo": "Quitar el logotipo",
+  "Import labels": "Importar etiquetas",
+  "This isn't an export of labels.": "Esto no es una exportación de etiquetas.",
+  "Labels added: {created}, replaced: {replaced}, already in the group: {kept}, refused: {errors}": "Etiquetas añadidas: {created}, reemplazadas: {replaced}, ya en el grupo: {kept}, rechazadas: {errors}",
 } satisfies Dictionary;

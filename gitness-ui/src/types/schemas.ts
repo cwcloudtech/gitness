@@ -845,6 +845,23 @@ export interface Label {
   text_color: string;
 }
 
+export interface LabelExport {
+  kind: string;
+  /** The labels: name, color, description, archived and, for a project, priority */
+  labels: Record<string, unknown>[];
+}
+
+export interface LabelImport {
+  /** The names of the new labels */
+  created: string[];
+  /** The names of the ones which were already there */
+  replaced: string[];
+  /** The names of the ones which a group above already gives, left as they are */
+  kept: string[];
+  /** {index, name, error} */
+  errors: Record<string, unknown>[];
+}
+
 export interface Milestone {
   /** Identifier */
   id: number;

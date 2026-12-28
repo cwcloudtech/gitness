@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { FiDownload, FiGitBranch, FiPlay, FiPlus, FiTag, FiUpload } from "react-icons/fi";
+import { FiGitBranch, FiPlay, FiPlus, FiTag } from "react-icons/fi";
 import { Link } from "react-router-dom";
-import { t, tn } from "../i18n";
+import { t } from "../i18n";
 import { api, ApiError } from "../lib/api";
 import { useApi, usePaged } from "../lib/useApi";
 import type { Loading } from "../lib/useApi";
-import type { BumpRule as ApiBumpRule, BumpRuleBranches, BumpRuleImport, Project, ProtectedBranch, ProtectedTag, Variable, With } from "../types";
+import type { BumpRule as ApiBumpRule, BumpRuleBranches, Project, ProtectedBranch, ProtectedTag, Variable, With } from "../types";
 import { Badge, Card, Label, Loaded, Time } from "./bits";
 import { CiBadge } from "./ci";
+import { JsonFiles, rulesTold } from "./json-files";
 import { Action, Button, Modal, Select } from "./controls";
 import type { Option } from "./controls";
 import { Field, Form } from "./form";
@@ -257,46 +258,6 @@ const playTexts = (r: BumpRule): PlayTexts => ({
   started: t("Bump successfully started"), question: t("Bump even so?"), confirm: t("Bump even so"), risk: t("The version may not have all its images."),
 });
 
-interface RuleFilesProps {
-  path: string;
-  name: string;
-  some: boolean;
-  chosen: number[];
-  title: string;
-  wrong: string;
-  onDone: () => void;
-}
-type Imported = With<BumpRuleImport, { errors: { index: number; name: string; error: string }[] }>;
-
-/** The export and the import of rules. name is their key in the file, title what the import says, wrong what it answers to another file. */
-export function RuleFiles({ path, name, some, chosen, title, wrong, onDone }: RuleFilesProps) {
-  const exportRules = async () => {
-    const data = await api.get(`${path}-export`, chosen.length ? { ids: chosen.join(",") } : undefined);
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
-    a.download = `gitness_${name}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
-  const importRules = (file: File) => attempt(async () => {
-    let data: Record<string, unknown> | null | undefined;
-    try {
-      data = JSON.parse(await file.text());
-    } catch { /* told below */ }
-    if (!Array.isArray(data?.[name])) throw new Error(wrong);
-    const r = await api.post<Imported>(`${path}-import`, { [name]: data[name] });
-    toast.ok(t("Rules added: {created}, replaced: {replaced}, refused: {errors}", { created: r.created.length, replaced: r.replaced.length, errors: r.errors.length }));
-    r.errors.forEach((e) => toast.error(`${e.name || `#${e.index + 1}`}: ${e.error}`));
-    onDone();
-  }, "");
-  return (
-    <>
-      {some && <Action small icon={FiDownload} done="" run={exportRules}>{chosen.length ? tn(chosen.length, "Export {n} rule", "Export {n} rules") : t("Export")}</Action>}
-      <span className="btn btn-default btn-sm pick-file"><FiUpload aria-hidden />{t("Import")}<input type="file" accept=".json,application/json" aria-label={title} onChange={(e) => { const [file] = e.target.files!; e.target.value = ""; if (file) importRules(file); }} /></span>
-    </>
-  );
-}
-
 const fresh = (branches: string[] = [], main = ""): BumpForm => ({ name: "", enabled: true, branch: branches.includes(main) ? main : branches[0] || "", protected_tag: "", protocol: "git", git: "", variable: "", target_branches: [], file: "", version_file: "VERSION", prefix: "", tags: [], folders: [] });
 
 /** The version of the project, written in the repositories of its deployments once a pipeline is all green. */
@@ -334,7 +295,7 @@ export function BumpRules({ project, scope }: { project: Project; scope: string 
   return (
     <Card id="bump-rules" title={t("GitOps bump rules")} sub={t("When a pipeline of the branch or of the tag is all green, the version of the project is written in the repository of a deployment.")} flush
       actions={<>
-        <RuleFiles path={path} name="bump_rules" some={rules.length > 0} chosen={chosen} title={t("Import bump rules")} wrong={t("This isn't an export of bump rules.")} onDone={() => list.reload()} />
+        <JsonFiles path={path} name="bump_rules" some={rules.length > 0} chosen={chosen} title={t("Import bump rules")} wrong={t("This isn't an export of bump rules.")} told={rulesTold} onDone={() => list.reload()} />
         <Button small kind="confirm" onClick={() => setEditing(fresh(branches, project.default_branch))}>{t("Add bump rule")}</Button>
       </>}>
       <Loaded from={list} lines={2} empty={<p className="muted pad">{t("No bump rule.")}</p>}>

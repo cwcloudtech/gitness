@@ -76,6 +76,21 @@ Dans GitLab, un planner ou un reporter peut poser un label. Dans Gitness, il fau
 
 Dans la liste des labels d'un ticket, d'une merge request ou d'un epic, un developer peut aussi taper un nom qui n'existe pas et choisir **Créer le label**. Il reçoit une couleur aléatoire, modifiable dans *Gestion > Labels*.
 
+## Plus que GitLab : exporter et importer les labels {#labels-files}
+
+Dans *Gestion > Labels* d'un projet ou d'un groupe, *Exporter* donne un fichier JSON avec tous les labels, ceux des groupes au-dessus aussi. *Importer* les ajoute à un autre projet ou groupe :
+
+- un label qui a le même nom prend la couleur, la description et la priorité du fichier, et les tickets le gardent,
+- un label que le projet reçoit déjà de son groupe reste comme il est,
+- un label incorrect est refusé avec la raison, et les autres sont importés.
+
+Il faut être developer pour importer. Avec la [ligne de commande](./cli.md) :
+
+```shell
+gitness label export --project team/shop > labels.json
+gitness label import labels.json --project team/other
+```
+
 ## Plus que GitLab : les GitOps bump rules
 
 Quand une pipeline est toute verte, Gitness écrit la version du projet dans le dépôt de son déploiement. GitLab n'a pas de réglage pour ça : chaque projet a besoin d'un job, d'un script et d'une image avec git.

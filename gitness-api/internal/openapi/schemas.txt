@@ -625,6 +625,16 @@ Label
   subscribed boolean
   text_color string
 
+LabelExport
+  kind string = gitness_labels
+  labels object[] The labels: name, color, description, archived and, for a project, priority
+
+LabelImport
+  created string[] The names of the new labels
+  replaced string[] The names of the ones which were already there
+  kept string[] The names of the ones which a group above already gives, left as they are
+  errors object[] {index, name, error}
+
 Milestone
   id integer Identifier = 1
   iid integer Number in the project = 1

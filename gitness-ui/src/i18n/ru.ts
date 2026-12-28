@@ -2071,4 +2071,7 @@ export default {
   "This picture is too big: 200 KiB at most.": "Это изображение слишком большое: не более 200 КиБ.",
   "The first letter of the name takes its place.": "Его заменит первая буква названия.",
   "Remove the logo": "Удалить логотип",
+  "Import labels": "Импорт меток",
+  "This isn't an export of labels.": "Это не экспорт меток.",
+  "Labels added: {created}, replaced: {replaced}, already in the group: {kept}, refused: {errors}": "Меток добавлено: {created}, заменено: {replaced}, уже в группе: {kept}, отклонено: {errors}",
 } satisfies Dictionary;

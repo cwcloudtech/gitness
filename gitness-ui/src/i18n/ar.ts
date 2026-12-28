@@ -2071,4 +2071,7 @@ export default {
   "This picture is too big: 200 KiB at most.": "هذه الصورة كبيرة جدًا: 200 كيبيبايت كحد أقصى.",
   "The first letter of the name takes its place.": "يحل محله الحرف الأول من الاسم.",
   "Remove the logo": "إزالة الشعار",
+  "Import labels": "استيراد التسميات",
+  "This isn't an export of labels.": "هذا ليس ملف تصدير للتسميات.",
+  "Labels added: {created}, replaced: {replaced}, already in the group: {kept}, refused: {errors}": "التسميات المضافة: {created}، المستبدلة: {replaced}، الموجودة في المجموعة: {kept}، المرفوضة: {errors}",
 } satisfies Dictionary;

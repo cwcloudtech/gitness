@@ -5,7 +5,8 @@ import { api } from "../lib/api";
 import { useApi, usePaged } from "../lib/useApi";
 import type { MirrorRule as ApiMirrorRule, Project, ProtectedBranch, Variable, With } from "../types";
 import { Badge, Card, Loaded } from "./bits";
-import { Kind, Last, Names, PickBranch, Play, RuleFiles, useBranches } from "./bump-rules";
+import { JsonFiles, rulesTold } from "./json-files";
+import { Kind, Last, Names, PickBranch, Play, useBranches } from "./bump-rules";
 import type { PlayTexts, RuleStatus } from "./bump-rules";
 import { Action, Button, Modal } from "./controls";
 import type { Option } from "./controls";
@@ -69,7 +70,7 @@ export function MirrorRules({ project, scope }: { project: Project; scope: strin
   return (
     <Card id="mirror-rules" title={t("Mirror rules")} sub={t("When a pipeline of the branch is all green, its commit is pushed to another repository, by force.")} flush
       actions={<>
-        <RuleFiles path={path} name="mirror_rules" some={rules.length > 0} chosen={chosen} title={t("Import mirror rules")} wrong={t("This isn't an export of mirror rules.")} onDone={() => list.reload()} />
+        <JsonFiles path={path} name="mirror_rules" some={rules.length > 0} chosen={chosen} title={t("Import mirror rules")} wrong={t("This isn't an export of mirror rules.")} told={rulesTold} onDone={() => list.reload()} />
         <Button small kind="confirm" onClick={() => setEditing(fresh(branches, project.default_branch))}>{t("Add mirror rule")}</Button>
       </>}>
       <Loaded from={list} lines={2} empty={<p className="muted pad">{t("No mirror rule.")}</p>}>

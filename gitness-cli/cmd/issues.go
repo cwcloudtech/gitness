@@ -66,13 +66,15 @@ func epicCmd() *cobra.Command {
 func labelCmd() *cobra.Command {
 	const base = "/projects/{project}/labels"
 	cols := []string{"ID:id", "Name:name", "Color:color", "Priority:priority", "Description:description"}
-	return ops("label", "Manage the labels of a project",
+	cmd := ops("label", "Manage the labels of a project",
 		op{use: "ls", short: "List the labels", path: base, list: true, cols: cols, fields: []string{"search The text to find"}},
 		op{use: "get <label>", short: "Show a label", path: base + "/{label}", cols: cols},
 		op{use: "create", short: "Create a label", method: "POST", path: base, cols: cols, fields: []string{"name string* The name", "color string* The color, as #ff0000 or red", "description The description", "priority int The priority, 0 is the highest"}},
 		op{use: "update <label>", short: "Change a label", method: "PUT", path: base + "/{label}", cols: cols, fields: []string{"name=new_name The new name", "color The color, as #ff0000 or red", "description The description", "priority int The priority, 0 is the highest"}},
 		op{use: "delete <label>", short: "Delete a label", method: "DELETE", path: base + "/{label}", done: "Label deleted"},
 	)
+	jsonFiles(cmd, "/v1"+base, "labels", "labels", "name", ", to import them in another project")
+	return cmd
 }
 
 func milestoneCmd() *cobra.Command {

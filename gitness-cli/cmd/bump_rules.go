@@ -23,7 +23,7 @@ func bumpRuleCmd() *cobra.Command {
 		op{use: "run <id>", short: "Bump now, from the last commit of the branch or from the latest version of the tags", method: "POST", path: base + "/{id}/run", cols: cols[:9], fields: []string{"force bool Bump even when the pipeline of this commit isn't all green", "ref The branch or the tag, when the one of the rule is a pattern"}},
 		op{use: "delete <id>", short: "Delete a bump rule", method: "DELETE", path: base + "/{id}", done: "Bump rule deleted"},
 	)
-	ruleFiles(cmd, base, "bump_rules", "bump", "name")
+	ruleFiles(cmd, base, "bump_rules", "bump rules", "name")
 	return cmd
 }
 
@@ -39,13 +39,18 @@ func mirrorRuleCmd() *cobra.Command {
 		op{use: "run <id>", short: "Mirror now the last commit of the branch", method: "POST", path: base + "/{id}/run", cols: cols[:7], fields: []string{"force bool Mirror even when the pipeline of this commit isn't all green", "ref The branch, when the one of the rule is a pattern"}},
 		op{use: "delete <id>", short: "Delete a mirror rule", method: "DELETE", path: base + "/{id}", done: "Mirror rule deleted"},
 	)
-	ruleFiles(cmd, base, "mirror_rules", "mirror", "branch and repository")
+	ruleFiles(cmd, base, "mirror_rules", "mirror rules", "branch and repository")
 	return cmd
 }
 
-// ruleFiles adds the export and the import of some rules. key is their name in the file, same what makes two of them the same.
+// ruleFiles adds the export and the import of some rules.
 func ruleFiles(cmd *cobra.Command, base, key, kind, same string) {
-	export := &cobra.Command{Use: "export", Short: "Print the " + kind + " rules in JSON, without any credentials", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	addField(jsonFiles(cmd, base, key, kind, same, ", without any credentials"), "ids list Only these rules")
+}
+
+// jsonFiles adds the export, which it returns, and the import of a list. key is its name in the file, same what makes two of its items the same.
+func jsonFiles(cmd *cobra.Command, base, key, kind, same, more string) *cobra.Command {
+	export := &cobra.Command{Use: "export", Short: "Print the " + kind + " in JSON" + more, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		path, err := resolve(cmd, base+"-export", nil)
 		if err != nil {
 			return err
@@ -56,9 +61,8 @@ func ruleFiles(cmd *cobra.Command, base, key, kind, same string) {
 		}
 		return raw(cmd, "GET", client.WithQuery(path, query(in)), nil)
 	}}
-	addField(export, "ids list Only these rules")
 	projectFlag(export)
-	load := &cobra.Command{Use: "import <file>", Short: "Add the " + kind + " rules of an export (- is the standard input). The ones with the same " + same + " are replaced", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	load := &cobra.Command{Use: "import <file>", Short: "Add the " + kind + " of an export (- is the standard input). The ones with the same " + same + " are replaced", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		path, err := resolve(cmd, base+"-import", nil)
 		if err != nil {
 			return err
@@ -76,7 +80,7 @@ func ruleFiles(cmd *cobra.Command, base, key, kind, same string) {
 		err = json.NewDecoder(in).Decode(&file)
 		rules, ok := file[key].([]any)
 		if err != nil || !ok {
-			return fmt.Errorf("this isn't an export of %s rules", kind)
+			return fmt.Errorf("this isn't an export of %s", kind)
 		}
 		out, _, err := client.Call("POST", path, client.Object{key: rules})
 		if err != nil {
@@ -85,6 +89,9 @@ func ruleFiles(cmd *cobra.Command, base, key, kind, same string) {
 		done, _ := out.(client.Object)
 		count := func(k string) []any { list, _ := done[k].([]any); return list }
 		fmt.Fprintf(cmd.OutOrStdout(), "Added: %d, replaced: %d\n", len(count("created")), len(count("replaced")))
+		if kept := count("kept"); len(kept) > 0 {
+			fmt.Fprintf(cmd.OutOrStdout(), "Already in the group: %d\n", len(kept))
+		}
 		refused := count("errors")
 		for _, x := range refused {
 			if e, ok := x.(client.Object); ok {
@@ -92,7 +99,7 @@ func ruleFiles(cmd *cobra.Command, base, key, kind, same string) {
 			}
 		}
 		if len(refused) > 0 {
-			return fmt.Errorf("%d rules were refused", len(refused))
+			return fmt.Errorf("%d %s were refused", len(refused), kind)
 		}
 		return nil
 	}}
@@ -100,4 +107,5 @@ func ruleFiles(cmd *cobra.Command, base, key, kind, same string) {
 	markWrite(load, "POST")
 	load.Annotations[localKey] = ""
 	cmd.AddCommand(export, load)
+	return export
 }
