@@ -80,6 +80,18 @@ export function Action({ run, done, confirm, confirmLabel, ...rest }: ActionProp
   );
 }
 
+interface PickFileProps {
+  /** The extensions, separated by commas. */
+  accept: string;
+  /** What the file is for, for the screen readers. */
+  label: string;
+  onPick: (file: File) => void;
+}
+/** A button which asks for a file. */
+export const PickFile = ({ accept, label, onPick }: PickFileProps) => (
+  <span className="btn btn-default btn-sm pick-file">{t("Choose a file")}<input type="file" accept={accept} aria-label={`${label}: ${t("Choose a file")}`} onChange={(e) => { const [file] = e.target.files!; e.target.value = ""; if (file) onPick(file); }} /></span>
+);
+
 interface ModalProps {
   /** A text for a plain one. */
   title: ReactNode;

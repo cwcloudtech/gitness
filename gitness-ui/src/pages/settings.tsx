@@ -10,8 +10,8 @@ import { useApi, usePaged } from "../lib/useApi";
 import type { GroupPage, ProjectPage } from "../routes";
 import type { AccessLevel, Conversion, DeployKey, Group, Namespace, Project, ProtectedBranch, ProtectedTag, Webhook } from "../types";
 import { AiDev } from "../ui/ai-switch";
-import { Alert, Badge, Card, Empty, Failure, Loaded, PageHead, Pager, Time } from "../ui/bits";
-import { Action, Button, Modal } from "../ui/controls";
+import { Alert, Avatar, Badge, Card, Empty, Failure, Loaded, PageHead, Pager, Time } from "../ui/bits";
+import { Action, Button, Modal, PickFile } from "../ui/controls";
 import { BumpRules } from "../ui/bump-rules";
 import { MirrorRules } from "../ui/mirror-rules";
 import { Form, repositoryOptions, visibilityOptions } from "../ui/form";
@@ -22,6 +22,35 @@ import { attempt, toast } from "../ui/toast";
 
 export const Denied = () => <Failure error={{ status: 403, message: t("Only the maintainers can see this page.") }} />;
 const crumbs = (title: string): Crumb[] => [[t("Settings")], [title]];
+
+const MAX_LOGO = 200 << 10;
+
+/** The logo of a project or of a group. */
+function Logo({ of, label, scope, reload }: { of: Project | Group; label: string; scope: string; reload: () => void }) {
+  const save = async (avatar: File | "") => {
+    const form = new FormData();
+    form.append("avatar", avatar);
+    await api.put(scope, form);
+    reload();
+  };
+  const send = (file: File) => attempt(async () => {
+    if (file.size > MAX_LOGO) throw new Error(t("This picture is too big: 200 KiB at most."));
+    await save(file);
+  }, t("Changes successfully saved"));
+  return (
+    <div className="logo-field">
+      <Avatar of={of} square size={64} />
+      <div className="grow">
+        <div className="row-title">{label}</div>
+        <p className="muted">{t("192 × 192 pixels is the best size, and 200 KiB the largest. A WebP picture is saved as PNG.")}</p>
+        <div className="actions">
+          <PickFile accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.ico" label={label} onPick={send} />
+          {of.avatar_url && <Action small done={t("Changes successfully saved")} title={t("Remove the logo")} confirm={t("The first letter of the name takes its place.")} confirmLabel={t("Remove")} run={() => save("")}>{t("Remove")}</Action>}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface DangerousProps {
   title: string;
@@ -137,7 +166,8 @@ export function General({ project, scope, name, level, reloadProject }: ProjectP
   return (
     <>
       <PageHead title={t("General settings")} />
-      <Card title={t("Naming, description, topics")}>
+      <Card title={t("Naming, logo, description, topics")}>
+        <Logo of={project} label={t("Project logo")} scope={scope} reload={reloadProject} />
         <Form onSubmit={save} values={{ name: project.name, description: project.description || "", topics: (project.topics || []).join(", "), default_branch: project.default_branch }}
           fields={[{ name: "name", label: t("Project name"), required: true }, { name: "description", label: t("Project description"), type: "textarea", rows: 3, hint: t("Markdown is supported.") }, { name: "topics", label: t("Topics"), hint: t("Separated by commas.") }]} />
       </Card>
@@ -365,7 +395,7 @@ export function GroupGeneral({ group, scope, name, level, reloadGroup }: GroupPa
   return (
     <>
       <PageHead title={t("General settings")} />
-      <Card title={t("Naming, visibility")}><Form onSubmit={save} values={{ name: group.name, description: group.description || "", visibility: group.visibility }} fields={[{ name: "name", label: t("Group name"), required: true }, { name: "description", label: t("Group description"), type: "textarea", rows: 3, hint: t("Markdown is supported.") }, { name: "visibility", label: t("Visibility level"), type: "radio", options: visibilityOptions() }]} /></Card>
+      <Card title={t("Naming, logo, visibility")}><Logo of={group} label={t("Group logo")} scope={scope} reload={reloadGroup} /><Form onSubmit={save} values={{ name: group.name, description: group.description || "", visibility: group.visibility }} fields={[{ name: "name", label: t("Group name"), required: true }, { name: "description", label: t("Group description"), type: "textarea", rows: 3, hint: t("Markdown is supported.") }, { name: "visibility", label: t("Visibility level"), type: "radio", options: visibilityOptions() }]} /></Card>
       <Card title={t("Permissions and group features")}>
         <Form onSubmit={save} values={{ request_access_enabled: group.request_access_enabled, project_creation_level: group.project_creation_level, subgroup_creation_level: group.subgroup_creation_level }}
           fields={[

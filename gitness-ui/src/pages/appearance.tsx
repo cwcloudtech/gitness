@@ -7,7 +7,7 @@ import { loadSession } from "../lib/session";
 import { useApi } from "../lib/useApi";
 import type { Appearance as Look } from "../types";
 import { Card, Loaded, PageHead, Skeleton } from "../ui/bits";
-import { Action, Button } from "../ui/controls";
+import { Action, Button, PickFile } from "../ui/controls";
 import { Field, Form } from "../ui/form";
 import { CodePreview, Looks, ThemePreview, accents, codes } from "../ui/looks";
 import { attempt } from "../ui/toast";
@@ -65,7 +65,7 @@ function Logo({ name, label, hint, value, save }: LogoProps) {
       <span className="logo-shown">{value ? <img src={value} alt="" /> : "gitness"}</span>
       <div className="grow"><div className="row-title">{label}</div><p className="muted">{hint}</p></div>
       <div className="actions">
-        <span className="btn btn-default btn-sm pick-file">{t("Choose a file")}<input type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.svg,.ico" aria-label={`${label}: ${t("Choose a file")}`} onChange={(e) => { const [file] = e.target.files!; e.target.value = ""; if (file) send(file); }} /></span>
+        <PickFile accept=".png,.jpg,.jpeg,.gif,.webp,.svg,.ico" label={label} onPick={send} />
         {value && <Action small done={t("Changes successfully saved")} aria-label={t("Remove {name}", { name: label })} run={() => save({ [name]: "" })}>{t("Remove")}</Action>}
       </div>
     </li>

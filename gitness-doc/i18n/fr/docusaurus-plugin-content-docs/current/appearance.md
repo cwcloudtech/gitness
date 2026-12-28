@@ -34,7 +34,20 @@ Un utilisateur qui avait dans GitLab un autre thème que celui par défaut le ga
 | Icône de l'onglet | Dans le navigateur |
 | Nom à côté du logo | Dans la barre du haut, et dans le titre des onglets |
 
-PNG, JPEG, GIF, WebP, ICO ou SVG, 1 Mio au plus. Avec un seul des deux premiers logos, il sert aux deux endroits. Après une [migration depuis GitLab](./migrate-from-gitlab.md), le titre et les logos de sa page *Apparence* sont repris.
+PNG, JPEG, GIF, WebP, ICO ou SVG, 1 Mio au plus. Une image WebP est enregistrée en PNG, qui s'ouvre partout. Avec un seul des deux premiers logos, il sert aux deux endroits. Après une [migration depuis GitLab](./migrate-from-gitlab.md), le titre et les logos de sa page *Apparence* sont repris.
+
+## Logo d'un projet ou d'un groupe {#projects}
+
+*Paramètres > Général* d'un projet, pour ses mainteneurs, ou d'un groupe, pour ses propriétaires : *Choisir un fichier* envoie un logo ou remplace l'actuel, et *Retirer* remet la première lettre du nom. Il s'affiche dans les listes, le menu et en haut des pages.
+
+PNG, JPEG, GIF, BMP, ICO ou WebP, 200 Kio au plus, et 192 × 192 pixels est la meilleure taille. Une image WebP est enregistrée en PNG, réduite à 512 pixels si elle est plus grande. Le logo d'un projet privé n'est visible que par ceux qui voient le projet.
+
+```shell
+curl --request PUT --header "PRIVATE-TOKEN: <token>" --form "avatar=@logo.png" "https://gitness.example.com/api/v4/projects/42"
+gitness group update my-group --logo logo.png
+```
+
+Une valeur vide le retire : `--form "avatar="`, ou `--logo ""`.
 
 ## CSS personnalisé
 

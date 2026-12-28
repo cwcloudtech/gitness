@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -431,10 +432,20 @@ func (a *App) HookProject(ctx context.Context, p *Project) map[string]any {
 
 // ProjectAvatar is the uploaded picture, nil without any.
 func (a *App) ProjectAvatar(p *Project) any {
-	if f := Deref(p.Avatar); f != "" {
-		return a.WebURL("uploads/-/system/project/avatar/%d/%s", p.ID, f)
+	return a.Picture("project", p.ID, p.Avatar, p.UpdatedAt)
+}
+
+// Picture is the address of a picture, nil without any. The date is GitLab's too: a new picture
+// which has the name of the old one isn't hidden by the caches.
+func (a *App) Picture(kind string, id int64, name *string, changed *time.Time) any {
+	if Deref(name) == "" {
+		return nil
 	}
-	return nil
+	at := a.WebURL("uploads/-/system/%s/avatar/%d/%s", kind, id, url.PathEscape(*name))
+	if changed != nil {
+		at += "?v=" + strconv.FormatInt(changed.Unix(), 10)
+	}
+	return at
 }
 
 // HookUser is the user of the webhooks.

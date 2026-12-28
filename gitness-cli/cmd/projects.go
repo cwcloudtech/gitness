@@ -17,9 +17,6 @@ func projectCmd() *cobra.Command {
 		op{use: "ls", short: "List the projects", path: "/projects", list: true, cols: projectCols[:5],
 			fields: []string{"search The text to find", "owned bool Only yours", "membership bool Only those you're a member of", "starred bool Only your stars",
 				"archived bool Only the archived ones", "visibility public, internal or private", "order-by id, name, path, created_at or last_activity_at", "sort asc or desc"}},
-		op{use: "update <project>", short: "Change a project", method: "PUT", path: "/projects/{id}", cols: projectCols,
-			fields: []string{"name The name", "path The path", "description The description", "visibility public, internal or private", "default-branch The default branch",
-				"topics list The topics", "remove-source-branch=remove_source_branch_after_merge bool Delete the branches when they're merged", "merge-method merge, rebase_merge or ff"}},
 		op{use: "delete <project>", short: "Delete a project", method: "DELETE", path: "/projects/{id}", done: "Project deleted"},
 		op{use: "archive <project>", short: "Archive a project", method: "POST", path: "/projects/{id}/archive", cols: projectCols},
 		op{use: "unarchive <project>", short: "Take a project out of the archives", method: "POST", path: "/projects/{id}/unarchive", cols: projectCols},
@@ -74,7 +71,9 @@ func projectCmd() *cobra.Command {
 		}}
 	clone.Flags().Bool("ssh", false, "Clone with SSH")
 	clone.Annotations = map[string]string{localKey: ""}
-	cmd.AddCommand(get, create, clone)
+	cmd.AddCommand(get, create, clone, withLogo(op{use: "update <project>", short: "Change a project", method: "PUT", path: "/projects/{id}", cols: projectCols,
+		fields: []string{"name The name", "path The path", "description The description", "visibility public, internal or private", "default-branch The default branch",
+			"topics list The topics", "remove-source-branch=remove_source_branch_after_merge bool Delete the branches when they're merged", "merge-method merge, rebase_merge or ff"}}))
 	return cmd
 }
 
@@ -86,6 +85,37 @@ func groupID(path string) (any, error) {
 	return output.Field(g, "id"), nil
 }
 
+// withLogo adds --logo to the change of a project or of a group.
+func withLogo(o op) *cobra.Command {
+	cmd := o.command()
+	cmd.Flags().String("logo", "", `The picture to show, 200 KiB at most, or "" to remove the current one`)
+	_ = cmd.Flags().SetAnnotation("logo", localKey, nil)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if !cmd.Flags().Changed("logo") {
+			return o.run(cmd, args)
+		}
+		file, _ := cmd.Flags().GetString("logo")
+		if file == "" {
+			o.fixed = client.Object{"avatar": ""}
+			return o.run(cmd, args)
+		}
+		path, err := resolve(cmd, o.path, args)
+		if err != nil {
+			return err
+		}
+		in, err := params(cmd)
+		if err != nil {
+			return err
+		}
+		out, _, err := client.CallWithFile(o.method, path, in, "avatar", file)
+		if err != nil {
+			return err
+		}
+		return answer(cmd, out, o.cols, o.done)
+	}
+	return cmd
+}
+
 func groupCmd() *cobra.Command {
 	cols := []string{"ID:id", "Path:full_path", "Name:name", "Visibility:visibility", "URL:web_url", "Description:description"}
 	cmd := ops("group", "Manage the groups",
@@ -94,10 +124,10 @@ func groupCmd() *cobra.Command {
 		op{use: "get <group>", short: "Show a group", path: "/groups/{id}?with_projects=false", cols: cols},
 		op{use: "projects <group>", short: "List the projects of a group", path: "/groups/{id}/projects", list: true, cols: projectCols[:5],
 			fields: []string{"search The text to find", "include-subgroups bool With those of the subgroups"}},
-		op{use: "update <group>", short: "Change a group", method: "PUT", path: "/groups/{id}", cols: cols,
-			fields: []string{"name The name", "path The path", "description The description", "visibility public, internal or private"}},
 		op{use: "delete <group>", short: "Delete a group and its projects", method: "DELETE", path: "/groups/{id}", done: "Group deleted"},
 	)
+	cmd.AddCommand(withLogo(op{use: "update <group>", short: "Change a group", method: "PUT", path: "/groups/{id}", cols: cols,
+		fields: []string{"name The name", "path The path", "description The description", "visibility public, internal or private"}}))
 	create := &cobra.Command{Use: "create <path>", Short: "Create a group", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in, err := params(cmd)

@@ -17,6 +17,7 @@
 | My projects | `GET /api/v4/projects?membership=true&search=…&order_by=last_activity_at` |
 | A project | `GET /api/v4/projects/:id` |
 | Groups, and their projects | `GET /api/v4/groups?search=…`, `GET /api/v4/groups/:id/projects?include_subgroups=true` |
+| The logo of a project or of a group | `avatar_url` in its answer, `GET /api/v4/projects/:id/avatar`. `PUT /api/v4/projects/:id` or `/groups/:id` replaces it with a form whose `avatar` field is a file (200 KiB at most, WebP saved as PNG), and removes it with `{"avatar": ""}`. You can't send a file: point to *Settings > General*, or to `gitness project update <project> --logo logo.png` |
 | A user | `GET /api/v4/users?username=…` or `?search=…` |
 | The members, with the inherited ones | `GET /api/v4/projects/:id/members/all` |
 | The groups and the projects of a user, with their role (administrators) | `GET /api/v4/users/:id/memberships` |

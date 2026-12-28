@@ -227,7 +227,8 @@ func pictureOf(c *C, kind string) (name string, content []byte, err error) {
 		if content, err = io.ReadAll(f); err != nil {
 			return "", nil, err
 		}
-		return fileName(h.Filename), content, nil
+		name, content = webpAsPNG(fileName(h.Filename), content)
+		return name, content, nil
 	}
 	text := strings.TrimSpace(c.P.Str(kind))
 	if text == "" {
@@ -259,7 +260,8 @@ func pictureOf(c *C, kind string) (name string, content []byte, err error) {
 	if len(content) > maxPicture {
 		return wrong("is too big (should be at most 1 MiB)")
 	}
-	return kind + ext, content, nil
+	name, content = webpAsPNG(kind+ext, content)
+	return name, content, nil
 }
 
 // pictureKey is where a logo goes, and its path in GitLab's table.

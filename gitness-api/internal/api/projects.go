@@ -230,7 +230,7 @@ func (s *API) namespaceFor(c *C, u *core.User, ref string) (*core.Namespace, err
 
 const listParams = "search string Name, path or description\nvisibility public|internal|private Visibility\nmembership boolean Only my projects\nowned boolean Only the ones I own\nstarred boolean Only my stars\narchived boolean Archived or not\nmin_access_level integer Lowest role\nsimple boolean Short form\nrepository_type git|scion Type of the repository\ntopic string[] Topics\norder_by id|name|path|created_at|updated_at|last_activity_at|star_count Order\nsort asc|desc Direction"
 
-const projectParams = "description string Description\nvisibility public|internal|private Visibility\ndefault_branch string Default branch\nissues_access_level disabled|private|enabled Issues\nmerge_requests_access_level disabled|private|enabled Merge requests\nbuilds_access_level disabled|private|enabled CI/CD\nwiki_access_level disabled|private|enabled Wiki\nrepository_access_level disabled|private|enabled Repository\nreleases_access_level disabled|private|enabled Releases\nsnippets_access_level disabled|private|enabled Snippets\nshared_runners_enabled boolean Instance runners\ngroup_runners_enabled boolean Group runners\nci_config_path string CI/CD file\nci_default_git_depth integer Clone depth\nbuild_timeout integer Job timeout in seconds\nbuild_git_strategy fetch|clone How the jobs get the sources\npublic_jobs boolean Pipelines visible by those who see the project\nauto_cancel_pending_pipelines enabled|disabled Cancel the outdated pipelines\nauto_devops_enabled boolean Auto DevOps\nauto_devops_deploy_strategy continuous|manual|timed_incremental Auto DevOps strategy\nmerge_method merge|rebase_merge|ff How the merge requests are merged\nsquash_option never|always|default_on|default_off Squash\nonly_allow_merge_if_pipeline_succeeds boolean Merge only with a green pipeline\nonly_allow_merge_if_all_discussions_are_resolved boolean Merge only without open threads\nremove_source_branch_after_merge boolean Delete the merged branches\nrequest_access_enabled boolean Access requests\nlfs_enabled boolean Git LFS\nkeep_latest_artifact boolean Keep the last artifacts\nmerge_commit_template string Merge commit message\nsquash_commit_template string Squash commit message\ntopics string[] Topics"
+const projectParams = "description string Description\nvisibility public|internal|private Visibility\ndefault_branch string Default branch\nissues_access_level disabled|private|enabled Issues\nmerge_requests_access_level disabled|private|enabled Merge requests\nbuilds_access_level disabled|private|enabled CI/CD\nwiki_access_level disabled|private|enabled Wiki\nrepository_access_level disabled|private|enabled Repository\nreleases_access_level disabled|private|enabled Releases\nsnippets_access_level disabled|private|enabled Snippets\nshared_runners_enabled boolean Instance runners\ngroup_runners_enabled boolean Group runners\nci_config_path string CI/CD file\nci_default_git_depth integer Clone depth\nbuild_timeout integer Job timeout in seconds\nbuild_git_strategy fetch|clone How the jobs get the sources\npublic_jobs boolean Pipelines visible by those who see the project\nauto_cancel_pending_pipelines enabled|disabled Cancel the outdated pipelines\nauto_devops_enabled boolean Auto DevOps\nauto_devops_deploy_strategy continuous|manual|timed_incremental Auto DevOps strategy\nmerge_method merge|rebase_merge|ff How the merge requests are merged\nsquash_option never|always|default_on|default_off Squash\nonly_allow_merge_if_pipeline_succeeds boolean Merge only with a green pipeline\nonly_allow_merge_if_all_discussions_are_resolved boolean Merge only without open threads\nremove_source_branch_after_merge boolean Delete the merged branches\nrequest_access_enabled boolean Access requests\nlfs_enabled boolean Git LFS\navatar binary Picture, 200 KiB at most: an empty one removes it\nkeep_latest_artifact boolean Keep the last artifacts\nmerge_commit_template string Merge commit message\nsquash_commit_template string Squash commit message\ntopics string[] Topics"
 
 // ProjectRoutes adds the projects.
 func (s *API) ProjectRoutes() {
@@ -275,6 +275,10 @@ func (s *API) ProjectRoutes() {
 				return err
 			}
 		}
+		picture, err := avatarOf(c)
+		if err != nil {
+			return err
+		}
 		p, err := s.CreateProject(c.R.Context(), u, core.NewProject{Scion: kind == core.ScionRepository, ScionStorage: storage, Name: c.P.Str("name"), Path: c.P.Str("path"), Description: c.P.Str("description"), Namespace: n, Visibility: core.VisibilityLevel(c.P.Str("visibility"), core.Private),
 			DefaultBranch: c.P.Str("default_branch"), Readme: c.P.Bool("initialize_with_readme", false), ImportURL: url, CIConfigPath: c.P.Str("ci_config_path")})
 		if err != nil {
@@ -285,6 +289,9 @@ func (s *API) ProjectRoutes() {
 			return err
 		}
 		if err := s.updateProject(c, pr, true); err != nil {
+			return err
+		}
+		if err := s.saveAvatar(c.R.Context(), "project", p.ID, picture); err != nil {
 			return err
 		}
 		if pr, err = s.load(c, fmt.Sprint(p.ID)); err != nil {
@@ -311,17 +318,24 @@ func (s *API) ProjectRoutes() {
 		return c.OK(m)
 	}))
 	s.Add("PUT", "/projects/:id", "Projects", "Change a project", "name string Name\npath string Path\n"+projectParams, "Project", s.project(Maintain, func(c *C, p *Project) error {
+		a, err := avatarOf(c)
+		if err != nil {
+			return err
+		}
 		if err := s.updateProject(c, p, false); err != nil {
 			return err
 		}
-		if err := s.saveAvatar(c, "project", p.ID); err != nil {
+		if err := s.saveAvatar(c.R.Context(), "project", p.ID, a); err != nil {
 			return err
 		}
-		p, err := s.load(c, fmt.Sprint(p.ID))
+		p, err = s.load(c, fmt.Sprint(p.ID))
 		if err != nil {
 			return err
 		}
 		return c.OK(s.projectDetail(c.R.Context(), p))
+	}))
+	s.Add("GET", "/projects/:id/avatar", "Projects", "Download the picture of a project", "", "File", s.project(ReadProject, func(c *C, p *Project) error {
+		return s.sendAvatar(c, "project", p.ID, p.Avatar)
 	}))
 	s.Add("DELETE", "/projects/:id", "Projects", "Delete a project: its files are removed in the background", "", "Message", s.project(Own, func(c *C, p *Project) error {
 		if _, err := s.Pool.Exec(c.R.Context(), `UPDATE projects SET pending_delete = true WHERE id = $1`, p.ID); err != nil {

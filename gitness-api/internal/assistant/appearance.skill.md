@@ -26,7 +26,7 @@ So prefer a default theme when one is close to what is asked: the users stay fre
 | `custom_css` | The whole CSS, 100,000 characters at most |
 
 - An empty value (`""`) goes back to gitness's own.
-- A logo is the text of an SVG (`<svg …>…</svg>`), or a `data:image/png;base64,…` address: PNG, JPEG, GIF, WebP, ICO or SVG, 1 MiB at most. An `https://` address isn't accepted: ask for the file. With only one of `logo` and `header_logo`, it is used in both places.
+- A logo is the text of an SVG (`<svg …>…</svg>`), or a `data:image/png;base64,…` address: PNG, JPEG, GIF, WebP, ICO or SVG, 1 MiB at most, and a WebP one is saved as PNG. An `https://` address isn't accepted: ask for the file. With only one of `logo` and `header_logo`, it is used in both places.
 - An SVG needs a `viewBox`, and colors which can be read on a light **and** on a dark background.
 
 ## Write the CSS

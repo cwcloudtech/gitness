@@ -15,10 +15,6 @@ import (
 )
 
 func (s *API) groupView(g *core.Namespace) M {
-	var avatar any
-	if f := core.Deref(g.Avatar); f != "" {
-		avatar = s.WebURL("uploads/-/system/group/avatar/%d/%s", g.ID, f)
-	}
 	creation := map[int]string{0: "noone", 1: "maintainer", 2: "developer", 3: "administrator", 4: "owner"}[core.Deref(g.ProjectCreationLevel)]
 	if g.ProjectCreationLevel == nil {
 		creation = "developer"
@@ -29,7 +25,7 @@ func (s *API) groupView(g *core.Namespace) M {
 	}
 	return M{"id": g.ID, "web_url": s.WebURL("groups/%s", g.FullPath), "name": g.Name, "path": g.Path, "description": core.Deref(g.Description), "visibility": core.VisibilityName(g.VisibilityLevel), "share_with_group_lock": g.ShareWithGroupLock,
 		"require_two_factor_authentication": g.RequireTwoFactorAuthentication, "two_factor_grace_period": g.TwoFactorGracePeriod, "project_creation_level": creation, "auto_devops_enabled": g.AutoDevopsEnabled, "subgroup_creation_level": sub, "emails_disabled": false, "emails_enabled": true,
-		"mentions_disabled": nil, "lfs_enabled": g.LfsEnabled == nil || *g.LfsEnabled, "avatar_url": avatar, "request_access_enabled": g.RequestAccessEnabled, "full_name": g.FullName, "full_path": g.FullPath, "created_at": httpx.Time(g.CreatedAt),
+		"mentions_disabled": nil, "lfs_enabled": g.LfsEnabled == nil || *g.LfsEnabled, "avatar_url": s.Picture("group", g.ID, g.Avatar, g.UpdatedAt), "request_access_enabled": g.RequestAccessEnabled, "full_name": g.FullName, "full_path": g.FullPath, "created_at": httpx.Time(g.CreatedAt),
 		"parent_id": g.ParentID, "organization_id": g.OrganizationID, "shared_runners_setting": map[bool]string{true: "enabled", false: "disabled_and_unoverridable"}[g.SharedRunnersEnabled]}
 }
 
@@ -82,7 +78,7 @@ const groupListParams = "search string Name or path\nowned boolean Only the ones
 // GroupRoutes adds the groups, the namespaces and the members.
 func (s *API) GroupRoutes() {
 	s.Add("GET", "/groups", "Groups", "List the visible groups", groupListParams, "Group[]", func(c *C) error { return s.listGroups(c, &core.Where{}) })
-	s.Add("POST", "/groups", "Groups", "Create a group", "name* string Name\npath* string Path\ndescription string Description\nvisibility public|internal|private Visibility\nparent_id integer Parent group", "Group", s.signedIn(func(c *C, u *core.User) error {
+	s.Add("POST", "/groups", "Groups", "Create a group", "name* string Name\npath* string Path\ndescription string Description\nvisibility public|internal|private Visibility\nparent_id integer Parent group\navatar binary Picture, 200 KiB at most", "Group", s.signedIn(func(c *C, u *core.User) error {
 		name, err := need(c, "name")
 		if err != nil {
 			return err
@@ -100,6 +96,10 @@ func (s *API) GroupRoutes() {
 		} else if !u.OwnsGroups() {
 			return httpx.Forbidden("you can't create a group")
 		}
+		picture, err := avatarOf(c)
+		if err != nil {
+			return err
+		}
 		n, err := s.CreateGroup(c.R.Context(), u, g)
 		if err != nil {
 			if err == core.ErrTaken {
@@ -108,6 +108,14 @@ func (s *API) GroupRoutes() {
 			return asHTTP(err)
 		}
 		s.Notify(fmt.Sprintf(":busts_in_silhouette: group created, id = %d, user = %s", n.ID, u.Username))
+		if picture.content != nil {
+			if err := s.saveAvatar(c.R.Context(), "group", n.ID, picture); err != nil {
+				return err
+			}
+			if n, err = s.NamespaceByRef(c.R.Context(), fmt.Sprint(n.ID)); err != nil {
+				return err
+			}
+		}
 		return c.Created(s.groupView(n))
 	}))
 	s.Add("GET", "/groups/:id", "Groups", "A group, by id or by path", "with_projects boolean With its projects (default: true)", "Group", s.group(0, func(c *C, g *Group) error {
@@ -132,7 +140,7 @@ func (s *API) GroupRoutes() {
 		}
 		return c.OK(m)
 	}))
-	s.Add("PUT", "/groups/:id", "Groups", "Change a group", "name string Name\npath string Path\ndescription string Description\nvisibility public|internal|private Visibility\nrequest_access_enabled boolean Access requests\nauto_devops_enabled boolean Auto DevOps\nproject_creation_level noone|owner|maintainer|developer Who creates projects\nrequire_two_factor_authentication boolean The members need a second factor\ntwo_factor_grace_period integer Hours left to add it", "Group", s.group(core.Owner, func(c *C, g *Group) error {
+	s.Add("PUT", "/groups/:id", "Groups", "Change a group", "name string Name\npath string Path\ndescription string Description\nvisibility public|internal|private Visibility\nrequest_access_enabled boolean Access requests\nauto_devops_enabled boolean Auto DevOps\nproject_creation_level noone|owner|maintainer|developer Who creates projects\nrequire_two_factor_authentication boolean The members need a second factor\ntwo_factor_grace_period integer Hours left to add it\navatar binary Picture, 200 KiB at most: an empty one removes it", "Group", s.group(core.Owner, func(c *C, g *Group) error {
 		ctx := c.R.Context()
 		name, path := g.Name, g.Path
 		if v := strings.TrimSpace(c.P.Str("name")); v != "" {
@@ -144,7 +152,11 @@ func (s *API) GroupRoutes() {
 		if !core.ValidPath(path, g.ParentID == nil) {
 			return httpx.Invalid(M{"path": []string{"is invalid"}})
 		}
-		err := s.Tx(ctx, func(tx pgx.Tx) error {
+		picture, err := avatarOf(c)
+		if err != nil {
+			return err
+		}
+		err = s.Tx(ctx, func(tx pgx.Tx) error {
 			if name != g.Name || path != g.Path {
 				if err := s.RenameNamespace(ctx, tx, g.FullPath, strings.TrimSuffix(g.FullPath, g.Path)+path, g.FullName, strings.TrimSuffix(g.FullName, g.Name)+name); err != nil {
 					return err
@@ -175,7 +187,7 @@ func (s *API) GroupRoutes() {
 		if err != nil {
 			return asHTTP(err)
 		}
-		if err := s.saveAvatar(c, "group", g.ID); err != nil {
+		if err := s.saveAvatar(ctx, "group", g.ID, picture); err != nil {
 			return err
 		}
 		n, err := s.loadGroup(c, fmt.Sprint(g.ID))
@@ -183,6 +195,9 @@ func (s *API) GroupRoutes() {
 			return err
 		}
 		return c.OK(s.groupView(n.Namespace))
+	}))
+	s.Add("GET", "/groups/:id/avatar", "Groups", "Download the picture of a group", "", "File", s.group(0, func(c *C, g *Group) error {
+		return s.sendAvatar(c, "group", g.ID, g.Avatar)
 	}))
 	s.Add("DELETE", "/groups/:id", "Groups", "Delete a group with its sub-groups and its projects, in the background", "", "Message", s.group(core.Owner, func(c *C, g *Group) error {
 		ctx := c.R.Context()

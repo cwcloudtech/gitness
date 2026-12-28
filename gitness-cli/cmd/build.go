@@ -229,6 +229,11 @@ func call(cmd *cobra.Command, method, path string, in client.Object, cols []stri
 	if err != nil {
 		return err
 	}
+	return answer(cmd, out, cols, done)
+}
+
+// answer shows what a request gave.
+func answer(cmd *cobra.Command, out any, cols []string, done string) error {
 	if o, isObject := out.(client.Object); out == nil || isObject && len(o) == 0 {
 		out = client.Object{}
 		if done == "" {

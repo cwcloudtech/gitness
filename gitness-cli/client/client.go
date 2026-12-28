@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -112,14 +115,54 @@ func message(body []byte, status string) string {
 
 // Call sends in as JSON (nil: no body) and reads the answer, nil when it's empty.
 func Call(method, path string, in any) (any, http.Header, error) {
-	var body io.Reader
-	headers := map[string]string{"Accept": "application/json"}
-	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
-			return nil, nil, err
+	if in == nil {
+		return send(method, path, nil, "")
+	}
+	b, err := json.Marshal(in)
+	if err != nil {
+		return nil, nil, err
+	}
+	return send(method, path, bytes.NewReader(b), "application/json")
+}
+
+// CallWithFile is Call with a form, whose field has the content of a file.
+func CallWithFile(method, path string, in Object, field, file string) (any, http.Header, error) {
+	content, err := os.ReadFile(file) // #nosec G304 -- the user names it
+	if err != nil {
+		return nil, nil, err
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	for k, v := range in {
+		list, many := v.([]string)
+		if many {
+			k += "[]"
+		} else {
+			list = []string{fmt.Sprint(v)}
 		}
-		body, headers["Content-Type"] = bytes.NewReader(b), "application/json"
+		for _, x := range list {
+			if err := form.WriteField(k, x); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	w, err := form.CreateFormFile(field, filepath.Base(file))
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := w.Write(content); err != nil {
+		return nil, nil, err
+	}
+	if err := form.Close(); err != nil {
+		return nil, nil, err
+	}
+	return send(method, path, &body, form.FormDataContentType())
+}
+
+func send(method, path string, body io.Reader, kind string) (any, http.Header, error) {
+	headers := map[string]string{"Accept": "application/json"}
+	if kind != "" {
+		headers["Content-Type"] = kind
 	}
 	res, err := Do(method, path, body, headers)
 	if err != nil {

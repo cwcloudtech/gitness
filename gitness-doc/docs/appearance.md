@@ -34,7 +34,20 @@ A user who had another theme than the default one in GitLab keeps it: it counts 
 | Icon of the tab | In the browser |
 | Name beside the logo | In the top bar, and in the title of the tabs |
 
-PNG, JPEG, GIF, WebP, ICO or SVG, 1 MiB at most. With only one of the first two logos, it is used in both places. After a [migration from GitLab](./migrate-from-gitlab.md), the title and the logos of its *Appearance* page are taken over.
+PNG, JPEG, GIF, WebP, ICO or SVG, 1 MiB at most. A WebP picture is saved as PNG, which opens everywhere. With only one of the first two logos, it is used in both places. After a [migration from GitLab](./migrate-from-gitlab.md), the title and the logos of its *Appearance* page are taken over.
+
+## Logo of a project or a group {#projects}
+
+*Settings > General* of a project, for its maintainers, or of a group, for its owners: *Choose a file* sends a logo or replaces the current one, and *Remove* brings back the first letter of the name. It is shown in the lists, the menu and at the top of the pages.
+
+PNG, JPEG, GIF, BMP, ICO or WebP, 200 KiB at most, and 192 × 192 pixels is the best size. A WebP picture is saved as PNG, reduced to 512 pixels when it is larger. The logo of a private project is only for those who see the project.
+
+```shell
+curl --request PUT --header "PRIVATE-TOKEN: <token>" --form "avatar=@logo.png" "https://gitness.example.com/api/v4/projects/42"
+gitness group update my-group --logo logo.png
+```
+
+An empty value removes it: `--form "avatar="`, or `--logo ""`.
 
 ## Custom CSS
 

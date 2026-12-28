@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -190,69 +191,90 @@ func avatarKey(store int, kind, id, name string) (key, row string) {
 	return files.Avatars + key, "uploads/" + files.Avatars + key
 }
 
-func (s *API) saveAvatar(c *C, kind string, id int64) error {
-	if !c.P.Has("avatar") {
+// saveAvatar replaces a picture, or removes it.
+func (s *API) saveAvatar(ctx context.Context, kind string, id int64, a avatar) error {
+	if !a.sent {
 		return nil
 	}
-	h := c.P.File("avatar")
-	table := avatarTables[kind]
-	if h == nil {
-		if c.P.Str("avatar") != "" {
-			return nil
-		}
-		_, err := s.Pool.Exec(c.R.Context(), `UPDATE `+table+` SET avatar = NULL, updated_at = now() WHERE id = $1`, id)
-		return err
-	}
-	name := fileName(h.Filename)
-	if !slices.Contains([]string{".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp"}, strings.ToLower(path.Ext(name))) {
-		return httpx.Invalid(M{"avatar": []string{"file format is not supported. Please try one of the following supported formats: image/png, image/jpeg, image/gif, image/bmp, image/vnd.microsoft.icon, image/webp"}})
-	}
-	if h.Size > 200<<10 {
-		return httpx.Invalid(M{"avatar": []string{"is too big (should be at most 200 KiB)"}})
-	}
-	f, err := h.Open()
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	model, col := avatarModels[kind], map[string]string{"user": "organization_id", "project": "project_id", "group": "namespace_id"}[kind]
+	table, model, col := avatarTables[kind], avatarModels[kind], map[string]string{"user": "organization_id", "project": "project_id", "group": "namespace_id"}[kind]
 	owner := id
 	if kind == "user" {
 		owner = 1
 	}
-	type place struct {
-		Store int
-		Path  string
-	}
-	var old []place
-	now := s.Files.Uploads.Target()
-	if err := s.Tx(c.R.Context(), func(tx pgx.Tx) (err error) {
-		if old, err = core.Rows[place](c.R.Context(), tx, `DELETE FROM uploads WHERE model_id = $1 AND model_type = $2 AND uploader = 'AvatarUploader' RETURNING store, path`, id, model); err != nil {
+	var old []placed
+	var now placed
+	if err := s.Tx(ctx, func(tx pgx.Tx) (err error) {
+		if old, err = core.Rows[placed](ctx, tx, `DELETE FROM uploads WHERE model_id = $1 AND model_type = $2 AND uploader = 'AvatarUploader' RETURNING store, path`, id, model); err != nil {
+			return err
+		}
+		if a.content == nil {
+			_, err = tx.Exec(ctx, `UPDATE `+table+` SET avatar = NULL, updated_at = now() WHERE id = $1`, id)
 			return err
 		}
 		// Then the file: the move of the old one, which may have the same name, is over.
-		var rel string
-		in, store, err := s.saveUpload(c.R.Context(), f, func(store int) (key string) {
-			key, rel = avatarKey(store, kind, strconv.FormatInt(id, 10), name)
+		in, store, err := s.saveUpload(ctx, bytes.NewReader(a.content), func(store int) (key string) {
+			key, now.Path = avatarKey(store, kind, strconv.FormatInt(id, 10), a.name)
 			return key
 		})
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(c.R.Context(), `INSERT INTO uploads (size, path, checksum, model_id, model_type, uploader, created_at, store, mount_point, version, `+col+`) VALUES ($1, $2, $3, $4, $5, 'AvatarUploader', now(), $7, 'avatar', 2, $6)`, in.Size, rel, hex.EncodeToString(in.SHA256), id, model, owner, store); err != nil {
+		now.Store = store
+		if _, err := tx.Exec(ctx, `INSERT INTO uploads (size, path, checksum, model_id, model_type, uploader, created_at, store, mount_point, version, `+col+`) VALUES ($1, $2, $3, $4, $5, 'AvatarUploader', now(), $7, 'avatar', 2, $6)`, in.Size, now.Path, hex.EncodeToString(in.SHA256), id, model, owner, store); err != nil {
 			return err
 		}
-		_, err = tx.Exec(c.R.Context(), `UPDATE `+table+` SET avatar = $2, updated_at = now() WHERE id = $1`, id, name)
+		_, err = tx.Exec(ctx, `UPDATE `+table+` SET avatar = $2, updated_at = now() WHERE id = $1`, id, a.name)
 		return err
 	}); err != nil {
 		return err
 	}
 	for _, o := range old {
-		if o.Store != now { // the new picture isn't there to take its place
-			s.Warn("old picture", s.Files.Uploads.In(o.Store).Remove(c.R.Context(), strings.TrimPrefix(o.Path, "uploads/")))
+		if o != now { // the new picture didn't take its place
+			s.Warn("old picture", s.Files.Uploads.In(o.Store).Remove(ctx, strings.TrimPrefix(o.Path, "uploads/")))
 		}
 	}
 	return nil
+}
+
+// seesPicture tells whether the picture is the current one of a user, a project or a group that the reader sees.
+func (s *API) seesPicture(c *C, kind, id, name string) error {
+	var current *string
+	switch kind {
+	case "project":
+		p, err := s.load(c, id)
+		if err != nil {
+			return err
+		}
+		current = p.Avatar
+	case "group":
+		g, err := s.loadGroup(c, id)
+		if err != nil {
+			return err
+		}
+		current = g.Avatar
+	default:
+		return nil
+	}
+	if core.Deref(current) != name {
+		return httpx.NotFound("")
+	}
+	return nil
+}
+
+// sendAvatar sends the picture of a project or of a group.
+func (s *API) sendAvatar(c *C, kind string, id int64, name *string) error {
+	if core.Deref(name) == "" {
+		return httpx.NotFound("Avatar")
+	}
+	ref := strconv.FormatInt(id, 10)
+	_, onDisk := avatarKey(files.Disk, kind, ref, *name)
+	_, inBucket := avatarKey(files.Bucket, kind, ref, *name)
+	store, err := s.uploadStore(c.R.Context(), avatarModels[kind], id, "AvatarUploader", onDisk, inBucket)
+	if err != nil {
+		return err
+	}
+	key, _ := avatarKey(store, kind, ref, *name)
+	return s.sendUpload(c, store, key)
 }
 
 // web serves the addresses of the web pages which aren't pages: the files.
@@ -273,14 +295,10 @@ func (s *API) web(c *C) error {
 		if err != nil {
 			return httpx.NotFound("")
 		}
-		_, onDisk := avatarKey(files.Disk, part[0], part[2], part[3])
-		_, inBucket := avatarKey(files.Bucket, part[0], part[2], part[3])
-		store, err := s.uploadStore(c.R.Context(), avatarModels[part[0]], id, "AvatarUploader", onDisk, inBucket)
-		if err != nil {
+		if err := s.seesPicture(c, part[0], part[2], part[3]); err != nil {
 			return err
 		}
-		key, _ := avatarKey(store, part[0], part[2], part[3])
-		return s.sendUpload(c, store, key)
+		return s.sendAvatar(c, part[0], id, &part[3])
 	}
 	if rest, ok := strings.CutPrefix(at, "/-/project/"); ok {
 		part := strings.Split(rest, "/")
@@ -679,10 +697,14 @@ func (s *API) ExtraRoutes() {
 		return c.NoContent()
 	}))
 	s.Add("PUT", "/user/avatar", "Users", "Change one's picture", "avatar* binary Picture, 200 KiB at most", "object", s.signedIn(func(c *C, u *core.User) error {
-		if err := s.saveAvatar(c, "user", u.ID); err != nil {
+		a, err := avatarOf(c)
+		if err != nil {
 			return err
 		}
-		u, err := s.UserByID(c.R.Context(), u.ID)
+		if err := s.saveAvatar(c.R.Context(), "user", u.ID, a); err != nil {
+			return err
+		}
+		u, err = s.UserByID(c.R.Context(), u.ID)
 		if err != nil || u == nil {
 			return err
 		}

@@ -105,6 +105,7 @@ gitness admin settings update --signup-enabled=false --require-mfa
 gitness admin backup create
 gitness admin storage show
 gitness admin remote import 1
+gitness project update my-group/my-project --logo logo.png
 gitness admin appearance update --theme blue --logo-file logo.svg --custom-css-file acme.css
 gitness admin metrics ls --search http --label status=500
 ```

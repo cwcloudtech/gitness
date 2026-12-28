@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,7 @@ func TestRequests(t *testing.T) {
 		{"issue close -p 1 3", `PUT /projects/1/issues/3 {"state_event":"close"}`},
 		{"issue note -p 1 3 --message hi", `POST /projects/1/issues/3/notes {"body":"hi"}`},
 		{"project create x --repository-type scion", `POST /projects {"name":"x","repository_type":"scion"}`},
+		{`project update 1 --logo=`, `PUT /projects/1 {"avatar":""}`},
 		{"scion changes -p 1", "GET /projects/1/scion/changes?page=1&per_page=20"},
 		{"scion branch -p 1 1fcb6fba535a", "POST /projects/1/scion/changes/1fcb6fba535a/branch {}"},
 		{"mr merge -p 1 3 --remove-source-branch --message m", `PUT /projects/1/merge_requests/3/merge {"merge_commit_message":"m","should_remove_source_branch":true}`},
@@ -140,6 +142,22 @@ func TestRequests(t *testing.T) {
 		_, _ = run(strings.Fields(c.args)...)
 		if got := strings.Join(*seen, " | "); got != c.want {
 			t.Errorf("%s\n got %s\nwant %s", c.args, got, c.want)
+		}
+	}
+}
+
+func TestLogo(t *testing.T) {
+	seen := server(t, map[string]string{"PUT /groups/a%2Fb": `{"id":1}`})
+	file := filepath.Join(t.TempDir(), "logo.png")
+	if err := os.WriteFile(file, []byte("a picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run("group", "update", "a/b", "--name", "B", "--logo", file); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"PUT /groups/a%2Fb", `name="name"`, `name="avatar"; filename="logo.png"`, "a picture"} {
+		if !strings.Contains((*seen)[0], want) {
+			t.Errorf("%s isn't in %s", want, (*seen)[0])
 		}
 	}
 }

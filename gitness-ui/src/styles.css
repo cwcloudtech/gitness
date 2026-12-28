@@ -265,6 +265,7 @@ body:has(.issue-panel) .Toastify__toast-container { top: calc(var(--top) + 8px);
 
 /* Appearance of the instance */
 .logo-shown { display: grid; place-items: center; flex: none; width: 120px; height: 56px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--nav); color: var(--muted); } .logo-shown > img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.logo-field { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; } .logo-field > .grow { flex: 1; min-width: 0; } .logo-field .actions { margin-top: 8px; }
 .pick-file { position: relative; } .pick-file > input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .pick-file:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 .card-body > .code-editor { border: 1px solid var(--line); border-radius: 6px; }
 .metric-name { overflow-wrap: anywhere; min-width: 220px; } .metric-name small { display: block; color: var(--muted); }
