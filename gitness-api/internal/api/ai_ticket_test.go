@@ -27,6 +27,43 @@ func TestTicketCommand(t *testing.T) {
 	}
 }
 
+func TestNewCommand(t *testing.T) {
+	for _, c := range []struct {
+		old, text    string
+		mine, called bool
+	}{
+		{"", "!ai-code fix it", true, true},
+		{"Hello", "Hello\n!ai-code fix it", true, true},
+		{"!ai-code fix it", "!ai-code fix it and test", true, true},
+		{"!ai-spec fix it", "!ai-code fix it", true, true},
+		{"!ai-code\nfix it", "!ai-code\nfix this", true, true},
+		{"Helo\n!ai-code fix it", "Hello\n!ai-code fix it", true, false},
+		{"!ai-code fix it\r\n", "!ai-code fix it", true, false},
+		{"!ai-code\n- [ ] a\n- [x] b", "!ai-code\n- [x] a\n- [ ] b", true, false},
+		{"!ai-code fix it", "fix it", true, false},
+		{"!ai-code fix it", "```\n!ai-code fix it\n```", true, false},
+		{"!ai-code fix it", "!ai-code fix this", false, true},
+		{"Hello", "Hello\n!ai-code fix it", false, true},
+		{"!ai-code\nfix it", "!ai-code\nfix this", false, false},
+		{"!ai-ask a\n!ai-code b", "!ai-code b", false, false},
+		{"```\r\n!ai-code b\r\n```", "!ai-code b", false, false},
+	} {
+		if action, _ := newCommand(c.old, c.text, c.mine); (action != "") != c.called {
+			t.Errorf("%q to %q, mine %v: got %q", c.old, c.text, c.mine, action)
+		}
+	}
+}
+
+func TestWithoutCommand(t *testing.T) {
+	for text, want := range map[string]string{
+		"Add a page.\n\n!ai-code": "Add a page.", "!ai-code": "", "Add a page.": "Add a page.", "": "",
+	} {
+		if got := withoutCommand(text); got != want {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+	}
+}
+
 func TestLineOf(t *testing.T) {
 	line := 12
 	added := position{NewPath: "a.go", OldPath: "a.go", NewLine: &line, HeadSHA: "0123456789abcdef", BaseSHA: "fedcba9876543210"}

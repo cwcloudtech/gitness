@@ -462,6 +462,9 @@ func (s *API) updateIssue(c *C, p *Project, i *Issuable) error {
 	if len(changes) > 0 {
 		s.Later(ctx, "issue_hook", core.Task{User: u.ID, Project: p.ID, ID: i.ID, Action: "update", Changes: changes})
 	}
+	if changes["description"] != nil {
+		s.callAI(c, p, i, 0, i.AuthorID, core.Deref(i.Description), c.P.Str("description"))
+	}
 	switch c.P.Str("state_event") {
 	case "close":
 		if err := s.setIssueState(ctx, u, p.Project, i, 2, ""); err != nil {

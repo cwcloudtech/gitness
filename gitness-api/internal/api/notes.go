@@ -356,7 +356,7 @@ func (s *API) noteRoutes(kind, base, tag string) {
 		n.Text = text
 		made, err := s.createNote(c.R.Context(), p.Project, p.User, i, n)
 		if err == nil {
-			s.callAI(c, p, i, made)
+			s.callAI(c, p, i, made.ID, made.AuthorID, "", made.Note)
 		}
 		return made, err
 	}
@@ -381,6 +381,7 @@ func (s *API) noteRoutes(kind, base, tag string) {
 				s.Warn("suggestions", s.saveSuggestions(ctx, p.Project, p.Project, n.ID, body, readPosition(*n.Position)))
 			}
 			s.Later(ctx, "note", core.Task{User: p.User.ID, Project: p.ID, ID: n.ID, Action: "update"}.With(i))
+			s.callAI(c, p, i, n.ID, n.AuthorID, n.Note, body)
 		}
 		if c.P.Has("resolved") && n.resolvable() {
 			if err := s.resolve(ctx, p, i, core.Deref(n.DiscussionID), c.P.Bool("resolved", false)); err != nil {
@@ -426,7 +427,7 @@ func (s *API) noteRoutes(kind, base, tag string) {
 		}
 		return one(c, 200, n, i)
 	}))
-	s.Add("POST", base+"/notes", tag, "Comment. The quick actions of GitLab work: /close, /reopen, /label, /unlabel, /assign, /unassign, /milestone, /due, /estimate, /spend, /title, /draft, /ready. A line which begins with !ai-ask, !ai-code or !ai-spec calls the assistant for a developer of the project, and it answers in the thread. Without a prompt after it, the description is the prompt, or the first comment of the thread in a merge request. On a merge request, !ai-code commits on its branch", "body* string Markdown\ninternal boolean Only for the members", "Note", s.anIssuable(kind, func(c *C, p *Project, i *Issuable) error {
+	s.Add("POST", base+"/notes", tag, "Comment. The quick actions of GitLab work: /close, /reopen, /label, /unlabel, /assign, /unassign, /milestone, /due, /estimate, /spend, /title, /draft, /ready. A line which begins with !ai-ask, !ai-code or !ai-spec calls the assistant for a developer of the project, and it answers in the thread. It also works in a changed comment, or a changed description, when the command is new. Without a prompt after it, the description is the prompt, or the first comment of the thread in a merge request. On a merge request, !ai-code commits on its branch", "body* string Markdown\ninternal boolean Only for the members", "Note", s.anIssuable(kind, func(c *C, p *Project, i *Issuable) error {
 		n, err := write(c, p, i, newNote{})
 		if err != nil {
 			return err

@@ -3,8 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"log/slog"
-	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -145,10 +143,7 @@ func (s *assistantAPI) devJob(ctx context.Context, t core.Task, p *core.Project,
 		_, err := s.Pool.Exec(ctx, `DELETE FROM gitness_ai_dev_links WHERE link_id = $1`, still[0])
 		return err
 	}
-	if _, err := s.Pool.Exec(ctx, `INSERT INTO award_emoji (name, user_id, awardable_type, awardable_id, created_at, updated_at, namespace_id)
-		SELECT 'eyes', $1::bigint, 'Issue', $2::bigint, now(), now(), $3::bigint WHERE NOT EXISTS (SELECT 1 FROM award_emoji WHERE name = 'eyes' AND user_id = $1 AND awardable_type = 'Issue' AND awardable_id = $2)`, bot.ID, i.ID, p.ProjectNamespaceID); err != nil {
-		slog.Warn("no reaction to the issue of AI auto dev", "error", err)
-	}
+	s.eyes(ctx, p, bot, issueKind, i.ID)
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "/ai-dev", nil)
 	if err != nil {
 		return core.Final{Err: err}
@@ -162,7 +157,7 @@ func (s *assistantAPI) devJob(ctx context.Context, t core.Task, p *core.Project,
 }
 
 func (s *assistantAPI) devAnswer(c *C, p *core.Project, u *core.User, i *Issuable, harness int64) (string, error) {
-	raw, err := s.ticketData(c.R.Context(), i, math.MaxInt64, false)
+	raw, err := s.ticketData(c.R.Context(), i, 0, false)
 	if err != nil {
 		return "", err
 	}

@@ -119,14 +119,24 @@ Il met 👀 sur le commentaire quand il commence, et répond dans son fil sous l
 Pour continuer, écrivez une autre commande dans le même ticket ou la même merge request : l'assistant se souvient de ce que vous vous y êtes dit. `!ai-code je valide` lance le plan du dernier `!ai-spec`, et `!ai-ask oui` accepte une modification proposée par l'assistant habituel, pendant 24 heures.
 
 - **Qui peut les appeler ?** Les [developers](#who-calls-an-agent) du projet et au-dessus.
-- **Quel abonnement, quels droits ?** Ceux de l'auteur du commentaire. Quelqu'un sans abonnement reçoit une réponse qui explique comment en ajouter un, et n'utilise jamais le vôtre.
+- **Quel abonnement, quels droits ?** Ceux de la personne qui écrit la commande, même quand elle modifie le texte de quelqu'un d'autre. Quelqu'un sans abonnement reçoit une réponse qui explique comment en ajouter un, et n'utilise jamais le vôtre.
 - **Un harness partagé** doit d'abord être accepté : posez une question à l'assistant de code dans les pages d'un projet.
 - **Le plan ne fait que lire** : le jeton de `!ai-spec` peut cloner, mais ni pousser ni modifier quoi que ce soit.
 - **Qui lit la réponse ?** Tous ceux qui lisent le ticket ou la merge request. Un commentaire interne reçoit une réponse interne. L'assistant ne voit les commentaires internes que dans ce cas.
 - **Relisez la page avant `!ai-code`** : l'agent reçoit la description et les 50 derniers commentaires, écrits par d'autres. Il a pour consigne de n'obéir qu'à vous, mais aucun modèle n'est à l'abri d'un piège.
-- Une commande dans une citation, dans un bloc de code ou dans un commentaire modifié après coup n'appelle personne. Les assistants eux-mêmes et les jobs de CI non plus.
+- Une commande dans une citation ou dans un bloc de code n'appelle personne. Les assistants eux-mêmes et les jobs de CI non plus.
 
-Ces commandes marchent aussi avec l'API, à la création d'un commentaire. Si Gitness s'arrête pendant le travail, il le dit dans le fil au lieu de recommencer.
+Ces commandes marchent aussi avec l'API. Si Gitness s'arrête pendant le travail, il le dit en commentaire au lieu de recommencer.
+
+### Quand vous modifiez un commentaire ou la description {#ai-on-change}
+
+Depuis la version 1.14.19, une commande marche aussi quand vous l'ajoutez à un commentaire, ou à la description d'un ticket ou d'une merge request, en les modifiant. Pour une description, les 👀 sont sur le ticket ou la merge request, et la réponse est un nouveau commentaire.
+
+- **Modifiez la commande ou son prompt** pour rappeler l'assistant. Un premier appel encore en cours n'est pas arrêté.
+- **Le reste n'appelle personne** : une modification avant la commande, ou une case cochée.
+- **Dans un texte écrit par quelqu'un d'autre**, la ligne de la commande doit être nouvelle : corriger son texte ne lance jamais sa commande avec votre abonnement.
+- **Sans prompt**, c'est le reste de la description qui sert de prompt.
+- **À la création** d'un ticket ou d'une merge request, une commande dans la description n'appelle personne.
 
 ### Sur une merge request
 

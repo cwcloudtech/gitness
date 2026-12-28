@@ -119,14 +119,24 @@ It puts 👀 on the comment when it begins, and answers in its thread as *AI ass
 To go on, write another command in the same issue or merge request: the assistant remembers what you said to each other there. `!ai-code I agree` starts the plan of the last `!ai-spec`, and `!ai-ask yes` accepts a change which the usual assistant suggests, for 24 hours.
 
 - **Who can call them?** The [developers](#who-calls-an-agent) of the project and above.
-- **Whose subscription and rights?** The ones of the author of the comment. Someone without a subscription gets an answer which says how to add one, and never uses yours.
+- **Whose subscription and rights?** The ones of the person who writes the command, also when they change a text of someone else. Someone without a subscription gets an answer which says how to add one, and never uses yours.
 - **A shared harness** has to be accepted first: ask one question to the code assistant in the pages of a project.
 - **The plan is only read**: the token of `!ai-spec` can clone, but neither push nor change anything.
 - **Who reads the answer?** Everyone who reads the issue or the merge request. An internal comment gets an internal answer. The assistant sees the internal comments only then.
 - **Read the page before `!ai-code`**: the agent gets the description and the last 50 comments, which other people wrote. It's told to follow only your orders, but no model is safe from a trap.
-- A command in a quote, in a block of code or in a comment changed afterwards calls nobody. Neither do the assistants themselves, nor the jobs of CI.
+- A command in a quote or in a block of code calls nobody. Neither do the assistants themselves, nor the jobs of CI.
 
-These commands work with the API too, when a comment is created. If Gitness stops during the work, it says so in the thread instead of starting again.
+These commands work with the API too. If Gitness stops during the work, it says so in a comment instead of starting again.
+
+### When you change a comment or the description {#ai-on-change}
+
+Since version 1.14.19, a command also works when you add it to a comment, or to the description of an issue or of a merge request, by changing them. For a description, the 👀 are on the issue or the merge request itself, and the answer is a new comment.
+
+- **Change the command or its prompt** to call the assistant again. A first call which still works isn't stopped.
+- **The rest calls nobody**: a change before the command, or a ticked box.
+- **In a text which someone else wrote**, the line of the command has to be new: correcting their text never runs their command with your subscription.
+- **Without a prompt**, the rest of the description is the prompt.
+- **When you create** an issue or a merge request, a command in its description calls nobody.
 
 ### On a merge request
 

@@ -1110,6 +1110,9 @@ func (s *API) updateMerge(c *C, p *Project, i *Issuable) error {
 	if len(changes) > 0 {
 		s.Later(ctx, "merge_hook", core.Task{User: u.ID, Project: p.ID, ID: i.ID, Action: map[int]string{0: "update", 2: "close", 5: "reopen"}[event], Changes: changes})
 	}
+	if changes["description"] != nil {
+		s.callAI(c, p, i, 0, i.AuthorID, core.Deref(i.Description), c.P.Str("description"))
+	}
 	v, err := s.mergeView(c, p, i.IID)
 	if err != nil {
 		return err
