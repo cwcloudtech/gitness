@@ -77,6 +77,18 @@ func labelCmd() *cobra.Command {
 	return cmd
 }
 
+func boardCmd() *cobra.Command {
+	const base = "/projects/{project}/boards"
+	cols := []string{"ID:id", "Name:name"}
+	cmd := ops("board", "Manage the issue boards of a project",
+		op{use: "ls", short: "List the boards", path: base, list: true, cols: cols},
+		op{use: "create", short: "Create a board", method: "POST", path: base, cols: cols, fields: []string{"name string* The name"}},
+		op{use: "delete <board>", short: "Delete a board, by its ID", method: "DELETE", path: base + "/{board}", done: "Board deleted"},
+	)
+	jsonFiles(cmd, "/v1"+base, "boards", "boards", "name", ", to import them in another project")
+	return cmd
+}
+
 func milestoneCmd() *cobra.Command {
 	const base = "/projects/{project}/milestones"
 	cols := []string{"ID:id", "Title:title", "State:state", "Start:start_date", "Due:due_date", "URL:web_url", "Description:description"}

@@ -92,6 +92,9 @@ func jsonFiles(cmd *cobra.Command, base, key, kind, same, more string) *cobra.Co
 		if kept := count("kept"); len(kept) > 0 {
 			fmt.Fprintf(cmd.OutOrStdout(), "Already in the group: %d\n", len(kept))
 		}
+		if labels := count("labels"); len(labels) > 0 {
+			fmt.Fprintf(cmd.OutOrStdout(), "Labels created: %d\n", len(labels))
+		}
 		refused := count("errors")
 		for _, x := range refused {
 			if e, ok := x.(client.Object); ok {

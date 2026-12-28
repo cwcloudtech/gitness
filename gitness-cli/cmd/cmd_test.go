@@ -81,6 +81,8 @@ func TestRequests(t *testing.T) {
 		{"mirror-rule update -p 1 4 --protocol scion", `PUT /v1/projects/1/mirror-rules/4 {"protocol":"scion"}`},
 		{"mirror-rule run -p 1 4 --force --ref release/1", `POST /v1/projects/1/mirror-rules/4/run {"force":true,"ref":"release/1"}`},
 		{"label export -p 1", "GET /v1/projects/1/labels-export"},
+		{"board export -p 1", "GET /v1/projects/1/boards-export"},
+		{"board create -p 1 --name Dev", `POST /projects/1/boards {"name":"Dev"}`},
 		{"mirror-rule export -p 1 --ids 4", "GET /v1/projects/1/mirror-rules-export?ids=4"},
 		{"epic ls -g a/b --state opened --parent-id None", "GET /groups/a%2Fb/epics?page=1&parent_id=None&per_page=20&state=opened"},
 		{"epic create -g a/b --title T --due-date 2030-01-31 --parent-id 4", `POST /groups/a%2Fb/epics {"due_date_fixed":"2030-01-31","parent_id":4,"title":"T"}`},
