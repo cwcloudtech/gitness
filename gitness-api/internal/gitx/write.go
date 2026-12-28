@@ -38,6 +38,15 @@ type Action struct {
 	HasContent                                                      bool
 }
 
+// edited is the path which the author of a change has seen: the former one of a file which moves.
+func (a Action) edited(p string) string {
+	if a.Action != "move" {
+		return p
+	}
+	from, _ := cleanPath(a.PreviousPath)
+	return from
+}
+
 // ActionError is a change which can't be applied: its message is shown to the user.
 type ActionError string
 
@@ -99,7 +108,7 @@ func (r Repo) CommitActions(ctx context.Context, parent, message string, author,
 		}
 		current := mode(p)
 		if a.LastCommitID != "" && a.Action != "create" {
-			last, _ := r.LastChange(ctx, parent, p)
+			last, _ := r.LastChange(ctx, parent, a.edited(p))
 			if last != "" && last != a.LastCommitID {
 				return "", ActionError("You are attempting to update a file that has changed since you started editing it.")
 			}
