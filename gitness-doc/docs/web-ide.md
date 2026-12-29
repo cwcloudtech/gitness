@@ -1,4 +1,6 @@
 ---
+title: Web IDE with a terminal, in your browser
+sidebar_label: Web IDE
 description: "The Web IDE of Gitness: open, change and commit the files of a git or scion project from the browser, with an interface close to VS Code."
 tags:
   - gitness

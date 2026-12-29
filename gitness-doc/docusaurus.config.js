@@ -9,11 +9,16 @@ const description = 'Documentation of gitness, a lighter, open source remake of 
 // not to index them either.
 const notIndexed = ['/search', '/docs/tags', '/docs/tags/**', '/fr/search', '/fr/docs/tags', '/fr/docs/tags/**'];
 
-// /sitemap.xml lists the pages of every language: they have the same addresses, after /fr.
+// /sitemap.xml lists the pages of every language, each with its translations: they have the same
+// addresses, after /fr.
 async function createSitemapItems({defaultCreateSitemapItems, ...params}) {
   const items = await defaultCreateSitemapItems(params);
-  if (params.siteConfig.baseUrl !== '/') return items;
-  return items.flatMap((item) => [item, {...item, url: item.url.replace(url, `${url}/fr`)}]);
+  return items.flatMap((item) => {
+    const en = item.url.replace(`${url}/fr`, url);
+    const fr = en.replace(url, `${url}/fr`);
+    const links = [{lang: 'en', url: en}, {lang: 'fr', url: fr}, {lang: 'x-default', url: en}];
+    return (params.siteConfig.baseUrl === '/' ? [en, fr] : [fr]).map((page) => ({...item, url: page, links}));
+  });
 }
 
 /** @type {import('@docusaurus/types').Config} */

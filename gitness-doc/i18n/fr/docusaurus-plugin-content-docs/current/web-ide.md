@@ -1,4 +1,6 @@
 ---
+title: Web IDE avec un terminal, dans votre navigateur
+sidebar_label: Web IDE
 description: "Le Web IDE de Gitness : ouvrez, modifiez et commitez les fichiers d'un projet git ou scion depuis le navigateur, avec une interface proche de VS Code."
 tags:
   - gitness
@@ -54,7 +56,7 @@ Depuis la version 1.15.1, `Ctrl` + `` ` `` ouvre un terminal sous l'éditeur, to
 
 `+` ouvre d'autres terminaux, chacun dans son onglet avec son dossier, son historique et sa commande. `Ctrl` + `Maj` + `` ` `` le fait au clavier.
 
-Il tourne entièrement dans votre navigateur : il n'y a pas de machine derrière. Il travaille sur les fichiers du Web IDE, avec ce que vous n'avez pas encore commité. Le `*` après la branche signale des changements à commiter.
+Il tourne entièrement dans votre navigateur : il n'y a pas de machine derrière, ni [de compute à payer](#no-cloud-machine). Il travaille sur les fichiers du Web IDE, avec ce que vous n'avez pas encore commité. Le `*` après la branche signale des changements à commiter.
 
 | | |
 |---|---|
