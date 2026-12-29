@@ -64,7 +64,9 @@ The settings are in `~/.gitness/config` (`gitness configure ls`, `get`, `set`). 
 
 **Web cli** in the side bar opens a terminal with this command line, with nothing to install nor to configure. It's just above *Admin area*, and in the search (`Ctrl`/`⌘` + `k`).
 
-Since version 1.15.5, it has all the tools of the [terminal of the Web IDE](./web-ide.md#terminal): `git`, `ls`, `cat`, `find`, `grep`, `sed`, `awk`, [`python`](./web-ide.md#python)… `help` lists them.
+Since version 1.15.5, it has all the tools of the [terminal of the Web IDE](./web-ide.md#terminal): `git`, `ls`, `cat`, `find`, `grep`, `sed`, `awk`, [`python`](./web-ide.md#python)… `help` lists them. It all runs in your browser, with [no machine in the cloud](./web-ide.md#no-cloud-machine).
+
+![The Web cli on a project, with Python, git and gitness](/img/screenshots/en/web-cli.webp)
 
 ```shell
 grep -rn "total" src

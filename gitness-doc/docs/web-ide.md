@@ -54,7 +54,7 @@ Since version 1.15.1, `Ctrl` + `` ` `` opens a terminal below the editor, and so
 
 `+` opens other terminals, each in its tab with its own directory, history and command. `Ctrl` + `Shift` + `` ` `` does it from the keyboard.
 
-It runs entirely in your browser: there is no machine behind it. It works on the files of the Web IDE, with what you haven't committed yet. The `*` after the branch says that there are changes to commit.
+It runs entirely in your browser: there is no machine behind it, and [no compute to pay for](#no-cloud-machine). It works on the files of the Web IDE, with what you haven't committed yet. The `*` after the branch says that there are changes to commit.
 
 | | |
 |---|---|
@@ -108,6 +108,14 @@ To run an application or its whole tests, use a [pipeline](./ci-cd.md).
 ### Its token
 
 Each time a terminal opens, Gitness makes an access token for `git` and `gitness`, with your rights. It's named `web-ide-` and 6 characters, and it's valid for 2 hours. It's revoked when you close the tab, the terminal or the page. If the terminal stays open longer, a new one replaces it. The token never goes into the files nor the history of the terminal.
+
+### No cloud machine
+
+With its files, its shell commands, git, Python and `gitness`, this terminal is like a whole operating system which your browser loads with WebAssembly. There is no virtual machine: each tool is made for the browser, and `git` works with the API of Gitness.
+
+With most of the forges, typing a `git` command in the browser takes a machine in the cloud. The Web IDE of GitLab only has a terminal with a [workspace](https://docs.gitlab.com/user/workspace/), in a Kubernetes cluster that you provide. The web editor of GitHub has [no terminal](https://docs.github.com/en/codespaces/the-githubdev-web-based-editor), and Codespaces rents a virtual machine.
+
+We think that a web IDE shouldn't become a cloud environment. It should run on your computer, in a browser and nothing else, with as little as possible to install. For what needs a real machine, like a build or a whole test suite, there are the [pipelines](./ci-cd.md).
 
 ### What it downloads
 

@@ -109,6 +109,14 @@ Pour lancer une application ou tous ses tests, utilisez une [pipeline](./ci-cd.m
 
 À chaque ouverture d'un terminal, Gitness crée un jeton d'accès pour `git` et `gitness`, avec vos droits. Il s'appelle `web-ide-` suivi de 6 caractères et il est valable 2 heures. Il est révoqué quand vous fermez l'onglet, le terminal ou la page. Si le terminal reste ouvert plus longtemps, un nouveau le remplace. Le jeton ne va jamais dans les fichiers ni dans l'historique du terminal.
 
+### Pas de machine dans le cloud {#no-cloud-machine}
+
+Avec ses fichiers, ses commandes shell, git, Python et `gitness`, ce terminal est comme un système d'exploitation complet que votre navigateur charge en WebAssembly. Il n'y a pas de machine virtuelle : chaque outil est fait pour le navigateur, et `git` passe par l'API de Gitness.
+
+Avec la plupart des forges, taper une commande `git` dans le navigateur demande une machine dans le cloud. Le Web IDE de GitLab n'a un terminal qu'avec un [workspace](https://docs.gitlab.com/user/workspace/), dans un cluster Kubernetes que vous fournissez. L'éditeur web de GitHub [n'a pas de terminal](https://docs.github.com/en/codespaces/the-githubdev-web-based-editor), et Codespaces loue une machine virtuelle.
+
+Pour nous, un web IDE n'a pas à devenir un environnement cloud. Il doit tourner sur votre ordinateur, juste dans un navigateur, avec le moins possible à installer. Pour ce qui demande une vraie machine, comme une compilation ou toute une suite de tests, il y a les [pipelines](./ci-cd.md).
+
 ### Ce qu'il télécharge {#what-it-downloads}
 
 `python` (6,3 Mo), `gitness` (4 Mo) et `awk` (1,4 Mo) sont compilés en WebAssembly. Le navigateur ne télécharge chacun qu'à sa première utilisation, jamais à l'ouverture d'une page de Gitness.
