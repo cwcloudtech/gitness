@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -102,5 +103,6 @@ func value(v slog.Value) attribute.Value {
 	case slog.KindTime:
 		return attribute.StringValue(v.Time().Format(time.RFC3339Nano))
 	}
-	return attribute.StringValue(v.String())
+	// a path may have bytes which aren't UTF-8: the whole batch would be refused
+	return attribute.StringValue(strings.ToValidUTF8(v.String(), "\uFFFD"))
 }

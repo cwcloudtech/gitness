@@ -61,7 +61,9 @@ func Start(ctx context.Context, endpoint, proto, version string) (*Telemetry, er
 	if err != nil {
 		return nil, err
 	}
-	t := &Telemetry{registry: registry, Metrics: promhttp.HandlerFor(registry, promhttp.HandlerOpts{})}
+	// A series that can't be served is logged and left out, the others are served.
+	t := &Telemetry{registry: registry, Metrics: promhttp.HandlerFor(registry, promhttp.HandlerOpts{ErrorHandling: promhttp.ContinueOnError,
+		ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError)})}
 	meters := []sdkmetric.Option{sdkmetric.WithResource(res), sdkmetric.WithReader(reader)}
 	spans := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
 	if endpoint != "" {
@@ -123,11 +125,20 @@ func (t *Telemetry) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
 		ctx, span := tracer.Start(ctx, r.Method, trace.WithSpanKind(trace.SpanKindServer), trace.WithAttributes(
-			attribute.String("http.request.method", r.Method), attribute.String("url.path", r.URL.Path)))
+			attribute.String("http.request.method", r.Method), attribute.String("url.path", strings.ToValidUTF8(r.URL.Path, "\uFFFD"))))
 		defer span.End()
 		next.ServeHTTP(w, r.WithContext(ctx))
 		span.SetAttributes(attribute.String("cid", w.Header().Get("X-Cid")))
 	})
+}
+
+// methodLabel is the method in the metrics: a client can send any word, and each would be a series.
+func methodLabel(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return method
+	}
+	return "OTHER"
 }
 
 // Observe counts an answered request, and names its span after the route.
@@ -141,6 +152,7 @@ func (t *Telemetry) Observe(ctx context.Context, route, method string, status in
 	if status >= 500 {
 		span.SetStatus(codes.Error, http.StatusText(status))
 	}
+	method = methodLabel(method)
 	set := metric.WithAttributes(attribute.String("route", route), attribute.String("method", method), attribute.Int("status", status))
 	t.requests.Add(ctx, 1, set)
 	t.duration.Record(ctx, took.Seconds(), metric.WithAttributes(attribute.String("route", route), attribute.String("method", method)))

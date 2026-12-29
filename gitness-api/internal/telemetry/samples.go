@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"cmp"
+	"log/slog"
 	"math"
 	"slices"
 	"strings"
@@ -30,9 +31,13 @@ type LabelValue struct {
 
 // Samples are the metrics of the Prometheus page now, by name.
 func (t *Telemetry) Samples() ([]Sample, error) {
+	// like the page: a series that can't be served doesn't hide the others
 	families, err := t.registry.Gather()
 	if err != nil {
-		return nil, err
+		if len(families) == 0 {
+			return nil, err
+		}
+		slog.Error("metrics left out", "error", err)
 	}
 	return samples(families), nil
 }
