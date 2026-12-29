@@ -1,7 +1,7 @@
-import type { Workspace } from "../workspace";
 import type { FromCli, ToCli, Tool } from "./cli.worker";
 
-interface Around {
+export interface Around {
+  env: Record<string, string>;
   /** What comes from a tube. */
   input: string | null;
   ready?: () => void;
@@ -23,8 +23,8 @@ export class Cli {
     this.end?.(130);
   }
 
-  /** Runs a program with the token of the terminal, on the project and the branch of the Web IDE. */
-  run(tool: Tool, args: string[], ws: Workspace, out: Around) {
+  /** Runs a program with the token of the terminal. */
+  run(tool: Tool, args: string[], out: Around) {
     return new Promise<number>((resolve) => {
       // By its name, nginx lets only this file run WebAssembly.
       const worker = (this.worker ??= new Worker(new URL("./cli.worker.ts", import.meta.url), { type: "module", name: "cli" }));
@@ -44,8 +44,7 @@ export class Cli {
         else if ("open" in data) send({ file: data.id, data: (await out.read?.(data.open).catch(() => null)) ?? null });
         else end(data.code);
       };
-      const env: Record<string, string> = { GITNESS_URL: window.location.origin, GITNESS_PROJECT: ws.project.path_with_namespace, HOME: "/", ...(out.token && { GITNESS_TOKEN: out.token }) };
-      if (ws.isBranch) env.GITNESS_BRANCH = ws.branch;
+      const env: Record<string, string> = { GITNESS_URL: window.location.origin, HOME: "/", ...out.env, ...(out.token && { GITNESS_TOKEN: out.token }) };
       send({ run: { tool, args, env, input: out.input } });
     });
   }

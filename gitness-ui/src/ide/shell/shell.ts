@@ -1,12 +1,11 @@
-import { AnsiLog } from "../../lib/ansi";
-import { api, apiUrl, clientOf, send } from "../../lib/api";
+import { api } from "../../lib/api";
 import { store } from "../../lib/store";
-import type { TerminalToken } from "../../types";
 import { join } from "../workspace";
 import type { Entry, Workspace } from "../workspace";
-import { Cli } from "./cli";
 import { dim, red } from "./colors";
 import { commands } from "./commands";
+import { Console, Stopped } from "./console";
+import type { Block, Job } from "./console";
 import { gitCommands } from "./git";
 import { Usage, parse } from "./parse";
 import type { Command, Word } from "./parse";
@@ -28,83 +27,39 @@ export interface Io {
 }
 export type Program = (args: string[], io: Io, shell: Shell) => Promise<number | void> | number | void;
 
-export type Part = { log: AnsiLog } | { path: string; code: string };
-export interface Block {
-  id: number;
-  prompt?: { user: string; branch: string; dirty: boolean; dir: string };
-  line?: string;
-  parts: Part[];
-  version: number;
-  /** What it waits for. */
-  note?: string;
-}
 /** What the terminal asks of the Web IDE. */
 export interface Desk {
   go: (branch: string) => void;
   conflicts: (paths: string[]) => void;
 }
 
-class Stopped extends Error {}
-const MOST_BLOCKS = 200;
-const MOST_LINES = 20000;
-let ids = 0;
-
 /** A terminal of a project: what is on its screen stays while the branch changes. */
-export class Shell {
-  version = store(0);
-  blocks: Block[] = [];
-  history: string[] = [];
+export class Shell extends Console {
+  protected readonly use = "web_ide";
   /** From the root of the project: "" is the root. */
   dir = "";
-  columns = 80;
-  busy = false;
-  /** The command which runs waits for lines. null is Ctrl+C. */
-  ask?: { prompt: string; answer: (lines: (string | null)[]) => void };
-  /** What was typed for it. */
-  answers: string[] = [];
-  /** What is typed, while another terminal is on screen. */
-  line = "";
   desk!: Desk;
-  private programs = new Cli();
   private snake = new Python();
-  private job?: { stopped: boolean };
-  private key?: { value: Promise<string>; known?: string; ends: number };
+  /** The files which the command that runs works on. */
+  private used?: Workspace;
 
   constructor(public ws: Workspace, readonly number: number) {
+    super();
     this.print(this.block(), dim("ls, cat, find, grep, sed, awk, python, git and gitness work here. help lists all the commands.\n"));
   }
 
-  // --- The token ---
+  knows = (name: string) => Object.hasOwn(commands, name);
 
-  /** The one of this opening of the terminal. A new one replaces it a little before its end. */
-  token = () => {
-    if (!this.key || this.key.ends < Date.now()) {
-      const made = api.post<TerminalToken>("/v1/user/terminal-token").then((x) => {
-        key.ends = Date.now() + (x.expires_in - 60) * 1000;
-        return (key.known = x.token);
-      });
-      const key: NonNullable<Shell["key"]> = (this.key = { value: made, ends: Infinity });
-      made.catch(() => {
-        if (this.key === key) this.key = undefined;
-      });
-    }
-    return this.key.value;
-  };
-  private api = clientOf(this.token);
+  protected env() {
+    const { ws } = this;
+    return { GITNESS_PROJECT: ws.project.path_with_namespace, ...(ws.isBranch && { GITNESS_BRANCH: ws.branch }) };
+  }
+  protected open = async (path: string) => new TextEncoder().encode(await this.read(path));
 
-  /** The terminal closes: its token ends with it. */
-  close = () => {
-    if (this.busy) this.stop();
+  protected end() {
+    super.end();
     this.snake.stop();
-    const key = this.key;
-    this.key = undefined;
-    const revoke = (token: string) => send("DELETE", apiUrl("/personal_access_tokens/self"), undefined, { keepalive: true, headers: { "Private-Token": token } }).catch(() => {});
-    // At once: the page may be closing. If it fails, the token expires on its own.
-    if (key?.known) revoke(key.known);
-    else key?.value.then(revoke, () => {});
-  };
-
-  touch = () => this.version.set((n) => n + 1);
+  }
 
   get home() {
     return `~/${this.ws.project.path}`;
@@ -112,42 +67,6 @@ export class Shell {
   get prompt() {
     const { ws, dir } = this;
     return { user: ws.user.username, branch: ws.branch, dirty: ws.changes().length > 0, dir: dir ? join(this.home, dir) : this.home };
-  }
-
-  private block(line?: string): Block {
-    const made: Block = { id: ++ids, parts: [], version: 0, ...(line !== undefined && { prompt: this.prompt, line }) };
-    this.blocks = [...this.blocks.slice(-MOST_BLOCKS), made];
-    return made;
-  }
-
-  private print(block: Block, text: string) {
-    let last = block.parts.at(-1);
-    if (!last || !("log" in last)) block.parts.push((last = { log: new AnsiLog() }));
-    const { log } = last as { log: AnsiLog };
-    log.push(text);
-    if (log.lines.length > MOST_LINES) log.lines.splice(0, log.lines.length - MOST_LINES);
-    block.version++;
-    this.touch();
-  }
-
-  /** An error which no command gave. */
-  fail = (e: Error) => this.print(this.block(), `${red(e.message)}\n`);
-
-  clear = () => {
-    this.blocks = this.busy ? this.blocks.slice(-1) : [];
-    if (this.ask) this.blocks[0].parts = [], this.blocks[0].version++;
-    this.touch();
-  };
-
-  /** What the Tab key has found, below the line which is typed. */
-  offer(line: string, found: string[]) {
-    const block = this.block(line);
-    const width = Math.max(...found.map((x) => x.length)) + 2;
-    const columns = Math.max(1, Math.floor(this.columns / width));
-    const shown = found.slice(0, 200);
-    let text = "";
-    for (let i = 0; i < shown.length; i += columns) text += `${shown.slice(i, i + columns).map((x) => x.padEnd(width)).join("").trimEnd()}\n`;
-    this.print(block, text + (found.length > shown.length ? `${dim(`and ${found.length - shown.length} more`)}\n` : ""));
   }
 
   // --- The files ---
@@ -248,7 +167,26 @@ export class Shell {
     }
   };
 
-  private async tube(list: Command[], block: Block, job: { stopped: boolean }) {
+  /** What a command reads and writes is with the token. */
+  protected begin() {
+    this.used = this.ws;
+    this.ws.api = this.api;
+  }
+  /** The requests have the token of another terminal which works, or the session. */
+  protected release() {
+    const { used } = this;
+    if (used) used.api = groups.get(used.project.id)?.list.find((x) => x !== this && x.busy)?.api ?? api;
+  }
+
+  protected async execute(line: string, block: Block, job: Job) {
+    let code = 0;
+    for (const { when, tube } of parse(line)) {
+      if ((when === "&&" && code) || (when === "||" && !code)) continue;
+      code = await this.tube(tube, block, job);
+    }
+  }
+
+  private async tube(list: Command[], block: Block, job: Job) {
     const check = () => {
       if (job.stopped) throw new Stopped();
     };
@@ -293,115 +231,13 @@ export class Shell {
     return code;
   }
 
-  /** Its command has ended: the requests have the token of another terminal which works, or the session. */
-  private release(ws: Workspace) {
-    ws.api = groups.get(ws.project.id)?.list.find((x) => x !== this && x.busy)?.api ?? api;
-  }
-
-  async run(line: string) {
-    if (this.busy) return;
-    const text = line.trim();
-    if (text && this.history.at(-1) !== text) this.history.push(text);
-    const block = this.block(line);
-    this.touch();
-    if (!text) return;
-    const job = { stopped: false };
-    this.job = job;
-    this.busy = true;
-    // What a command reads and writes is with the token.
-    const { ws } = this;
-    ws.api = this.api;
-    try {
-      let code = 0;
-      for (const { when, tube } of parse(text)) {
-        if ((when === "&&" && code) || (when === "||" && !code)) continue;
-        code = await this.tube(tube, block, job);
-      }
-    } catch (e) {
-      if (!(e instanceof Stopped)) this.print(block, `${red((e as Error).message)}\n`);
-    }
-    if (this.job !== job) return;
-    this.release(ws);
-    block.note = undefined;
-    this.busy = false;
-    this.touch();
-  }
-
-  /** What is typed for the command which waits: several lines when they are pasted. */
-  answer(lines: (string | null)[]) {
-    const { ask } = this;
-    if (!ask) return;
-    this.ask = undefined;
-    for (const x of lines) if (x?.trim() && this.answers.at(-1) !== x) this.answers.push(x);
-    ask.answer(lines);
-    this.touch();
-  }
-
-  /** Ctrl+C */
-  stop(typed = "", leave = true) {
-    if (this.ask && !leave) {
-      this.print(this.blocks.at(-1)!, `${this.ask.prompt}${typed}^C\nKeyboardInterrupt\n`);
-      return this.answer([null]);
-    }
-    if (this.job && this.busy) {
-      this.job.stopped = true;
-      this.release(this.ws);
-      this.job = undefined;
-      this.busy = false;
-      this.programs.stop();
-      this.snake.stop();
-      const block = this.blocks.at(-1)!;
-      block.note = undefined;
-      this.print(block, "^C\n");
-    } else {
-      this.block(`${typed}^C`);
-      this.touch();
-    }
-  }
-
-  /** Tells that a program is loading, until it's ready. */
-  private loading(tool: string) {
-    const block = this.blocks.at(-1);
-    const note = (text?: string) => {
-      if (!block || !this.busy) return;
-      block.note = text;
-      block.version++;
-      this.touch();
-    };
-    const slow = setTimeout(note, 300, `Loading ${tool}…`);
-    return () => {
-      clearTimeout(slow);
-      note();
-    };
-  }
-
   python = (run: PythonRun, io: Io) => {
     const ready = this.loading("python");
     return this.snake.run(run, io, this, ready).finally(ready);
   };
 
-  /** Runs a program made with WebAssembly. */
-  cli = async (tool: "gitness" | "awk", args: string[], io: Pick<Io, "input" | "out" | "err">) => {
-    const token = tool === "gitness" ? await this.token() : undefined;
-    const ready = this.loading(tool);
-    return this.programs.run(tool, args, this.ws, {
-      input: io.input,
-      token,
-      ready,
-      text: (text, error) => {
-        try {
-          (error ? io.err : io.out)(text);
-        } catch {
-          // Stopped.
-        }
-      },
-      read: async (path) => new TextEncoder().encode(await this.read(path)),
-    }).finally(ready);
-  };
-
   // --- The Tab key ---
 
-  /** What can end the last word of a line, and where this word starts. */
   async complete(line: string): Promise<{ from: number; found: string[] }> {
     const part = line.slice(Math.max(...["|", ";", "&&"].map((x) => line.lastIndexOf(x) + (line.includes(x) ? x.length : 0)), 0)).trimStart();
     const words = part.split(/\s+/);
@@ -410,10 +246,7 @@ export class Shell {
     const starts = (list: string[]) => list.filter((x) => x.startsWith(word));
     if (words.length === 1) return { from, found: starts(Object.keys(commands)).sort() };
     if (words[0] === "gitness") {
-      let text = "";
-      await this.cli("gitness", ["__complete", ...words.slice(1)], { input: null, out: (x) => (text += x), err: () => {} });
-      const lines = text.split("\n").filter((x) => x && !/^:\d+$/.test(x) && !x.startsWith("_activeHelp_"));
-      return { from, found: starts(lines.map((x) => x.split("\t")[0])) };
+      return { from, found: await this.words(words) };
     }
     if (words[0] === "git") {
       if (words.length === 2) return { from, found: starts(Object.keys(gitCommands)).sort() };
