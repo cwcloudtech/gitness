@@ -62,19 +62,25 @@ The settings are in `~/.gitness/config` (`gitness configure ls`, `get`, `set`). 
 
 ## In the browser {#web-cli}
 
-Since version 1.15.4, **Web cli** in the side bar opens a terminal with this command line, with nothing to install nor to configure. It's just above *Admin area*, and in the search (`Ctrl`/`⌘` + `k`).
+**Web cli** in the side bar opens a terminal with this command line, with nothing to install nor to configure. It's just above *Admin area*, and in the search (`Ctrl`/`⌘` + `k`).
+
+Since version 1.15.5, it has all the tools of the [terminal of the Web IDE](./web-ide.md#terminal): `git`, `ls`, `cat`, `find`, `grep`, `sed`, `awk`, [`python`](./web-ide.md#python)… `help` lists them.
 
 ```shell
-gitness issue ls --assignee ada
-gitness mr create --source-branch fix --title "Fix the bill"
+grep -rn "total" src
+sed -i 's/n \* 2/n * 3/' src/main.go
+git switch -c fix
+git commit -am "Triple the total"
+gitness mr create --source-branch fix --title "Triple the total"
 ```
 
+- **From the page of a project**, it opens on its files, on the default branch: `git switch` takes another one. `git commit` sends the changes to the server. The ones you don't commit stay in your browser, for each branch: they are also in the [Web IDE](./web-ide.md). `gitness` works on this project, whose name is in the title. `--project` takes another one.
+- **Elsewhere**, it opens on an empty folder, for `gitness`, `python` and the tubes. Its files go away when you close the window, and there is no `git`.
 - You are already signed in: Gitness makes an access token with your rights, named `web-cli-` and 6 characters. It's valid for 2 hours, and it's revoked as soon as you close the window or the page.
-- From the page of a project, the commands are about this project, whose name is in the title. `--project` takes another one.
 - `Tab` completes, the arrows go through the history, `Ctrl` + `c` stops a command, and `Esc` closes the window.
-- `gitness` (4 MB) is compiled to WebAssembly. The browser only downloads it for the first command.
+- The browser only downloads `gitness`, `awk` and `python` [when you first use them](./web-ide.md#what-it-downloads).
 
-It only has `gitness` and `clear`: neither git, nor the other commands of a shell, nor the files of your machine. `gitness configure`, `gitness scion`, `gitness ai`, and the commands which read or write a file, aren't for it. To work on files, use the [terminal of the Web IDE](./web-ide.md#terminal).
+It doesn't see the files of your machine. `gitness configure`, `gitness scion` and `gitness ai` aren't for it.
 
 ## Use
 

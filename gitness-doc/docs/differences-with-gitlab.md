@@ -128,7 +128,7 @@ The push mirrors of GitLab aren't read. The [mirror rules](./mirror-rules.md) of
 
 The Web IDE of GitLab only has a terminal once it's connected to a workspace or to a machine which you set up. The one of Gitness has [a terminal](./web-ide.md#terminal) which runs in the browser, with nothing to install: `git`, `gitness`, `ls`, `cat`, `find`, `grep`, `sed`, `awk`, and their tubes. [Python](./web-ide.md#python) is built in too, with its standard library: a script reads and changes the files of the project. The terminal works on the files which are open, and signs in on its own with a token of 2 hours. It doesn't build your project.
 
-Outside the Web IDE, [Web cli](./cli.md#web-cli) in the side bar opens the command line of Gitness on any page, already signed in.
+Outside the Web IDE, [Web cli](./cli.md#web-cli) in the side bar opens the same terminal on any page, already signed in. From the page of a project, it has its files and commits on it.
 
 ## More than GitLab CE: the epics
 

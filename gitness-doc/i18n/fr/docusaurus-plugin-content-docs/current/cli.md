@@ -62,19 +62,25 @@ Les réglages sont dans `~/.gitness/config` (`gitness configure ls`, `get`, `set
 
 ## Dans le navigateur {#web-cli}
 
-Depuis la version 1.15.4, **Web cli** dans la barre latérale ouvre un terminal avec cette ligne de commande, sans rien à installer ni à configurer. L'entrée est juste au-dessus d'*Administration*, et dans la recherche (`Ctrl`/`⌘` + `k`).
+**Web cli** dans la barre latérale ouvre un terminal avec cette ligne de commande, sans rien à installer ni à configurer. L'entrée est juste au-dessus d'*Administration*, et dans la recherche (`Ctrl`/`⌘` + `k`).
+
+Depuis la version 1.15.5, il a tous les outils du [terminal du Web IDE](./web-ide.md#terminal) : `git`, `ls`, `cat`, `find`, `grep`, `sed`, `awk`, [`python`](./web-ide.md#python)… `help` en donne la liste.
 
 ```shell
-gitness issue ls --assignee ada
-gitness mr create --source-branch fix --title "Corrige la facture"
+grep -rn "total" src
+sed -i 's/n \* 2/n * 3/' src/main.go
+git switch -c fix
+git commit -am "Triple le total"
+gitness mr create --source-branch fix --title "Triple le total"
 ```
 
+- **Depuis la page d'un projet**, il s'ouvre sur ses fichiers, sur la branche par défaut : `git switch` en prend une autre. `git commit` envoie les changements au serveur. Ceux que vous ne commitez pas restent dans votre navigateur, branche par branche : ils sont aussi dans le [Web IDE](./web-ide.md). `gitness` porte sur ce projet, dont le nom est dans le titre. `--project` en prend un autre.
+- **Ailleurs**, il s'ouvre sur un dossier vide, pour `gitness`, `python` et les tubes. Ses fichiers disparaissent à la fermeture de la fenêtre, et il n'y a pas de `git`.
 - Vous êtes déjà authentifié : Gitness crée un jeton d'accès avec vos droits, nommé `web-cli-` suivi de 6 caractères. Il est valable 2 heures, et révoqué dès que vous fermez la fenêtre ou la page.
-- Depuis la page d'un projet, les commandes portent sur ce projet, dont le nom est dans le titre. `--project` en prend un autre.
 - `Tab` complète, les flèches parcourent l'historique, `Ctrl` + `c` arrête une commande, et `Échap` ferme la fenêtre.
-- `gitness` (4 Mo) est compilé en WebAssembly. Le navigateur ne le télécharge qu'à la première commande.
+- Le navigateur ne télécharge `gitness`, `awk` et `python` [qu'à leur première utilisation](./web-ide.md#what-it-downloads).
 
-Il n'a que `gitness` et `clear` : ni git, ni les autres commandes d'un shell, ni les fichiers de votre machine. `gitness configure`, `gitness scion`, `gitness ai` et les commandes qui lisent ou écrivent un fichier n'y marchent pas. Pour travailler sur des fichiers, utilisez le [terminal du Web IDE](./web-ide.md#terminal).
+Il ne voit pas les fichiers de votre machine. `gitness configure`, `gitness scion` et `gitness ai` n'y marchent pas.
 
 ## Utiliser
 
