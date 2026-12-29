@@ -561,8 +561,8 @@ export const commands: Record<string, Program> = {
   cp: (args, _, shell) => copy(args, shell),
   clear: (_, _io, shell) => shell.clear(),
   history: (_, io, shell) => shell.history.forEach((x, i) => io.out(`${String(i + 1).padStart(5)}  ${x}\n`)),
-  help: (_, io) => {
+  help: (_, io, shell) => {
     HELP.forEach(([names, what]) => io.out(`  ${yellow(names)}${" ".repeat(28 - names.length)}${what}\n`));
-    io.out(`\n${bold("|")}, ${bold(">")}, ${bold(">>")}, ${bold("<")}, ${bold("&&")}, ${bold("||")} and ${bold(";")} work, and ${bold("*")} in the names. The files are the ones of the Web IDE: a change is only sent by a commit.\n`);
+    io.out(`\n${bold("|")}, ${bold(">")}, ${bold(">>")}, ${bold("<")}, ${bold("&&")}, ${bold("||")} and ${bold(";")} work, and ${bold("*")} in the names. ${shell.place}\n`);
   },
 };

@@ -1,8 +1,8 @@
-import { memo, useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { KeyboardEvent } from "react";
 import { VscAdd, VscClearAll, VscClose } from "react-icons/vsc";
 import { t } from "../i18n";
-import { languageOf, monaco } from "../ui/monaco";
+import { Code } from "./shell/Code";
 import { Screen } from "./shell/Screen";
 import { addTerminal, closeTerminal, showTerminal, terminals, terminalsOf } from "./shell/shell";
 import type { Desk, Shell, Terminals } from "./shell/shell";
@@ -11,18 +11,6 @@ import type { Workspace } from "./workspace";
 
 /** Changing the branch shows the terminals again: they keep their tokens. */
 let leaving: { group: Terminals; timer: ReturnType<typeof setTimeout> } | undefined;
-
-/** A file with the colors of the editor. */
-const Code = memo(({ path, code }: { path: string; code: string }) => {
-  const [html, setHtml] = useState("");
-  useEffect(() => {
-    let left = false;
-    // It escapes the text itself.
-    monaco.editor.colorize(code.replace(/\n$/, ""), languageOf(path, code), { tabSize: 4 }).then((x) => !left && setHtml(x));
-    return () => void (left = true);
-  }, [path, code]);
-  return html ? <div className="ide-cat" dangerouslySetInnerHTML={{ __html: html }} /> : <div>{code}</div>;
-});
 
 export default function Terminal({ ws, desk, onClose, onReady }: { ws: Workspace; desk: Desk; onClose: () => void; onReady?: () => void }) {
   terminals.use();

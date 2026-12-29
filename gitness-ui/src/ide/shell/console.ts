@@ -52,6 +52,9 @@ export abstract class Console {
   private job?: Job;
   private key?: { value: Promise<string>; known?: string; ends: number };
 
+  /** Closed for good: no more tokens. */
+  protected over = false;
+
   /** What its token is for. */
   protected abstract readonly use: "web_ide" | "web_cli";
   abstract get prompt(): Prompt;
@@ -73,7 +76,8 @@ export abstract class Console {
   // --- The token ---
 
   /** The one of this opening of the terminal. A new one replaces it a little before its end. */
-  token = () => {
+  token = (): Promise<string> => {
+    if (this.over) return Promise.reject(new Stopped());
     if (!this.key || this.key.ends < Date.now()) {
       const made = api.post<TerminalToken>("/v1/user/terminal-token", { for: this.use }).then((x) => {
         key.ends = Date.now() + (x.expires_in - 60) * 1000;

@@ -367,7 +367,7 @@ export const gitCommands: Record<string, Program> = {
   },
   merge: elsewhere("a merge request does it: gitness mr create, then gitness mr merge"),
   stash: elsewhere("your changes are kept for each branch: git switch is enough"),
-  clone: elsewhere("the Web IDE opens a project from its page"),
+  clone: elsewhere("open the terminal from the page of the project: its files are already there"),
   help: (_, io) => {
     LIST.forEach(([names, what]) => io.out(`  ${io.screen ? yellow(names) : names}${" ".repeat(33 - names.length)}${what}\n`));
     io.out(`\n${io.screen ? magenta("git") : "git"} works the same on a scion project here.\n`);
@@ -376,8 +376,9 @@ export const gitCommands: Record<string, Program> = {
 
 export const git: Program = async ([name = "help", ...args], io, shell) => {
   const known = name === "--help" ? "help" : name;
-  if (name === "--version" || name === "version") return void io.out("git of the Web IDE of gitness\n");
+  if (name === "--version" || name === "version") return void io.out("git of the terminal of gitness\n");
   const program = Object.hasOwn(gitCommands, known) ? gitCommands[known] : undefined;
-  if (!program) throw new Error(`'${name}' isn't in the Web IDE. See 'git help'.`);
+  if (!program) throw new Error(`'${name}' isn't in this terminal. See 'git help'.`);
+  if (!shell.ws.project.id && known !== "help") throw new Error("not a git repository: open the terminal from the page of a project");
   return program(args, io, shell);
 };

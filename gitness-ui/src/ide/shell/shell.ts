@@ -5,7 +5,7 @@ import type { Entry, Workspace } from "../workspace";
 import { dim, red } from "./colors";
 import { commands } from "./commands";
 import { Console, Stopped } from "./console";
-import type { Block, Job } from "./console";
+import type { Block, Job, Prompt } from "./console";
 import { gitCommands } from "./git";
 import { Usage, parse } from "./parse";
 import type { Command, Word } from "./parse";
@@ -33,9 +33,15 @@ export interface Desk {
   conflicts: (paths: string[]) => void;
 }
 
+export const INTRO = dim("ls, cat, find, grep, sed, awk, python, git and gitness work here. help lists all the commands.\n");
+
 /** A terminal of a project: what is on its screen stays while the branch changes. */
 export class Shell extends Console {
-  protected readonly use = "web_ide";
+  protected readonly use: "web_ide" | "web_cli" = "web_ide";
+  /** Where its files are, for help. */
+  get place() {
+    return "The files are the ones of the Web IDE: a change is only sent by a commit.";
+  }
   /** From the root of the project: "" is the root. */
   dir = "";
   desk!: Desk;
@@ -45,12 +51,12 @@ export class Shell extends Console {
 
   constructor(public ws: Workspace, readonly number: number) {
     super();
-    this.print(this.block(), dim("ls, cat, find, grep, sed, awk, python, git and gitness work here. help lists all the commands.\n"));
+    this.print(this.block(), INTRO);
   }
 
   knows = (name: string) => Object.hasOwn(commands, name);
 
-  protected env() {
+  protected env(): Record<string, string> {
     const { ws } = this;
     return { GITNESS_PROJECT: ws.project.path_with_namespace, ...(ws.isBranch && { GITNESS_BRANCH: ws.branch }) };
   }
@@ -61,10 +67,14 @@ export class Shell extends Console {
     this.snake.stop();
   }
 
+  /** Waits for the files. */
+  protected settle(_block?: Block): Promise<void> | void {}
+
+  /** Without a project, the files are at the root of ~. */
   get home() {
-    return `~/${this.ws.project.path}`;
+    return join("~", this.ws.project.path).replace(/\/$/, "");
   }
-  get prompt() {
+  get prompt(): Prompt {
     const { ws, dir } = this;
     return { user: ws.user.username, branch: ws.branch, dirty: ws.changes().length > 0, dir: dir ? join(this.home, dir) : this.home };
   }
@@ -182,6 +192,8 @@ export class Shell extends Console {
     let code = 0;
     for (const { when, tube } of parse(line)) {
       if ((when === "&&" && code) || (when === "||" && !code)) continue;
+      await this.settle(block);
+      if (job.stopped) return;
       code = await this.tube(tube, block, job);
     }
   }
@@ -245,9 +257,8 @@ export class Shell extends Console {
     const from = line.length - word.length;
     const starts = (list: string[]) => list.filter((x) => x.startsWith(word));
     if (words.length === 1) return { from, found: starts(Object.keys(commands)).sort() };
-    if (words[0] === "gitness") {
-      return { from, found: await this.words(words) };
-    }
+    if (words[0] === "gitness") return { from, found: await this.words(words) };
+    await this.settle();
     if (words[0] === "git") {
       if (words.length === 2) return { from, found: starts(Object.keys(gitCommands)).sort() };
       if (["switch", "checkout"].includes(words[1]) && !words.includes("--")) {

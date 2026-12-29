@@ -5,6 +5,7 @@ import { page } from "../lib/page";
 import type { Crumb } from "../lib/page";
 import { session } from "../lib/session";
 import { place, webCli } from "../lib/shortcuts";
+import { Modal } from "../ui/controls";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import type { ReactNode } from "react";
@@ -55,7 +56,7 @@ export default function Layout({ menu, project, group, base = [], children }: La
           {children}
         </main>
       </div>
-      {cli && <Suspense><WebCli onClose={closeCli} /></Suspense>}
+      {cli && <Suspense fallback={<Modal wide title={t("Web cli")} onClose={closeCli}><div className="web-cli"><p className="muted pad" role="status">{t("Loading…")}</p></div></Modal>}><WebCli onClose={closeCli} /></Suspense>}
     </div>
   );
 }

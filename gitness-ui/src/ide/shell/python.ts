@@ -9,7 +9,7 @@ const VERSION = import.meta.env.PYTHON_INFO.python;
 const HELP = `usage: python [-c code | -m module | file | -] [arguments]
 
 Without anything, it's interactive. It's Python ${VERSION} with its standard library, in your browser:
-no pip, no network, no threads and no other programs. The files are the ones of the Web IDE.
+no pip, no network, no threads and no other programs. The files are the ones of the terminal.
 `;
 
 /** The Python of a terminal. Each command starts a new one, which the end of the last one has already prepared. */
@@ -129,7 +129,7 @@ export const python: Program = async (args, io, shell) => {
   if (kind === "console" && !io.screen) throw new Error("the interactive mode needs the screen");
 
   const home = `/home/${ws.user.username}`;
-  const root = `${home}/${ws.project.path}`;
+  const root = ws.project.path ? `${home}/${ws.project.path}` : home;
   const real = (path: string) => (path === "~" || path.startsWith("~/") ? home + path.slice(1) : path);
   // In this terminal, / is the project.
   const file = /^[~/]/.test(what) ? join(root, shell.resolve(what)!) : what;

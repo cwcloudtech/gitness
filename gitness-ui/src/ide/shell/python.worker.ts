@@ -203,7 +203,7 @@ const run = async (r: PythonRun) => {
     const read = closeNetwork();
     const fs = py.FS as unknown as Fs;
     const home = `/home/${r.user}`;
-    const root = `${home}/${r.project}`;
+    const root = r.project ? `${home}/${r.project}` : home;
     source = r.source;
     mount(fs, root, r, read);
     fs.chdir(r.dir ? `${root}/${r.dir}` : root);
