@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { FiBookOpen, FiChevronDown, FiChevronsLeft, FiChevronsRight, FiTool, FiX } from "react-icons/fi";
+import { FiBookOpen, FiChevronDown, FiChevronsLeft, FiChevronsRight, FiTerminal, FiTool, FiX } from "react-icons/fi";
 import { Link, useLocation } from "react-router-dom";
 import { t } from "../i18n";
 import { session } from "../lib/session";
+import { webCli } from "../lib/shortcuts";
 import { stored } from "../lib/store";
 import { Avatar } from "../ui/bits";
 import type { Menu, MenuEntry, SubItem } from "./menus";
@@ -66,6 +67,7 @@ export default function Sidebar({ menu, open, onClose }: { menu: Menu; open: boo
             const active = isActive(pathname, [m.label, to]);
             return <li key={to}><Link to={to} title={m.label} className={`nav-item${active ? " active" : ""}`} aria-current={active ? "page" : undefined}><m.icon aria-hidden /><span>{m.label}</span></Link></li>;
           })}
+          {user && <li><button type="button" title={t("Web cli")} className="nav-item" aria-haspopup="dialog" onClick={() => { onClose(); webCli.set(true); }}><FiTerminal aria-hidden /><span>{t("Web cli")}</span></button></li>}
           {user?.is_admin && !/^\/admin(\/|$)/.test(pathname) && (
             <li><Link to="/admin" title={t("Admin area")} className="nav-item"><FiTool aria-hidden /><span>{t("Admin area")}</span></Link></li>
           )}

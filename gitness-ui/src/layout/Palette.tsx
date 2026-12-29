@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { IconType } from "react-icons";
-import { FiBook, FiCheckSquare, FiCommand, FiCompass, FiMoon, FiPlus, FiSearch, FiSettings, FiSliders, FiUser } from "react-icons/fi";
+import { FiBook, FiCheckSquare, FiCommand, FiCompass, FiMoon, FiPlus, FiSearch, FiSettings, FiSliders, FiTerminal, FiUser } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
 import { t } from "../i18n";
 import { ownsProjects } from "../lib/access";
@@ -9,7 +9,7 @@ import type { Me } from "../lib/access";
 import { encPath } from "../lib/format";
 import { setTheme, theme } from "../lib/preferences";
 import { session } from "../lib/session";
-import { opened } from "../lib/shortcuts";
+import { opened, webCli } from "../lib/shortcuts";
 import { useApi } from "../lib/useApi";
 import type { Loading } from "../lib/useApi";
 import type { Group, Issue, Project, Someone, TreeEntry, User } from "../types";
@@ -59,6 +59,7 @@ const actionsOf = ({ user, project, group }: Omit<Here, "menu"> & { user: Me }) 
     user && group && { label: t("New project in this group"), icon: FiPlus, to: `/projects/new?namespace_id=${group.id}` },
     ownsProjects(user) && { label: t("New project"), icon: FiPlus, to: "/projects/new" },
     user?.can_create_group && { label: t("New group"), icon: FiPlus, to: "/groups/new" },
+    user && { label: t("Web cli"), icon: FiTerminal, run: () => webCli.set(true), words: "terminal" },
     { label: t("Light or dark mode"), icon: FiMoon, run: () => setTheme(theme.get() === "dark" ? "light" : "dark") },
     { label: t("Keyboard shortcuts"), icon: FiCommand, run: () => opened.set("keys") },
     { label: t("REST API documentation"), icon: FiBook, href: "/api-docs" },

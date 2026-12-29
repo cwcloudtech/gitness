@@ -2196,6 +2196,7 @@ export default {
   "End of the lines": "نهاية الأسطر",
   "Open in the Web IDE": "الفتح في Web IDE",
   "Terminal": "الطرفية",
+  "Web cli": "Web cli",
   "Clear the terminal": "مسح الطرفية",
   "Close the terminal": "إغلاق الطرفية",
   "Command": "الأمر",

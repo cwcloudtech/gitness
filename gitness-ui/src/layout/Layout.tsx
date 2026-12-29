@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
 import { page } from "../lib/page";
 import type { Crumb } from "../lib/page";
-import { place } from "../lib/shortcuts";
+import { session } from "../lib/session";
+import { place, webCli } from "../lib/shortcuts";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import type { ReactNode } from "react";
 import type { Group, Project } from "../types";
 import type { Menu } from "./menus";
+
+const WebCli = lazy(() => import("./WebCli"));
 
 function Breadcrumbs({ base }: { base: Crumb[] }) {
   const { crumbs } = page.use();
@@ -21,6 +24,8 @@ function Breadcrumbs({ base }: { base: Crumb[] }) {
   );
 }
 
+const closeCli = () => webCli.set(false);
+
 interface LayoutProps {
   menu: Menu;
   project?: Project;
@@ -32,6 +37,8 @@ interface LayoutProps {
 export default function Layout({ menu, project, group, base = [], children }: LayoutProps) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
+  const { user } = session.use();
+  const cli = webCli.use() && user;
   useEffect(() => {
     const here = { menu, project, group };
     place.set(here);
@@ -48,6 +55,7 @@ export default function Layout({ menu, project, group, base = [], children }: La
           {children}
         </main>
       </div>
+      {cli && <Suspense><WebCli onClose={closeCli} /></Suspense>}
     </div>
   );
 }

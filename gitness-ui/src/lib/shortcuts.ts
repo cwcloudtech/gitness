@@ -10,6 +10,8 @@ export interface Place {
 
 /** What is open: null, "keys" (the list of the shortcuts) or the first text of the search, "" included. */
 export const opened = store<string | null>(null);
+/** The window of the CLI. */
+export const webCli = store(false);
 /** The page on screen, for the shortcuts: {menu, project, group}, or null without the top bar. */
 export const place = store<Place | null>(null);
 /** The shortcuts of one key may be turned off: they bother voice control and some keyboards. */

@@ -99,11 +99,15 @@ interface ModalProps {
   footer?: ReactNode;
   wide?: boolean;
   plain?: boolean;
+  /** A click beside it doesn't close it. */
+  stay?: boolean;
+  /** Buttons next to its title. */
+  actions?: ReactNode;
   children: ReactNode;
 }
 
 /** The browser's own dialog: it keeps the focus inside and closes with Escape. plain: without its title on screen. */
-export function Modal({ title, onClose, footer, wide, plain, children }: ModalProps) {
+export function Modal({ title, onClose, footer, wide, plain, stay, actions, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -122,11 +126,12 @@ export function Modal({ title, onClose, footer, wide, plain, children }: ModalPr
         e.preventDefault();
         onClose();
       }}
-      onMouseDown={(e) => e.target === ref.current && onClose()}>
+      onMouseDown={(e) => e.target === ref.current && !stay && onClose()}>
       <div className="modal-box">
         {!plain && (
           <header>
             <h2 id={id}>{title}</h2>
+            {actions && <span className="push" />}{actions}
             <button type="button" className="icon-btn" onClick={onClose} aria-label={t("Close")}><FiX /></button>
           </header>
         )}

@@ -2196,6 +2196,7 @@ export default {
   "End of the lines": "Конец строк",
   "Open in the Web IDE": "Открыть в Web IDE",
   "Terminal": "Терминал",
+  "Web cli": "Web cli",
   "Clear the terminal": "Очистить терминал",
   "Close the terminal": "Закрыть терминал",
   "Command": "Команда",

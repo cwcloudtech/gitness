@@ -2196,6 +2196,7 @@ export default {
   "End of the lines": "行尾",
   "Open in the Web IDE": "在 Web IDE 中打开",
   "Terminal": "终端",
+  "Web cli": "Web cli",
   "Clear the terminal": "清空终端",
   "Close the terminal": "关闭终端",
   "Command": "命令",
