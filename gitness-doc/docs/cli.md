@@ -60,6 +60,22 @@ gitness login   # checks them
 
 The settings are in `~/.gitness/config` (`gitness configure ls`, `get`, `set`). The variable `GITNESS_<SETTING>` wins over the file: `GITNESS_URL`, `GITNESS_TOKEN`, `GITNESS_FORMAT` (`pretty` by default, `json` or `table`, as `--output`), `GITNESS_PROJECT`.
 
+## In the browser {#web-cli}
+
+Since version 1.15.4, **Web cli** in the side bar opens a terminal with this command line, with nothing to install nor to configure. It's just above *Admin area*, and in the search (`Ctrl`/`⌘` + `k`).
+
+```shell
+gitness issue ls --assignee ada
+gitness mr create --source-branch fix --title "Fix the bill"
+```
+
+- You are already signed in: Gitness makes an access token with your rights, named `web-cli-` and 6 characters. It's valid for 2 hours, and it's revoked as soon as you close the window or the page.
+- From the page of a project, the commands are about this project, whose name is in the title. `--project` takes another one.
+- `Tab` completes, the arrows go through the history, `Ctrl` + `c` stops a command, and `Esc` closes the window.
+- `gitness` (4 MB) is compiled to WebAssembly. The browser only downloads it for the first command.
+
+It only has `gitness` and `clear`: neither git, nor the other commands of a shell, nor the files of your machine. `gitness configure`, `gitness scion`, `gitness ai`, and the commands which read or write a file, aren't for it. To work on files, use the [terminal of the Web IDE](./web-ide.md#terminal).
+
 ## Use
 
 ```shell

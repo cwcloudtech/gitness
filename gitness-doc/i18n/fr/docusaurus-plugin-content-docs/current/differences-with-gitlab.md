@@ -128,6 +128,8 @@ Les mirrors de GitLab (push) ne sont pas lus. Les [mirror rules](./mirror-rules.
 
 Le Web IDE de GitLab n'a un terminal qu'une fois relié à un workspace ou à une machine que vous installez. Celui de Gitness a [un terminal](./web-ide.md#terminal) qui tourne dans le navigateur, sans rien à installer : `git`, `gitness`, `ls`, `cat`, `find`, `grep`, `sed`, `awk` et leurs tubes. [Python](./web-ide.md#python) y est aussi intégré, avec sa bibliothèque standard : un script lit et modifie les fichiers du projet. Le terminal travaille sur les fichiers ouverts et s'authentifie seul avec un jeton de 2 heures. Il ne compile pas votre projet.
 
+En dehors du Web IDE, [Web cli](./cli.md#web-cli) dans la barre latérale ouvre la ligne de commande de Gitness sur n'importe quelle page, déjà authentifiée.
+
 ## Plus que GitLab CE : les epics {#more-than-gitlab-ce-the-epics}
 
 GitLab réserve les epics et leur feuille de route à ses éditions payantes. Gitness a [les deux](./epics.md), sur les tables de GitLab et avec la même API : les epics d'un GitLab Premium ou Ultimate sont là après une migration. Dans Gitness, un epic se ferme avec tout ce qu'il contient depuis sa page. Les tableaux d'epics, les epics liés, l'état de santé et les commentaires des epics n'y sont pas.
