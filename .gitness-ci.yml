@@ -1,24 +1,14 @@
-# Each push to main is first mirrored on GitHub.
 # On a push to main: lint, unit tests and gosec. When VERSION has changed as well, the
 # images of the API, the interface, the runner and the documentation are delivered with the tags <version> and
 # latest: the ones whose sources haven't changed only get the new tag. Once the pipeline is all green, the GitOps
-# bump rules of the project write the version in the infrastructure repositories.
+# bump rules of the project write the version in the infrastructure repositories, and its mirror rules push the
+# branch to GitHub and gitlab.com.
 # On a tag: the binaries and the packages of the CLI and of the runner, in a release.
 
 stages:
-  - publish
   - validate
   - deliver
   - release
-
-mirror:
-  stage: publish
-  script:
-    - setsid ./ci/common/mirror.sh
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  tags:
-    - mirror
 
 .validate:
   stage: validate
