@@ -665,8 +665,12 @@ func (s *API) tokenRoutes() {
 		}
 		return c.OK(tokenView(*t))
 	}))
-	s.Add("POST", "/v1/user/terminal-token", "Access tokens", "A token of 2 hours for the terminal of the Web IDE, which revokes it when it closes (signed in with the interface only)", "", "TerminalToken", s.webSession(func(c *C, u *core.User) error {
-		t, value, err := s.TerminalToken(c.R.Context(), u.ID)
+	s.Add("POST", "/v1/user/terminal-token", "Access tokens", "A token of 2 hours for a terminal of the interface, which revokes it when it closes (signed in with the interface only)", "for string The terminal: web_ide (by default) or web_cli", "TerminalToken", s.webSession(func(c *C, u *core.User) error {
+		prefix := core.WebIDETokenPrefix
+		if c.P.Str("for") == "web_cli" {
+			prefix = core.WebCLITokenPrefix
+		}
+		t, value, err := s.TerminalToken(c.R.Context(), u.ID, prefix)
 		if err != nil {
 			return err
 		}

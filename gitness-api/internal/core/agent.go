@@ -16,7 +16,7 @@ import (
 // of the assistant, CodeTokenPrefix the one given to a code harness, which clones and pushes too.
 // FixerTokenPrefix is the latter, when it corrects a failed pipeline.
 // PromptToken is the one written in the prompt for the other chats.
-// TerminalTokenPrefix starts the one of the terminal of the Web IDE: the user types there, not an assistant.
+// WebIDETokenPrefix and WebCLITokenPrefix start the ones of the terminals of the interface: the user types there, not an assistant.
 const (
 	AgentTokenPrefix = "ai-agent-"
 	CodeTokenPrefix  = AgentTokenPrefix + "code-"
@@ -24,13 +24,15 @@ const (
 	PromptToken      = "gitness-mcp-prompt" // #nosec G101 -- the name of a token
 	mcpPath          = "/v1/ai/mcp"
 
-	TerminalTokenPrefix = "web-ide-"
-	TerminalTokenTTL    = 2 * time.Hour
+	WebIDETokenPrefix = "web-ide-"
+	WebCLITokenPrefix = "web-cli-"
+	TerminalTokenTTL  = 2 * time.Hour
 )
 
 // ReservedToken reports a name the users can't give to their own tokens.
 func ReservedToken(name string) bool {
-	return AssistantToken(name) || strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), TerminalTokenPrefix)
+	n := strings.ToLower(strings.TrimSpace(name))
+	return AssistantToken(n) || strings.HasPrefix(n, WebIDETokenPrefix) || strings.HasPrefix(n, WebCLITokenPrefix)
 }
 
 // AssistantToken reports the name of a token which an assistant uses.
@@ -181,9 +183,9 @@ func agentSuffix() string {
 	return string(raw)
 }
 
-// TerminalToken is the token of a terminal of the Web IDE, which revokes it when it closes.
-func (a *App) TerminalToken(ctx context.Context, userID int64) (*Token, string, error) {
-	return a.TemporaryToken(ctx, userID, TerminalTokenPrefix+agentSuffix(), "", []string{"api"}, TerminalTokenTTL)
+// TerminalToken is the token of a terminal of the interface, which revokes it when it closes.
+func (a *App) TerminalToken(ctx context.Context, userID int64, prefix string) (*Token, string, error) {
+	return a.TemporaryToken(ctx, userID, prefix+agentSuffix(), "", []string{"api"}, TerminalTokenTTL)
 }
 
 // RenewPromptToken replaces the token of the prompt for the other chats.
