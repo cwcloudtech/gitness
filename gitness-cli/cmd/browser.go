@@ -9,8 +9,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The CLI in the terminal of the Web IDE, compiled to WebAssembly: the page gives the project and the branch, and the
-// requests have the session of the user.
+// The CLI in the terminals of the interface, compiled to WebAssembly: the page gives the project and the branch, and the
+// requests have a token which ends with the terminal.
 
 func machineCmds(string) []*cobra.Command { return nil }
 
@@ -24,5 +24,5 @@ func git(args ...string) (string, error) {
 }
 
 func gitRun(...string) error {
-	return errors.New("this command needs git on your machine: it isn't in the Web IDE")
+	return errors.New("this command needs git on your machine: it isn't in the browser")
 }

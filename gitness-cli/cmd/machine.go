@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// machineCmds is the commands which need the machine of the user: the terminal of the Web IDE doesn't have them.
+// machineCmds is the commands which need the machine of the user: the terminals of the interface don't have them.
 func machineCmds(version string) []*cobra.Command {
 	return []*cobra.Command{configureCmd(), scionCmd(), ai.New(func() *cobra.Command { return New(version) }, version)}
 }
