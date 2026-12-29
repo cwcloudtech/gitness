@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"io/fs"
 	"mime"
@@ -783,91 +782,7 @@ func (s *API) ExtraRoutes() {
 		w.Add("m.target_project_id = ? AND (m.id IN (SELECT d.merge_request_id FROM merge_request_diffs d JOIN merge_request_diff_commits k ON k.merge_request_diff_id = d.id WHERE d.project_id = ? AND (k.sha = decode(?, 'hex') OR k.merge_request_commits_metadata_id = (SELECT id FROM merge_request_commits_metadata WHERE project_id = ? AND sha = decode(?, 'hex')))) OR m.merge_commit_sha = ? OR m.squash_commit_sha = ?)", p.ID, p.ID, sha, p.ID, sha, sha, sha)
 		return s.listMerges(c, w)
 	}))
-	s.Add("GET", "/v1/seo", "System", "Page for the robots which don't run JavaScript, and for go get", "path string Address of the page", "", s.seo)
-}
-
-func (s *API) seo(c *C) error {
-	at, err := url.PathUnescape(c.P.Str("path"))
-	if err != nil {
-		at = "/"
-	}
-	at = path.Clean("/" + at)
-	if !strings.Contains(at, "/-/") { // the address to clone
-		at = strings.TrimSuffix(at, ".git")
-	}
-	title, about, body, robots := "gitness", "Git repositories, issues, merge requests and CI/CD.", "", "index, follow"
-	image := s.Cfg.ExternalURL + "/og-image.png"
-	status := 200
-	name, _, inside := strings.Cut(strings.TrimPrefix(at, "/"), "/-/")
-	meta := ""
-	if name != "" && !strings.HasPrefix(at, "/-/") {
-		// go get asks for any path under a repository, without knowing where it ends.
-		parts := strings.Split(name, "/")
-		var p *core.Project
-		for n := len(parts); n >= 2; n-- {
-			if p, err = s.ProjectByRef(c.R.Context(), strings.Join(parts[:n], "/")); err != nil {
-				return err
-			}
-			if p != nil {
-				break
-			}
-		}
-		if len(parts) >= 2 {
-			repo := strings.Join(parts[:2], "/")
-			if p != nil && p.VisibilityLevel == 20 {
-				repo = p.FullPath
-			}
-			host := strings.TrimPrefix(strings.TrimPrefix(s.Cfg.ExternalURL, "https://"), "http://")
-			meta = fmt.Sprintf(`<meta name="go-import" content="%s git %s">`, html.EscapeString(host+"/"+repo), html.EscapeString(s.WebURL("%s.git", repo)))
-		}
-		switch {
-		case p != nil && p.VisibilityLevel == 20 && !p.PendingDelete && p.FullPath == name:
-			title = p.FullName + " · gitness"
-			if d := strings.TrimSpace(core.Deref(p.Description)); d != "" {
-				about = d
-			}
-			if a, ok := s.ProjectAvatar(p).(string); ok {
-				image = a
-			}
-			body = `<p><a href="` + html.EscapeString(s.WebURL("%s", p.FullPath)) + `">` + html.EscapeString(p.FullName) + `</a></p>`
-			if inside { // the pages of the lists, of the files...: the project says enough
-				robots = "noindex, follow"
-			}
-		default:
-			w := &core.Where{}
-			w.Add("n.type = 'Group' AND n.visibility_level = 20 AND EXISTS (SELECT 1 FROM routes r WHERE r.source_type = 'Namespace' AND r.source_id = n.id AND lower(r.path) = lower(?))", strings.TrimPrefix(name, "groups/"))
-			list, err := s.Namespaces(c.R.Context(), w, "")
-			if err != nil {
-				return err
-			}
-			if len(list) > 0 {
-				title = list[0].FullName + " · gitness"
-				if d := strings.TrimSpace(core.Deref(list[0].Description)); d != "" {
-					about = d
-				}
-			} else { // private or unknown: the same answer
-				robots = "noindex, nofollow"
-			}
-		}
-	}
-	r := []rune(strings.Join(strings.Fields(about), " "))
-	if len(r) > 200 {
-		r = append(r[:199], '…')
-	}
-	e := html.EscapeString
-	link, about := s.Cfg.ExternalURL+(&url.URL{Path: at}).EscapedPath(), string(r)
-	c.W.Header().Set("Content-Type", "text/html; charset=utf-8")
-	c.W.Header().Set("Content-Security-Policy", "default-src 'none'; img-src *; sandbox")
-	c.W.WriteHeader(status)
-	_, err = fmt.Fprintf(c.W, `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>%[1]s</title><meta name="description" content="%[2]s"><meta name="robots" content="%[5]s"><link rel="canonical" href="%[3]s">
-<meta property="og:type" content="website"><meta property="og:site_name" content="gitness"><meta property="og:title" content="%[1]s"><meta property="og:description" content="%[2]s"><meta property="og:url" content="%[3]s"><meta property="og:image" content="%[4]s">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="%[1]s"><meta name="twitter:description" content="%[2]s"><meta name="twitter:image" content="%[4]s">
-%[6]s
-</head><body><h1>%[1]s</h1><p>%[2]s</p>%[7]s</body></html>
-`, e(title), e(about), e(link), e(image), robots, meta, body)
-	return err
+	s.seoRoutes()
 }
 
 // The deletion of a user.

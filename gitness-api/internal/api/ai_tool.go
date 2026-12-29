@@ -90,6 +90,7 @@ func lookTool(confirm bool) ai.Tool {
 		"logo":        M{"type": "string", "description": "Logo of the sign-in page" + logo},
 		"favicon":     M{"type": "string", "description": "Icon of the tab" + logo},
 		"custom_css":  M{"type": "string", "description": "The whole CSS of the instance, which wins over every theme. It replaces the current one: send back the rules to keep."},
+		"noindex":     M{"type": "boolean", "description": "Ask the search engines not to index the instance. Only change it when it's asked for."},
 	}
 	for i, what := range []string{"Theme", "Mode", "Colors of the code in light mode", "Colors of the code in dark mode"} {
 		properties[facets[i].name] = M{"type": "string", "enum": names(facets[i]), "description": what + ", for who didn't choose one. Empty: gitness's own."}

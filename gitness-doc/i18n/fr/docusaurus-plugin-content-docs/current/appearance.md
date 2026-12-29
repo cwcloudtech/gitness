@@ -77,6 +77,21 @@ Si un CSS cache l'interface, retirez-le avec la [ligne de commande](./cli.md) :
 gitness admin appearance update --custom-css ""
 ```
 
+## Moteurs de recherche {#search-engines}
+
+Par défaut, une instance demande aux moteurs de recherche de ne pas l'indexer : ses pages disent `noindex`, et elle n'a pas de sitemap. Pour une instance dont les projets publics doivent être trouvés, désactivez *Demander aux moteurs de recherche de ne pas indexer cette instance*. Alors :
+
+- la page d'accueil, *Explorer*, et les groupes et projets publics peuvent être indexés, avec leur description et leur README
+- `/sitemap.xml` les liste, sans les forks, et `/robots.txt` donne son adresse
+
+Les projets privés et internes n'y sont jamais, quel que soit le réglage.
+
+`GITNESS_NOINDEX` donne la valeur à utiliser tant qu'un administrateur n'a pas choisi. Avec la ligne de commande :
+
+```shell
+gitness admin appearance update --noindex=false
+```
+
 ## Avec une IA
 
 L'[assistant](./ai.md), et n'importe quel client du serveur MCP, peut le faire pour un administrateur : « donne à l'instance les couleurs de ce site, avec ce SVG comme logo ». Ils ont un outil, `gitness_appearance`, et un guide, la skill `appearance`, avec les variables, les classes et les règles pour que l'interface reste lisible. L'assistant demande avant chaque modification.

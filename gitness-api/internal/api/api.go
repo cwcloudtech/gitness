@@ -91,7 +91,7 @@ func (s *API) Add(method, path, tag, summary, params, returns string, h httpx.Ha
 
 // rooted reports a path of gitness itself, out of GitLab's API.
 func rooted(path string) bool {
-	return path == "/" || path == "/metrics" || path == "/openapi.json" || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/-/") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/users/auth/") || strings.HasPrefix(path, "/.well-known/")
+	return path == "/" || path == "/metrics" || path == "/openapi.json" || path == "/sitemap.xml" || path == "/robots.txt" || strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/-/") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/users/auth/") || strings.HasPrefix(path, "/.well-known/")
 }
 
 var pathParam = regexp.MustCompile(`:(\w+)`)

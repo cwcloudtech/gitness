@@ -104,6 +104,10 @@ export function Appearance() {
               </ul>
               <div className="pad"><Form key={x.title} values={{ title: x.title }} onSubmit={save} fields={[{ name: "title", label: t("Name beside the logo"), placeholder: "gitness", maxLength: 255 }]} /></div>
             </Card>
+            <Card title={t("Search engines")}>
+              <Field type="switch" label={t("Ask the search engines not to index this instance")} value={x.noindex} onChange={(noindex) => attempt(() => save({ noindex }), t("Changes successfully saved"))}
+                hint={t("Switched off, the public projects and groups can be found on Google and the others, with a sitemap. The private ones never are.")} />
+            </Card>
             <Css key={x.custom_css} saved={x.custom_css} save={save} />
           </>
         )}

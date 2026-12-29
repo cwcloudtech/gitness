@@ -196,6 +196,7 @@ func adminAppearanceCmd() *cobra.Command {
 		"code-theme white, dark, solarized-light, solarized-dark, monokai, dracula or none: the colors of the code in light mode", "dark-code-theme The same in dark mode",
 		"title The name beside the logo", "logo The logo of the sign-in page: the text of an SVG or a data: address", "header-logo The logo of the top bar", "favicon The icon of the tab",
 		"custom-css The whole CSS, which wins over every theme and replaces the previous one",
+		"noindex bool Ask the search engines not to index the instance",
 	}}
 	update := o.command()
 	for flag := range files {

@@ -107,12 +107,13 @@ type instanceLook struct {
 	ID                                                     *int64
 	ThemeID, ColorModeID, ColorSchemeID, DarkColorSchemeID *int64
 	CustomCSS                                              string
+	Noindex                                                *bool
 	UpdatedAt                                              *time.Time
 }
 
 func (s *API) look(ctx context.Context) (*instanceLook, error) {
 	return core.Row[instanceLook](ctx, s.Pool, `SELECT coalesce(a.title, '') title, coalesce(a.description, '') description, a.logo, a.header_logo, a.favicon, a.id,
-			g.theme_id, g.color_mode_id, g.color_scheme_id, g.dark_color_scheme_id, coalesce(g.custom_css, '') custom_css, greatest(a.updated_at, g.updated_at) updated_at
+			g.theme_id, g.color_mode_id, g.color_scheme_id, g.dark_color_scheme_id, coalesce(g.custom_css, '') custom_css, g.noindex, greatest(a.updated_at, g.updated_at) updated_at
 		FROM (SELECT 1) one LEFT JOIN (SELECT * FROM appearances ORDER BY id LIMIT 1) a ON true LEFT JOIN gitness_appearance g ON true`)
 }
 
@@ -350,6 +351,9 @@ func (s *API) saveLook(c *C) (*instanceLook, error) {
 		}
 		columns, args = append(columns, "custom_css"), append(args, css)
 	}
+	if c.P.Has("noindex") {
+		columns, args = append(columns, "noindex"), append(args, c.P.Bool("noindex", true))
+	}
 	type picture struct {
 		kind, name string
 		content    []byte
@@ -471,7 +475,7 @@ func (s *API) AppearanceRoutes() {
 	const tag = "Appearance"
 	const picturesDoc = "title string Name shown beside the logo\nlogo file Logo of the sign-in page, 1 MiB at most: a file, a data: address or the text of an SVG. Empty to remove it\nheader_logo file Logo of the top bar\nfavicon file Icon of the tab"
 	view := func(l *instanceLook) M {
-		return merge(l.shown(), M{"custom_css": l.CustomCSS, "updated_at": httpx.Time(l.UpdatedAt)})
+		return merge(l.shown(), M{"custom_css": l.CustomCSS, "noindex": s.noindex(l), "updated_at": httpx.Time(l.UpdatedAt)})
 	}
 	gitlab := func(l *instanceLook) M {
 		m := M{"title": l.Title, "description": l.Description}
@@ -486,7 +490,7 @@ func (s *API) AppearanceRoutes() {
 	}{
 		{"/v1/appearance", "Appearance", "theme default|indigo|blue|green|red|gray Theme of who didn't choose one, empty for none\ncolor_mode light|dark|auto Mode of who didn't choose one\n" +
 			"code_theme white|dark|solarized-light|solarized-dark|monokai|dracula|none Colors of the code in light mode\ndark_code_theme white|dark|solarized-light|solarized-dark|monokai|dracula|none Colors of the code in dark mode\n" +
-			picturesDoc + "\ncustom_css string CSS which comes last and wins over every theme, 100000 characters at most. It replaces the previous one", view},
+			picturesDoc + "\ncustom_css string CSS which comes last and wins over every theme, 100000 characters at most. It replaces the previous one\nnoindex boolean Ask the search engines not to index the instance", view},
 		{"/application/appearance", "GitLabAppearance", picturesDoc + "\ndescription string Text of the sign-in page, which gitness keeps and doesn't show", gitlab},
 	} {
 		s.Add("GET", r.path, tag, "The look of the instance (administrators)", "", r.returns, s.admin(func(c *C, _ *core.User) error {

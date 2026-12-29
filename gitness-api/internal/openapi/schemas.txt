@@ -944,6 +944,7 @@ Appearance
   code_theme string = white
   dark_code_theme string = dracula
   custom_css string Comes last: it wins over every theme
+  noindex boolean The search engines are asked not to index the instance = true
   updated_at datetime?
 
 GitLabAppearance
@@ -1012,6 +1013,7 @@ Config
   password_reset boolean A forgotten password can be changed by e-mail = true
   oidc OIDCProvider[]
   saml SAMLProvider? The SAML provider of the sign-in, null without one
+  noindex boolean The search engines are asked not to index the instance = true
   appearance PublicAppearance
 
 SAMLProvider

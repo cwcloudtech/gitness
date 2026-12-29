@@ -14,6 +14,7 @@ const toApi = [
   "^/(?!-/ide/).*/-/jobs/\\d+/(artifacts/(download|raw|file)|raw)",
   "^/-/(health|liveness|readiness)$",
   "^/openapi.json$",
+  "^/(sitemap.xml|robots.txt)$",
   "^/oauth/(token|token/info|revoke|introspect|userinfo|discovery/keys)$",
   "^/\\.well-known/(openid-configuration|oauth-authorization-server)$",
   "^/users/auth/saml/",

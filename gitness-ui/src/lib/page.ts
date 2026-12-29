@@ -27,7 +27,10 @@ const meta = (selector: string, attribute: string, value: string) => document.he
  * and the social networks. `title` goes from the page to the project: ["Issues", "group/project"].
  */
 export function usePage(title: Part | Part[], { crumbs = [], description, index = false }: Naming = {}) {
-  const SITE = brandOf(session.use().config).name;
+  const { config } = session.use();
+  const SITE = brandOf(config).name;
+  // Until the API answers, nothing is known: the page isn't to index.
+  const open = index && config.noindex === false;
   const text = [title].flat().filter(Boolean).join(" · ");
   const trail = JSON.stringify(crumbs);
   useEffect(() => page.set({ crumbs: JSON.parse(trail) }), [trail]);
@@ -37,7 +40,7 @@ export function usePage(title: Part | Part[], { crumbs = [], description, index 
     const url = window.location.origin + window.location.pathname;
     document.title = full;
     meta('meta[name="description"]', "content", about);
-    meta('meta[name="robots"]', "content", index ? "index, follow" : "noindex");
+    meta('meta[name="robots"]', "content", open ? "index, follow" : "noindex");
     meta('link[rel="canonical"]', "href", url);
     meta('meta[property="og:url"]', "content", url);
     for (const kind of ['property="og:', 'name="twitter:']) {
@@ -45,5 +48,5 @@ export function usePage(title: Part | Part[], { crumbs = [], description, index 
       meta(`meta[${kind}description"]`, "content", about);
       meta(`meta[${kind}image"]`, "content", `${window.location.origin}/og-image.png`);
     }
-  }, [text, description, index, SITE]);
+  }, [text, description, open, SITE]);
 }

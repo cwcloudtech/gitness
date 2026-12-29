@@ -15,6 +15,8 @@ type Features struct {
 
 	// Signup opens or closes the sign-up, nil to follow GitLab's settings.
 	Signup *bool
+	// NoIndex asks the search engines not to index the instance, until an administrator chooses.
+	NoIndex bool
 
 	OIDC           []OIDCProvider
 	OIDCAutoCreate bool
@@ -115,6 +117,7 @@ func loadFeatures() Features {
 		Geo:            EnvBool("GITNESS_GEO_ENRICH_ENABLED", true),
 		IPInfoToken:    Env("GITNESS_IPINFO_TOKEN", ""),
 		DiscordToken:   Env("DISCORD_TOKEN", ""),
+		NoIndex:        EnvBool("GITNESS_NOINDEX", true),
 	}
 	if Env("GITNESS_SIGNUP_ENABLED", "") != "" {
 		open := EnvBool("GITNESS_SIGNUP_ENABLED", false)

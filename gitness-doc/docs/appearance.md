@@ -77,6 +77,21 @@ If a CSS hides the interface, remove it with the [command line](./cli.md):
 gitness admin appearance update --custom-css ""
 ```
 
+## Search engines
+
+By default, an instance asks the search engines not to index it: its pages say `noindex`, and it has no sitemap. For an instance whose public projects have to be found, switch off *Ask the search engines not to index this instance*. Then:
+
+- the home page, *Explore*, and the public groups and projects can be indexed, with their description and their README
+- `/sitemap.xml` lists them, without the forks, and `/robots.txt` gives its address
+
+The private and the internal projects never appear there, whatever the setting.
+
+`GITNESS_NOINDEX` gives the value to use until an administrator chooses one. With the command line:
+
+```shell
+gitness admin appearance update --noindex=false
+```
+
 ## With an AI
 
 The [assistant](./ai.md), and any client of the MCP server, can do it for an administrator: “give the instance the colors of this site, with this SVG as a logo”. They have a tool, `gitness_appearance`, and a guide, the `appearance` skill, with the variables, the classes and the rules to keep the interface readable. The assistant asks before each change.

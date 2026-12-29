@@ -1298,6 +1298,8 @@ export interface Appearance {
   dark_code_theme: string;
   /** Comes last: it wins over every theme */
   custom_css: string;
+  /** The search engines are asked not to index the instance */
+  noindex: boolean;
   updated_at: string | null;
 }
 
@@ -1397,6 +1399,8 @@ export interface Config {
   oidc: OIDCProvider[];
   /** The SAML provider of the sign-in, null without one */
   saml: SAMLProvider | null;
+  /** The search engines are asked not to index the instance */
+  noindex: boolean;
   appearance: PublicAppearance;
 }
 

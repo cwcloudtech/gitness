@@ -130,6 +130,7 @@ func TestRequests(t *testing.T) {
 		{"admin remote resolve 3 4 --resolution merge_request", `POST /v1/admin/remotes/3/conflicts/4 {"resolution":"merge_request"}`},
 		{"admin metrics ls --search http --label method=GET --label status=500", "GET /v1/admin/metrics?labels%5B%5D=method%3DGET&labels%5B%5D=status%3D500&page=1&per_page=20&search=http"},
 		{"admin appearance update --theme blue --custom-css=", `PUT /v1/appearance {"custom_css":"","theme":"blue"}`},
+		{"admin appearance update --noindex=false", `PUT /v1/appearance {"noindex":false}`},
 		{"admin appearance update --custom-css-file testdata/look.css --logo-file testdata/logo.svg", `PUT /v1/appearance {"custom_css":"a { color: red }\n","logo":"data:image/svg+xml;base64,PHN2Zy8+Cg=="}`},
 		{"admin variable delete K", "DELETE /admin/ci/variables/K"},
 		{"admin settings update --signup-enabled --signup-role external_reporter", `PUT /application/settings {"signup_enabled":true,"signup_role":"external_reporter"}`},

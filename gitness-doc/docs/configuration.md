@@ -19,6 +19,7 @@ Gitness has no configuration file: everything is in environment variables. Those
 | `GITNESS_ADMIN_USERNAME`, `GITNESS_ADMIN_EMAIL`, `GITNESS_ADMIN_PASSWORD` | none (`admin`, `admin@example.com`, `changeit` in `.env.example`) | An administrator, created at the start when the three are set and neither the username nor the address is the one of an account. An existing account never changes: neither its password nor its rights. At least 8 characters for the password |
 | `GITNESS_ROOT_USERNAME`, `GITNESS_ROOT_EMAIL`, `GITNESS_ROOT_PASSWORD` | `root`, `admin@example.com`, drawn at random and written in the logs | The first administrator, only if there still isn't any |
 | `GITNESS_SIGNUP_ENABLED` | empty | `true` or `false` lets or not anyone create an account. Empty: the setting of the administration, [with the role of the new accounts](sign-in.md#sign-up) |
+| `GITNESS_NOINDEX` | `true` | Asks the search engines not to index the instance, until an administrator chooses in [*Appearance*](./appearance.md#search-engines) |
 | `GITNESS_SESSION_TTL_HOURS` | `336` | Life of a session |
 | `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Lets the webhooks and the [synchronization](./synchronize.md) reach the local network |
 | `GITNESS_REGISTRY` | none | Address of your container registry, given to the jobs as `CI_REGISTRY` |
