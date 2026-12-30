@@ -40,6 +40,9 @@ type Trail struct {
 // ActionPush is the action of a push, over HTTP or SSH.
 const ActionPush = "git push"
 
+// ActionDockerPush is the action of a push to the container registry.
+const ActionDockerPush = "docker push"
+
 type trailKey struct{}
 
 // WithTrail puts a trail in the context of a request.

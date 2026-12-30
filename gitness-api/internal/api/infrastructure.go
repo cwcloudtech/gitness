@@ -16,7 +16,7 @@ import (
 	"gitness-api/internal/scionserver"
 )
 
-// The infrastructure providers, which create the buckets of the scion repositories. Their drivers are in the package infra.
+// The infrastructure providers, which create the buckets and the container registries. Their drivers are in the package infra.
 
 var errNoInfrastructure = httpx.Invalid("This instance has no infrastructure provider: an administrator has to set one")
 
@@ -100,7 +100,7 @@ func (s *API) mustInfrastructure(ctx context.Context) (*infrastructure, error) {
 // the interface tell it in their language.
 func said(err error) error {
 	if errors.As(err, new(infra.Forbidden)) {
-		return &httpx.Error{Status: http.StatusForbidden, Body: M{"message": "You don't have the right to manage the buckets of the infrastructure (403): an administrator of the instance can check its API key", "code": "infrastructure_forbidden"}}
+		return &httpx.Error{Status: http.StatusForbidden, Body: M{"message": "You don't have the right to manage the infrastructure (403): an administrator of the instance can check its API key", "code": "infrastructure_forbidden"}}
 	}
 	var why infra.Error
 	if errors.As(err, &why) {
@@ -150,8 +150,12 @@ func (s *API) createBucket(ctx context.Context, by *infrastructure, o infra.Orde
 
 // checkNewKey tries a bucket until its new key works. but begins the error when it never does.
 func (s *API) checkNewKey(ctx context.Context, b *scionserver.Bucket, but string) error {
+	return patiently(but, func() error { return s.Changesets.CheckBucket(ctx, b) })
+}
+
+func patiently(but string, check func() error) error {
 	for i := 0; ; i++ {
-		err := s.Changesets.CheckBucket(ctx, b)
+		err := check()
 		var refused core.InputError
 		if err == nil || !errors.As(err, &refused) {
 			return err
@@ -259,6 +263,7 @@ func (s *API) setInfrastructure(ctx context.Context, p *infra.Provider, in httpx
 			return httpx.Invalid("the address has changed: type the key again")
 		}
 	}
+	defer s.forgetArtifacts()
 	d, err := s.driver(p, &x, mails)
 	if err != nil {
 		return err
@@ -293,7 +298,7 @@ func (s *API) InfrastructureRoutes() {
 			return run(c, p, u)
 		})
 	}
-	s.Add("GET", "/v1/admin/infrastructure", tag, "The infrastructure providers, which create the buckets of the scion repositories, without their keys (administrators)", "", "Infrastructure", s.admin(func(c *C, _ *core.User) error { return show(c) }))
+	s.Add("GET", "/v1/admin/infrastructure", tag, "The infrastructure providers, which create the buckets and the container registries, without their keys (administrators)", "", "Infrastructure", s.admin(func(c *C, _ *core.User) error { return show(c) }))
 	s.Add("PUT", "/v1/admin/infrastructure/providers/:provider", tag, "Set an infrastructure provider: cwcloud. The first one which is set creates the buckets. The key is tried first: for CWCloud, it must be the one of an administrator (administrators)", "reuse_mail boolean Follow the address and the key of the e-mail provider which has the same name. The other fields are then forgotten\napi_key string Key of the API: the stored one is kept without it\nurl string Address of the API, the provider's own by default", "Infrastructure", provider(func(c *C, p *infra.Provider, u *core.User) error {
 		if err := s.setInfrastructure(c.R.Context(), p, c.P); err != nil {
 			return err
@@ -305,10 +310,11 @@ func (s *API) InfrastructureRoutes() {
 		if _, err := s.Pool.Exec(c.R.Context(), `DELETE FROM gitness_infrastructure_providers WHERE provider = $1`, p.ID); err != nil {
 			return err
 		}
+		s.forgetArtifacts()
 		s.Notify(fmt.Sprintf("[SECURITY] :cloud: infrastructure provider removed, provider = %s, user = %s", p.ID, u.Username))
 		return show(c)
 	}))
-	s.Add("GET", "/v1/infrastructure", tag, "The infrastructure provider which can create the bucket of a scion repository, if there's one", "", "InfrastructureAccess", s.signedIn(func(c *C, _ *core.User) error {
+	s.Add("GET", "/v1/infrastructure", tag, "The infrastructure provider which can create the buckets and the container registries, if there's one", "", "InfrastructureAccess", s.signedIn(func(c *C, _ *core.User) error {
 		x, err := s.infrastructure(c.R.Context())
 		if err != nil {
 			return err
@@ -318,21 +324,27 @@ func (s *API) InfrastructureRoutes() {
 		}
 		return c.OK(M{"configured": true, "name": x.Name, "clouds": x.Provider.Clouds})
 	}))
-	names := func(c *C, get func(*infrastructure) ([]string, error)) error {
+	names := func(c *C, get func(*infrastructure, infra.Kind) ([]string, error)) error {
 		x, err := s.mustInfrastructure(c.R.Context())
 		if err != nil {
 			return err
 		}
-		l, err := get(x)
+		kind := infra.Kind(first(c.P.Str("kind"), string(infra.Buckets)))
+		if kind != infra.Buckets && kind != infra.Registries {
+			return httpx.Invalid("kind: bucket or registry")
+		}
+		l, err := get(x, kind)
 		if err != nil {
 			return said(err)
 		}
 		return c.OK(views(l, func(name string) M { return M{"name": name} }))
 	}
-	s.Add("GET", "/v1/infrastructure/clouds", tag, "The clouds where the infrastructure provider can create a bucket, when it has several of them", "", "InfrastructureName[]", s.signedIn(func(c *C, _ *core.User) error {
-		return names(c, func(x *infrastructure) ([]string, error) { return x.Driver.Clouds(c.R.Context()) })
+	s.Add("GET", "/v1/infrastructure/clouds", tag, "The clouds where the infrastructure provider can create a bucket or a registry, when it has several of them", "kind bucket|registry What to create, a bucket by default", "InfrastructureName[]", s.signedIn(func(c *C, _ *core.User) error {
+		return names(c, func(x *infrastructure, k infra.Kind) ([]string, error) { return x.Driver.Clouds(c.R.Context(), k) })
 	}))
-	s.Add("GET", "/v1/infrastructure/regions", tag, "The regions where the infrastructure provider can create a bucket", "cloud string One of the clouds, when the provider has several of them", "InfrastructureName[]", s.signedIn(func(c *C, _ *core.User) error {
-		return names(c, func(x *infrastructure) ([]string, error) { return x.Regions(c.R.Context(), c.P.Str("cloud")) })
+	s.Add("GET", "/v1/infrastructure/regions", tag, "The regions where the infrastructure provider can create a bucket or a registry", "cloud string One of the clouds, when the provider has several of them\nkind bucket|registry What to create, a bucket by default", "InfrastructureName[]", s.signedIn(func(c *C, _ *core.User) error {
+		return names(c, func(x *infrastructure, k infra.Kind) ([]string, error) {
+			return x.Regions(c.R.Context(), k, c.P.Str("cloud"))
+		})
 	}))
 }

@@ -52,6 +52,14 @@ func (t Task) With(v any) Task {
 	return t
 }
 
+// TaskData reads what With wrote.
+func TaskData(t Task, v any) error {
+	if err := json.Unmarshal(t.Data, v); err != nil {
+		return Final{err}
+	}
+	return nil
+}
+
 // Options of a job.
 type Options struct {
 	Delay time.Duration

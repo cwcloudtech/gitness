@@ -585,6 +585,11 @@ func (a *App) DestroyProject(ctx context.Context, p *Project) error {
 	}
 	// What GitLab deletes from its models, for the tables without a foreign key.
 	err := a.Tx(ctx, func(tx pgx.Tx) error {
+		if a.OnDestroy != nil {
+			if err := a.OnDestroy(ctx, tx, p.ID); err != nil {
+				return err
+			}
+		}
 		for _, sql := range []string{
 			`DELETE FROM members WHERE source_type = 'Project' AND source_id = $1`, `DELETE FROM routes WHERE source_type = 'Project' AND source_id = $1`,
 			`DELETE FROM redirect_routes WHERE source_type = 'Project' AND source_id = $1`,

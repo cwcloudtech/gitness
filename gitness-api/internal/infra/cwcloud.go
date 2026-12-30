@@ -19,14 +19,13 @@ const (
 	maxAnswer = 8 << 20
 	maxSaid   = 300
 	private   = "private"
-	azure     = "AzureDriver" // its storage has no S3 API
 )
 
-// cwcloud calls the API of CWCloud, which creates the buckets at several clouds.
+// cwcloud calls the API of CWCloud, which creates the buckets and the registries at several clouds.
 type cwcloud struct {
 	URL, Key string
 	HTTP     *http.Client
-	// Every is the time between two looks at a bucket which is being created, and Patience when to give up.
+	// Every is the time between two looks at what is being created, and Patience when to give up.
 	Every, Patience time.Duration
 }
 
@@ -117,27 +116,42 @@ func (c *cwcloud) owner(ctx context.Context) (user, error) {
 	return u, nil
 }
 
-// Check tells whether the key can create buckets.
+// Check tells whether the key can create buckets and registries.
 func (c *cwcloud) Check(ctx context.Context) error {
 	_, err := c.owner(ctx)
 	return err
 }
 
+// unusable are the drivers of CWCloud whose buckets have no S3 API, or whose registries don't take their key as a password.
+var unusable = map[Kind][]string{Buckets: {"AzureDriver"}, Registries: {"AwsDriver", "AlibabaDriver"}}
+
 type cwcloudProvider struct {
-	Name, Driver string
-	Types        []string `json:"bucket_types"`
-	Regions      []string `json:"bucket_available_regions"`
+	Name, Driver    string
+	BucketTypes     []string `json:"bucket_types"`
+	BucketRegions   []string `json:"bucket_available_regions"`
+	RegistryTypes   []string `json:"registry_types"`
+	RegistryRegions []string `json:"registry_available_regions"`
 }
 
-func (c *cwcloud) providers(ctx context.Context) ([]cwcloudProvider, error) {
+func (p *cwcloudProvider) has(k Kind) (types, regions []string) {
+	if k == Registries {
+		return p.RegistryTypes, p.RegistryRegions
+	}
+	return p.BucketTypes, p.BucketRegions
+}
+
+func (c *cwcloud) providers(ctx context.Context, k Kind) ([]cwcloudProvider, error) {
 	var x struct{ Providers []cwcloudProvider }
 	err := c.call(ctx, http.MethodGet, "/provider", nil, &x)
-	return slices.DeleteFunc(x.Providers, func(p cwcloudProvider) bool { return !slices.Contains(p.Types, private) || p.Driver == azure }), err
+	return slices.DeleteFunc(x.Providers, func(p cwcloudProvider) bool {
+		types, _ := p.has(k)
+		return !slices.Contains(types, private) || slices.Contains(unusable[k], p.Driver)
+	}), err
 }
 
-// Clouds are what CWCloud calls its providers: the ones which have private buckets with an S3 API.
-func (c *cwcloud) Clouds(ctx context.Context) ([]string, error) {
-	l, err := c.providers(ctx)
+// Clouds are what CWCloud calls its providers: the ones which have private buckets with an S3 API, or private registries.
+func (c *cwcloud) Clouds(ctx context.Context, k Kind) ([]string, error) {
+	l, err := c.providers(ctx, k)
 	out := []string{}
 	for _, p := range l {
 		out = append(out, p.Name)
@@ -145,25 +159,24 @@ func (c *cwcloud) Clouds(ctx context.Context) ([]string, error) {
 	return out, err
 }
 
-const errNoBucketThere = Error("CWCloud has no bucket at this provider")
-
-// Regions are the ones of a cloud where a bucket can be: some only have machines.
-func (c *cwcloud) Regions(ctx context.Context, name string) ([]string, error) {
-	l, err := c.providers(ctx)
+// Regions are the ones of a cloud where a bucket or a registry can be: some only have machines.
+func (c *cwcloud) Regions(ctx context.Context, k Kind, name string) ([]string, error) {
+	l, err := c.providers(ctx, k)
 	if err != nil {
 		return nil, err
 	}
 	i := slices.IndexFunc(l, func(p cwcloudProvider) bool { return p.Name == name })
 	if i < 0 {
-		return nil, errNoBucketThere
+		return nil, Error("CWCloud has no " + string(k) + " at this provider")
 	}
+	_, possible := l[i].has(k)
 	var x struct{ Regions []struct{ Name string } }
 	if err := c.call(ctx, http.MethodGet, "/provider/"+url.PathEscape(name)+"/region", nil, &x); err != nil {
 		return nil, err
 	}
 	out := []string{}
 	for _, r := range x.Regions {
-		if slices.Contains(l[i].Regions, r.Name) {
+		if slices.Contains(possible, r.Name) {
 			out = append(out, r.Name)
 		}
 	}
@@ -190,20 +203,20 @@ func (b *created) name() string {
 	return b.Name + "-" + b.Hash
 }
 
-// CreateBucket asks for a private bucket, and waits for its keys: CWCloud creates it in the background. Both are
-// empty when CWCloud could only create the bucket, which happens with some accounts of the providers.
-func (c *cwcloud) CreateBucket(ctx context.Context, o Order) (*Bucket, error) {
+// create asks for a private bucket or registry, and waits for its keys: CWCloud creates it in the background. Both are
+// empty when CWCloud could only create it, which happens with some accounts of the providers.
+func (c *cwcloud) create(ctx context.Context, k Kind, o Order) (*created, error) {
 	u, err := c.owner(ctx)
 	if err != nil {
 		return nil, err
 	}
-	at := "/" + url.PathEscape(o.Cloud) + "/" + url.PathEscape(o.Region)
+	kind, at := string(k), "/"+url.PathEscape(o.Cloud)+"/"+url.PathEscape(o.Region)
 	var b created
-	if err := c.call(ctx, http.MethodPost, "/admin/bucket"+at+"/provision", map[string]string{"name": o.Name, "email": u.Email, "type": private}, &b); err != nil {
+	if err := c.call(ctx, http.MethodPost, "/admin/"+kind+at+"/provision", map[string]string{"name": o.Name, "email": u.Email, "type": private}, &b); err != nil {
 		return nil, err
 	}
 	if b.ID == 0 || b.Name == "" {
-		return nil, Error("CWCloud gave an answer which can't be read: look for the bucket in its console")
+		return nil, Error("CWCloud gave an answer which can't be read: look for the " + kind + " in its console")
 	}
 	name := b.name()
 	ctx, cancel := context.WithTimeout(ctx, c.Patience)
@@ -211,56 +224,92 @@ func (c *cwcloud) CreateBucket(ctx context.Context, o Order) (*Bucket, error) {
 	for b.Status != "active" {
 		select {
 		case <-ctx.Done():
-			// A failure in the background isn't told by CWCloud: the bucket stays "starting".
-			return nil, Error("CWCloud hasn't finished to create the bucket " + name + ": look at it in its console")
+			// A failure in the background isn't told by CWCloud: it stays "starting".
+			return nil, Error("CWCloud hasn't finished to create the " + kind + " " + name + ": look at it in its console")
 		case <-time.After(c.Every):
 		}
 		var now created
-		if err := c.call(ctx, http.MethodGet, fmt.Sprintf("/bucket%s/%d", at, b.ID), nil, &now); err == nil {
+		if err := c.call(ctx, http.MethodGet, fmt.Sprintf("/%s%s/%d", kind, at, b.ID), nil, &now); err == nil {
 			b = now
-		} // else it's tried again: the bucket exists, or soon will
+		} // else it's tried again: it exists, or soon will
 	}
 	if b.AccessKey == "" || b.SecretKey == "" {
 		b.AccessKey, b.SecretKey = "", ""
 	}
-	endpoint, region, err := place(b.Endpoint, name, o.Region)
+	return &b, nil
+}
+
+// CreateBucket makes a private bucket.
+func (c *cwcloud) CreateBucket(ctx context.Context, o Order) (*Bucket, error) {
+	b, err := c.create(ctx, Buckets, o)
 	if err != nil {
 		return nil, err
 	}
-	return &Bucket{Endpoint: endpoint, Region: region, Name: name, Credentials: Credentials{AccessKey: b.AccessKey, SecretKey: b.SecretKey}}, nil
+	endpoint, region, err := place(b.Endpoint, b.name(), o.Region)
+	if err != nil {
+		return nil, err
+	}
+	return &Bucket{Endpoint: endpoint, Region: region, Name: b.name(), Credentials: Credentials{AccessKey: b.AccessKey, SecretKey: b.SecretKey}}, nil
 }
 
-// find looks for a bucket: among the ones of the administrator, as the ones of gitness, then everywhere.
-func (c *cwcloud) find(ctx context.Context, endpoint, name string) (*created, error) {
+// CreateRegistry makes a private registry.
+func (c *cwcloud) CreateRegistry(ctx context.Context, o Order) (*Registry, error) {
+	r, err := c.create(ctx, Registries, o)
+	if err != nil {
+		return nil, err
+	}
+	if r.registry() == "" {
+		return nil, Error("CWCloud created the registry " + r.name() + ", but its address can't be read")
+	}
+	return &Registry{Endpoint: r.registry(), Region: o.Region, Name: r.name(), Credentials: Credentials{AccessKey: r.AccessKey, SecretKey: r.SecretKey}}, nil
+}
+
+// registry is the address of a registry, without the scheme which some providers write.
+func (b *created) registry() string {
+	return strings.Trim(strings.TrimPrefix(strings.TrimSpace(b.Endpoint), "https://"), "/")
+}
+
+// is tells whether it's what gitness has.
+func (b *created) is(k Kind, endpoint, name string) bool {
+	if k == Registries {
+		return b.name() == name && strings.EqualFold(b.registry(), endpoint)
+	}
+	at, _, err := place(b.Endpoint, b.name(), b.Region)
+	return err == nil && b.name() == name && strings.EqualFold(at, endpoint)
+}
+
+// find looks for a bucket or a registry: among the ones of the administrator, as the ones of gitness, then everywhere.
+func (c *cwcloud) find(ctx context.Context, k Kind, endpoint, name string) (*created, error) {
 	among := func(l []created) *created {
-		i := slices.IndexFunc(l, func(b created) bool {
-			at, _, err := place(b.Endpoint, b.name(), b.Region)
-			return err == nil && b.name() == name && strings.EqualFold(at, endpoint)
-		})
-		if i < 0 {
-			return nil
+		if i := slices.IndexFunc(l, func(b created) bool { return b.is(k, endpoint, name) }); i >= 0 {
+			return &l[i]
 		}
-		return &l[i]
+		return nil
 	}
 	if _, err := c.owner(ctx); err != nil {
 		return nil, err
 	}
-	var own struct{ Buckets []created }
+	var own struct{ Buckets, Registries []created }
 	if err := c.call(ctx, http.MethodGet, "/user/resources", nil, &own); err != nil {
 		return nil, err
 	}
-	if b := among(own.Buckets); b != nil {
+	mine := own.Buckets
+	if k == Registries {
+		mine = own.Registries
+	}
+	if b := among(mine); b != nil {
 		return b, nil
 	}
-	l, err := c.providers(ctx)
+	l, err := c.providers(ctx, k)
 	if err != nil {
 		return nil, err
 	}
 	var failure error
 	for _, p := range l {
-		for _, region := range p.Regions {
+		_, regions := p.has(k)
+		for _, region := range regions {
 			var all []created
-			if err := c.call(ctx, http.MethodGet, "/admin/bucket/"+url.PathEscape(p.Name)+"/"+url.PathEscape(region)+"/all", nil, &all); err != nil {
+			if err := c.call(ctx, http.MethodGet, "/admin/"+string(k)+"/"+url.PathEscape(p.Name)+"/"+url.PathEscape(region)+"/all", nil, &all); err != nil {
 				failure = err
 			} else if b := among(all); b != nil {
 				return b, nil
@@ -270,19 +319,28 @@ func (c *cwcloud) find(ctx context.Context, endpoint, name string) (*created, er
 	if failure != nil {
 		return nil, failure
 	}
-	return nil, Error("CWCloud doesn't have the bucket " + name + ": replace its key by hand")
+	return nil, Error("CWCloud doesn't have the " + string(k) + " " + name + ": replace its key by hand")
 }
 
 // RefreshCredentials has the key of a bucket replaced by a new one: the former stops working at once. endpoint and name are
 // what gitness has.
 func (c *cwcloud) RefreshCredentials(ctx context.Context, endpoint, name string) (Credentials, error) {
+	return c.refresh(ctx, Buckets, endpoint, name)
+}
+
+// RefreshRegistryCredentials does the same for a registry.
+func (c *cwcloud) RefreshRegistryCredentials(ctx context.Context, endpoint, name string) (Credentials, error) {
+	return c.refresh(ctx, Registries, endpoint, name)
+}
+
+func (c *cwcloud) refresh(ctx context.Context, k Kind, endpoint, name string) (Credentials, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.Patience)
 	defer cancel()
-	b, err := c.find(ctx, endpoint, name)
+	b, err := c.find(ctx, k, endpoint, name)
 	if err != nil {
 		return Credentials{}, err
 	}
-	path := fmt.Sprintf("/admin/bucket/%d", b.ID)
+	path := fmt.Sprintf("/admin/%s/%d", k, b.ID)
 	slow, web := *c, *c.HTTP // CWCloud answers once the provider has made the key
 	web.Timeout, slow.HTTP = c.Patience, &web
 	failure := slow.call(ctx, http.MethodPatch, path, map[string]bool{"update_creds": true}, &struct{}{})
@@ -291,14 +349,14 @@ func (c *cwcloud) RefreshCredentials(ctx context.Context, endpoint, name string)
 		var now created
 		err := c.call(ctx, http.MethodGet, path, nil, &now)
 		switch {
-		case err == nil && failure != nil && now.AccessKey == b.AccessKey:
+		case err == nil && failure != nil && now.AccessKey == b.AccessKey && now.SecretKey == b.SecretKey:
 			return Credentials{}, failure
 		case err == nil && now.AccessKey != "" && now.SecretKey != "":
 			return Credentials{now.AccessKey, now.SecretKey}, nil
 		case err == nil:
-			return Credentials{}, Error("CWCloud gave no key for the bucket " + name + ": replace it by hand")
+			return Credentials{}, Error("CWCloud gave no key for the " + string(k) + " " + name + ": replace it by hand")
 		case i == 4:
-			return Credentials{}, Error("CWCloud may have replaced the key of the bucket " + name + ", but it can't be read: try again (" + err.Error() + ")")
+			return Credentials{}, Error("CWCloud may have replaced the key of the " + string(k) + " " + name + ", but it can't be read: try again (" + err.Error() + ")")
 		}
 		select {
 		case <-ctx.Done():

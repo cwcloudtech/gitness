@@ -341,7 +341,7 @@ func ReadParams(r *http.Request) (Params, error) {
 	add(r.URL.Query())
 	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	switch {
-	case r.Body == nil || r.Method == http.MethodGet && r.ContentLength <= 0:
+	case r.Body == nil || r.Method == http.MethodGet && r.ContentLength <= 0 || Late(r):
 	case ct == "application/json":
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxJSON))
 		if err != nil {
@@ -369,7 +369,7 @@ func ReadParams(r *http.Request) (Params, error) {
 			return nil, BadRequest("the form can't be read")
 		}
 		add(r.PostForm)
-	case ct == "multipart/form-data" && !Late(r):
+	case ct == "multipart/form-data":
 		if err := p.readForm(r, maxForm); err != nil {
 			return nil, err
 		}
@@ -377,9 +377,15 @@ func ReadParams(r *http.Request) (Params, error) {
 	return p, nil
 }
 
-// Late reports the files of a job: they may be huge, and are only read by ReadForm, once the
-// token of the job is checked.
+// packageFile are the packages which are sent as they are, whatever their type is.
+var packageFile = regexp.MustCompile(`^/api/v4/projects/[^/]+/packages/(generic|maven|terraform|pypi|nuget)(/|$)`)
+
+// Late reports the files of a job and the packages: they may be huge, and are only read by ReadForm, once the
+// token is checked.
 func Late(r *http.Request) bool {
+	if packageFile.MatchString(r.URL.Path) && r.Method != http.MethodGet {
+		return true
+	}
 	return r.Header.Get("Job-Token") != "" && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/artifacts")
 }
 

@@ -135,6 +135,21 @@ An owner can hand the failed pipelines of a project or of a group to their code 
 
 They can also hand over the open issues which have the label `todo` (*AI auto dev*), with the same conditions: the same calls, on `/v1/projects/:id/ai_auto_dev` and `/v1/groups/:id/ai_auto_dev`. The harness opens a merge request and the label becomes `doing`, or it asks its questions in a comment. The issues which already have the label are handed over too: say it before you switch it on.
 
+## Packages and images
+
+These routes answer 404 as long as no infrastructure provider is set, or when the registry of the project isn't created.
+
+| To do | Call |
+|---|---|
+| The packages of a project or of a group | `GET /api/v4/projects/:id/packages?package_type=npm&package_name=ui`, `GET /api/v4/groups/:id/packages` |
+| The files of a package | `GET /api/v4/projects/:id/packages/:package_id/package_files` |
+| Delete a package | `DELETE /api/v4/projects/:id/packages/:package_id` |
+| The images and the Helm charts | `GET /api/v4/projects/:id/registry/repositories?tags_count=true`, `GET /api/v4/groups/:id/registry/repositories` |
+| The tags of an image, and one of them with its size and its date | `GET /api/v4/projects/:id/registry/repositories/:repository_id/tags`, then `/tags/:tag_name` |
+| Delete a tag | `DELETE /api/v4/projects/:id/registry/repositories/:repository_id/tags/:tag_name` |
+
+An owner creates the registry and the bucket of the packages in *Settings > Packages and registries* of the project or of its group: you can't do it. The packages are published with their own tools (`docker`, `helm`, `npm`, `mvn`, `twine`…), never with these routes.
+
 ## Skills of the AI agents
 
 A skill is a `SKILL.md`: a name, a description which tells **when** to use it, and instructions in Markdown. The ones of a project are files of its repository, in `.agents/skills/<name>/`; every change is a commit, which also writes the links to them in `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` and `.claude/skills`. Those of a group are written in its new projects.
@@ -193,6 +208,6 @@ For the administrators only: the others get a 403.
 
 ## Out of reach
 
-These paths are refused, whatever the user's permissions: the access tokens, the deploy tokens and keys, the SSH and GPG keys, the CI/CD variables, the GitOps bump rules, the mirror rules, the triggers, the webhooks, the integrations with the chats, the secure files, the Vault of the instance, its infrastructure providers, the OAuth and SAML applications, the passwords, the sessions, the second factors, the registration of runners, and everything under `/v1/ai/`.
+These paths are refused, whatever the user's permissions: the access tokens, the deploy tokens and keys, the SSH and GPG keys, the CI/CD variables, the GitOps bump rules, the mirror rules, the triggers, the webhooks, the integrations with the chats, the secure files, the Vault of the instance, its infrastructure providers, the settings and the keys of the container registry and of the packages, the OAuth and SAML applications, the passwords, the sessions, the second factors, the registration of runners, and everything under `/v1/ai/`.
 
 Explain where to do it yourself instead: in the settings of the project, *Repository > GitOps bump rules* writes the version of the project in the repository of a deployment, *Repository > Mirror rules* pushes its protected branches to another repository, such as on GitHub, once their pipeline is all green or at each push without any CI/CD, and *Integrations* chooses the chats and the events they are told, the bumps and the mirrors too. An administrator has *Admin area > Integrations* for the whole instance, and *Admin area > Vault* to connect a HashiCorp Vault or an OpenBao: the source of a CI/CD variable can then be a path in it, such as `/secrets/team/shop:access_key`, for the protected branches and tags only. There, an administrator, and nobody else, can also browse the secrets of its KV engines, add, change or delete their entries, and share one with *Wrap*: it gives a token which reads the secret once, before it expires, with *Unwrap* or `vault unwrap`. The other tools of a team, such as a wiki, can sign their users in with gitness over OpenID Connect, OAuth2 or SAML: they're registered in *User settings > Applications*, in *Settings > Applications* of a group, or in *Admin area > Applications*, which also has the SAML ones. A user links their account to the SAML provider of the instance in *User settings > Account and two-factor authentication*. With *Admin area > Infrastructure*, where an administrator connects CWCloud, the owner of a scion project or of a group can switch on *Create the bucket* when they choose the object storage. Never ask for a secret or for such a token in the conversation.

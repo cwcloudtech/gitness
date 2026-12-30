@@ -1,0 +1,702 @@
+package api
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"gitness-api/internal/config"
+	"gitness-api/internal/core"
+	"gitness-api/internal/files"
+	"gitness-api/internal/files/s3test"
+	"gitness-api/internal/httpx"
+	"gitness-api/internal/infra"
+	"gitness-api/internal/oci"
+	"gitness-api/internal/oci/ocitest"
+	"gitness-api/internal/scionserver"
+)
+
+// maker is an infrastructure provider which creates both kinds of stores, with a few more characters in their names.
+type maker struct {
+	registry *ocitest.Server
+	s3       *s3test.Server
+	keyless  *bool
+}
+
+func (m maker) Check(context.Context) error                          { return nil }
+func (m maker) Clouds(context.Context, infra.Kind) ([]string, error) { return nil, nil }
+func (m maker) Regions(context.Context, infra.Kind, string) ([]string, error) {
+	return []string{"here"}, nil
+}
+func (m maker) CreateBucket(_ context.Context, o infra.Order) (*infra.Bucket, error) {
+	return &infra.Bucket{Endpoint: m.s3.URL, Region: o.Region, Name: o.Name + "-x1", Credentials: infra.Credentials{AccessKey: "test", SecretKey: "test"}}, nil
+}
+func (m maker) CreateRegistry(_ context.Context, o infra.Order) (*infra.Registry, error) {
+	x := &infra.Registry{Endpoint: m.registry.URL + "/" + o.Name + "-x1", Region: o.Region, Name: o.Name + "-x1"}
+	if !*m.keyless {
+		x.Credentials = infra.Credentials{AccessKey: m.registry.User, SecretKey: m.registry.Password}
+	}
+	return x, nil
+}
+func (m maker) RefreshCredentials(context.Context, string, string) (infra.Credentials, error) {
+	return infra.Credentials{AccessKey: "test", SecretKey: "second"}, nil
+}
+func (m maker) RefreshRegistryCredentials(context.Context, string, string) (infra.Credentials, error) {
+	m.registry.Password = "second"
+	return infra.Credentials{AccessKey: m.registry.User, SecretKey: "second"}, nil
+}
+
+type bench struct {
+	*testing.T
+	api      *API
+	h        http.Handler
+	registry *ocitest.Server
+	s3       *s3test.Server
+	keyless  bool
+	tokens   map[string]string
+}
+
+const outside = "https://gitness.example.com"
+
+// newBench has the private project acme/shop, the public one acme/open, their owner ann, the reporter bob and carl, who
+// is nobody there.
+func newBench(t *testing.T) *bench {
+	t.Helper()
+	s := withTables(t, "gitness_infrastructure_providers", "gitness_mail_providers", "gitness_artifact_stores", "gitness_artifact_images", "gitness_artifact_files", "container_repositories", "users", "namespaces", "routes",
+		"projects", "project_features", "members", "personal_access_tokens", "deploy_tokens", "namespace_package_settings", "gitness_jobs", "packages_packages", "packages_package_files", "packages_tags", "packages_npm_metadata",
+		"packages_maven_metadata", "packages_pypi_metadata", "packages_nuget_metadata", "packages_composer_metadata", "packages_build_infos")
+	b := &bench{T: t, registry: ocitest.New(t, "robot", "first"), s3: s3test.New(t), tokens: map[string]string{}}
+	b.registry.Bearer = true
+	before := infra.Providers
+	t.Cleanup(func() { infra.Providers = before })
+	infra.Providers = append(slices.Clone(before), infra.Provider{ID: "maker", Name: "Maker", URL: "https://maker.example.com", New: func(infra.Settings) infra.Driver {
+		return maker{b.registry, b.s3, &b.keyless}
+	}})
+	cfg := config.Config{ExternalURL: outside, DBKeyBase: strings.Repeat("0123456789abcdef", 4), Features: config.Features{S3AllowPrivate: true, PackageSize: 1 << 20}}
+	dir := t.TempDir()
+	cfg.ArtifactsPath, cfg.UploadsPath, cfg.LFSPath, cfg.BackupPath = dir+"/a", dir+"/u", dir+"/l", dir+"/b"
+	stored, err := files.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.New(cfg, s.Pool, stored)
+	b.api = New(app, nil, &scionserver.Store{App: app})
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := s.Pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(sql, err)
+		}
+	}
+	// The copies of the tables have no foreign key: these are the ones which delete what goes with a package.
+	for table, col := range map[string]string{"packages_package_files": "package_id", "packages_tags": "package_id", "packages_npm_metadata": "package_id", "packages_build_infos": "package_id"} {
+		exec(`ALTER TABLE ` + table + ` ADD FOREIGN KEY (` + col + `) REFERENCES packages_packages (id) ON DELETE CASCADE`)
+	}
+	exec(`ALTER TABLE gitness_artifact_files ADD FOREIGN KEY (file_id) REFERENCES packages_package_files (id) ON DELETE CASCADE`)
+	exec(`ALTER TABLE gitness_artifact_images ADD FOREIGN KEY (repository_id) REFERENCES container_repositories (id) ON DELETE CASCADE`)
+	exec(`INSERT INTO namespaces (id, name, path, type, visibility_level, traversal_ids, organization_id) VALUES (10, 'Acme', 'acme', 'Group', 20, '{10}', 1)`)
+	exec(`INSERT INTO routes (source_id, source_type, path, name, namespace_id) VALUES (10, 'Namespace', 'acme', 'Acme', 10), (21, 'Project', 'acme/Shop', 'Shop', 31), (22, 'Project', 'acme/open', 'Open', 32)`)
+	exec(`INSERT INTO projects (id, name, path, namespace_id, project_namespace_id, visibility_level, organization_id) VALUES (21, 'Shop', 'Shop', 10, 31, 0, 1), (22, 'Open', 'open', 10, 32, 20, 1)`)
+	exec(`INSERT INTO project_features (project_id, repository_access_level, pages_access_level, model_experiments_access_level, model_registry_access_level) VALUES (21, 20, 20, 20, 20), (22, 20, 20, 20, 20)`)
+	for i, name := range []string{"ann", "bob", "carl"} {
+		id := int64(i + 1)
+		exec(`INSERT INTO users (id, username, name, email, projects_limit, organization_id, state, confirmed_at) VALUES ($1, $2::text, $2::text, $2::text || '@example.com', 10, 1, 'active', now())`, id, name)
+		_, token, err := app.CreateToken(ctx, id, "test", "", []string{"api"}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.tokens[name] = token
+	}
+	exec(`INSERT INTO members (user_id, source_id, source_type, access_level, notification_level, type, member_namespace_id) VALUES (1, 10, 'Namespace', 50, 3, 'GroupMember', 10), (2, 21, 'Project', 20, 3, 'ProjectMember', 31)`)
+	b.api.ArtifactRoutes()
+	b.h = b.api.Handler()
+	return b
+}
+
+func (b *bench) provider() {
+	b.Helper()
+	if err := b.api.setInfrastructure(context.Background(), infra.Find("maker"), httpx.Params{"api_key": "x"}); err != nil {
+		b.Fatal(err)
+	}
+	b.api.forgetArtifacts()
+}
+
+// stores creates both stores in the group.
+func (b *bench) stores() {
+	b.Helper()
+	b.provider()
+	for _, kind := range []string{"registry", "packages"} {
+		b.want(201, b.as("ann", "POST", "/v1/groups/acme/artifacts/"+kind, M{"region": "here"}))
+	}
+}
+
+func (b *bench) send(method, path string, body io.Reader, header http.Header) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(context.Background(), method, path, body)
+	for k, v := range header {
+		r.Header[k] = v
+	}
+	w := httptest.NewRecorder()
+	b.h.ServeHTTP(w, r)
+	return w
+}
+
+// as sends a request of someone, with a body in JSON or as it is.
+func (b *bench) as(user, method, path string, body any) *httptest.ResponseRecorder {
+	b.Helper()
+	h, in := http.Header{}, io.Reader(http.NoBody)
+	if user != "" {
+		h.Set("Private-Token", b.tokens[user])
+	}
+	switch x := body.(type) {
+	case nil:
+	case string:
+		in = strings.NewReader(x)
+	default:
+		raw, err := json.Marshal(x)
+		if err != nil {
+			b.Fatal(err)
+		}
+		in = bytes.NewReader(raw)
+		h.Set("Content-Type", "application/json")
+	}
+	return b.send(method, path, in, h)
+}
+
+func (b *bench) want(status int, w *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+	b.Helper()
+	if w.Code != status {
+		b.Fatalf("%d instead of %d: %s", w.Code, status, w.Body)
+	}
+	return w
+}
+
+func (b *bench) object(w *httptest.ResponseRecorder) (out M) {
+	b.Helper()
+	if err := json.Unmarshal(b.want(200, w).Body.Bytes(), &out); err != nil {
+		b.Fatal(err)
+	}
+	return out
+}
+
+func (b *bench) list(w *httptest.ResponseRecorder) (out []M) {
+	b.Helper()
+	if err := json.Unmarshal(b.want(200, w).Body.Bytes(), &out); err != nil {
+		b.Fatal(err)
+	}
+	return out
+}
+
+func basic(user, password string) http.Header {
+	r := http.Request{Header: http.Header{}}
+	r.SetBasicAuth(user, password)
+	return r.Header
+}
+
+func TestArtifactsNeedAProvider(t *testing.T) {
+	b := newBench(t)
+	paths := []string{"/v1/projects/21/artifacts/registry", "/api/v4/projects/21/packages", "/api/v4/projects/21/registry/repositories", "/v2/", "/jwt/auth", "/.well-known/terraform.json", "/api/v4/projects/21/packages/npm/x"}
+	for _, p := range paths {
+		b.want(404, b.as("ann", "GET", p, nil))
+	}
+	b.provider()
+	for _, p := range paths[:3] {
+		b.want(200, b.as("ann", "GET", p, nil))
+	}
+	b.want(401, b.as("", "GET", "/v2/", nil))
+}
+
+func TestArtifactStores(t *testing.T) {
+	b := newBench(t)
+	b.provider()
+	b.want(403, b.as("bob", "POST", "/v1/projects/21/artifacts/registry", M{"region": "here"}))
+	b.want(404, b.as("ann", "POST", "/v1/projects/21/artifacts/other", M{"region": "here"}))
+	b.want(201, b.as("ann", "POST", "/v1/groups/acme/artifacts/registry", M{"region": "here"}))
+	b.want(409, b.as("ann", "POST", "/v1/groups/acme/artifacts/registry", M{"region": "here"}))
+	m := b.object(b.as("ann", "GET", "/v1/projects/21/artifacts/registry", nil))
+	if m["enabled"] != true || m["own"] != false || m["inherited_from"] != "acme" || m["name"] != "acme-x1" || m["key_set"] != true || m["access_key"] != nil {
+		t.Errorf("the one of the group: %v", m)
+	}
+	b.want(400, b.as("ann", "POST", "/v1/projects/21/artifacts/registry/key", nil)) // it's the one of the group
+	m = b.object(b.as("ann", "POST", "/v1/groups/acme/artifacts/registry/key", nil))
+	if m["key_set"] != true || strings.Contains(fmt.Sprint(m), "second") {
+		t.Errorf("a new key: %v", m)
+	}
+	if a, err := b.api.storeOf(context.Background(), registryKind, 21, []int64{10}); err != nil || strings.Contains(*a.SecretKey, "second") {
+		t.Errorf("the password isn't encrypted: %v", err)
+	} else if s, err := b.api.Box.DecryptToken(*a.SecretKey); err != nil || s != "second" {
+		t.Errorf("%q, %v", s, err)
+	}
+	// Without a key from the provider, two fields are asked for.
+	b.keyless = true
+	m = M{}
+	_ = json.Unmarshal(b.want(201, b.as("ann", "POST", "/v1/projects/21/artifacts/registry", M{"region": "here"})).Body.Bytes(), &m)
+	if m["key_set"] != false || m["own"] != true || m["name"] != "shop-x1" {
+		t.Errorf("without a key: %v", m)
+	}
+	b.want(400, b.as("ann", "PUT", "/v1/projects/21/artifacts/registry", M{"access_key": "robot", "secret_key": "wrong"}))
+	b.object(b.as("ann", "PUT", "/v1/projects/21/artifacts/registry", M{"access_key": "robot", "secret_key": "second"}))
+	m = b.object(b.as("ann", "DELETE", "/v1/projects/21/artifacts/registry", nil))
+	if m["inherited_from"] != "acme" {
+		t.Errorf("back to the group: %v", m)
+	}
+}
+
+var asks = regexp.MustCompile(`Bearer realm="([^"]*)",service="([^"]*)"(?:,scope="([^"]*)")?`)
+
+// docker does as docker does: it asks, gets a token for what the answer wants, and asks again.
+func (b *bench) docker(user, method, path string, body []byte, extra ...string) *httptest.ResponseRecorder {
+	b.Helper()
+	h := http.Header{}
+	for i := 0; i+1 < len(extra); i += 2 {
+		h.Set(extra[i], extra[i+1])
+	}
+	w := b.send(method, path, bytes.NewReader(body), h)
+	m := asks.FindStringSubmatch(w.Header().Get("WWW-Authenticate"))
+	if w.Code != 401 || m == nil || m[1] != outside+"/jwt/auth" {
+		b.Fatalf("no challenge: %d %v", w.Code, w.Header())
+	}
+	auth := http.Header{}
+	if user != "" {
+		auth = basic(user, b.tokens[user])
+	}
+	q := url.Values{"service": {m[2]}, "scope": {m[3]}}
+	for i := 0; i+1 < len(extra); i += 2 {
+		if extra[i] == "scope" {
+			q.Add("scope", extra[i+1])
+		}
+	}
+	t := b.object(b.send("GET", "/jwt/auth?"+q.Encode(), nil, auth))
+	h.Set("Authorization", "Bearer "+t["token"].(string))
+	return b.send(method, path, bytes.NewReader(body), h)
+}
+
+func here(at string) string { return strings.TrimPrefix(at, outside) }
+
+func (b *bench) pushImage(user, name, tag, layer string) string {
+	b.Helper()
+	blob := func(x []byte) M {
+		w := b.want(202, b.docker(user, "POST", "/v2/"+name+"/blobs/uploads/", nil))
+		at := w.Header().Get("Location")
+		if !strings.HasPrefix(at, outside+"/v2/"+name+"/blobs/uploads/") || strings.Contains(at, "state") {
+			b.Fatalf("the address of the registry is shown: %s", at)
+		}
+		w = b.want(202, b.docker(user, "PATCH", here(at), x[:len(x)/2]))
+		w = b.want(201, b.docker(user, "PUT", here(w.Header().Get("Location"))+"?digest="+url.QueryEscape(oci.Digest(x)), x[len(x)/2:]))
+		if w.Header().Get("Location") != outside+"/v2/"+name+"/blobs/"+oci.Digest(x) {
+			b.Errorf("%s", w.Header().Get("Location"))
+		}
+		return M{"digest": oci.Digest(x), "size": len(x), "mediaType": "application/octet-stream"}
+	}
+	raw, _ := json.Marshal(M{"schemaVersion": 2, "config": blob([]byte(`{"created":"2026-03-04T05:06:07Z"}`)), "layers": []any{blob([]byte(layer))}})
+	b.want(201, b.docker(user, "PUT", "/v2/"+name+"/manifests/"+tag, raw, "Content-Type", "application/vnd.oci.image.manifest.v1+json"))
+	return oci.Digest(raw)
+}
+
+func TestContainerRegistry(t *testing.T) {
+	b := newBench(t)
+	b.provider()
+	// Without a registry, docker shows what to do.
+	if w := b.want(403, b.docker("ann", "POST", "/v2/acme/shop/blobs/uploads/", nil)); !strings.Contains(w.Body.String(), "Packages and registries") {
+		t.Error(w.Body)
+	}
+	b.stores()
+	digest := b.pushImage("ann", "acme/shop/api", "1.0", "a layer")
+	b.pushImage("ann", "acme/shop/api", "latest", "a layer")
+	b.pushImage("ann", "acme/shop", "1.0", "another")
+	b.pushImage("ann", "acme/open", "1.0", "a layer")
+	if l := b.registry.Images(); len(l) != 3 || !slices.ContainsFunc(l, func(x string) bool { return regexp.MustCompile(`^acme-x1/shop-api-\d+$`).MatchString(x) }) {
+		t.Errorf("the names in the registry: %v", l)
+	}
+	// Who may read.
+	w := b.want(200, b.docker("bob", "GET", "/v2/acme/shop/api/manifests/1.0", nil))
+	if w.Header().Get("Docker-Content-Digest") != digest || w.Header().Get("Content-Type") != "application/vnd.oci.image.manifest.v1+json" {
+		t.Errorf("%v", w.Header())
+	}
+	b.want(401, b.docker("carl", "GET", "/v2/acme/shop/api/manifests/1.0", nil))
+	b.want(401, b.docker("", "GET", "/v2/acme/shop/api/manifests/1.0", nil))
+	b.want(200, b.docker("", "GET", "/v2/acme/open/manifests/1.0", nil))
+	b.want(401, b.docker("bob", "POST", "/v2/acme/shop/api/blobs/uploads/", nil))
+	b.want(401, b.docker("bob", "DELETE", "/v2/acme/shop/api/manifests/1.0", nil))
+	b.want(401, b.send("GET", "/jwt/auth?service=container_registry", nil, basic("ann", "wrong")))
+	// The tags, page after page.
+	w = b.want(200, b.docker("bob", "GET", "/v2/acme/shop/api/tags/list?n=1", nil))
+	if !strings.Contains(w.Body.String(), `"name":"acme/shop/api"`) || !strings.Contains(w.Header().Get("Link"), "/v2/acme/shop/api/tags/list?last=1.0") {
+		t.Errorf("%s, %v", w.Body, w.Header())
+	}
+	// A layer of another image is only reused by who can read it.
+	layer := url.QueryEscape(oci.Digest([]byte("a layer")))
+	b.want(202, b.docker("ann", "POST", "/v2/acme/open/blobs/uploads/?mount="+layer+"&from=acme/shop/api", nil))
+	if len(b.registry.Mounted) != 0 {
+		t.Error("a layer was mounted without the right to read it")
+	}
+	b.want(201, b.docker("ann", "POST", "/v2/acme/open/blobs/uploads/?mount="+layer+"&from=acme/shop/api", nil, "scope", "repository:acme/shop/api:pull"))
+	if len(b.registry.Mounted) != 1 {
+		t.Errorf("%v", b.registry.Mounted)
+	}
+	// An upload of an image isn't one of another image.
+	at := here(b.want(202, b.docker("ann", "POST", "/v2/acme/shop/api/blobs/uploads/", nil)).Header().Get("Location"))
+	b.want(404, b.docker("ann", "PATCH", strings.Replace(at, "acme/shop/api", "acme/open", 1), []byte("x")))
+	// The layers which the provider keeps elsewhere are read there.
+	b.registry.Elsewhere = "https://layers.example.com"
+	if w := b.want(307, b.docker("bob", "GET", "/v2/acme/shop/api/blobs/"+oci.Digest([]byte("a layer")), nil)); !strings.HasPrefix(w.Header().Get("Location"), "https://layers.example.com/") {
+		t.Errorf("%v", w.Header())
+	}
+	b.registry.Elsewhere = ""
+
+	// GitLab's API.
+	l := b.list(b.as("bob", "GET", "/api/v4/projects/21/registry/repositories?tags=true&tags_count=true", nil))
+	if len(l) != 2 || l[0]["location"] != "gitness.example.com/acme/shop" || l[1]["path"] != "acme/shop/api" || l[1]["tags_count"] != 2.0 {
+		t.Fatalf("%v", l)
+	}
+	if n := len(b.list(b.as("carl", "GET", "/api/v4/groups/acme/registry/repositories", nil))); n != 1 {
+		t.Errorf("the images of the group which anyone can read: %d", n)
+	}
+	b.want(404, b.as("", "GET", "/api/v4/projects/21/registry/repositories", nil))
+	one := fmt.Sprintf("/api/v4/projects/21/registry/repositories/%v", l[1]["id"])
+	if m := b.object(b.as("bob", "GET", one+"/tags/1.0", nil)); m["digest"] != digest || m["location"] != "gitness.example.com/acme/shop/api:1.0" || m["kind"] != "image" {
+		t.Errorf("%v", m)
+	}
+	b.want(404, b.as("ann", "GET", strings.Replace(one, "/21/", "/22/", 1), nil))
+	b.want(403, b.as("bob", "DELETE", one+"/tags/1.0", nil))
+	b.object(b.as("ann", "DELETE", one+"/tags/1.0", nil))
+	if l := b.list(b.as("bob", "GET", one+"/tags", nil)); len(l) != 1 || l[0]["name"] != "latest" {
+		t.Errorf("%v", l)
+	}
+	b.want(409, b.as("ann", "DELETE", "/v1/groups/acme/artifacts/registry", nil)) // it isn't empty
+	b.want(202, b.as("ann", "DELETE", one, nil))
+	b.want(404, b.docker("ann", "GET", "/v2/acme/shop/api/manifests/latest", nil))
+	b.work(func() bool { return len(b.registry.Images()) == 2 })
+}
+
+// work runs the background tasks until something is done.
+func (b *bench) work(done func() bool) {
+	b.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	over := make(chan struct{})
+	go func() { b.api.Work(ctx, 1); close(over) }()
+	defer func() { cancel(); <-over }()
+	for end := time.Now().Add(15 * time.Second); !done(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			b.Fatal("the background task isn't done")
+		}
+	}
+}
+
+func TestDeployTokenOfTheRegistries(t *testing.T) {
+	b := newBench(t)
+	b.stores()
+	b.pushImage("ann", "acme/shop/api", "1.0", "a layer")
+	b.want(201, b.as("ann", "PUT", "/api/v4/projects/21/packages/generic/tool/1.0/tool.bin", "content"))
+	add := func(name, col string, project any) http.Header {
+		if _, err := b.api.Pool.Exec(context.Background(), `INSERT INTO deploy_tokens (name, username, token_encrypted, expires_at, created_at, project_id, `+col+`) VALUES ($1, $1, $2, '3000-01-01', now(), $3, true)`, name, b.api.Box.EncryptToken("gldt-"+name), project); err != nil {
+			t.Fatal(err)
+		}
+		return basic(name, "gldt-"+name)
+	}
+	file := "/api/v4/projects/21/packages/generic/tool/1.0/tool.bin"
+	reader, elsewhere := add("reader", "read_package_registry", 21), add("elsewhere", "read_package_registry", 22)
+	puller := add("puller", "read_registry", 21)
+	b.want(200, b.send("GET", file, nil, reader))
+	b.want(200, b.send("GET", file, nil, http.Header{"Deploy-Token": {"gldt-reader"}}))
+	b.want(403, b.send("PUT", file, strings.NewReader("x"), reader))
+	b.want(404, b.send("GET", file, nil, elsewhere))
+	b.want(404, b.send("GET", file, nil, puller))
+	scopes := func(h http.Header) string {
+		m := b.object(b.send("GET", "/jwt/auth?service=container_registry&scope="+url.QueryEscape("repository:acme/shop/api:pull,push"), nil, h))
+		c, ok := b.api.signed(m["token"].(string), registryService)
+		if !ok {
+			t.Fatal("the token can't be read")
+		}
+		return strings.Join(c.Access[0].Actions, ",")
+	}
+	if a, x := scopes(puller), scopes(reader); a != "pull" || x != "" {
+		t.Errorf("%q, %q", a, x)
+	}
+}
+
+func TestGenericPackages(t *testing.T) {
+	b := newBench(t)
+	file := "/api/v4/projects/21/packages/generic/tool/1.0/tool.bin"
+	b.provider()
+	b.want(403, b.as("ann", "PUT", file, "content")) // no bucket
+	b.stores()
+	b.want(403, b.as("bob", "PUT", file, "content"))
+	b.want(401, b.as("", "PUT", file, "content"))
+	b.want(201, b.as("ann", "PUT", file, "content"))
+	b.want(413, b.as("ann", "PUT", file+"2", strings.Repeat("x", 1<<20+1)))
+	b.want(400, b.as("ann", "PUT", "/api/v4/projects/21/packages/generic/tool/1.0/a%2Fb", "content"))
+	w := b.want(200, b.as("bob", "GET", file, nil))
+	if w.Body.String() != "content" || w.Header().Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") {
+		t.Errorf("%q, %v", w.Body, w.Header())
+	}
+	if w := b.send("GET", file, nil, http.Header{"Private-Token": {b.tokens["bob"]}, "Range": {"bytes=2-3"}}); w.Code != 206 || w.Body.String() != "nt" {
+		t.Errorf("a part: %d %q", w.Code, w.Body)
+	}
+	if w := b.want(401, b.as("", "GET", file, nil)); w.Header().Get("WWW-Authenticate") == "" {
+		t.Error("the clients wait for this header to send their credentials")
+	}
+	b.want(404, b.as("carl", "GET", file, nil))
+	b.want(201, b.as("ann", "PUT", file, "changed"))
+	if w := b.want(200, b.as("bob", "GET", file, nil)); w.Body.String() != "changed" {
+		t.Errorf("%q", w.Body)
+	}
+	if _, err := b.api.Pool.Exec(context.Background(), `INSERT INTO namespace_package_settings (namespace_id, generic_duplicates_allowed) VALUES (10, false)`); err != nil {
+		t.Fatal(err)
+	}
+	b.want(403, b.as("ann", "PUT", file, "again"))
+
+	l := b.list(b.as("bob", "GET", "/api/v4/projects/21/packages", nil))
+	if len(l) != 1 || l[0]["name"] != "tool" || l[0]["package_type"] != "generic" || l[0]["size"] != 14.0 {
+		t.Fatalf("%v", l)
+	}
+	if n := len(b.list(b.as("carl", "GET", "/api/v4/groups/acme/packages", nil))); n != 0 {
+		t.Errorf("%d packages of a private project", n)
+	}
+	one := fmt.Sprintf("/api/v4/projects/21/packages/%v", l[0]["id"])
+	sent := b.list(b.as("bob", "GET", one+"/package_files", nil))
+	if len(sent) != 2 || sent[0]["file_sha256"] != strings.TrimPrefix(oci.Digest([]byte("changed")), "sha256:") {
+		t.Fatalf("%v", sent)
+	}
+	b.want(403, b.as("bob", "DELETE", one, nil))
+	b.want(204, b.as("ann", "DELETE", one, nil))
+	b.want(404, b.as("ann", "GET", file, nil))
+	left := func() int {
+		n, err := core.One[int](context.Background(), b.api.Pool, `SELECT count(*)::int FROM gitness_artifact_files`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := left(); n != 0 {
+		t.Fatalf("%d files", n)
+	}
+	b.work(func() bool { return len(b.s3.Keys()) == 0 })
+}
+
+func npmBody(name, version, content string, tags M) M {
+	return M{"name": name, "dist-tags": tags, "versions": M{version: M{"name": name, "version": version, "readme": "long", "dependencies": M{"left-pad": "1.0.0"}, "dist": M{"integrity": "sha512-x"}}},
+		"_attachments": M{name + "-" + version + ".tgz": M{"data": base64.StdEncoding.EncodeToString([]byte(content))}}}
+}
+
+func TestNPM(t *testing.T) {
+	b := newBench(t)
+	b.stores()
+	root := "/api/v4/projects/21/packages/npm/"
+	b.want(200, b.as("ann", "PUT", root+"@acme%2fui", npmBody("@acme/ui", "1.2.0", "first", M{"latest": "1.2.0"})))
+	b.want(403, b.as("ann", "PUT", root+"@acme%2fui", npmBody("@acme/ui", "1.2.0", "other", M{"latest": "1.2.0"})))
+	b.want(200, b.as("ann", "PUT", root+"@acme%2fui", npmBody("@acme/ui", "2.0.0-beta.1", "second", M{"next": "2.0.0-beta.1"})))
+	b.want(400, b.as("ann", "PUT", root+"@acme%2fui", npmBody("@acme/other", "1.0.0", "x", M{})))
+	b.want(400, b.as("ann", "PUT", root+"@acme%2fui", npmBody("@acme/ui", "one", "x", M{})))
+	for _, at := range []string{root, "/api/v4/groups/10/-/packages/npm/", "/api/v4/packages/npm/"} {
+		m := b.object(b.as("bob", "GET", at+"@acme%2fui", nil))
+		tags, versions := m["dist-tags"].(map[string]any), m["versions"].(map[string]any)
+		if tags["latest"] != "1.2.0" || tags["next"] != "2.0.0-beta.1" || len(versions) != 2 {
+			t.Fatalf("%s: %v", at, m)
+		}
+		v := versions["1.2.0"].(map[string]any)
+		if v["readme"] != nil || v["dependencies"] == nil {
+			t.Errorf("%v", v)
+		}
+		dist := v["dist"].(map[string]any)
+		if w := b.want(200, b.as("bob", "GET", here(dist["tarball"].(string)), nil)); w.Body.String() != "first" || dist["shasum"] != "4b2b8f0a4e0f2bcb21ab4f8b8b8b1fe5d2dd8ea0" && len(dist["shasum"].(string)) != 40 {
+			t.Errorf("%q %v", w.Body, dist)
+		}
+		b.want(404, b.as("carl", "GET", at+"@acme%2fui", nil))
+	}
+	tags := root + "-/package/@acme%2fui/dist-tags"
+	b.want(204, b.as("ann", "PUT", tags+"/stable", json.RawMessage(`"1.2.0"`)))
+	b.want(204, b.as("ann", "DELETE", tags+"/next", nil))
+	if m := b.object(b.as("bob", "GET", tags, nil)); len(m) != 2 || m["stable"] != "1.2.0" {
+		t.Errorf("%v", m)
+	}
+	b.want(200, b.as("ann", "PUT", root+"@acme%2fui", M{"versions": M{"1.2.0": M{"deprecated": "too old"}}}))
+	if m := b.object(b.as("bob", "GET", root+"@acme/ui", nil)); m["versions"].(map[string]any)["1.2.0"].(map[string]any)["deprecated"] != "too old" {
+		t.Errorf("%v", m)
+	}
+}
+
+func TestMaven(t *testing.T) {
+	b := newBench(t)
+	b.stores()
+	root := "/api/v4/projects/21/packages/maven/com/acme/app/"
+	b.want(200, b.as("ann", "PUT", root+"1.0/app-1.0.jar", "jar"))
+	sum := b.want(200, b.as("bob", "GET", root+"1.0/app-1.0.jar.sha1", nil)).Body.String()
+	b.want(200, b.as("ann", "PUT", root+"1.0/app-1.0.jar.sha1", sum))
+	b.want(409, b.as("ann", "PUT", root+"1.0/app-1.0.jar.sha1", "0000"))
+	b.want(200, b.as("ann", "PUT", root+"maven-metadata.xml", "<one/>"))
+	b.want(200, b.as("ann", "PUT", root+"maven-metadata.xml", "<two/>"))
+	for _, at := range []string{"/api/v4/groups/10/-/packages/maven/", "/api/v4/packages/maven/"} {
+		if w := b.want(200, b.as("bob", "GET", at+"com/acme/app/maven-metadata.xml", nil)); w.Body.String() != "<two/>" {
+			t.Errorf("%q", w.Body)
+		}
+		b.want(404, b.as("carl", "GET", at+"com/acme/app/1.0/app-1.0.jar", nil))
+	}
+	b.want(400, b.as("ann", "PUT", "/api/v4/projects/21/packages/maven/com/acme/..%2f/app.jar", "x"))
+	if l := b.list(b.as("bob", "GET", "/api/v4/projects/21/packages", nil)); len(l) != 1 || l[0]["name"] != "com/acme/app" || l[0]["version"] != "1.0" {
+		t.Errorf("the index isn't a version: %v", l)
+	}
+}
+
+func TestMavenPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"com/acme/app/1.0/app-1.0.jar":                                 "com/acme/app|1.0|app-1.0.jar|",
+		"com/acme/app/1.0/app-1.0.pom.sha256":                          "com/acme/app|1.0|app-1.0.pom|.sha256",
+		"com/acme/app/maven-metadata.xml":                              "com/acme/app||maven-metadata.xml|",
+		"com/acme/app/1.0-SNAPSHOT/maven-metadata.xml.md5":             "com/acme/app|1.0-SNAPSHOT|maven-metadata.xml|.md5",
+		"com/acme/app/1.0-SNAPSHOT/app-1.0-20260102.030405-1.jar":      "com/acme/app|1.0-SNAPSHOT|app-1.0-20260102.030405-1.jar|",
+		"com/acme/app/1.0-SNAPSHOT/app-1.0-20260102.030405-1.jar.sha1": "com/acme/app|1.0-SNAPSHOT|app-1.0-20260102.030405-1.jar|.sha1",
+	} {
+		name, version, file, sum, ok := mavenPath(in)
+		if got := strings.Join([]string{name, version, file, sum}, "|"); !ok || got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+	for _, bad := range []string{"", "app.jar", "1.0/app.jar", "com/../app/1.0/x.jar", "com//app/1.0/x.jar"} {
+		if _, _, _, _, ok := mavenPath(bad); ok {
+			t.Errorf("%q", bad)
+		}
+	}
+}
+
+func form(field, name string, content []byte, values ...string) (io.Reader, string) {
+	out := &bytes.Buffer{}
+	w := multipart.NewWriter(out)
+	for i := 0; i+1 < len(values); i += 2 {
+		_ = w.WriteField(values[i], values[i+1])
+	}
+	f, _ := w.CreateFormFile(field, name)
+	_, _ = f.Write(content)
+	_ = w.Close()
+	return out, w.FormDataContentType()
+}
+
+func TestPyPI(t *testing.T) {
+	b := newBench(t)
+	b.stores()
+	publish := func(user string, values ...string) *httptest.ResponseRecorder {
+		body, kind := form("content", "my_lib-1.0-py3-none-any.whl", []byte("wheel"), append([]string{"name", "My.Lib", "version", "1.0", "requires_python", ">=3.9"}, values...)...)
+		h := basic(user, b.tokens[user])
+		h.Set("Content-Type", kind)
+		return b.send("POST", "/api/v4/projects/21/packages/pypi", body, h)
+	}
+	b.want(403, publish("bob"))
+	b.want(400, publish("ann", "sha256_digest", "0000"))
+	b.want(201, publish("ann"))
+	b.want(400, publish("ann")) // the same file
+	link := regexp.MustCompile(`<a href="([^"#]*)#sha256=[0-9a-f]{64}" data-requires-python="&gt;=3.9">my_lib-1.0-py3-none-any.whl</a>`)
+	for _, at := range []string{"/api/v4/projects/21/packages/pypi/simple/", "/api/v4/groups/10/-/packages/pypi/simple/"} {
+		w := b.want(200, b.send("GET", at+"my-lib/", nil, basic("bob", b.tokens["bob"])))
+		m := link.FindStringSubmatch(w.Body.String())
+		if m == nil {
+			t.Fatal(w.Body)
+		}
+		if w := b.want(200, b.as("bob", "GET", here(m[1]), nil)); w.Body.String() != "wheel" {
+			t.Errorf("%q", w.Body)
+		}
+		if w := b.want(200, b.as("bob", "GET", at, nil)); !strings.Contains(w.Body.String(), `<a href="my-lib/">my-lib</a>`) {
+			t.Error(w.Body)
+		}
+	}
+	b.want(401, b.as("", "GET", "/api/v4/projects/21/packages/pypi/simple/my-lib", nil))
+}
+
+func TestNormalNuget(t *testing.T) {
+	for in, want := range map[string]string{"1.0": "1.0.0", "1.0.0.0": "1.0.0", "1.2.3.4": "1.2.3.4", "01.02.3": "1.2.3", "1.0.0-Beta.1+build": "1.0.0-beta.1"} {
+		if got := normalNuget(in); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+}
+
+func TestNuGet(t *testing.T) {
+	b := newBench(t)
+	b.stores()
+	pack := func(version string) []byte {
+		out := &bytes.Buffer{}
+		z := zip.NewWriter(out)
+		f, _ := z.Create("Acme.Tools.nuspec")
+		_, _ = fmt.Fprintf(f, `<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Acme.Tools</id><version>%s</version><authors>Ann</authors><description>Tools</description><projectUrl>javascript:alert(1)</projectUrl></metadata></package>`, version)
+		_ = z.Close()
+		return out.Bytes()
+	}
+	push := func(user string, content []byte) *httptest.ResponseRecorder {
+		body, kind := form("package", "package.nupkg", content)
+		return b.send("PUT", "/api/v4/projects/21/packages/nuget/", body, http.Header{"Content-Type": {kind}, "X-Nuget-Apikey": {b.tokens[user]}})
+	}
+	b.want(201, push("ann", pack("1.0")))
+	b.want(201, push("ann", pack("1.10.0")))
+	b.want(201, push("ann", pack("1.9.0")))
+	b.want(201, push("ann", pack("2.0.0-beta")))
+	b.want(403, push("bob", pack("3.0.0")))
+	b.want(400, push("ann", []byte("not an archive")))
+	for _, at := range []string{"/api/v4/projects/21/packages/nuget", "/api/v4/groups/10/-/packages/nuget"} {
+		if m := b.object(b.as("bob", "GET", at+"/index.json", nil)); m["version"] != "3.0.0" {
+			t.Errorf("%v", m)
+		}
+		if m := b.object(b.as("bob", "GET", at+"/download/acme.tools/index.json", nil)); fmt.Sprint(m["versions"]) != "[1.0.0 1.10.0 1.9.0 2.0.0-beta]" {
+			t.Errorf("%v", m)
+		}
+		m := b.object(b.as("bob", "GET", at+"/metadata/acme.tools/index.json", nil))
+		page := m["items"].([]any)[0].(map[string]any)
+		if page["lower"] != "1.0.0" || page["upper"] != "2.0.0-beta" || strings.Contains(fmt.Sprint(m), "javascript") {
+			t.Errorf("%v", m)
+		}
+		q := b.object(b.as("bob", "GET", at+"/query?q=tools", nil))
+		if d := q["data"].([]any)[0].(map[string]any); d["version"] != "1.10.0" || len(d["versions"].([]any)) != 3 {
+			t.Errorf("%v", d)
+		}
+		if w := b.want(200, b.as("bob", "GET", at+"/download/acme.tools/1.0.0/acme.tools.1.0.0.nupkg", nil)); !bytes.Equal(w.Body.Bytes(), pack("1.0")) {
+			t.Error("another file")
+		}
+		if w := b.want(200, b.as("bob", "GET", at+"/download/acme.tools/1.0.0/acme.tools.nuspec", nil)); !strings.Contains(w.Body.String(), "<id>Acme.Tools</id>") {
+			t.Error(w.Body)
+		}
+	}
+	b.want(403, b.as("bob", "DELETE", "/api/v4/projects/21/packages/nuget/Acme.Tools/1.0.0", nil))
+	b.want(204, b.as("ann", "DELETE", "/api/v4/projects/21/packages/nuget/Acme.Tools/1.0.0", nil))
+}
+
+func TestTerraform(t *testing.T) {
+	b := newBench(t)
+	b.stores()
+	file := "/api/v4/projects/21/packages/terraform/modules/net/aws/1.%d.0/file"
+	b.want(201, b.as("ann", "PUT", fmt.Sprintf(file, 9), "nine"))
+	b.want(201, b.as("ann", "PUT", fmt.Sprintf(file, 10), "ten"))
+	b.want(403, b.as("ann", "PUT", fmt.Sprintf(file, 9), "again"))
+	at := b.object(b.as("", "GET", "/.well-known/terraform.json", nil))["modules.v1"].(string)
+	bearer := func(path string) *httptest.ResponseRecorder {
+		return b.send("GET", path, nil, http.Header{"Authorization": {"Bearer " + b.tokens["bob"]}})
+	}
+	m := b.object(bearer(here(at) + "acme/net/aws/versions"))
+	if n := len(m["modules"].([]any)[0].(map[string]any)["versions"].([]any)); n != 2 {
+		t.Errorf("%v", m)
+	}
+	if w := b.want(302, bearer(here(at)+"acme/net/aws/download")); !strings.HasSuffix(w.Header().Get("Location"), "/aws/1.10.0/download") {
+		t.Error(w.Header())
+	}
+	get := b.want(204, bearer(here(at)+"acme/net/aws/1.9.0/download")).Header().Get("X-Terraform-Get")
+	if w := b.want(200, b.send("GET", here(get), nil, nil)); w.Body.String() != "nine" { // without credentials
+		t.Errorf("%q", w.Body)
+	}
+	b.want(401, b.send("GET", strings.Split(here(get), "?")[0]+"?token=x", nil, nil))
+	// The token of docker isn't one of a module.
+	docker, err := b.api.sign(registryService, "1", time.Minute, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.want(401, b.send("GET", strings.Split(here(get), "?")[0]+"?token="+docker, nil, nil))
+	b.want(404, b.as("carl", "GET", here(at)+"acme/net/aws/versions", nil))
+}

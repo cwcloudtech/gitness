@@ -99,6 +99,13 @@ server {
         grpc_pass grpc://gitness_scion;
     }
 
+    # The container registry and the packages, streamed both ways. The images are already compressed.
+    location ~ "^/(v2(/|$)|jwt/auth$|\.well-known/terraform\.json$|api/v4/((projects|groups?)/[^/]+/(-/)?)?packages/)" {
+        proxy_buffering off;
+        gzip off;
+        proxy_pass http://gitness_api;
+    }
+
     # The log of a job, written by its runner and read while it runs
     location ~ ^/api/v4/(projects/[^/]+/)?jobs/\d+/trace$ {
         proxy_buffering off;

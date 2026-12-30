@@ -73,7 +73,8 @@ func (s *API) projectView(ctx context.Context, p *Project) M {
 		depth = *p.DefaultGitDepth
 	}
 	api := s.WebURL("api/v4/projects/%d", p.ID)
-	merge(m, M{"empty_repo": s.Repo(p.Project).IsEmpty(ctx), "archived": p.Archived, "creator_id": p.CreatorID, "updated_at": httpx.Time(p.UpdatedAt), "container_registry_enabled": false,
+	artifacts, _ := s.artifactsOn(ctx)
+	merge(m, M{"empty_repo": s.Repo(p.Project).IsEmpty(ctx), "archived": p.Archived, "creator_id": p.CreatorID, "updated_at": httpx.Time(p.UpdatedAt), "container_registry_enabled": artifacts, "packages_enabled": artifacts,
 		"issues_enabled": p.IssuesAccess > 0, "merge_requests_enabled": p.MergeRequestsAccess > 0, "wiki_enabled": p.WikiAccess > 0, "jobs_enabled": p.BuildsAccess > 0, "snippets_enabled": p.SnippetsAccess > 0,
 		"issues_access_level": levelName(p.IssuesAccess), "merge_requests_access_level": levelName(p.MergeRequestsAccess), "wiki_access_level": levelName(p.WikiAccess), "builds_access_level": levelName(p.BuildsAccess),
 		"repository_access_level": levelName(p.RepositoryAccess), "snippets_access_level": levelName(p.SnippetsAccess), "releases_access_level": levelName(p.ReleasesAccess), "environments_access_level": levelName(p.EnvironmentsAccess),

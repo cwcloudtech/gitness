@@ -790,7 +790,11 @@ func (s *API) jobPayload(ctx context.Context, p *core.Project, b *build, r *runn
 		}
 	}
 	credentials := []M{}
-	if reg := s.Cfg.Registry; reg != "" {
+	reg, err := s.projectRegistry(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if reg != "" {
 		credentials = append(credentials, M{"type": "registry", "url": reg, "username": "gitlab-ci-token", "password": token})
 	}
 	depList := []M{}

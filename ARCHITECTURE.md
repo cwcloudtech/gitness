@@ -63,6 +63,12 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
   has the connections of the instance, their own or the one of the e-mail provider of the same name
   (`gitness_infrastructure_providers`): the first one which is set is used. `createBucket` is only called by the routes which
   set the storage of a scion project or of a group, and goes on when the client leaves, so that a bucket isn't lost.
+* `internal/api/artifacts.go`: the container registry and the bucket of the packages of a project or of a group
+  (`gitness_artifact_stores`), made by a driver of `internal/infra`. A project follows its nearest group. Without any
+  infrastructure provider, `withArtifacts` answers 404 to all their routes. `registry.go` signs the tokens of docker
+  (`/jwt/auth`) and relays `/v2/`, with `internal/oci` as the client of the real registry: its key never reaches the caller.
+  `packages.go` and `packages_*.go` have one file for each kind of package, over the tables of GitLab (`packages_*`), and
+  `gitness_package_files` tells the bucket of each file.
 * `internal/api/oidc.go` and `saml.go`: the sign-in to gitness with another server. `oauth.go` and `applications.go`: the
   OAuth2 and OpenID Connect server, in the tables of GitLab (`oauth_applications`, `oauth_access_tokens`...).
   `saml_server.go`: the SAML one, in `gitness_saml_applications`. `internal/saml` has the protocol, over crewjam/saml.

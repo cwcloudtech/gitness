@@ -271,9 +271,17 @@ func TestInfrastructureProvider(t *testing.T) {
 // single is a driver for a provider which is a cloud itself, as the next ones may be.
 type single struct{ endpoint, key string }
 
-func (d single) Check(context.Context) error                       { return nil }
-func (d single) Clouds(context.Context) ([]string, error)          { return nil, nil }
-func (d single) Regions(context.Context, string) ([]string, error) { return []string{"here"}, nil }
+func (d single) Check(context.Context) error                          { return nil }
+func (d single) Clouds(context.Context, infra.Kind) ([]string, error) { return nil, nil }
+func (d single) Regions(context.Context, infra.Kind, string) ([]string, error) {
+	return []string{"here"}, nil
+}
+func (d single) CreateRegistry(context.Context, infra.Order) (*infra.Registry, error) {
+	return nil, errors.ErrUnsupported
+}
+func (d single) RefreshRegistryCredentials(context.Context, string, string) (infra.Credentials, error) {
+	return infra.Credentials{}, errors.ErrUnsupported
+}
 func (d single) CreateBucket(_ context.Context, o infra.Order) (*infra.Bucket, error) {
 	return &infra.Bucket{Endpoint: d.endpoint, Region: o.Region, Name: o.Name, Credentials: infra.Credentials{AccessKey: "ONE", SecretKey: d.key}}, nil
 }

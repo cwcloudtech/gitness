@@ -16,7 +16,7 @@ func TestOrder(t *testing.T) {
 		{several, Order{"", "fr-par", "shop"}, "cloud: one of"},
 		{several, Order{"..", "fr-par", "shop"}, "cloud: one of"},
 		{several, Order{"scaleway", "a/b", "shop"}, "region:"},
-		{several, Order{"scaleway", "fr-par", "My_Shop"}, "bucket:"},
+		{several, Order{"scaleway", "fr-par", "My_Shop"}, "name:"},
 		{one, Order{"", "fr-par", "shop"}, ""},
 		{one, Order{"scaleway", "fr-par", "shop"}, "has only one"},
 	} {

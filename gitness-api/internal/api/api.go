@@ -48,6 +48,8 @@ type API struct {
 	// say sends a message to a chat.
 	say func(m notify.Message)
 
+	artifacts artifactState
+
 	r    chi.Router
 	docs []Doc
 

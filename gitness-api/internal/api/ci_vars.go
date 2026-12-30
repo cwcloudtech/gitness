@@ -302,7 +302,7 @@ func (r *ciRun) predefine(ctx context.Context) error {
 		"CI_PROJECT_NAMESPACE_ID", fmt.Sprint(p.NamespaceID), "CI_PROJECT_ROOT_NAMESPACE", topPath(p.FullPath), "CI_PROJECT_ROOT_NAMESPACE_SLUG", ci.Slug(topPath(p.FullPath)), "CI_PROJECT_URL", s.WebURL("%s", p.FullPath),
 		"CI_PROJECT_VISIBILITY", core.VisibilityName(p.VisibilityLevel), "CI_PROJECT_REPOSITORY_LANGUAGES", strings.ToLower(strings.Join(languages, ",")), "CI_PROJECT_CLASSIFICATION_LABEL", core.Deref(x.Label),
 		"CI_DEFAULT_BRANCH", branch, "CI_DEFAULT_BRANCH_SLUG", ci.Slug(branch), "CI_CONFIG_PATH", r.configPath())
-	if reg := s.Cfg.Registry; reg != "" {
+	if reg, err := s.projectRegistry(ctx, p); err == nil && reg != "" {
 		l.add("CI_REGISTRY", reg, "CI_REGISTRY_IMAGE", reg+"/"+strings.ToLower(p.FullPath))
 	}
 	if p.AutoDevops != nil && *p.AutoDevops {

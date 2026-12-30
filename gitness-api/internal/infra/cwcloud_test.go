@@ -60,13 +60,13 @@ func TestLists(t *testing.T) {
 		"GET /v1/provider":                 {providers},
 		"GET /v1/provider/scaleway/region": {`200 {"status":"ok","regions":[{"name":"fr-par","zones":["1"]},{"name":"nl-ams","zones":[]},{"name":"pl-waw","zones":["1"]}]}`},
 	})
-	if got, err := c.Clouds(ctx); err != nil || !slices.Equal(got, []string{"scaleway"}) {
+	if got, err := c.Clouds(ctx, Buckets); err != nil || !slices.Equal(got, []string{"scaleway"}) {
 		t.Errorf("providers: %v, %v", got, err)
 	}
-	if got, err := c.Regions(ctx, "scaleway"); err != nil || !slices.Equal(got, []string{"fr-par", "nl-ams"}) {
+	if got, err := c.Regions(ctx, Buckets, "scaleway"); err != nil || !slices.Equal(got, []string{"fr-par", "nl-ams"}) {
 		t.Errorf("regions: %v, %v", got, err)
 	}
-	if _, err := c.Regions(ctx, "machines"); err != errNoBucketThere {
+	if _, err := c.Regions(ctx, Buckets, "machines"); err == nil || !strings.Contains(err.Error(), "no bucket at this provider") {
 		t.Errorf("a provider without a bucket: %v", err)
 	}
 }
@@ -164,5 +164,59 @@ func TestPlace(t *testing.T) {
 		if endpoint, region, err := place(in[0], "b", in[1]); err != nil || endpoint != want[0] || region != want[1] {
 			t.Errorf("%v: %s, %s, %v", in, endpoint, region, err)
 		}
+	}
+}
+
+// The registries follow the flow of the buckets, and keep the name which CWCloud completed.
+func TestRegistry(t *testing.T) {
+	ctx := context.Background()
+	const (
+		post = "POST /v1/admin/registry/scaleway/fr-par/provision"
+		wait = "GET /v1/registry/scaleway/fr-par/9"
+		row  = `{"id":9,"name":"shop","hash":"x1y2z3","status":"active","endpoint":"rg.fr-par.scw.cloud/shop-x1y2z3","access_key":"%AK","secret_key":"%SK"}`
+	)
+	is := func(access, secret string) string {
+		return strings.NewReplacer("%AK", access, "%SK", secret).Replace(row)
+	}
+	answers := map[string][]string{
+		"GET /v1/user": {admin},
+		"GET /v1/provider": {`200 {"providers":[
+			{"name":"scaleway","driver":"ScalewayDriver","registry_types":["public","private"],"registry_available_regions":["fr-par"],"bucket_types":["private"],"bucket_available_regions":["fr-par","nl-ams"]},
+			{"name":"aws","driver":"AwsDriver","registry_types":["private"],"registry_available_regions":["us-east-1"]},
+			{"name":"ovh","driver":"OvhDriver","registry_types":[],"registry_available_regions":["GRA11"]}]}`},
+		"GET /v1/provider/scaleway/region": {`200 {"regions":[{"name":"fr-par"},{"name":"nl-ams"}]}`},
+		post:                               {`200 {"id":9,"name":"shop","hash":"x1y2z3","status":"starting"}`},
+		wait:                               {`200 {"id":9,"name":"shop","hash":"x1y2z3","status":"starting"}`, "200 " + is("AK", "SK")},
+		"GET /v1/user/resources":           {`200 {"buckets":[` + is("no", "no") + `],"registries":[` + is("AK", "SK") + `]}`},
+		"PATCH /v1/admin/registry/9":       {`200 {"status":"ok"}`},
+		"GET /v1/admin/registry/9":         {"200 " + is("AK", "NEW")},
+	}
+	c, asked := fake(t, answers)
+	if got, err := c.Clouds(ctx, Registries); err != nil || !slices.Equal(got, []string{"scaleway"}) {
+		t.Errorf("clouds: %v, %v", got, err)
+	}
+	if got, err := c.Regions(ctx, Registries, "scaleway"); err != nil || !slices.Equal(got, []string{"fr-par"}) {
+		t.Errorf("regions: %v, %v", got, err)
+	}
+	got, err := c.CreateRegistry(ctx, Order{"scaleway", "fr-par", "shop"})
+	if want := (Registry{"rg.fr-par.scw.cloud/shop-x1y2z3", "fr-par", "shop-x1y2z3", Credentials{"AK", "SK"}}); err != nil || *got != want {
+		t.Fatalf("%v, %v", got, err)
+	}
+	if !slices.ContainsFunc(*asked, func(a string) bool {
+		return strings.HasPrefix(a, post) && strings.Contains(a, `"type":"private"`) && strings.Contains(a, `"email":"ops@example.com"`)
+	}) {
+		t.Errorf("asked: %q", *asked)
+	}
+	// The user of some registries never changes: only the password does.
+	if k, err := c.RefreshRegistryCredentials(ctx, got.Endpoint, got.Name); err != nil || k != (Credentials{"AK", "NEW"}) {
+		t.Errorf("renewed: %v, %v", k, err)
+	}
+	answers["PATCH /v1/admin/registry/9"], answers["GET /v1/admin/registry/9"] = []string{"500 oops"}, []string{"200 " + is("AK", "SK")}
+	if _, err := c.RefreshRegistryCredentials(ctx, got.Endpoint, got.Name); err == nil || !strings.Contains(err.Error(), "answered 500") {
+		t.Errorf("a failure which changed nothing: %v", err)
+	}
+	answers[wait] = []string{`200 {"id":9,"name":"shop","hash":"x1y2z3","status":"active"}`}
+	if _, err := c.CreateRegistry(ctx, Order{"scaleway", "fr-par", "shop"}); err == nil || !strings.Contains(err.Error(), "address can't be read") {
+		t.Errorf("without an address: %v", err)
 	}
 }

@@ -1,4 +1,4 @@
-// Package infra creates buckets and renews their keys. Each infrastructure provider is a Driver, registered under
+// Package infra creates buckets and container registries, and renews their keys. Each infrastructure provider is a Driver, registered under
 // its name, like the ways of sending of the package mail: the first one which is set is used.
 //
 // To add one: implement Driver in a new file, and register it in Providers. The table, the routes, the administration,
@@ -14,18 +14,31 @@ import (
 
 // Driver is a connection to an infrastructure provider. What it refuses is an Error, or a Forbidden.
 type Driver interface {
-	// Check tells whether the key can create buckets.
+	// Check tells whether the key can create buckets and registries.
 	Check(ctx context.Context) error
-	// Clouds are the ones where it can create a bucket, for a provider which has several of them.
-	Clouds(ctx context.Context) ([]string, error)
-	// Regions are the ones where a bucket can be, at a cloud if the provider has several of them.
-	Regions(ctx context.Context, cloud string) ([]string, error)
+	// Clouds are the ones where it can create a bucket or a registry, for a provider which has several of them.
+	Clouds(ctx context.Context, k Kind) ([]string, error)
+	// Regions are the ones where a bucket or a registry can be, at a cloud if the provider has several of them.
+	Regions(ctx context.Context, k Kind, cloud string) ([]string, error)
 	// CreateBucket makes a private bucket, and returns once it's ready, with the real name which it has. Its
 	// credentials are empty when the provider could only create the bucket.
 	CreateBucket(ctx context.Context, o Order) (*Bucket, error)
 	// RefreshCredentials replaces the ones of a bucket, which stop working. endpoint and bucket are what gitness has.
 	RefreshCredentials(ctx context.Context, endpoint, bucket string) (Credentials, error)
+	// CreateRegistry makes a private container registry, as CreateBucket makes a bucket.
+	CreateRegistry(ctx context.Context, o Order) (*Registry, error)
+	// RefreshRegistryCredentials replaces the ones of a registry, as RefreshCredentials does.
+	RefreshRegistryCredentials(ctx context.Context, endpoint, registry string) (Credentials, error)
 }
+
+// Kind is what a provider creates.
+type Kind string
+
+// The kinds, as they are written in the errors.
+const (
+	Buckets    Kind = "bucket"
+	Registries Kind = "registry"
+)
 
 // Settings are what a provider needs. The secret is stored apart, encrypted.
 type Settings struct {
@@ -79,14 +92,21 @@ type Forbidden string
 
 func (e Forbidden) Error() string { return string(e) }
 
-// Order is a bucket to create. Cloud is empty for a provider which is only one.
+// Order is a bucket or a registry to create. Cloud is empty for a provider which is only one.
 type Order struct{ Cloud, Region, Name string }
 
-// Credentials are the key of a bucket.
+// Credentials are the key of a bucket, or the user and the password of a registry.
 type Credentials struct{ AccessKey, SecretKey string }
 
 // Bucket is what an S3 client needs.
 type Bucket struct {
+	Endpoint, Region, Name string
+	Credentials
+}
+
+// Registry is what a client such as docker needs. Endpoint is what the name of an image begins with:
+// registry.example.com/shop-abc123.
+type Registry struct {
 	Endpoint, Region, Name string
 	Credentials
 }
@@ -107,12 +127,12 @@ func (p *Provider) Check(o Order) error {
 	case !segment.MatchString(o.Region):
 		return Error("region: one of the regions of the provider")
 	case !bucketName.MatchString(o.Name):
-		return Error("bucket: from 3 to 50 lowercase letters, digits and dashes")
+		return Error("name: from 3 to 50 lowercase letters, digits and dashes")
 	}
 	return nil
 }
 
-// NameFor is the name to ask for the bucket of a project or of a group: its path, with what S3 accepts.
+// NameFor is the name to ask for the bucket or the registry of a project or of a group: its path, with what S3 accepts.
 func NameFor(path string) string {
 	name := strings.Trim(notInName.ReplaceAllString(strings.ToLower(path), "-"), "-")
 	if len(name) < 3 {

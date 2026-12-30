@@ -45,6 +45,8 @@ type App struct {
 	Hook func(ctx context.Context, p *Project, kind string, payload map[string]any)
 	// Notify writes in the chats of the instance (Discord, Slack...).
 	Notify func(text string)
+	// OnDestroy is called before the rows of a project are deleted, for what no foreign key deletes.
+	OnDestroy func(ctx context.Context, tx pgx.Tx, project int64) error
 	// Scion keeps the projects of the scion type.
 	Scion ScionStore
 

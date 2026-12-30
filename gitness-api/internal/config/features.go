@@ -32,6 +32,8 @@ type Features struct {
 	AIAllowPrivate bool
 	// S3AllowPrivate is the same for the object storages of the groups and of the projects.
 	S3AllowPrivate bool
+	// PackageSize is the largest file of a package, in bytes.
+	PackageSize int64
 	// ScionCache is where the packs which were read in the buckets are kept, and ScionCacheSize how many bytes at most.
 	ScionCache     string
 	ScionCacheSize int64
@@ -108,6 +110,7 @@ func loadFeatures() Features {
 		AICodeTokenTTL: time.Duration(max(EnvInt("GITNESS_AI_CODE_TOKEN_TTL_MINUTES", 48*60), 1)) * time.Minute,
 		AIAllowPrivate: EnvBool("GITNESS_AI_ALLOW_PRIVATE_NETWORK", true),
 		S3AllowPrivate: EnvBool("GITNESS_SCION_S3_ALLOW_PRIVATE_NETWORK", true),
+		PackageSize:    int64(max(EnvInt("GITNESS_PACKAGE_MAX_MB", 5120), 1)) << 20,
 		ScionCache:     Env("GITNESS_SCION_CACHE_PATH", filepath.Join(os.TempDir(), "gitness-scion-cache")),
 		ScionCacheSize: int64(EnvInt("GITNESS_SCION_CACHE_MB", 2048)) << 20,
 		ScionFrames:    int64(EnvInt("GITNESS_SCION_ZSTD_CACHE_MB", 1024)) << 20,

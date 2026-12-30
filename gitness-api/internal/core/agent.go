@@ -82,6 +82,9 @@ func AgentMayCall(escapedPath string) bool {
 			return false
 		}
 		parts = parts[1:]
+		if len(parts) > 2 && parts[2] == "artifacts" {
+			return false // the registry and the bucket of the packages, with their keys
+		}
 	case len(parts) > 2 && parts[0] == "api" && parts[1] == "v4":
 		parts = parts[2:]
 	default:

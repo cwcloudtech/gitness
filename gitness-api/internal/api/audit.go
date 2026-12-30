@@ -16,8 +16,8 @@ import (
 )
 
 // notAudited are the writes which aren't an action of someone: the runners' requests, the
-// protocols of MCP, scion, OAuth2 and SAML (what they change is audited) and the check of a configuration.
-var notAudited = regexp.MustCompile(`^(/api/v4/jobs/|/api/v4/runners/(verify|router/)|/v1/ai/mcp$|/oauth/|/v1/oauth/authorize$|/v1/saml/|/users/auth/|/scion\.v1\.|/api/v4/projects/\{id\}/ci/lint$)`)
+// protocols of MCP, scion, the container registry (a push is audited), OAuth2 and SAML (what they change is audited) and the check of a configuration.
+var notAudited = regexp.MustCompile(`^(/api/v4/jobs/|/api/v4/runners/(verify|router/)|/v1/ai/mcp$|/oauth/|/v1/oauth/authorize$|/v1/saml/|/users/auth/|/scion\.v1\.|/v2|/api/v4/projects/\{id\}/ci/lint$)`)
 
 // The reads which are audited: the end of a sign-in with a provider, and a secret of the Vault.
 const (

@@ -31,6 +31,13 @@ type DeployToken struct {
 	Name, Username     string
 	ReadRepository     bool
 	ProjectID, GroupID *int64
+
+	ReadRegistry, WriteRegistry, ReadPackageRegistry, WritePackageRegistry bool
+}
+
+// Reaches tells whether a project is the one of the token, or in its group.
+func (d *DeployToken) Reaches(p *Project) bool {
+	return d.ProjectID != nil && *d.ProjectID == p.ID || d.GroupID != nil && slices.Contains(p.TraversalIDs, *d.GroupID)
 }
 
 // Auth is who makes a request.
@@ -208,6 +215,8 @@ func (x *Auth) scopeAllows(r *http.Request) bool {
 		return true
 	case r.Method == http.MethodPost && strings.HasPrefix(p, "/api/v4/projects/") && strings.HasSuffix(p, "/scion/token"):
 		return x.Can("read_repository", "write_repository") // the session has the scopes of the token
+	case read && x.Can("read_registry", "write_registry") && strings.Contains(p, "/registry/repositories"):
+		return true
 	case x.Can("create_runner") && p == "/api/v4/user/runners":
 		return true
 	case x.Can(ScopeBackup) && (p == "/v1/backup" || strings.HasPrefix(p, "/v1/backup/")):
@@ -264,8 +273,7 @@ func (a *App) GitLogin(ctx context.Context, user, password string) (*Auth, error
 			return &Auth{User: u, Token: t, Scopes: t.ScopeList()}, nil
 		}
 	}
-	d, err := Row[DeployToken](ctx, a.Pool, `SELECT id, name, coalesce(username, 'gitlab+deploy-token-' || id) username, read_repository, project_id, group_id
-		FROM deploy_tokens WHERE token_encrypted IN ($1, $2) AND NOT coalesce(revoked, false) AND expires_at > now()`, a.Box.EncryptToken(password), a.Box.EncryptTokenLegacy(password))
+	d, err := a.DeployTokenByValue(ctx, password)
 	if err != nil {
 		return nil, err
 	}
@@ -289,6 +297,12 @@ func (a *App) GitLogin(ctx context.Context, user, password string) (*Auth, error
 		return nil, err
 	}
 	return &Auth{User: u}, nil
+}
+
+// DeployTokenByValue finds a deploy token which is still valid.
+func (a *App) DeployTokenByValue(ctx context.Context, value string) (*DeployToken, error) {
+	return Row[DeployToken](ctx, a.Pool, `SELECT id, name, coalesce(username, 'gitlab+deploy-token-' || id) username, read_repository, project_id, group_id, read_registry, write_registry, read_package_registry, write_package_registry
+		FROM deploy_tokens WHERE token_encrypted IN ($1, $2) AND NOT coalesce(revoked, false) AND expires_at > now()`, a.Box.EncryptToken(value), a.Box.EncryptTokenLegacy(value))
 }
 
 // HasMFA reports an account protected by a second factor, set in gitness or in GitLab.

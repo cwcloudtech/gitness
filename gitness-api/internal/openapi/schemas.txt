@@ -111,6 +111,7 @@ Group
   lfs_enabled boolean
   mentions_disabled boolean?
   organization_id integer
+  packages_enabled boolean The packages and the container registry are available, for a single group
   parent_id integer?
   project_creation_level string
   request_access_enabled boolean
@@ -139,6 +140,7 @@ Project
   ci_config_path string?
   ci_default_git_depth integer
   container_registry_enabled boolean
+  packages_enabled boolean
   created_at datetime Creation = 2026-12-23T15:47:13.799Z
   creator_id integer
   default_branch string Default branch = main
@@ -755,14 +757,14 @@ Variable
   vault boolean The value is a path in the Vault of the instance
 
 Infrastructure
-  active string The provider which creates the buckets, blank without any = cwcloud
+  active string The provider which creates the buckets and the registries, blank without any = cwcloud
   providers InfrastructureProvider[]
 
 InfrastructureProvider
   id string = cwcloud
   name string = CWCloud
   configured boolean It's connected = true
-  active boolean The one which creates the buckets: the first one which is configured = true
+  active boolean The one which creates the buckets and the registries: the first one which is configured = true
   reuse_mail boolean It has the address and the key of the e-mail provider of the same name = false
   mail_configured boolean The e-mail provider of the same name is set, and its connection works here too = true
   mail_url string? Its address there
@@ -777,6 +779,104 @@ InfrastructureAccess
 
 InfrastructureName
   name string = fr-par
+
+ArtifactStore
+  kind registry|packages The images and the charts, or the packages
+  enabled boolean There's one here, its own or the one of a group = true
+  own boolean It's set here, and not in a group = true
+  inherited_from string? The group which has it = acme
+  provider string The infrastructure provider which created it = CWCloud
+  cloud string Its cloud, when the provider has several of them = scaleway
+  region string = fr-par
+  endpoint string Its address = registry.example.com/shop-a1b2c3
+  name string The name which the provider gave it = shop-a1b2c3
+  key_set boolean Gitness has its key. Else it's asked for = true
+  access_key string? Where it's set only
+  used boolean It has images or packages, where it's set only = true
+  created_at datetime?
+
+ContainerRepository
+  id integer Identifier = 12
+  name string Its name in the project, blank for the one of the project itself = api
+  path string = acme/shop/api
+  project_id integer = 7
+  project_path string = acme/shop
+  location string What docker pulls = gitness.example.com/acme/shop/api
+  created_at datetime
+  updated_at datetime The last push of a tag
+  tags_count integer? When it's asked for: null when the registry doesn't answer = 3
+  tags ContainerTag[]? When they are asked for
+  cleanup_policy_started_at datetime?
+  status string?
+
+ContainerTag
+  name string = 1.0.0
+  path string = acme/shop/api:1.0.0
+  location string = gitness.example.com/acme/shop/api:1.0.0
+
+ContainerTagDetails
+  name string = 1.0.0
+  path string = acme/shop/api:1.0.0
+  location string = gitness.example.com/acme/shop/api:1.0.0
+  digest string = sha256:4c8d5dd2f9a1
+  revision string
+  short_revision string = 4c8d5dd2f
+  total_size integer Bytes = 1048576
+  created_at datetime?
+  platforms string[] = linux/amd64
+  kind image|helm = image
+
+PackagePipeline
+  id integer = 42
+  project_id integer = 7
+  web_url string
+
+PackageTag
+  id integer = 5
+  version string = 1.0.0
+  created_at datetime
+  tags string[]
+
+Package
+  id integer Identifier = 5
+  name string = @acme/ui
+  version string? = 1.2.0
+  package_type npm|maven|nuget|pypi|composer|generic|terraform_module = npm
+  status string = default
+  created_at datetime
+  last_downloaded_at datetime?
+  project_id integer = 7
+  project_path string = acme/shop
+  tags string[] = latest
+  size integer Bytes of all its files = 20480
+  creator_id integer?
+  pipeline PackagePipeline? The pipeline which published it
+
+PackageDetails
+  id integer Identifier = 5
+  name string = @acme/ui
+  version string? = 1.2.0
+  package_type npm|maven|nuget|pypi|composer|generic|terraform_module = npm
+  status string = default
+  created_at datetime
+  last_downloaded_at datetime?
+  project_id integer = 7
+  project_path string = acme/shop
+  tags string[] = latest
+  size integer Bytes of all its files = 20480
+  creator_id integer?
+  pipeline PackagePipeline? The pipeline which published it
+  versions PackageTag[] The other versions
+
+PackageFile
+  id integer Identifier = 9
+  package_id integer = 5
+  file_name string = ui-1.2.0.tgz
+  size integer Bytes = 20480
+  file_md5 string
+  file_sha1 string
+  file_sha256 string
+  created_at datetime
 
 Vault
   configured boolean = true

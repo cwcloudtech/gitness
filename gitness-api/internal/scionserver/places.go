@@ -47,7 +47,8 @@ type opened struct {
 	store files.Store
 }
 
-func (s *Store) openBucket(b *Bucket) (files.Store, error) {
+// OpenBucket connects to an object storage.
+func (s *Store) OpenBucket(b *Bucket) (files.Store, error) {
 	secret, err := s.Box.DecryptToken(b.SecretKey)
 	if err != nil {
 		return nil, fmt.Errorf("the secret of the object storage %d can't be read: %w", b.ID, err)
@@ -70,7 +71,7 @@ func (s *Store) bucket(ctx context.Context, q db.Q, id int64) (files.Store, erro
 	if o, ok := s.buckets.open[id]; ok && o.at.Equal(b.UpdatedAt) {
 		return o.store, nil
 	}
-	store, err := s.openBucket(b)
+	store, err := s.OpenBucket(b)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +115,7 @@ func (s *Store) CheckBucket(ctx context.Context, b *Bucket) error {
 	if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
 		return core.InputError("endpoint: an address such as https://s3.example.com")
 	}
-	store, err := s.openBucket(b)
+	store, err := s.OpenBucket(b)
 	if err != nil {
 		slog.Warn("object storage refused", "endpoint", u.Host, "error", err)
 		return core.InputError("These settings of the object storage aren't valid")
