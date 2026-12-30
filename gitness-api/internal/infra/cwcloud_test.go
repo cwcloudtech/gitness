@@ -1,4 +1,4 @@
-package cwcloud
+package infra
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 const key = "s3cret-key"
 
 // fake answers like CWCloud: a route has its answers, in turn, and the last one again.
-func fake(t *testing.T, answers map[string][]string) (*Client, *[]string) {
+func fake(t *testing.T, answers map[string][]string) (*cwcloud, *[]string) {
 	t.Helper()
 	asked := &[]string{}
 	turn := map[string]int{}
@@ -39,7 +39,7 @@ func fake(t *testing.T, answers map[string][]string) (*Client, *[]string) {
 		_, _ = io.WriteString(w, text)
 	}))
 	t.Cleanup(srv.Close)
-	c := New(srv.URL+"/", key)
+	c := Find("cwcloud").Driver(Settings{URL: srv.URL + "/", Secret: key}).(*cwcloud)
 	c.Every, c.Patience = time.Millisecond, 200*time.Millisecond
 	return c, asked
 }
@@ -60,13 +60,13 @@ func TestLists(t *testing.T) {
 		"GET /v1/provider":                 {providers},
 		"GET /v1/provider/scaleway/region": {`200 {"status":"ok","regions":[{"name":"fr-par","zones":["1"]},{"name":"nl-ams","zones":[]},{"name":"pl-waw","zones":["1"]}]}`},
 	})
-	if got, err := c.Providers(ctx); err != nil || !slices.Equal(got, []string{"scaleway"}) {
+	if got, err := c.Clouds(ctx); err != nil || !slices.Equal(got, []string{"scaleway"}) {
 		t.Errorf("providers: %v, %v", got, err)
 	}
 	if got, err := c.Regions(ctx, "scaleway"); err != nil || !slices.Equal(got, []string{"fr-par", "nl-ams"}) {
 		t.Errorf("regions: %v, %v", got, err)
 	}
-	if _, err := c.Regions(ctx, "machines"); err != ErrProvider {
+	if _, err := c.Regions(ctx, "machines"); err != errNoBucketThere {
 		t.Errorf("a provider without a bucket: %v", err)
 	}
 }
@@ -76,12 +76,12 @@ func TestCreate(t *testing.T) {
 	order := Order{"scaleway", "fr-par", "shop"}
 	c, asked := fake(t, map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {starting, "500 oops",
 		`200 {"id":7,"name":"shop","hash":"abc123","status":"active","endpoint":"https://shop-abc123.s3.fr-par.scw.cloud","access_key":"AK","secret_key":"SK"}`}})
-	got, err := c.Create(context.Background(), order)
-	if want := (Bucket{"https://s3.fr-par.scw.cloud", "fr-par", "shop-abc123", "AK", "SK"}); err != nil || *got != want {
+	got, err := c.CreateBucket(context.Background(), order)
+	if want := (Bucket{"https://s3.fr-par.scw.cloud", "fr-par", "shop-abc123", Credentials{"AK", "SK"}}); err != nil || *got != want {
 		t.Fatalf("%v, %v", got, err)
 	}
 	c, _ = fake(t, map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {`200 {"id":7,"name":"shop","hash":"abc123","status":"active","endpoint":"https://shop-abc123.s3.fr-par.scw.cloud","access_key":"AK","secret_key":null}`}})
-	if got, err := c.Create(context.Background(), order); err != nil || *got != (Bucket{Endpoint: "https://s3.fr-par.scw.cloud", Region: "fr-par", Name: "shop-abc123"}) {
+	if got, err := c.CreateBucket(context.Background(), order); err != nil || *got != (Bucket{Endpoint: "https://s3.fr-par.scw.cloud", Region: "fr-par", Name: "shop-abc123"}) {
 		t.Errorf("without a key: %v, %v", got, err)
 	}
 	var sent map[string]string
@@ -101,11 +101,9 @@ func TestCreate(t *testing.T) {
 		"another server": {map[string][]string{"GET /v1/user": {"200 <html>"}}, order, "check the address"},
 		"never ready":    {map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {starting}}, order, "hasn't finished to create the bucket shop-abc123"},
 		"no address":     {map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {`200 {"id":7,"name":"shop","hash":"abc123","status":"active"}`}}, order, "address can't be read"},
-		"another path":   {nil, Order{"..", "fr-par", "shop"}, "provider:"},
-		"bad name":       {nil, Order{"scaleway", "fr-par", "My_Shop"}, "bucket:"},
 	} {
 		c, _ := fake(t, x.answers)
-		if b, err := c.Create(context.Background(), x.order); b != nil || err == nil || !strings.Contains(err.Error(), x.want) || strings.Contains(err.Error(), key) {
+		if b, err := c.CreateBucket(context.Background(), x.order); b != nil || err == nil || !strings.Contains(err.Error(), x.want) || strings.Contains(err.Error(), key) {
 			t.Errorf("%s: %v, %v", name, b, err)
 		}
 	}
@@ -116,20 +114,7 @@ func TestCreate(t *testing.T) {
 	}
 }
 
-// The addresses which the drivers of CWCloud give.
-func TestNameFor(t *testing.T) {
-	for path, want := range map[string]string{"shop": "shop", "My_Shop.v2": "my-shop-v2", "a": "gitness-a", "__": "gitness", strings.Repeat("a", 49) + ".b": strings.Repeat("a", 49)} {
-		got := NameFor(path)
-		if got != want {
-			t.Errorf("%s: %q, want %q", path, got, want)
-		}
-		if err := (Order{"scaleway", "fr-par", got}).Check(); err != nil {
-			t.Errorf("%s: %v", path, err)
-		}
-	}
-}
-
-func TestRenew(t *testing.T) {
+func TestRefreshCredentials(t *testing.T) {
 	const me, list, patch, get = "GET /v1/user", "GET /v1/user/resources", "PATCH /v1/admin/bucket/7", "GET /v1/admin/bucket/7"
 	const mine = `200 {"buckets":[]}`
 	const lists, first, second = "GET /v1/provider", "GET /v1/admin/bucket/scaleway/fr-par/all", "GET /v1/admin/bucket/scaleway/nl-ams/all"
@@ -157,9 +142,9 @@ func TestRenew(t *testing.T) {
 		if x.endpoint == "" {
 			x.endpoint = "https://s3.fr-par.scw.cloud"
 		}
-		access, _, err := c.Renew(context.Background(), x.endpoint, "shop-abc123")
-		if access != x.key || (err == nil) != (x.wrong == "") || err != nil && !strings.Contains(err.Error(), x.wrong) {
-			t.Errorf("%s: %q, %v (%q)", name, access, err, *asked)
+		got, err := c.RefreshCredentials(context.Background(), x.endpoint, "shop-abc123")
+		if got.AccessKey != x.key || (err == nil) != (x.wrong == "") || err != nil && !strings.Contains(err.Error(), x.wrong) {
+			t.Errorf("%s: %q, %v (%q)", name, got.AccessKey, err, *asked)
 		}
 		if x.key != "" && !slices.Contains(*asked, patch+` {"update_creds":true}`) {
 			t.Errorf("%s: %q", name, *asked)
@@ -167,6 +152,7 @@ func TestRenew(t *testing.T) {
 	}
 }
 
+// The addresses which the drivers of CWCloud give.
 func TestPlace(t *testing.T) {
 	for in, want := range map[[2]string][2]string{
 		{"https://b.s3.gra.io.cloud.ovh.net/", "GRA11"}:         {"https://s3.gra.io.cloud.ovh.net", "gra"},

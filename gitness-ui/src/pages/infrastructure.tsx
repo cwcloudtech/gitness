@@ -3,64 +3,66 @@ import { t } from "../i18n";
 import { api } from "../lib/api";
 import { usePage } from "../lib/page";
 import { useApi } from "../lib/useApi";
-import type { CWCloud } from "../types";
+import type { InfrastructureProvider, Infrastructure as Settings } from "../types";
 import { Badge, Card, Loaded, PageHead } from "../ui/bits";
 import { Action, Button, Modal } from "../ui/controls";
 import { Form } from "../ui/form";
 
-const path = "/v1/admin/cwcloud";
+const root = "/v1/admin/infrastructure";
 
-interface CWCloudForm {
+interface ProviderForm {
   reuse_mail: boolean;
   url: string;
   api_key?: string;
 }
 
-/** CWCloud, which creates the buckets of the scion repositories. */
+/** What each provider needs of its key. */
+const keyHint = (p: InfrastructureProvider) => (p.id === "cwcloud" ? t("The one of an administrator of CWCloud.") : undefined);
+
+/** The infrastructure providers, which create the buckets of the scion repositories. */
 export function Infrastructure() {
   const title = t("Infrastructure");
   usePage([title, t("Admin area")], { crumbs: [[t("Admin area"), "/admin"], [title]] });
-  const cloud = useApi<CWCloud>(path);
-  const [editing, setEditing] = useState(false);
-  const save = async ({ reuse_mail, url, api_key }: CWCloudForm) => {
-    await api.put(path, reuse_mail ? { reuse_mail } : { reuse_mail, url, ...(api_key && { api_key }) });
-    setEditing(false);
-    cloud.reload();
+  const settings = useApi<Settings>(root);
+  const [editing, setEditing] = useState<InfrastructureProvider | null>(null);
+  const save = async (p: InfrastructureProvider, { reuse_mail, url, api_key }: ProviderForm) => {
+    settings.setData(await api.put<Settings>(`${root}/providers/${p.id}`, reuse_mail ? { reuse_mail } : { reuse_mail, url, ...(api_key && { api_key }) }));
+    setEditing(null);
   };
   return (
     <>
       <PageHead title={title} sub={t("With an infrastructure provider, the owners of the scion projects and of the groups can have their bucket created.")} />
-      <Loaded from={cloud}>
-        {(x) => {
-          const known = x.configured || x.reuse_mail; // the e-mail provider which it follows may be gone
-          return (
-            <>
-              <Card title={t("Providers")} flush>
-                <ul className="rows">
-                  <li className="row">
+      <Loaded from={settings}>
+        {(x) => (
+          <Card title={t("Providers")} sub={x.providers.length > 1 && t("The first one of the list which is set creates the buckets.")} flush>
+            <ul className="rows">
+              {x.providers.map((p) => {
+                const known = p.configured || p.reuse_mail; // the e-mail provider which it follows may be gone
+                return (
+                  <li className="row" key={p.id}>
                     <div className="grow">
-                      <div className="row-title"><strong>CWCloud</strong>{x.configured ? <Badge kind="success">{t("Enabled")}</Badge> : known && <Badge kind="warning">{t("Not set")}</Badge>}</div>
-                      {known && <p className="muted">{x.reuse_mail ? t("Connection of the e-mail provider") : x.url || x.default_url}{x.reuse_mail && x.mail_url && ` · ${x.mail_url}`}</p>}
+                      <div className="row-title"><strong>{p.name}</strong>{p.active ? <Badge kind="success">{t("Enabled")}</Badge> : p.configured ? <Badge>{t("Set, not used")}</Badge> : known && <Badge kind="warning">{t("Not set")}</Badge>}</div>
+                      {known && <p className="muted">{p.reuse_mail ? t("Connection of the e-mail provider") : p.url || p.default_url}{p.reuse_mail && p.mail_url && ` · ${p.mail_url}`}</p>}
                     </div>
-                    <Button small kind={known ? undefined : "confirm"} onClick={() => setEditing(true)}>{known ? t("Edit") : t("Set up")}</Button>
-                    {known && <Action small confirm={t("{name} and its key are forgotten.", { name: "CWCloud" })} done={t("Provider successfully removed")} run={async () => { await api.del(path); cloud.reload(); }}>{t("Remove")}</Action>}
+                    <Button small kind={known ? undefined : "confirm"} onClick={() => setEditing(p)}>{known ? t("Edit") : t("Set up")}</Button>
+                    {known && <Action small confirm={t("{name} and its key are forgotten.", { name: p.name })} done={t("Provider successfully removed")} run={async () => settings.setData(await api.del<Settings>(`${root}/providers/${p.id}`))}>{t("Remove")}</Action>}
                   </li>
-                </ul>
-              </Card>
-              {editing && (
-                <Modal title="CWCloud" onClose={() => setEditing(false)}>
-                  <Form<CWCloudForm> onCancel={() => setEditing(false)} onSubmit={save} values={{ reuse_mail: x.mail_configured && (x.reuse_mail || !x.configured), url: x.url }}
-                    fields={(form) => [
-                      x.mail_configured && { name: "reuse_mail", label: t("Reuse the CWCloud connection as the infrastructure provider"), type: "switch", hint: t("The address and the key of the e-mail provider, as they are now and as they will be.") },
-                      !form.reuse_mail && { name: "api_key", label: t("API key"), type: "password", required: !x.key_set || form.url !== x.url, autoComplete: "new-password", hint: x.key_set && form.url === x.url ? t("Leave blank to keep it.") : t("The one of an administrator of CWCloud.") },
-                      !form.reuse_mail && { name: "url", label: t("API address"), type: "url", placeholder: x.default_url, hint: t("Leave blank for the usual one.") },
-                    ]} />
-                </Modal>
-              )}
-            </>
-          );
-        }}
+                );
+              })}
+            </ul>
+          </Card>
+        )}
       </Loaded>
+      {editing && (
+        <Modal title={editing.name} onClose={() => setEditing(null)}>
+          <Form<ProviderForm> onCancel={() => setEditing(null)} onSubmit={(form) => save(editing, form)} values={{ reuse_mail: editing.mail_configured && (editing.reuse_mail || !editing.configured), url: editing.url }}
+            fields={(form) => [
+              editing.mail_configured && { name: "reuse_mail", label: t("Reuse the {name} connection as the infrastructure provider", { name: editing.name }), type: "switch", hint: t("The address and the key of the e-mail provider, as they are now and as they will be.") },
+              !form.reuse_mail && { name: "api_key", label: t("API key"), type: "password", required: !editing.key_set || form.url !== editing.url, autoComplete: "new-password", hint: editing.key_set && form.url === editing.url ? t("Leave blank to keep it.") : keyHint(editing) },
+              !form.reuse_mail && { name: "url", label: t("API address"), type: "url", placeholder: editing.default_url, hint: t("Leave blank for the usual one.") },
+            ]} />
+        </Modal>
+      )}
     </>
   );
 }

@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { ApiError, api } from "../lib/api";
 import { bytes } from "../lib/format";
 import { useApi } from "../lib/useApi";
-import type { CWCloudAccess, CWCloudName } from "../types";
+import type { InfrastructureAccess, InfrastructureName } from "../types";
 import { Alert, Badge, Card, Failure } from "./bits";
 import { Action } from "./controls";
 import type { Option } from "./controls";
@@ -38,7 +38,7 @@ export type StorageSetting = Place & {
   error?: string | null;
   settled?: boolean;
 };
-/** The fields of a bucket: an existing one, or one that CWCloud creates. */
+/** The fields of a bucket: an existing one, or one that the infrastructure provider creates. */
 export interface BucketForm {
   endpoint?: string;
   region?: string;
@@ -48,13 +48,14 @@ export interface BucketForm {
   access_key?: string;
   secret_key?: string;
   create_bucket?: boolean;
-  new_provider?: string;
+  new_cloud?: string;
   new_region?: string;
   new_access_key?: string;
   new_secret_key?: string;
 }
-/** A bucket that CWCloud created without giving a key for it. */
+/** A bucket that the provider created without giving a key for it. */
 interface Keyless {
+  by: string;
   endpoint: string;
   region: string;
   bucket: string;
@@ -82,16 +83,16 @@ const bucketFields = (own?: boolean): FormField[] => [
 ];
 
 /** What the API reads of these fields. keyless: the bucket is already there, and only misses its key. */
-const bucketBody = ({ create_bucket, new_provider, new_region, new_access_key, new_secret_key, endpoint, region, bucket, folder, path_style, access_key, secret_key }: BucketForm, keyless?: Keyless) => {
-  if (create_bucket && keyless) return { type: "s3", ...keyless, access_key: new_access_key, secret_key: new_secret_key };
-  if (create_bucket) return { type: "s3", create_bucket, provider: new_provider, region: new_region };
+const bucketBody = ({ create_bucket, new_cloud, new_region, new_access_key, new_secret_key, endpoint, region, bucket, folder, path_style, access_key, secret_key }: BucketForm, keyless?: Keyless) => {
+  if (create_bucket && keyless) return { type: "s3", endpoint: keyless.endpoint, region: keyless.region, bucket: keyless.bucket, access_key: new_access_key, secret_key: new_secret_key };
+  if (create_bucket) return { type: "s3", create_bucket, cloud: new_cloud, region: new_region };
   return { type: "s3", endpoint, region, bucket, folder, path_style, access_key, ...(secret_key && { secret_key }) };
 };
 export type BucketBody = ReturnType<typeof bucketBody>;
 
-const names = (choose: string, l?: CWCloudName[]): Option[] => [["", l ? choose : t("Loading…")], ...(l || []).map(({ name }): Option => [name, name])];
+const names = (choose: string, l?: InfrastructureName[]): Option[] => [["", l ? choose : t("Loading…")], ...(l || []).map(({ name }): Option => [name, name])];
 
-/** An error of CWCloud, in the language of the reader when it has refused for want of rights. */
+/** An error of the infrastructure provider, in the language of the reader when it has refused for want of rights. */
 const refusal = (e: unknown, text: string) => (e instanceof ApiError && e.data?.code === "infrastructure_forbidden" ? new ApiError(text, e.status, e.data, e.cid) : e);
 
 /**
@@ -101,41 +102,42 @@ const refusal = (e: unknown, text: string) => (e instanceof ApiError && e.data?.
  */
 export function useBucket(shown: boolean) {
   const [creates, setCreates] = useState(false);
-  const [provider, setProvider] = useState("");
+  const [cloud, setCloud] = useState("");
   const [keyless, setKeyless] = useState<Keyless>();
-  const { data: cloud } = useApi<CWCloudAccess>(shown && "/v1/cwcloud");
-  const providers = useApi<CWCloudName[]>(creates && "/v1/cwcloud/providers");
-  const regions = useApi<CWCloudName[]>(creates && provider && `/v1/cwcloud/providers/${encodeURIComponent(provider)}/regions`);
+  const { data: infra } = useApi<InfrastructureAccess>(shown && "/v1/infrastructure");
+  const clouds = useApi<InfrastructureName[]>(creates && infra?.clouds && "/v1/infrastructure/clouds");
+  const regions = useApi<InfrastructureName[]>(creates && (!infra?.clouds || cloud) && `/v1/infrastructure/regions?cloud=${encodeURIComponent(cloud)}`);
   const send = async <T,>(form: BucketForm, call: (body: BucketBody) => Promise<T>) => {
     try {
       const value = await call(bucketBody(form, keyless));
       setKeyless(undefined);
       return value;
     } catch (e) {
-      if (e instanceof ApiError && e.data?.code === "bucket_without_key") setKeyless({ endpoint: String(e.data.endpoint), region: String(e.data.region), bucket: String(e.data.bucket) });
+      if (e instanceof ApiError && e.data?.code === "bucket_without_key") setKeyless({ by: String(e.data.provider), endpoint: String(e.data.endpoint), region: String(e.data.region), bucket: String(e.data.bucket) });
       throw refusal(e, t("You don't have the right to create a bucket on the infrastructure"));
     }
   };
-  const fields = (form: BucketForm, own?: boolean): FormField<BucketForm>[] => {
-    if (!cloud?.configured) return bucketFields(own);
-    const create: FormField<BucketForm> = { name: "create_bucket", label: t("Create the bucket"), type: "switch", onChange: (on) => { setCreates(on); setKeyless(undefined); }, hint: form.create_bucket && !keyless ? t("CWCloud creates it, with a key of its own. It has the name of the project or of the group, with a few characters which make it unique. The creation may take a few minutes: stay on this page.") : t("CWCloud creates it, with a key of its own.") };
+  const fields = (form: BucketForm, own?: boolean): (FormField<BucketForm> | false)[] => {
+    if (!infra?.configured) return bucketFields(own);
+    const name = infra.name!;
+    const create: FormField<BucketForm> = { name: "create_bucket", label: t("Create the bucket"), type: "switch", onChange: (on) => { setCreates(on); setKeyless(undefined); }, hint: form.create_bucket && !keyless ? t("{name} creates it, with a key of its own. It has the name of the project or of the group, with a few characters which make it unique. The creation may take a few minutes: stay on this page.", { name }) : t("{name} creates it, with a key of its own.", { name }) };
     if (!form.create_bucket) return [create, ...bucketFields(own)];
     if (keyless) {
       return [
         create,
-        { name: "keyless", render: () => <Alert kind="warning">{t("CWCloud created the bucket {bucket}, but gave no key for it. Give one which can read, write and delete there: it's in the console of the provider.", { bucket: keyless.bucket })}</Alert> },
+        { name: "keyless", render: () => <Alert kind="warning">{t("{name} created the bucket {bucket}, but gave no key for it. Give one which can read, write and delete there: it's in the console of the provider.", { name: keyless.by, bucket: keyless.bucket })}</Alert> },
         { name: "new_access_key", label: t("Access key"), required: true, autoComplete: "off", dir: "ltr" },
         { name: "new_secret_key", label: t("Secret key"), type: "password", required: true, autoComplete: "new-password", dir: "ltr" },
       ];
     }
     return [
       create,
-      { name: "new_provider", label: t("Provider"), type: "select", search: true, required: true, options: names(t("Select a provider"), providers.error ? [] : providers.data), hint: providers.error?.message,
-        onChange: (v, set) => { setProvider(v); set("new_region", ""); } },
-      { name: "new_region", label: t("Region"), type: "select", search: true, required: true, disabled: !form.new_provider, options: names(t("Select a region"), !form.new_provider || regions.error ? [] : regions.data), hint: regions.error?.message },
+      infra.clouds && { name: "new_cloud", label: t("Provider"), type: "select", search: true, required: true, options: names(t("Select a provider"), clouds.error ? [] : clouds.data), hint: clouds.error?.message,
+        onChange: (v, set) => { setCloud(v); set("new_region", ""); } },
+      { name: "new_region", label: t("Region"), type: "select", search: true, required: true, disabled: infra.clouds && !form.new_cloud, options: names(t("Select a region"), (infra.clouds && !form.new_cloud) || regions.error ? [] : regions.data), hint: regions.error?.message },
     ];
   };
-  return { fields, send, renews: !!cloud?.configured };
+  return { fields, send, renews: (infra?.configured && infra.name) || "" };
 }
 
 /** Where the scion repositories of a group, or the one of a project, are kept. */
@@ -183,7 +185,7 @@ export function ScionStorage({ scope, project, reload }: { scope: string; projec
           own && bucket.renews && form.mode === "s3" && !form.create_bucket && {
             name: "renew", render: () => (
               <p>
-                <Action small confirm={t("CWCloud gives a new key to the bucket {bucket}, and Gitness keeps it. The current one stops working at once, wherever else it's used.", { bucket: s3.bucket! })} done={t("Credentials successfully renewed")}
+                <Action small confirm={t("{name} gives a new key to the bucket {bucket}, and Gitness keeps it. The current one stops working at once, wherever else it's used.", { name: bucket.renews, bucket: s3.bucket! })} done={t("Credentials successfully renewed")}
                   run={async () => { try { setData(await api.post<StorageSetting>(`${path}/key`)); } catch (e) { retry(); throw refusal(e, t("You don't have the right to renew the credentials of a bucket on the infrastructure")); } }}>{t("Refresh the credentials")}</Action>
               </p>
             ),

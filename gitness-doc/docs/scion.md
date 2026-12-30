@@ -256,12 +256,12 @@ An administrator can connect the instance to [CWCloud](https://console.cwcloud.t
 * Everyone who can choose the storage of a project or of a group can create a bucket, on the account of the instance at CWCloud.
 * Gitness never deletes a bucket: neither with the project, nor after a failure. Look for the ones you don't need in the console of CWCloud.
 
-With the API, `GET /v1/cwcloud/providers` and `GET /v1/cwcloud/providers/{provider}/regions` give the choices:
+With the API, `GET /v1/infrastructure/clouds` and `GET /v1/infrastructure/regions?cloud={cloud}` give the choices:
 
 ```shell
 curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
   https://git.example.com/api/v4/groups/acme/scion_storage \
-  -d '{"type": "s3", "create_bucket": true, "provider": "scaleway", "region": "fr-par"}'
+  -d '{"type": "s3", "create_bucket": true, "cloud": "scaleway", "region": "fr-par"}'
 ```
 
 #### Replace the key

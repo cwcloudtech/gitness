@@ -58,9 +58,11 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
   paths by the secrets only when a runner gets the job, or when a rule needs its credentials.
   `kv.go` browses and changes the secrets of the KV engines, and nothing else of Vault, for the administrators
   (`internal/api/vault_secrets.go`): the audit trail keeps their paths, never their values.
-* `internal/cwcloud`: asks CWCloud for a bucket and its key. `internal/api/cwcloud.go` has the connection of the instance, its own or the
-  one of the e-mail provider (`gitness_cwcloud`). `createBucket` is only called by the routes which set the storage of a scion project
-  or of a group, and goes on when the client leaves, so that a bucket isn't lost.
+* `internal/infra`: the infrastructure providers, which create a bucket and refresh its credentials. Each one is a `Driver`,
+  registered in `Providers`: to add one, implement it in a new file and register it there. `internal/api/infrastructure.go`
+  has the connections of the instance, their own or the one of the e-mail provider of the same name
+  (`gitness_infrastructure_providers`): the first one which is set is used. `createBucket` is only called by the routes which
+  set the storage of a scion project or of a group, and goes on when the client leaves, so that a bucket isn't lost.
 * `internal/api/oidc.go` and `saml.go`: the sign-in to gitness with another server. `oauth.go` and `applications.go`: the
   OAuth2 and OpenID Connect server, in the tables of GitLab (`oauth_applications`, `oauth_access_tokens`...).
   `saml_server.go`: the SAML one, in `gitness_saml_applications`. `internal/saml` has the protocol, over crewjam/saml.

@@ -25,7 +25,7 @@ func adminCmd() *cobra.Command {
 		}, runnerOps()...)...),
 		ops("variable", "Manage the CI/CD variables of the instance", variableOps("/admin/ci/variables")...),
 		chatCmd("the instance", "/v1/admin/integrations", "/v1/admin/integrations"),
-		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd(), adminStorageCmd(), adminApplicationCmd(), adminVaultCmd(), adminCWCloudCmd(), adminRemoteCmd(), adminAppearanceCmd(), adminMetricsCmd())
+		adminWebhookCmd(), adminSettingsCmd(), adminIPCmd(), adminAuditCmd(), adminBackupCmd(), adminStorageCmd(), adminApplicationCmd(), adminVaultCmd(), adminInfrastructureCmd(), adminRemoteCmd(), adminAppearanceCmd(), adminMetricsCmd())
 	cmd.Long = "Administrate the instance: these commands need the token of an administrator."
 	return cmd
 }
@@ -114,14 +114,13 @@ func adminVaultCmd() *cobra.Command {
 	return cmd
 }
 
-func adminCWCloudCmd() *cobra.Command {
-	cols := []string{"Configured:configured", "URL:url", "Reuses the e-mail provider:reuse_mail"}
-	const base = "/v1/admin/cwcloud"
-	return ops("cwcloud", "Manage the connection to CWCloud, which creates the buckets of the scion repositories",
-		op{use: "get", short: "Show it, without its key", path: base, cols: cols},
-		op{use: "set", short: "Set it, or change it: its key is tried first", method: "PUT", path: base, cols: cols, fields: []string{"reuse-mail bool Use the address and the key of the e-mail provider, which must be CWCloud",
-			"api-key The API key of an administrator of CWCloud: the stored one is kept without it", "url The address of the API, https://api.cwcloud.tech without it"}},
-		op{use: "delete", short: "Forget it: the buckets it created stay", method: "DELETE", path: base, done: "CWCloud removed"},
+func adminInfrastructureCmd() *cobra.Command {
+	const base, one = "/v1/admin/infrastructure", "/v1/admin/infrastructure/providers/{provider}"
+	return ops("infrastructure", "Manage the infrastructure providers, which create the buckets of the scion repositories",
+		op{use: "get", short: "Show them, without their keys", path: base},
+		op{use: "set <provider>", short: "Set one, such as cwcloud, or change it: its key is tried first", method: "PUT", path: one, fields: []string{"reuse-mail bool Use the address and the key of the e-mail provider which has the same name",
+			"api-key The API key, of an administrator for cwcloud: the stored one is kept without it", "url The address of the API, the usual one without it"}},
+		op{use: "delete <provider>", short: "Forget one: the buckets it created stay", method: "DELETE", path: one, done: "Provider removed"},
 	)
 }
 

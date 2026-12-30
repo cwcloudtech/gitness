@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"gitness-api/internal/db"
 	"gitness-api/internal/files/s3test"
 	"gitness-api/internal/httpx"
+	"gitness-api/internal/infra"
 	"gitness-api/internal/scionserver"
 )
 
@@ -85,7 +87,7 @@ func TestSameBucket(t *testing.T) {
 }
 
 func TestInfrastructureProvider(t *testing.T) {
-	s := withTables(t, "gitness_cwcloud", "gitness_mail_providers", "gitness_scion_buckets", "gitness_scion_storages")
+	s := withTables(t, "gitness_infrastructure_providers", "gitness_mail_providers", "gitness_scion_buckets", "gitness_scion_storages")
 	var logs bytes.Buffer
 	before := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
@@ -95,11 +97,12 @@ func TestInfrastructureProvider(t *testing.T) {
 	defer func() { keyDelays = delays }()
 
 	ctx := context.Background()
+	cwcloud := infra.Find("cwcloud")
 	s3 := s3test.New(t)
-	endpoint, access, secret, refusal, admin := s3.URL, "AK", "bucket-secret", "", "true"
+	endpoint, access, secret, refusal, admin, accepted := s3.URL, "AK", "bucket-secret", "", "true", "infra-key"
 	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch k := r.Header.Get("X-Auth-Token"); {
-		case k != "infra-key" && k != "mail-key":
+		case k != accepted:
 			w.WriteHeader(http.StatusUnauthorized)
 		case r.URL.Path == "/v1/user":
 			_, _ = io.WriteString(w, `{"email":"ops@example.com","is_admin":`+admin+`}`)
@@ -128,11 +131,15 @@ func TestInfrastructureProvider(t *testing.T) {
 	}
 	view := func() M {
 		t.Helper()
-		v, err := s.cwcloudView(ctx)
+		all, err := s.infrastructureView(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if raw, _ := json.Marshal(v); strings.Contains(string(raw), "-key") {
+		v := all["providers"].([]M)[0]
+		if v["active"] != v["configured"] || (all["active"] == "cwcloud") != (v["configured"] == true) {
+			t.Errorf("which one is used: %v", all)
+		}
+		if raw, _ := json.Marshal(all); strings.Contains(string(raw), "-key") {
 			t.Errorf("the key is shown: %s", raw)
 		}
 		return v
@@ -145,7 +152,7 @@ func TestInfrastructureProvider(t *testing.T) {
 	}
 	group := int64(5)
 	create := func() error {
-		c := &C{R: httptest.NewRequestWithContext(core.WithTrail(ctx, &core.Trail{}), http.MethodPut, "/", nil), P: httpx.Params{"type": "s3", "create_bucket": true, "provider": "scaleway", "region": "fr-par"}}
+		c := &C{R: httptest.NewRequestWithContext(core.WithTrail(ctx, &core.Trail{}), http.MethodPut, "/", nil), P: httpx.Params{"type": "s3", "create_bucket": true, "cloud": "scaleway", "region": "fr-par"}}
 		_, err := s.setScionStorage(c, &core.User{ID: 1}, &group, nil, "Shop", nil, false, false)
 		return err
 	}
@@ -158,19 +165,19 @@ func TestInfrastructureProvider(t *testing.T) {
 
 	// Nothing is set.
 	refused(create(), "infrastructure provider")
-	refused(s.setCWCloud(ctx, httpx.Params{"reuse_mail": true}), "e-mail providers")
-	refused(s.setCWCloud(ctx, httpx.Params{"url": cloud.URL, "api_key": "wrong"}), "(401)")
+	refused(s.setInfrastructure(ctx, cwcloud, httpx.Params{"reuse_mail": true}), "e-mail providers")
+	refused(s.setInfrastructure(ctx, cwcloud, httpx.Params{"url": cloud.URL, "api_key": "wrong"}), "(401)")
 	if v := view(); v["configured"] != false {
 		t.Errorf("a wrong key was kept: %v", v)
 	}
 
 	// Its own key, which never goes to another address.
-	must(s.setCWCloud(ctx, httpx.Params{"url": cloud.URL, "api_key": "infra-key"}))
+	must(s.setInfrastructure(ctx, cwcloud, httpx.Params{"url": cloud.URL, "api_key": "infra-key"}))
 	if v := view(); v["configured"] != true || v["key_set"] != true || v["mail_configured"] != false {
 		t.Errorf("%v", v)
 	}
-	must(s.setCWCloud(ctx, httpx.Params{"url": cloud.URL}))
-	refused(s.setCWCloud(ctx, httpx.Params{"url": "https://other.example.com"}), "type the key again")
+	must(s.setInfrastructure(ctx, cwcloud, httpx.Params{"url": cloud.URL}))
+	refused(s.setInfrastructure(ctx, cwcloud, httpx.Params{"url": "https://other.example.com"}), "type the key again")
 
 	// A failure keeps nothing.
 	refusal = "region does not exist"
@@ -180,7 +187,7 @@ func TestInfrastructureProvider(t *testing.T) {
 	if err := create(); !errors.As(err, &forbidden) || forbidden.Status != 403 || forbidden.Body.(M)["code"] != "infrastructure_forbidden" {
 		t.Errorf("without the rights: %v", err)
 	}
-	refused(s.setCWCloud(ctx, httpx.Params{"url": cloud.URL, "api_key": "infra-key"}), "administrator of CWCloud")
+	refused(s.setInfrastructure(ctx, cwcloud, httpx.Params{"url": cloud.URL, "api_key": "infra-key"}), "administrator of CWCloud")
 	admin, endpoint = "true", "http://127.0.0.1:1"
 	refused(create(), "shop-h4sh, but Gitness can't use it")
 	if n := stored(); n != 0 {
@@ -236,15 +243,17 @@ func TestInfrastructureProvider(t *testing.T) {
 	}
 
 	// The key of the e-mails, as it is now.
+	accepted = "mail-key"
 	value, iv := s.Box.SealGCM("mail-key")
 	_, err = s.Pool.Exec(ctx, `INSERT INTO gitness_mail_providers (provider, settings, secrets, secrets_iv) VALUES ('cwcloud', $1, $2, $3)`, M{"url": cloud.URL}, value, iv)
 	must(err)
-	must(s.setCWCloud(ctx, httpx.Params{"reuse_mail": true}))
+	must(s.setInfrastructure(ctx, cwcloud, httpx.Params{"reuse_mail": true}))
 	if v := view(); v["reuse_mail"] != true || v["key_set"] != false || v["configured"] != true || v["mail_url"] != cloud.URL {
 		t.Errorf("%v", v)
 	}
-	if client, err := s.infrastructure(ctx); err != nil || client.Key != "mail-key" {
-		t.Errorf("%v, %v", client, err)
+	must(create()) // the server only knows this key now
+	if x, err := s.infrastructure(ctx); err != nil || x == nil || x.ID != "cwcloud" {
+		t.Errorf("%v, %v", x, err)
 	}
 	_, err = s.Pool.Exec(ctx, `DELETE FROM gitness_mail_providers`)
 	must(err)
@@ -256,5 +265,54 @@ func TestInfrastructureProvider(t *testing.T) {
 		if strings.Contains(logs.String(), secret) {
 			t.Errorf("%s is in the logs", secret)
 		}
+	}
+}
+
+// single is a driver for a provider which is a cloud itself, as the next ones may be.
+type single struct{ endpoint, key string }
+
+func (d single) Check(context.Context) error                       { return nil }
+func (d single) Clouds(context.Context) ([]string, error)          { return nil, nil }
+func (d single) Regions(context.Context, string) ([]string, error) { return []string{"here"}, nil }
+func (d single) CreateBucket(_ context.Context, o infra.Order) (*infra.Bucket, error) {
+	return &infra.Bucket{Endpoint: d.endpoint, Region: o.Region, Name: o.Name, Credentials: infra.Credentials{AccessKey: "ONE", SecretKey: d.key}}, nil
+}
+func (d single) RefreshCredentials(context.Context, string, string) (infra.Credentials, error) {
+	return infra.Credentials{AccessKey: "TWO", SecretKey: d.key}, nil
+}
+
+func TestAnotherInfrastructureProvider(t *testing.T) {
+	s := withTables(t, "gitness_infrastructure_providers", "gitness_mail_providers", "gitness_scion_buckets", "gitness_scion_storages")
+	ctx, s3 := context.Background(), s3test.New(t)
+	before := infra.Providers
+	defer func() { infra.Providers = before }()
+	infra.Providers = append(slices.Clone(before), infra.Provider{ID: "single", Name: "Single", URL: s3.URL, New: func(x infra.Settings) infra.Driver { return single{x.URL, x.Secret} }})
+	if err := s.setInfrastructure(ctx, infra.Find("single"), httpx.Params{"api_key": "its-key"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.setInfrastructure(ctx, infra.Find("single"), httpx.Params{"reuse_mail": true}); err == nil {
+		t.Error("it has no e-mail provider to follow")
+	}
+	// CWCloud comes first, but follows an e-mail provider which isn't there.
+	if _, err := s.Pool.Exec(ctx, `INSERT INTO gitness_infrastructure_providers (provider, reuse_mail) VALUES ('cwcloud', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.infrastructureView(ctx); err != nil || v["active"] != "single" {
+		t.Errorf("%v, %v", v, err)
+	}
+	group := int64(5)
+	c := &C{R: httptest.NewRequestWithContext(core.WithTrail(ctx, &core.Trail{}), http.MethodPut, "/", nil), P: httpx.Params{"type": "s3", "create_bucket": true, "region": "here"}}
+	if _, err := s.setScionStorage(c, &core.User{ID: 1}, &group, nil, "shop", nil, false, false); err != nil {
+		t.Fatal(err)
+	}
+	b, err := core.Row[scionserver.Bucket](ctx, s.Pool, `SELECT * FROM gitness_scion_buckets`)
+	if err != nil || b.Bucket != "shop" || b.AccessKey != "ONE" {
+		t.Fatalf("%+v, %v", b, err)
+	}
+	if err := s.renewKey(c, &scionserver.Storage{FullPath: "acme", BucketID: &b.ID, Bucket: b}, true); err != nil {
+		t.Fatal(err)
+	}
+	if now, err := s.Changesets.BucketByID(ctx, b.ID); err != nil || now.AccessKey != "TWO" {
+		t.Errorf("%+v, %v", now, err)
 	}
 }

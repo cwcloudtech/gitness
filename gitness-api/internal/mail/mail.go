@@ -87,15 +87,24 @@ func (p *Provider) Adapter(s Settings) Adapter {
 	return p.New(s)
 }
 
+// APIAddress cleans the address of an API: it's empty for the usual one.
+func APIAddress(address, usual string) (string, error) {
+	address = strings.TrimRight(strings.TrimSpace(address), "/")
+	if address == "" || address == usual {
+		return "", nil
+	}
+	if u, err := url.Parse(address); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return address, errors.New("url must be an http or https address")
+	}
+	return address, nil
+}
+
 // Check cleans the settings and refuses the ones which can't work.
 func (p *Provider) Check(s Settings) (Settings, error) {
 	if p.URL != "" {
-		s = Settings{URL: strings.TrimRight(strings.TrimSpace(s.URL), "/"), Secret: strings.TrimSpace(s.Secret)}
-		if s.URL == p.URL {
-			s.URL = ""
-		}
-		if u, err := url.Parse(s.URL); s.URL != "" && (err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "") {
-			return s, errors.New("url must be an http or https address")
+		address, err := APIAddress(s.URL, p.URL)
+		if s = (Settings{URL: address, Secret: strings.TrimSpace(s.Secret)}); err != nil {
+			return s, err
 		}
 		if s.Secret == "" {
 			return s, errors.New("api_key is missing")

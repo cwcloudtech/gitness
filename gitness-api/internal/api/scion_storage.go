@@ -17,8 +17,8 @@ const (
 	bucketBody = "type* disk|s3 The disk of the instance, or a bucket with an S3 API\nendpoint string Address of the storage, https://s3.amazonaws.com by default\nregion string us-east-1 by default\n" +
 		"bucket string Name of the bucket, which must exist. Required for s3\nfolder string Folder in the bucket\npath_style auto|true|false Whether the bucket is in the path of the addresses\n" +
 		"access_key string Required for s3\nsecret_key string Required for s3, unless it doesn't change. It's encrypted and never shown\n" +
-		"create_bucket boolean CWCloud creates the bucket: only the provider and the region are read. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When CWCloud has no key for it, a 422 with the code bucket_without_key has the endpoint, the region and the bucket: send them again with a key, without create_bucket\n" +
-		"provider string One of GET /v1/cwcloud/providers, with create_bucket"
+		"create_bucket boolean The infrastructure provider of the instance creates the bucket: only the cloud and the region are read. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When there is no key for it, a 422 with the code bucket_without_key has the endpoint, the region and the bucket: send them again with a key, without create_bucket\n" +
+		"cloud string One of GET /v1/infrastructure/clouds, with create_bucket, when the provider has several of them"
 )
 
 func showBucket(b *scionserver.Bucket) M {
@@ -150,19 +150,19 @@ func (s *API) firstStorage(ctx context.Context, u *core.User, n *core.Namespace,
 		}
 	}
 	if newBucket(in) { // once the project exists: its path may be taken
-		if err := orderOf(in, n.Path).Check(); err != nil {
-			return nil, said(err)
-		}
-		client, err := s.mustInfrastructure(ctx)
+		by, err := s.mustInfrastructure(ctx)
 		if err != nil {
 			return nil, err
+		}
+		if err := by.check(orderOf(in, n.Path)); err != nil {
+			return nil, said(err)
 		}
 		return func(ctx context.Context, project int64) error {
 			p, err := s.ProjectByID(ctx, project)
 			if err != nil {
 				return err
 			}
-			b, err := s.createBucket(ctx, client, orderOf(in, p.Path))
+			b, err := s.createBucket(ctx, by, orderOf(in, p.Path))
 			if err != nil {
 				return err
 			}
@@ -182,12 +182,12 @@ func (s *API) firstStorage(ctx context.Context, u *core.User, n *core.Namespace,
 func (s *API) setScionStorage(c *C, u *core.User, group, project *int64, path string, old *scionserver.Storage, own, still bool) (moving int, err error) {
 	var b *scionserver.Bucket
 	if newBucket(c.P) {
-		client, err := s.mustInfrastructure(c.R.Context())
+		by, err := s.mustInfrastructure(c.R.Context())
 		if err != nil {
 			return 0, err
 		}
 		untilTheEnd(c)
-		if b, err = s.createBucket(c.R.Context(), client, orderOf(c.P, path)); err != nil {
+		if b, err = s.createBucket(c.R.Context(), by, orderOf(c.P, path)); err != nil {
 			return 0, err
 		}
 	} else {
@@ -282,7 +282,7 @@ func (s *API) ScionStorageRoutes() {
 		}
 		return show(c, p, 202, n)
 	}))
-	const renewed = "Have CWCloud replace the key of the bucket, and keep the new one. The former stops working at once. The bucket must be in the CWCloud of the instance"
+	const renewed = "Have the infrastructure provider replace the key of the bucket, and keep the new one. The former stops working at once. The bucket must be one of this provider"
 	s.Add("POST", "/projects/:id/scion_storage/key", tag, renewed, "", "ScionStorage", s.project(Own, func(c *C, p *Project) error {
 		m, x, err := s.scionStorage(c.R.Context(), p.ID, p.TraversalIDs)
 		if err != nil {

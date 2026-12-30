@@ -1013,12 +1013,22 @@ export interface Variable {
   vault: boolean;
 }
 
-export interface CWCloud {
-  /** It can create buckets */
+export interface Infrastructure {
+  /** The provider which creates the buckets, blank without any */
+  active: string;
+  providers: InfrastructureProvider[];
+}
+
+export interface InfrastructureProvider {
+  id: string;
+  name: string;
+  /** It's connected */
   configured: boolean;
-  /** It has the address and the key of the e-mail provider */
+  /** The one which creates the buckets: the first one which is configured */
+  active: boolean;
+  /** It has the address and the key of the e-mail provider of the same name */
   reuse_mail: boolean;
-  /** CWCloud is set in the e-mail providers */
+  /** The e-mail provider of the same name is set, and its connection works here too */
   mail_configured: boolean;
   /** Its address there */
   mail_url: string | null;
@@ -1029,11 +1039,14 @@ export interface CWCloud {
   key_set: boolean;
 }
 
-export interface CWCloudAccess {
+export interface InfrastructureAccess {
   configured: boolean;
+  name: string | null;
+  /** It has several clouds: a bucket needs one of them */
+  clouds: boolean;
 }
 
-export interface CWCloudName {
+export interface InfrastructureName {
   name: string;
 }
 
