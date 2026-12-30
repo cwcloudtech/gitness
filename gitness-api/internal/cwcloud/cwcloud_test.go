@@ -130,7 +130,9 @@ func TestNameFor(t *testing.T) {
 }
 
 func TestRenew(t *testing.T) {
-	const list, patch, get = "GET /v1/user/resources", "PATCH /v1/bucket/scaleway/fr-par/7", "GET /v1/bucket/scaleway/fr-par/7"
+	const me, list, patch, get = "GET /v1/user", "GET /v1/user/resources", "PATCH /v1/admin/bucket/7", "GET /v1/admin/bucket/7"
+	const mine = `200 {"buckets":[]}`
+	const lists, first, second = "GET /v1/provider", "GET /v1/admin/bucket/scaleway/fr-par/all", "GET /v1/admin/bucket/scaleway/nl-ams/all"
 	const bucket = `{"id":%ID,"provider":"scaleway","region":"fr-par","name":"shop","hash":"abc123","status":"active","endpoint":"https://shop-abc123.s3.fr-par.scw.cloud","access_key":"%AK","secret_key":"SK"}`
 	is := func(id, access string) string { return strings.NewReplacer("%ID", id, "%AK", access).Replace(bucket) }
 	all := `200 {"projects":[],"buckets":[{"id":3,"provider":"ovh","region":"GRA11","name":"other","hash":"x1","endpoint":null},` + is("7", "OLD") + `]}`
@@ -142,8 +144,15 @@ func TestRenew(t *testing.T) {
 		"refused":                 {answers: map[string][]string{list: {all}, patch: {`400 {"error":"no keys of its own"}`}, get: {"200 " + is("7", "OLD")}}, wrong: "no keys of its own"},
 		"changed, then a failure": {answers: map[string][]string{list: {all}, patch: {"500 oops"}, get: {"200 " + is("7", "NEW")}}, key: "NEW"},
 		"never read":              {answers: map[string][]string{list: {all}, patch: {`200 {"status":"ok"}`}, get: {"500 oops"}}, wrong: "try again"},
-		"at another provider":     {answers: map[string][]string{list: {all}}, endpoint: "https://s3.nl-ams.scw.cloud", wrong: "doesn't have the bucket"},
+		"at another provider":     {answers: map[string][]string{list: {all}, lists: {providers}, first: {"200 []"}, second: {"200 []"}}, endpoint: "https://s3.nl-ams.scw.cloud", wrong: "doesn't have the bucket"},
+		"of another user":         {answers: map[string][]string{list: {mine}, lists: {providers}, first: {"200 [" + is("7", "OLD") + "]"}, patch: {`200 {"status":"ok"}`}, get: {"200 " + is("7", "NEW")}}, key: "NEW"},
+		"a list is missing":       {answers: map[string][]string{list: {mine}, lists: {providers}, first: {"500 oops"}, second: {"200 []"}}, wrong: "answered 500"},
+		"not an administrator":    {answers: map[string][]string{me: {`200 {"email":"a@example.com","is_admin":false}`}, list: {all}}, wrong: "administrator"},
+		"forbidden":               {answers: map[string][]string{list: {all}, patch: {"403 {}"}, get: {"200 " + is("7", "OLD")}}, wrong: "administrator"},
 	} {
+		if x.answers[me] == nil {
+			x.answers[me] = []string{admin}
+		}
 		c, asked := fake(t, x.answers)
 		if x.endpoint == "" {
 			x.endpoint = "https://s3.fr-par.scw.cloud"
@@ -151,6 +160,9 @@ func TestRenew(t *testing.T) {
 		access, _, err := c.Renew(context.Background(), x.endpoint, "shop-abc123")
 		if access != x.key || (err == nil) != (x.wrong == "") || err != nil && !strings.Contains(err.Error(), x.wrong) {
 			t.Errorf("%s: %q, %v (%q)", name, access, err, *asked)
+		}
+		if x.key != "" && !slices.Contains(*asked, patch+` {"update_creds":true}`) {
+			t.Errorf("%s: %q", name, *asked)
 		}
 	}
 }

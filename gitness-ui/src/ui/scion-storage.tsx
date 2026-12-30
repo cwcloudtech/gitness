@@ -91,6 +91,9 @@ export type BucketBody = ReturnType<typeof bucketBody>;
 
 const names = (choose: string, l?: CWCloudName[]): Option[] => [["", l ? choose : t("Loading…")], ...(l || []).map(({ name }): Option => [name, name])];
 
+/** An error of CWCloud, in the language of the reader when it has refused for want of rights. */
+const refusal = (e: unknown, text: string) => (e instanceof ApiError && e.data?.code === "infrastructure_forbidden" ? new ApiError(text, e.status, e.data, e.cid) : e);
+
 /**
  * The fields of a bucket, with a switch to have it created when the instance has an infrastructure provider,
  * and send, which gives the API what they say: when the bucket is created without a key, the fields then ask for one.
@@ -110,7 +113,7 @@ export function useBucket(shown: boolean) {
       return value;
     } catch (e) {
       if (e instanceof ApiError && e.data?.code === "bucket_without_key") setKeyless({ endpoint: String(e.data.endpoint), region: String(e.data.region), bucket: String(e.data.bucket) });
-      throw e;
+      throw refusal(e, t("You don't have the right to create a bucket on the infrastructure"));
     }
   };
   const fields = (form: BucketForm, own?: boolean): FormField<BucketForm>[] => {
@@ -181,7 +184,7 @@ export function ScionStorage({ scope, project, reload }: { scope: string; projec
             name: "renew", render: () => (
               <p>
                 <Action small confirm={t("CWCloud gives a new key to the bucket {bucket}, and Gitness keeps it. The current one stops working at once, wherever else it's used.", { bucket: s3.bucket! })} done={t("Credentials successfully renewed")}
-                  run={async () => { try { setData(await api.post<StorageSetting>(`${path}/key`)); } catch (e) { retry(); throw e; } }}>{t("Refresh the credentials")}</Action>
+                  run={async () => { try { setData(await api.post<StorageSetting>(`${path}/key`)); } catch (e) { retry(); throw refusal(e, t("You don't have the right to renew the credentials of a bucket on the infrastructure")); } }}>{t("Refresh the credentials")}</Action>
               </p>
             ),
           },

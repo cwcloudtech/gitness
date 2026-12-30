@@ -2220,4 +2220,6 @@ export default {
   "Refresh the credentials": "Обновить учётные данные",
   "Credentials successfully renewed": "Учётные данные успешно обновлены",
   "CWCloud gives a new key to the bucket {bucket}, and Gitness keeps it. The current one stops working at once, wherever else it's used.": "CWCloud выдаёт бакету {bucket} новый ключ, и Gitness его сохраняет. Текущий ключ сразу перестаёт работать везде, где он используется.",
+  "You don't have the right to create a bucket on the infrastructure": "У вас нет прав на создание бакета в инфраструктуре",
+  "You don't have the right to renew the credentials of a bucket on the infrastructure": "У вас нет прав на обновление учётных данных бакета в инфраструктуре",
 } satisfies Dictionary;

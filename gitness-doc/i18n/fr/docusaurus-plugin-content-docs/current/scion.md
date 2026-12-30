@@ -251,6 +251,7 @@ Un administrateur peut relier l'instance à [CWCloud](https://console.cwcloud.te
 
 * Le bucket est privé. Il porte le nom du projet, ou celui du groupe dans ses paramètres, et CWCloud y ajoute quelques caractères qui le rendent unique. Gitness garde le vrai nom, que les paramètres montrent.
 * La création prend de quelques secondes à quelques minutes. Gitness attend le bucket et sa clé, les essaie, puis les enregistre. Si quelque chose échoue, rien n'est enregistré, et le projet n'est pas créé.
+* Si la clé d'API n'est pas, ou n'est plus, celle d'un administrateur de CWCloud, Gitness répond que vous n'avez pas les droits de créer un bucket sur l'infrastructure (403).
 * Quand CWCloud crée le bucket sans clé, le formulaire demande sa clé d'accès et sa clé secrète.
 * Tous ceux qui peuvent choisir le stockage d'un projet ou d'un groupe peuvent créer un bucket, sur le compte de l'instance chez CWCloud.
 * Gitness ne supprime jamais un bucket : ni avec le projet, ni après un échec. Cherchez ceux dont vous n'avez pas besoin dans la console de CWCloud.
@@ -267,7 +268,7 @@ curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
 
 Saisissez une autre clé d'accès et sa clé secrète dans les mêmes paramètres, à tout moment : Gitness les essaie, puis les utilise aussitôt. Rien ne se déplace, et cela marche même quand le projet est archivé ou pendant un déplacement, dont la clé a pu expirer.
 
-Quand l'instance est reliée à [CWCloud](#faire-créer-le-bucket), *Renouveler les clés* le fait pour vous : CWCloud crée une nouvelle clé, et Gitness l'écrit partout où il utilisait l'ancienne, dans les autres groupes et projets aussi. L'ancienne cesse aussitôt de fonctionner : changez-la dans vos autres outils. Le bucket ne vient pas forcément de Gitness, mais ce doit être un bucket de CWCloud, qui appartient à l'utilisateur de la clé d'API.
+Quand l'instance est reliée à [CWCloud](#faire-créer-le-bucket), *Renouveler les clés* le fait pour vous : CWCloud crée une nouvelle clé, et Gitness l'écrit partout où il utilisait l'ancienne, dans les autres groupes et projets aussi. L'ancienne cesse aussitôt de fonctionner : changez-la dans vos autres outils. Le bucket ne vient pas forcément de Gitness, mais ce doit être un bucket de CWCloud.
 
 Avec l'API, c'est `PUT` avec la nouvelle clé, ou `POST /api/v4/groups/:id/scion_storage/key` et `POST /api/v4/projects/:id/scion_storage/key` pour CWCloud.
 

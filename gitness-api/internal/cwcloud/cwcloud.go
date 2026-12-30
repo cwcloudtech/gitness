@@ -44,6 +44,9 @@ type Error string
 
 func (e Error) Error() string { return string(e) }
 
+// ErrForbidden is a key without the rights on the infrastructure.
+const ErrForbidden = Error("CWCloud refuses the API key (403): it must be the one of an administrator of CWCloud")
+
 func (c *Client) call(ctx context.Context, method, path string, body, out any) error {
 	var send io.Reader
 	if body != nil {
@@ -89,7 +92,7 @@ func (c *Client) refusal(status int, raw []byte) error {
 	case http.StatusUnauthorized:
 		return Error("CWCloud refuses the API key (401)")
 	case http.StatusForbidden:
-		return Error("CWCloud refuses the API key (403): it must be the one of an administrator of CWCloud")
+		return ErrForbidden
 	}
 	var said struct{ Error string }
 	_ = json.Unmarshal(raw, &said)
@@ -118,7 +121,7 @@ func (c *Client) owner(ctx context.Context) (user, error) {
 		return u, Error("CWCloud gave an answer which can't be read: check the address of its API")
 	}
 	if !u.Admin {
-		return u, Error("This API key can't create buckets: it must be the one of an administrator of CWCloud")
+		return u, ErrForbidden
 	}
 	return u, nil
 }
@@ -275,27 +278,62 @@ func (c *Client) Create(ctx context.Context, o Order) (*Bucket, error) {
 	return &Bucket{Endpoint: endpoint, Region: region, Name: name, AccessKey: b.AccessKey, SecretKey: b.SecretKey}, nil
 }
 
+// find looks for a bucket: among the ones of the administrator, as the ones of gitness, then everywhere.
+func (c *Client) find(ctx context.Context, endpoint, name string) (*created, error) {
+	among := func(l []created) *created {
+		i := slices.IndexFunc(l, func(b created) bool {
+			at, _, err := place(b.Endpoint, b.name(), b.Region)
+			return err == nil && b.name() == name && strings.EqualFold(at, endpoint)
+		})
+		if i < 0 {
+			return nil
+		}
+		return &l[i]
+	}
+	if _, err := c.owner(ctx); err != nil {
+		return nil, err
+	}
+	var own struct{ Buckets []created }
+	if err := c.call(ctx, http.MethodGet, "/user/resources", nil, &own); err != nil {
+		return nil, err
+	}
+	if b := among(own.Buckets); b != nil {
+		return b, nil
+	}
+	l, err := c.providers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var failure error
+	for _, p := range l {
+		for _, region := range p.Regions {
+			var all []created
+			if err := c.call(ctx, http.MethodGet, "/admin/bucket/"+url.PathEscape(p.Name)+"/"+url.PathEscape(region)+"/all", nil, &all); err != nil {
+				failure = err
+			} else if b := among(all); b != nil {
+				return b, nil
+			}
+		}
+	}
+	if failure != nil {
+		return nil, failure
+	}
+	return nil, Error("CWCloud doesn't have the bucket " + name + ": replace its key by hand")
+}
+
 // Renew has the key of a bucket replaced by a new one: the former stops working at once. endpoint and name are
-// what gitness has. Only the buckets of the one who has the API key are found.
+// what gitness has.
 func (c *Client) Renew(ctx context.Context, endpoint, name string) (access, secret string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, c.Patience)
 	defer cancel()
-	var all struct{ Buckets []created }
-	if err := c.call(ctx, http.MethodGet, "/user/resources", nil, &all); err != nil {
+	b, err := c.find(ctx, endpoint, name)
+	if err != nil {
 		return "", "", err
 	}
-	i := slices.IndexFunc(all.Buckets, func(b created) bool {
-		at, _, err := place(b.Endpoint, b.name(), b.Region)
-		return err == nil && b.name() == name && strings.EqualFold(at, endpoint)
-	})
-	if i < 0 {
-		return "", "", Error("CWCloud doesn't have the bucket " + name + ", or the API key belongs to someone else there: replace its key by hand")
-	}
-	b := all.Buckets[i]
-	path := fmt.Sprintf("/bucket/%s/%s/%d", url.PathEscape(b.Provider), url.PathEscape(b.Region), b.ID)
+	path := fmt.Sprintf("/admin/bucket/%d", b.ID)
 	slow, web := *c, *c.HTTP // CWCloud answers once the provider has made the key
 	web.Timeout, slow.HTTP = c.Patience, &web
-	failure := slow.call(ctx, http.MethodPatch, path, nil, &struct{}{})
+	failure := slow.call(ctx, http.MethodPatch, path, map[string]bool{"update_creds": true}, &struct{}{})
 	// The answer has no key, and the former one may be gone even after a failure.
 	for i := 0; ; i++ {
 		var now created

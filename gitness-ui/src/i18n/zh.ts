@@ -2220,4 +2220,6 @@ export default {
   "Refresh the credentials": "更新凭据",
   "Credentials successfully renewed": "凭据更新成功",
   "CWCloud gives a new key to the bucket {bucket}, and Gitness keeps it. The current one stops working at once, wherever else it's used.": "CWCloud 会为存储桶 {bucket} 生成新密钥，并由 Gitness 保存。当前密钥会立即失效，无论它还用在何处。",
+  "You don't have the right to create a bucket on the infrastructure": "您没有在基础设施上创建存储桶的权限",
+  "You don't have the right to renew the credentials of a bucket on the infrastructure": "您没有在基础设施上更新存储桶凭据的权限",
 } satisfies Dictionary;

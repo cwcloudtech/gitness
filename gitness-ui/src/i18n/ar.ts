@@ -2220,4 +2220,6 @@ export default {
   "Refresh the credentials": "تجديد بيانات الاعتماد",
   "Credentials successfully renewed": "تم تجديد بيانات الاعتماد بنجاح",
   "CWCloud gives a new key to the bucket {bucket}, and Gitness keeps it. The current one stops working at once, wherever else it's used.": "تمنح CWCloud الحاوية {bucket} مفتاحًا جديدًا ويحتفظ به Gitness. يتوقف المفتاح الحالي عن العمل فورًا أينما كان مستخدمًا.",
+  "You don't have the right to create a bucket on the infrastructure": "ليس لديك صلاحية إنشاء حاوية على البنية التحتية",
+  "You don't have the right to renew the credentials of a bucket on the infrastructure": "ليس لديك صلاحية تجديد بيانات اعتماد حاوية على البنية التحتية",
 } satisfies Dictionary;

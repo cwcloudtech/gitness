@@ -251,6 +251,7 @@ An administrator can connect the instance to [CWCloud](https://console.cwcloud.t
 
 * The bucket is private. It has the name of the project, or of the group in its settings, and CWCloud adds a few characters which make it unique. Gitness keeps the real name, which the settings show.
 * The creation takes from a few seconds to a few minutes. Gitness waits for the bucket and its key, tries them, then saves them. If something fails, nothing is saved, and the project isn't created.
+* If the API key isn't, or isn't anymore, the one of an administrator of CWCloud, Gitness answers that you don't have the right to create a bucket on the infrastructure (403).
 * When CWCloud creates the bucket without a key, the form asks for its access key and its secret key.
 * Everyone who can choose the storage of a project or of a group can create a bucket, on the account of the instance at CWCloud.
 * Gitness never deletes a bucket: neither with the project, nor after a failure. Look for the ones you don't need in the console of CWCloud.
@@ -267,7 +268,7 @@ curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
 
 Type another access key and its secret key in the same settings, at any time: Gitness tries them, then uses them at once. Nothing moves, and it works even when the project is archived or during a move, whose key may have expired.
 
-When the instance is connected to [CWCloud](#have-the-bucket-created), *Refresh the credentials* does it for you: CWCloud makes a new key, and Gitness writes it wherever it used the former one, in the other groups and projects too. The former stops working at once, so change it in your other tools. The bucket doesn't have to come from Gitness, but it must be a bucket of CWCloud, which belongs to the user who has the API key.
+When the instance is connected to [CWCloud](#have-the-bucket-created), *Refresh the credentials* does it for you: CWCloud makes a new key, and Gitness writes it wherever it used the former one, in the other groups and projects too. The former stops working at once, so change it in your other tools. The bucket doesn't have to come from Gitness, but it must be a bucket of CWCloud.
 
 With the API, it's `PUT` with the new key, or `POST /api/v4/groups/:id/scion_storage/key` and `POST /api/v4/projects/:id/scion_storage/key` for CWCloud.
 

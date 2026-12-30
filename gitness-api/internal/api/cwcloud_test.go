@@ -96,13 +96,13 @@ func TestInfrastructureProvider(t *testing.T) {
 
 	ctx := context.Background()
 	s3 := s3test.New(t)
-	endpoint, access, secret, refusal := s3.URL, "AK", "bucket-secret", ""
+	endpoint, access, secret, refusal, admin := s3.URL, "AK", "bucket-secret", "", "true"
 	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch k := r.Header.Get("X-Auth-Token"); {
 		case k != "infra-key" && k != "mail-key":
 			w.WriteHeader(http.StatusUnauthorized)
 		case r.URL.Path == "/v1/user":
-			_, _ = io.WriteString(w, `{"email":"ops@example.com","is_admin":true}`)
+			_, _ = io.WriteString(w, `{"email":"ops@example.com","is_admin":`+admin+`}`)
 		case r.URL.Path == "/v1/user/resources":
 			_, _ = io.WriteString(w, `{"buckets":[{"id":1,"provider":"scaleway","region":"fr-par","name":"shop","hash":"h4sh","endpoint":"`+endpoint+`","access_key":"`+access+`"}]}`)
 		case refusal != "":
@@ -175,7 +175,13 @@ func TestInfrastructureProvider(t *testing.T) {
 	// A failure keeps nothing.
 	refusal = "region does not exist"
 	refused(create(), "region does not exist")
-	refusal, endpoint = "", "http://127.0.0.1:1"
+	refusal, admin = "", "false"
+	var forbidden *httpx.Error
+	if err := create(); !errors.As(err, &forbidden) || forbidden.Status != 403 || forbidden.Body.(M)["code"] != "infrastructure_forbidden" {
+		t.Errorf("without the rights: %v", err)
+	}
+	refused(s.setCWCloud(ctx, httpx.Params{"url": cloud.URL, "api_key": "infra-key"}), "administrator of CWCloud")
+	admin, endpoint = "true", "http://127.0.0.1:1"
 	refused(create(), "shop-h4sh, but Gitness can't use it")
 	if n := stored(); n != 0 {
 		t.Errorf("%d rows after the failures", n)

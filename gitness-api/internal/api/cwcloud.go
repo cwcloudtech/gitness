@@ -66,8 +66,12 @@ func (s *API) mustInfrastructure(ctx context.Context) (*cwcloud.Client, error) {
 	return x, err
 }
 
-// said gives the reason of CWCloud to the client.
+// said gives the reason of CWCloud to the client. The one who asks can't change the key of the instance: the code lets
+// the interface tell it in their language.
 func said(err error) error {
+	if errors.Is(err, cwcloud.ErrForbidden) {
+		return &httpx.Error{Status: http.StatusForbidden, Body: M{"message": "You don't have the right to manage the buckets of the infrastructure: CWCloud answered 403, an administrator of the instance can check its API key", "code": "infrastructure_forbidden"}}
+	}
 	var why cwcloud.Error
 	if errors.As(err, &why) {
 		return httpx.Invalid(why.Error())
@@ -218,7 +222,7 @@ func (s *API) setCWCloud(ctx context.Context, in httpx.Params) error {
 		return httpx.Invalid("reuse_mail: CWCloud isn't set in the e-mail providers")
 	}
 	if err := client.Check(ctx); err != nil {
-		return said(err)
+		return httpx.Invalid(err.Error()) // for an administrator, who can change it
 	}
 	_, err = s.Pool.Exec(ctx, `INSERT INTO gitness_cwcloud (reuse_mail, url, secret, secret_iv) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (id) DO UPDATE SET reuse_mail = $1, url = $2, secret = $3, secret_iv = $4, updated_at = now()`, x.ReuseMail, x.URL, x.Secret, x.SecretIV)
