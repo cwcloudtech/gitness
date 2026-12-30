@@ -22,7 +22,8 @@ Gitness has no configuration file: everything is in environment variables. Those
 | `GITNESS_NOINDEX` | `true` | Asks the search engines not to index the instance, until an administrator chooses in [*Appearance*](./appearance.md#search-engines) |
 | `GITNESS_SESSION_TTL_HOURS` | `336` | Life of a session |
 | `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Lets the webhooks and the [synchronization](./synchronize.md) reach the local network |
-| `GITNESS_REGISTRY` | none | Address of your container registry, given to the jobs as `CI_REGISTRY` |
+| `GITNESS_REGISTRY` | none | Address of another container registry, given to the jobs as `CI_REGISTRY` in place of [the one of Gitness](./registry.md) |
+| `GITNESS_PACKAGE_MAX_MB` | `5120` | Size of a file in the [package registry](./registry.md#packages), at most |
 | `GITNESS_CORS_ALLOWED_ORIGINS` | none | Other sites whose pages may call the API, separated by commas |
 | `GITNESS_TRUSTED_PROXY` | none | Reverse proxies which reach the API directly and whose `X-Real-Ip` is trusted, separated by commas. The private networks always are |
 | `GITNESS_AUDIT_ENABLED`, `GITNESS_IP_GUARD_ENABLED`... | | See [Audit trail and IP addresses](audit.md) |

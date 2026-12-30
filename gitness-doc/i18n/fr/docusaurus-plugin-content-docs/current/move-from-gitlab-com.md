@@ -139,7 +139,7 @@ La plupart des fichiers marchent sans aucun changement. Cherchez ceci :
 | Dans votre fichier | Avec Gitness |
 |---|---|
 | `tags: [saas-linux-small-amd64]` et les autres `saas-…` | Ce sont les machines de gitlab.com. Retirez le tag, ou donnez-le à votre runner |
-| `$CI_REGISTRY` | Gitness n'a pas de registre de conteneurs. Utilisez-en un autre, et donnez son adresse dans [`GITNESS_REGISTRY`](./configuration.md) |
+| `$CI_REGISTRY` | Elle marche telle quelle une fois qu'un propriétaire a [créé le registre](./registry.md) du projet ou de son groupe. Pour un autre, donnez son adresse dans [`GITNESS_REGISTRY`](./configuration.md) |
 | `registry.gitlab.com/acme/…` | Ces images restent sur gitlab.com. Poussez-les vers votre nouveau registre avant de fermer le groupe |
 | `include: component: gitlab.com/…` | Les composants viennent de la même instance : copiez aussi leur projet, et écrivez `$CI_SERVER_FQDN` à la place de `gitlab.com` |
 | `include: project`, `trigger: project` | Ces projets doivent avoir déménagé aussi |

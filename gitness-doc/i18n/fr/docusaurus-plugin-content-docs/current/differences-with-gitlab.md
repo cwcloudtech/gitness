@@ -15,8 +15,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 
 | | |
 |---|---|
-| Registre de conteneurs | Utilisez-en un autre, et donnez son adresse dans `GITNESS_REGISTRY` |
-| Registre de paquets (npm, Maven, Docker…) | |
+| Paquets Conan, Debian, RubyGems, Go et RPM, politiques de nettoyage, proxy de dépendances | Les [autres paquets et les images](#registries) y sont |
 | GitLab Pages | |
 | Stockage objet pour le cache du runner | Il reste sur le runner |
 | LDAP, clés WebAuthn | [Google, GitHub, Keycloak, n'importe quel serveur OpenID Connect, ou SAML](./sign-in.md) |
@@ -39,6 +38,23 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 - **Les tâches de fond** sont dans PostgreSQL. Il n'y a ni Redis, ni Sidekiq, ni Gitaly.
 - **Stockage objet** : un [stockage S3](./configuration.md#stockage-objet) pour les fichiers envoyés, les objets LFS, les artefacts, les journaux et les sauvegardes. Les fichiers passent toujours par l'API, jamais par une adresse du bucket. Les dépôts git restent sur le disque, comme dans GitLab. Ceux de scion peuvent aller [dans un bucket](./scion.md#le-stockage-dans-un-bucket).
 - **La configuration** est dans des variables d'environnement. Les réglages de `/etc/gitlab/gitlab.rb` ne sont pas lus, ceux de l'administration le sont.
+
+## Les registres de conteneurs et de paquets {#registries}
+
+Les [registres](./registry.md) ont les adresses, l'API et les pages de GitLab : `docker`, `helm`, `npm`, `mvn`, `twine` et les autres se configurent de la même façon. Ce qui change, c'est l'endroit où sont les fichiers.
+
+| | GitLab | Gitness |
+|---|---|---|
+| Où sont les images | Un registre à installer à côté de GitLab, sur son disque ou dans un bucket | Un registre que le [fournisseur d'infrastructure](./scion.md#faire-créer-le-bucket) crée chez votre cloud |
+| Où sont les paquets | Sur le disque de GitLab, ou dans un bucket pour toute l'instance | Dans un bucket que le fournisseur crée |
+| Qui les active | L'administrateur, dans `gitlab.rb` | Un propriétaire, pour un projet ou pour un groupe et tous ses projets |
+| Ce qui est demandé | Rien | Le **fournisseur**, puis la **région**. Le nom est celui du projet, avec un suffixe aléatoire |
+| Les clés | Dans `gitlab.rb` | Dans la base, chiffrées, avec un bouton pour les faire renouveler |
+| Sans fournisseur | | Les deux registres n'existent pas : ni menu, ni route |
+| Plusieurs projets, plusieurs régions | Un seul endroit pour tous | Chaque groupe ou projet peut avoir le sien |
+| Charts Helm | Un index classique, ou OCI | OCI seulement : `helm push` vers `oci://` |
+| Un paquet qui n'est pas trouvé | Demandé à npmjs ou PyPI | Introuvable |
+| Images et paquets d'avant la migration | | À pousser à nouveau : les paquets sont listés, sans leurs fichiers |
 
 ## Plus que GitLab CE pour les agents IA
 

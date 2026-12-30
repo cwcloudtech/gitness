@@ -139,7 +139,7 @@ Most of the files work without any change. Look for these ones:
 | In your file | With Gitness |
 |---|---|
 | `tags: [saas-linux-small-amd64]` and the other `saas-…` | They are the machines of gitlab.com. Remove the tag, or give it to your runner |
-| `$CI_REGISTRY` | Gitness has no container registry. Use another one, and set its address in [`GITNESS_REGISTRY`](./configuration.md) |
+| `$CI_REGISTRY` | It works as it is once an owner has [created the registry](./registry.md) of the project or of its group. For another one, set its address in [`GITNESS_REGISTRY`](./configuration.md) |
 | `registry.gitlab.com/acme/…` | These images stay on gitlab.com. Push them to your new registry before you close the group |
 | `include: component: gitlab.com/…` | The components come from the same instance: copy their project too, and write `$CI_SERVER_FQDN` in place of `gitlab.com` |
 | `include: project`, `trigger: project` | These projects must have moved too |

@@ -103,3 +103,7 @@ DELETE FROM gitness_scion_storages;
 ```
 
 All the scion projects are then on the disk. Choose the bucket again in the settings, with another folder.
+
+### The images and the packages
+
+The [registries](./registry.md) are at your infrastructure provider: the archive only has their list and their keys, encrypted. Once restored, Gitness finds them again if they are still there. Use the tools of the provider to back up their content. As with the other buckets, never let a second instance work on them: what it deletes is deleted for both.

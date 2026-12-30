@@ -81,7 +81,7 @@ When a pipeline fails, [AI pipeline fix](./ai.md#ai-pipeline-fix) hands its logs
 
 ## Auto DevOps
 
-A project without any configuration file uses GitLab's Auto DevOps template, if Auto DevOps is on in the project, its group or the instance. Its jobs push images: they need a container registry, whose address is `GITNESS_REGISTRY`, and its `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD` variables.
+A project without any configuration file uses GitLab's Auto DevOps template, if Auto DevOps is on in the project, its group or the instance. Its jobs push images: they need a container registry. With [the one of Gitness](./registry.md), there is nothing to set. For another one, give its address in `GITNESS_REGISTRY`, and the variables `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD`.
 
 ## Trust the id_tokens
 

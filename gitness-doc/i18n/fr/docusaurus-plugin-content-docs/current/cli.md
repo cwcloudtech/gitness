@@ -164,13 +164,15 @@ gitness variable create --key TOKEN --value ... --masked --protected
 gitness bump-rule ls                      # les GitOps bump rules
 gitness mirror-rule ls                    # les mirror rules
 gitness skill sync                        # les skills des agents IA
+gitness registry ls                       # les images et les charts
+gitness package ls --type npm
 gitness issue ls --all -o json | jq '.[].title'
 gitness api /projects/{project}/languages # n'importe quelle autre route
 ```
 
 Pour les [projets scion](./scion.md), `gitness scion` est un client complet : `clone` (entier, ou [seulement certains dossiers](./scion.md#ne-récupérer-que-certains-dossiers)), `commit`, `amend`, `rebase`, `land`, `mr`…
 
-Dans un clone, le projet est celui d'`origin` ; ailleurs, `--project groupe/nom`. Les commandes : `project`, `group`, `issue` (les tickets), `label`, `board`, `milestone`, `epic`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `skill`, `runner`, `schedule`, `webhook`, `integration`, `user`, `token`, `application` et `api`. `--help` donne le reste.
+Dans un clone, le projet est celui d'`origin` ; ailleurs, `--project groupe/nom`. Les commandes : `project`, `group`, `issue` (les tickets), `label`, `board`, `milestone`, `epic`, `mr`, `branch`, `commit`, `tag`, `release`, `package`, `registry`, `store`, `pipeline`, `job`, `variable`, `skill`, `runner`, `schedule`, `webhook`, `integration`, `user`, `token`, `application` et `api`. `--help` donne le reste.
 
 Ce qui demande un administrateur est à part, sous `gitness admin` : `user`, `token`, `runner`, `variable`, `webhook`, `integration`, `settings`, `ip`, `audit`, `backup`, `storage`, `application`, `vault`, `infrastructure`, `appearance` et `metrics`.
 

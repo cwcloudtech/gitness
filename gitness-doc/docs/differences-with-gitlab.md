@@ -15,8 +15,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 
 | | |
 |---|---|
-| Container registry | Use another one, and give its address in `GITNESS_REGISTRY` |
-| Package registry (npm, Maven, Docker…) | |
+| Conan, Debian, RubyGems, Go and RPM packages, cleanup policies, dependency proxy | The [other packages and the images](#registries) are there |
 | GitLab Pages | |
 | Object storage for the cache of the runner | It stays on the runner |
 | LDAP, WebAuthn keys | [Google, GitHub, Keycloak, any OpenID Connect server, or SAML](./sign-in.md) |
@@ -39,6 +38,23 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 - **Background jobs** are in PostgreSQL. There is no Redis, no Sidekiq and no Gitaly.
 - **Object storage**: one [S3 storage](./configuration.md#object-storage) for the uploads, the LFS objects, the artifacts, the logs and the backups. The files always go through the API, never by an address of the bucket. The git repositories stay on the disk, as in GitLab. The scion ones can go [to a bucket](./scion.md#storage-in-a-bucket).
 - **Configuration** is in environment variables. The settings of `/etc/gitlab/gitlab.rb` aren't read, the ones of the administration are.
+
+## The container and package registries {#registries}
+
+The [registries](./registry.md) have the addresses, the API and the pages of GitLab: `docker`, `helm`, `npm`, `mvn`, `twine` and the others are set up in the same way. What changes is where the files are.
+
+| | GitLab | Gitness |
+|---|---|---|
+| Where the images are | A registry to install beside GitLab, on its disk or in a bucket | A registry which the [infrastructure provider](./scion.md#have-the-bucket-created) creates at your cloud |
+| Where the packages are | On the disk of GitLab, or in one bucket for the whole instance | In a bucket which the provider creates |
+| Turned on by | The administrator, in `gitlab.rb` | An owner, for a project or for a group and all its projects |
+| What is asked | Nothing | The **provider**, then the **region**. The name is the one of the project, with a random suffix |
+| The keys | In `gitlab.rb` | In the database, encrypted, with a button to have them renewed |
+| Without a provider | | The two registries don't exist: no menu, no route |
+| Several projects, several regions | One place for all | Each group or project can have its own |
+| Helm charts | A classic index, or OCI | OCI only: `helm push` to `oci://` |
+| A package which isn't found | Asked to npmjs or PyPI | Not found |
+| Images and packages from before the migration | | To push again: the packages are listed, without their files |
 
 ## More than GitLab CE for the AI agents
 

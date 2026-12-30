@@ -22,7 +22,8 @@ Gitness n'a aucun fichier de configuration : tout est dans des variables d'envir
 | `GITNESS_NOINDEX` | `true` | Demande aux moteurs de recherche de ne pas indexer l'instance, tant qu'un administrateur n'a pas choisi dans [*Apparence*](./appearance.md#search-engines) |
 | `GITNESS_SESSION_TTL_HOURS` | `336` | Durée de vie d'une session |
 | `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Permet aux webhooks et à la [synchronisation](./synchronize.md) d'atteindre le réseau local |
-| `GITNESS_REGISTRY` | aucun | Adresse de votre registre de conteneurs, donnée aux jobs dans `CI_REGISTRY` |
+| `GITNESS_REGISTRY` | aucun | Adresse d'un autre registre de conteneurs, donnée aux jobs dans `CI_REGISTRY` à la place de [celui de Gitness](./registry.md) |
+| `GITNESS_PACKAGE_MAX_MB` | `5120` | Taille maximale d'un fichier dans le [registre de paquets](./registry.md#packages) |
 | `GITNESS_CORS_ALLOWED_ORIGINS` | aucun | Autres sites dont les pages peuvent appeler l'API, séparés par des virgules |
 | `GITNESS_TRUSTED_PROXY` | aucun | Reverse proxys qui joignent directement l'API et dont l'en-tête `X-Real-Ip` est cru, séparés par des virgules. Les réseaux privés le sont toujours |
 | `GITNESS_AUDIT_ENABLED`, `GITNESS_IP_GUARD_ENABLED`... | | Voir [Audit trail et adresses IP](audit.md) |

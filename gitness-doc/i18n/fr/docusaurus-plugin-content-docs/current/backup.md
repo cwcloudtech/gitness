@@ -103,3 +103,7 @@ DELETE FROM gitness_scion_storages;
 ```
 
 Tous les projets scion sont alors sur le disque. Choisissez à nouveau le bucket dans les paramètres, avec un autre dossier.
+
+### Les images et les paquets
+
+Les [registres](./registry.md) sont chez votre fournisseur d'infrastructure : l'archive n'a que leur liste et leurs clés, chiffrées. Une fois restauré, Gitness les retrouve s'ils sont toujours là. Pour sauvegarder leur contenu, utilisez les outils du fournisseur. Comme pour les autres buckets, ne laissez jamais une deuxième instance travailler dessus : ce qu'elle supprime l'est pour les deux.
