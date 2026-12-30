@@ -34,7 +34,7 @@ Choisissez le fournisseur, puis la région. Quand il n'y a qu'un seul choix, il 
 - **Renouveler les clés** fait créer une nouvelle clé par le fournisseur, et Gitness la garde. L'ancienne cesse aussitôt de fonctionner. *Remplacer les clés* prend une clé que vous tapez, après l'avoir essayée.
 - Un registre ou un bucket ne peut être retiré qu'une fois vide. Il reste chez le fournisseur : Gitness n'en supprime jamais.
 
-Tous les clouds de CWCloud ne sont pas proposés. La clé d'un registre d'AWS ou d'Alibaba n'est pas un mot de passe que docker accepte, et d'autres n'ont pas de registre, ou CWCloud ne sait pas encore l'y créer (OVH). Avec l'API, un tel cloud reçoit une 405 tout de suite, et rien n'est créé. Le bucket des paquets a plus de choix.
+Les clouds proposés sont ceux que CWCloud est configuré pour offrir en registre privé. Quand il répond que l'un d'eux ne sait pas le faire, Gitness répond une 405 : choisissez-en un autre. Le bucket des paquets a plus de choix.
 
 Quand vous les créez pour un groupe après qu'un projet a poussé quelque chose, rien ne bouge : ce qui est déjà là reste à sa place, et continue de fonctionner.
 

@@ -34,6 +34,7 @@ type maker struct {
 	registry *ocitest.Server
 	s3       *s3test.Server
 	keyless  *bool
+	missing  *bool // it implements nothing
 }
 
 func (m maker) Check(context.Context) error                          { return nil }
@@ -42,9 +43,15 @@ func (m maker) Regions(context.Context, infra.Kind, string) ([]string, error) {
 	return []string{"here"}, nil
 }
 func (m maker) CreateBucket(_ context.Context, o infra.Order) (*infra.Bucket, error) {
+	if *m.missing {
+		return nil, infra.Unsupported("not here: choose another one")
+	}
 	return &infra.Bucket{Endpoint: m.s3.URL, Region: o.Region, Name: o.Name + "-x1", Credentials: infra.Credentials{AccessKey: "test", SecretKey: "test"}}, nil
 }
 func (m maker) CreateRegistry(_ context.Context, o infra.Order) (*infra.Registry, error) {
+	if *m.missing {
+		return nil, infra.Unsupported("not here: choose another one")
+	}
 	x := &infra.Registry{Endpoint: m.registry.URL + "/" + o.Name + "-x1", Region: o.Region, Name: o.Name + "-x1"}
 	if !*m.keyless {
 		x.Credentials = infra.Credentials{AccessKey: m.registry.User, SecretKey: m.registry.Password}
@@ -66,6 +73,7 @@ type bench struct {
 	registry *ocitest.Server
 	s3       *s3test.Server
 	keyless  bool
+	missing  bool
 	tokens   map[string]string
 }
 
@@ -77,13 +85,14 @@ func newBench(t *testing.T) *bench {
 	t.Helper()
 	s := withTables(t, "gitness_infrastructure_providers", "gitness_mail_providers", "gitness_artifact_stores", "gitness_artifact_images", "gitness_artifact_files", "container_repositories", "users", "namespaces", "routes",
 		"projects", "project_features", "members", "personal_access_tokens", "deploy_tokens", "namespace_package_settings", "gitness_jobs", "packages_packages", "packages_package_files", "packages_tags", "packages_npm_metadata",
-		"packages_maven_metadata", "packages_pypi_metadata", "packages_nuget_metadata", "packages_composer_metadata", "packages_build_infos")
+		"packages_maven_metadata", "packages_pypi_metadata", "packages_nuget_metadata", "packages_composer_metadata", "packages_build_infos",
+		"namespace_settings", "namespace_details", "project_settings", "project_ci_cd_settings", "project_statistics", "gitness_scion_repositories")
 	b := &bench{T: t, registry: ocitest.New(t, "robot", "first"), s3: s3test.New(t), tokens: map[string]string{}}
 	b.registry.Bearer = true
 	before := infra.Providers
 	t.Cleanup(func() { infra.Providers = before })
 	infra.Providers = append(slices.Clone(before), infra.Provider{ID: "maker", Name: "Maker", URL: "https://maker.example.com", New: func(infra.Settings) infra.Driver {
-		return maker{b.registry, b.s3, &b.keyless}
+		return maker{b.registry, b.s3, &b.keyless, &b.missing}
 	}})
 	cfg := config.Config{ExternalURL: outside, DBKeyBase: strings.Repeat("0123456789abcdef", 4), Features: config.Features{S3AllowPrivate: true, PackageSize: 1 << 20}}
 	dir := t.TempDir()
@@ -122,6 +131,7 @@ func newBench(t *testing.T) *bench {
 	}
 	exec(`INSERT INTO members (user_id, source_id, source_type, access_level, notification_level, type, member_namespace_id) VALUES (1, 10, 'Namespace', 50, 3, 'GroupMember', 10), (2, 21, 'Project', 20, 3, 'ProjectMember', 31)`)
 	b.api.ArtifactRoutes()
+	b.api.ProjectRoutes()
 	b.h = b.api.Handler()
 	return b
 }
@@ -216,6 +226,30 @@ func TestArtifactsNeedAProvider(t *testing.T) {
 		b.want(200, b.as("ann", "GET", p, nil))
 	}
 	b.want(401, b.as("", "GET", "/v2/", nil))
+}
+
+// What the provider doesn't implement stops the creation, and leaves nothing behind.
+func TestArtifactsNotImplemented(t *testing.T) {
+	b := newBench(t)
+	b.provider()
+	b.missing = true
+	refused := func(path string, body M) {
+		t.Helper()
+		answer := b.want(405, b.as("ann", "POST", path, body)).Body.String()
+		if !strings.Contains(answer, "infrastructure_unsupported") || !strings.Contains(answer, "choose another one") {
+			t.Errorf("%s: %s", path, answer)
+		}
+	}
+	for _, kind := range []string{"registry", "packages"} {
+		refused("/v1/projects/21/artifacts/"+kind, M{"region": "here"})
+		if m := b.object(b.as("ann", "GET", "/v1/projects/21/artifacts/"+kind, nil)); m["enabled"] != false {
+			t.Errorf("%s: %v", kind, m)
+		}
+	}
+	refused("/api/v4/projects", M{"name": "Code", "namespace_id": 10, "repository_type": "scion", "scion_storage": M{"type": "s3", "create_bucket": true, "region": "here"}})
+	if n, err := core.One[int](context.Background(), b.api.Pool, `SELECT count(*) FROM projects`); err != nil || n != 2 {
+		t.Errorf("%d projects, %v", n, err)
+	}
 }
 
 func TestArtifactStores(t *testing.T) {

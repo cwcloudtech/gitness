@@ -118,7 +118,7 @@ export function useBucket(shown: boolean) {
       return value;
     } catch (e) {
       if (e instanceof ApiError && e.data?.code === "bucket_without_key") setKeyless({ by: String(e.data.provider), endpoint: String(e.data.endpoint), region: String(e.data.region), bucket: String(e.data.bucket) });
-      throw refusal(e, t("You don't have the right to create a bucket on the infrastructure"), t("This provider can't create a bucket: choose another one"));
+      throw refusal(e, t("You don't have the right to create a bucket on the infrastructure"), t("This provider doesn't implement the creation of a bucket: choose another one"));
     }
   };
   const fields = (form: BucketForm, own?: boolean): (FormField<BucketForm> | false)[] => {
@@ -190,7 +190,7 @@ export function ScionStorage({ scope, project, reload }: { scope: string; projec
             name: "renew", render: () => (
               <p>
                 <Action small confirm={t("{name} gives a new key to the bucket {bucket}, and Gitness keeps it. The current one stops working at once, wherever else it's used.", { name: bucket.renews, bucket: s3.bucket! })} done={t("Credentials successfully renewed")}
-                  run={async () => { try { setData(await api.post<StorageSetting>(`${path}/key`)); } catch (e) { retry(); throw refusal(e, t("You don't have the right to renew the credentials of a bucket on the infrastructure"), t("This provider can't renew the credentials: replace them by hand")); } }}>{t("Refresh the credentials")}</Action>
+                  run={async () => { try { setData(await api.post<StorageSetting>(`${path}/key`)); } catch (e) { retry(); throw refusal(e, t("You don't have the right to renew the credentials of a bucket on the infrastructure"), t("This provider doesn't implement the renewal of the credentials: replace them by hand")); } }}>{t("Refresh the credentials")}</Action>
               </p>
             ),
           },

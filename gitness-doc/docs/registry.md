@@ -34,7 +34,7 @@ Choose the provider, then the region. When there is only one, it's already chose
 - **Refresh the credentials** has the provider make a new key, which Gitness keeps. The former stops working at once. *Replace the credentials* takes a key which you type, after having tried it.
 - A registry or a bucket can only be removed once it's empty. It stays at the provider: Gitness never deletes one.
 
-Not all the clouds of CWCloud are offered. The key of a registry of AWS or of Alibaba isn't a password which docker takes, and others have no registry, or CWCloud can't create it there yet (OVH). With the API, such a cloud gets a 405 at once, and nothing is created. The bucket of the packages has a wider choice.
+The clouds are the ones which CWCloud is configured to offer for private registries. When it answers that one of them doesn't implement it, Gitness answers a 405: choose another one. The bucket of the packages has a wider choice.
 
 When you create them for a group after a project has pushed something, nothing moves: what is already there stays where it is, and goes on working.
 
