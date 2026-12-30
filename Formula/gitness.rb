@@ -5,21 +5,21 @@
 class Gitness < Formula
   desc "Command line of gitness and GitLab, with an MCP server and an AI agent"
   homepage "https://www.gitness.tech"
-  version "1.14.5"
+  version "1.15.12"
   license "MIT"
 
   on_macos do
     if Hardware::CPU.intel?
-      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.14.5/downloads/gitness_1.14.5_darwin_amd64.tar.gz"
-      sha256 "d4eaa42182647b289a9745f6950a4a272eedb777e3cd6cc041338149ca217a23"
+      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.15.12/downloads/gitness_1.15.12_darwin_amd64.tar.gz"
+      sha256 "b8511b57b57fe832fdd6f084e4e285bdfaa1d758c28db7f8f813ddda9e50a234"
 
       define_method(:install) do
         bin.install "gitness"
       end
     end
     if Hardware::CPU.arm?
-      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.14.5/downloads/gitness_1.14.5_darwin_arm64.tar.gz"
-      sha256 "d16c39dd055bffe8e7725a9e4760d6502c368b9822c314d6791d9acdaa0b9ad2"
+      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.15.12/downloads/gitness_1.15.12_darwin_arm64.tar.gz"
+      sha256 "02f2a0a29c11cc5867382f127d7563010bd666f0b2aaf155e9980a23cb474469"
 
       define_method(:install) do
         bin.install "gitness"
@@ -29,22 +29,22 @@ class Gitness < Formula
 
   on_linux do
     if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
-      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.14.5/downloads/gitness_1.14.5_linux_amd64.tar.gz"
-      sha256 "2a580d56821e46efbb63e29de5f8f684082a241d783dd4aa9b7602e5b7b2b4a3"
+      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.15.12/downloads/gitness_1.15.12_linux_amd64.tar.gz"
+      sha256 "d29a00bed2af72d74ba450e76af5d7f28ae16f8e130edd57a0d72d08954bf5ce"
       define_method(:install) do
         bin.install "gitness"
       end
     end
     if Hardware::CPU.arm? && !Hardware::CPU.is_64_bit?
-      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.14.5/downloads/gitness_1.14.5_linux_arm.tar.gz"
-      sha256 "5d5462b4a42ce93c1642fd630c71053e0ab173ebff8e931ab9068d4b0e4d7209"
+      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.15.12/downloads/gitness_1.15.12_linux_arm.tar.gz"
+      sha256 "524a845a23155effea072ce17e70dda41689fe8aa6087db29687a0ec81942d36"
       define_method(:install) do
         bin.install "gitness"
       end
     end
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.14.5/downloads/gitness_1.14.5_linux_arm64.tar.gz"
-      sha256 "a7f972524c7aa65d12560ed0744ab082cefc7b1a50cc2478009a4b90bb63e510"
+      url "https://gitness.cwcloud.tech/oss/gitness/-/releases/v1.15.12/downloads/gitness_1.15.12_linux_arm64.tar.gz"
+      sha256 "abc1099c49581770d6b904eab514ff2b5dc6dd98b488f87de998fc5d17b72f53"
       define_method(:install) do
         bin.install "gitness"
       end
