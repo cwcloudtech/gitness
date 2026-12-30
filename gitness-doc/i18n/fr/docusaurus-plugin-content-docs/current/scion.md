@@ -229,7 +229,7 @@ Un propriétaire choisit où sont gardés les dépôts scion, dans *Paramètres 
 
 Tout stockage qui a une API S3 convient : donnez son adresse, la région, le bucket (qui doit exister), un dossier si vous voulez, et une clé qui peut y lire, écrire et supprimer. Gitness les essaie avant de les enregistrer. La clé secrète est chiffrée, et n'est plus jamais montrée.
 
-Les dépôts existants du groupe se déplacent alors en arrière-plan, avec leurs wikis. Chacun est en lecture seule pendant son propre déplacement. Les nouveaux projets vont directement dans le bucket. Après un transfert vers un autre groupe, les paramètres du projet proposent de le déplacer.
+Les dépôts existants du groupe se déplacent alors en arrière-plan, avec leurs wikis. Chacun est en lecture seule pendant son propre déplacement. Cela marche dans tous les sens : du disque vers un bucket, d'un bucket vers un autre, et de retour sur le disque. L'ancien emplacement est vidé une heure après le déplacement. Les nouveaux projets vont directement dans le bucket. Après un transfert vers un autre groupe, les paramètres du projet proposent de le déplacer.
 
 Avec l'API, `GET`, `PUT` et `DELETE` (pour hériter à nouveau) sur `/api/v4/groups/:id/scion_storage` ou `/api/v4/projects/:id/scion_storage` :
 

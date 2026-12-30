@@ -229,7 +229,7 @@ An owner chooses where the scion repositories are kept, in *Settings > General >
 
 Any storage with an S3 API works: give its address, the region, the bucket (which must exist), a folder if you want, and a key which can read, write and delete there. Gitness tries them before it saves them. The secret key is encrypted, and never shown again.
 
-The existing repositories of the group then move in the background, with their wikis. Each one is read-only during its own move. The new projects go to the bucket at once. After a transfer to another group, the settings of the project offer to move it.
+The existing repositories of the group then move in the background, with their wikis. Each one is read-only during its own move. It works in every direction: from the disk to a bucket, from a bucket to another one, and back to the disk. The former place is emptied an hour after the move. The new projects go to the bucket at once. After a transfer to another group, the settings of the project offer to move it.
 
 With the API, `GET`, `PUT` and `DELETE` (to inherit again) on `/api/v4/groups/:id/scion_storage` or `/api/v4/projects/:id/scion_storage`:
 
