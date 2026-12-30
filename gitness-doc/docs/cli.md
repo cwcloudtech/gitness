@@ -111,7 +111,11 @@ gitness tui team/demo
 
 With the token of an administrator, it shows all the groups and the projects of the server, all the runners and the users. With any other one, it shows yours, and `a` shows all those that you can see.
 
-It isn't in the [Web cli](#web-cli), where the other commands work as before.
+Since version 1.15.14, it also works in the browser, in the [Web cli](#web-cli) and in the [terminal of the Web IDE](./web-ide.md#terminal), on the project of the page:
+
+- `e` opens the file in an editor of the page. `Ctrl`/`⌘` + `s` saves it, then the message and the branch of the commit are asked. If you close the editor without saving, edit the file again to find your text.
+- A click on a line chooses it, a second one opens it, and the wheel moves in the list.
+- All the keys go to the interface, `Esc` too: `F10` or `Ctrl` + `c` leaves it, and gives the terminal back.
 
 ## In the browser {#web-cli}
 
@@ -132,10 +136,10 @@ gitness mr create --source-branch fix --title "Triple the total"
 - **From the page of a project**, it opens on its files, on the default branch: `git switch` takes another one. `git commit` sends the changes to the server. The ones you don't commit stay in your browser, for each branch: they are also in the [Web IDE](./web-ide.md). `gitness` works on this project, whose name is in the title. `--project` takes another one.
 - **Elsewhere**, it opens on an empty folder, for `gitness`, `python` and the tubes. Its files go away when you close the window, and there is no `git`.
 - You are already signed in: Gitness makes an access token with your rights, named `web-cli-` and 6 characters. It's valid for 2 hours, and it's revoked as soon as you close the window or the page.
-- `Tab` completes, the arrows go through the history, `Ctrl` + `c` stops a command, and `Esc` closes the window.
+- `Tab` completes, the arrows go through the history, `Ctrl` + `c` stops a command, and `Esc` closes the window, except in [`gitness tui`](#tui).
 - The browser only downloads `gitness`, `awk` and `python` [when you first use them](./web-ide.md#what-it-downloads).
 
-It doesn't see the files of your machine. `gitness configure`, `gitness tui`, `gitness scion` and `gitness ai` aren't for it.
+It doesn't see the files of your machine. `gitness configure`, `gitness scion` and `gitness ai` aren't for it.
 
 ## Use
 

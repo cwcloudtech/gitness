@@ -48,7 +48,7 @@ const ls: Program = async (args, io, shell) => {
     if (!io.screen || o.has("1")) return names.forEach((x, i) => io.out(`${io.screen ? colored(list[i], x) : x}\n`));
     // In columns, read from the top to the bottom.
     const width = Math.max(0, ...names.map((x) => x.length)) + 2;
-    const columns = Math.max(1, Math.floor(shell.columns / width));
+    const columns = Math.max(1, Math.floor(shell.size.columns / width));
     const rows = Math.ceil(names.length / columns);
     for (let y = 0; y < rows; y++) {
       let line = "";

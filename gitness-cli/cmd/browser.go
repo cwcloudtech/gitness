@@ -12,7 +12,9 @@ import (
 // The CLI in the terminals of the interface, compiled to WebAssembly: the page gives the project and the branch, and the
 // requests have a token which ends with the terminal.
 
-func machineCmds(string) []*cobra.Command { return nil }
+func machineCmds(version string) []*cobra.Command { return []*cobra.Command{tuiCmd(version)} }
+
+func executable() (string, error) { return "gitness", nil } // the page runs it
 
 func copyProject() string { return "" }
 

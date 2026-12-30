@@ -82,7 +82,7 @@ gitness mr create --title "Renomme ancienNom"
 - `git commit` envoie tout de suite le commit sur la branche, donc `git push` n'a plus rien à envoyer. Sans fichier indexé, il ne commite rien, sauf avec `-a`.
 - `merge`, `rebase`, `stash` et `clone` n'y sont pas. Une merge request fait le merge, et chaque branche garde ses propres changements.
 
-`gitness configure`, `gitness scion` et `gitness ai` ont besoin d'une machine : ils n'y sont pas non plus.
+[`gitness tui`](./cli.md#tui) y marche. `gitness configure`, `gitness scion` et `gitness ai` ont besoin d'une machine : ils n'y sont pas non plus.
 
 ### Python
 
@@ -121,7 +121,7 @@ Pour nous, un web IDE n'a pas à devenir un environnement cloud. Il doit tourner
 
 ### Ce qu'il télécharge {#what-it-downloads}
 
-`python` (6,3 Mo), `gitness` (4 Mo) et `awk` (1,4 Mo) sont compilés en WebAssembly. Le navigateur ne télécharge chacun qu'à sa première utilisation, jamais à l'ouverture d'une page de Gitness.
+`python` (6,3 Mo), `gitness` (5 Mo) et `awk` (1,4 Mo) sont compilés en WebAssembly. Le navigateur ne télécharge chacun qu'à sa première utilisation, jamais à l'ouverture d'une page de Gitness.
 
 Si vous servez l'interface avec votre propre proxy et une `Content-Security-Policy`, autorisez `'wasm-unsafe-eval'` dans `script-src` pour `/assets/cli.worker-*.js` et `/assets/python.worker-*.js`. L'image de Gitness le fait déjà, pour ces seuls fichiers.
 

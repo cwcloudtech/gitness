@@ -70,6 +70,7 @@
 .ide-line { display: flex; flex-wrap: wrap; } .ide-prompt { flex: none; max-width: 100%; white-space: pre-wrap; } .ide-line > :last-child { flex: 1 1 120px; min-width: 0; } .ide-line.busy { height: 0; overflow: hidden; }
 .ide-typed { display: grid; } .ide-typed > * { grid-area: 1 / 1; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; } .ide-typed textarea { height: 100%; min-height: 0; width: 100%; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; resize: none; overflow: hidden; background: none; color: transparent; caret-color: var(--code); line-height: inherit; } .ide-typed textarea::selection { background: #6666ff66; }
 .ide-cat { white-space: pre-wrap; }
+.ide-screen.ide-full { overflow: hidden; cursor: default; line-height: 15px; white-space: pre; } .ide-full > div:first-of-type > div { height: 15px; } .ide-full span { vertical-align: top; } .ide-full .bg-6.fg-0 { background: #5fd3d3; color: #10201f; } .ide-full .rev { background: var(--code); color: var(--c-bg); }
 :is([data-code="white"], [data-code="solarized-light"], [data-code="none"]:not([data-theme="dark"])) .ide-screen { & .fg-1 { color: #b3261e; } & .fg-2 { color: #1a7340; } & .fg-3 { color: #875300; } & .fg-4 { color: #0b5cad; } & .fg-5 { color: #7b2fb3; } & .fg-6 { color: #0f6e78; } & .fg-7 { color: inherit; } }
 
 /* The button of the assistant leaves the status bar and the corner of the code. */

@@ -15,6 +15,8 @@ export interface Style {
   dim?: boolean;
   italic?: boolean;
   underline?: boolean;
+  /** Only a full screen shows it. */
+  reverse?: boolean;
   /** One of the 16 colors of a terminal, or any other. */
   fg?: number;
   bg?: number;
@@ -34,6 +36,44 @@ export interface Section {
   end?: number;
   collapsed: boolean;
 }
+
+/** A style after the codes of a sequence. */
+export const restyle = (from: Style, codes: string) => {
+  const s: Style = { ...from };
+  const list = codes.split(";").map(Number);
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (c === 0) Object.keys(s).forEach((k) => delete s[k as keyof Style]);
+    else if (c === 1) s.bold = true;
+    else if (c === 2) s.dim = true;
+    else if (c === 3) s.italic = true;
+    else if (c === 4) s.underline = true;
+    else if (c === 7) s.reverse = true;
+    else if (c === 22) delete s.bold, delete s.dim;
+    else if (c === 23) delete s.italic;
+    else if (c === 24) delete s.underline;
+    else if (c === 27) delete s.reverse;
+    else if (c === 39) delete s.fg, delete s.fgRgb;
+    else if (c === 49) delete s.bg, delete s.bgRgb;
+    else if (c === 38 || c === 48) {
+      const k = c === 38 ? "fg" : "bg";
+      delete s[k], delete s[`${k}Rgb`];
+      if (list[i + 1] === 5) {
+        const n = list[i + 2];
+        if (n < 16) s[k] = n;
+        else s[`${k}Rgb`] = cube(n);
+        i += 2;
+      } else if (list[i + 1] === 2) {
+        s[`${k}Rgb`] = `rgb(${list.slice(i + 2, i + 5)})`;
+        i += 4;
+      }
+    } else if (c >= 30 && c <= 37) (s.fg = c - 30), delete s.fgRgb;
+    else if (c >= 90 && c <= 97) (s.fg = c - 82), delete s.fgRgb;
+    else if (c >= 40 && c <= 47) (s.bg = c - 40), delete s.bgRgb;
+    else if (c >= 100 && c <= 107) (s.bg = c - 92), delete s.bgRgb;
+  }
+  return s;
+};
 
 export class AnsiLog {
   lines: LogLine[] = [];
@@ -63,38 +103,7 @@ export class AnsiLog {
   }
 
   sgr(codes: string) {
-    const s: Style = { ...this.style };
-    const list = codes.split(";").map(Number);
-    for (let i = 0; i < list.length; i++) {
-      const c = list[i];
-      if (c === 0) Object.keys(s).forEach((k) => delete s[k as keyof Style]);
-      else if (c === 1) s.bold = true;
-      else if (c === 2) s.dim = true;
-      else if (c === 3) s.italic = true;
-      else if (c === 4) s.underline = true;
-      else if (c === 22) delete s.bold, delete s.dim;
-      else if (c === 23) delete s.italic;
-      else if (c === 24) delete s.underline;
-      else if (c === 39) delete s.fg, delete s.fgRgb;
-      else if (c === 49) delete s.bg, delete s.bgRgb;
-      else if (c === 38 || c === 48) {
-        const k = c === 38 ? "fg" : "bg";
-        delete s[k], delete s[`${k}Rgb`];
-        if (list[i + 1] === 5) {
-          const n = list[i + 2];
-          if (n < 16) s[k] = n;
-          else s[`${k}Rgb`] = cube(n);
-          i += 2;
-        } else if (list[i + 1] === 2) {
-          s[`${k}Rgb`] = `rgb(${list.slice(i + 2, i + 5)})`;
-          i += 4;
-        }
-      } else if (c >= 30 && c <= 37) (s.fg = c - 30), delete s.fgRgb;
-      else if (c >= 90 && c <= 97) (s.fg = c - 82), delete s.fgRgb;
-      else if (c >= 40 && c <= 47) (s.bg = c - 40), delete s.bgRgb;
-      else if (c >= 100 && c <= 107) (s.bg = c - 92), delete s.bgRgb;
-    }
-    this.style = s;
+    this.style = restyle(this.style, codes);
   }
 
   section(kind: string, time: string, name: string, options?: string) {

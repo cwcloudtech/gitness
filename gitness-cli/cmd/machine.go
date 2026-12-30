@@ -15,10 +15,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// machineCmds is the commands which need the machine of the user: the terminals of the interface don't have them.
+// machineCmds is the commands which need the machine of the user. Of these, the terminals of the interface only have tui.
 func machineCmds(version string) []*cobra.Command {
 	return []*cobra.Command{tuiCmd(version), configureCmd(), scionCmd(), ai.New(func() *cobra.Command { return New(version) }, version)}
 }
+
+// executable is this program.
+func executable() (string, error) { return os.Executable() }
 
 // copyProject is the project of the current scion working copy.
 func copyProject() string {

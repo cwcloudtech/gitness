@@ -111,7 +111,11 @@ gitness tui team/demo
 
 Avec le jeton d'un administrateur, elle montre tous les groupes et les projets du serveur, tous les runners et les utilisateurs. Avec un autre, elle montre les vôtres, et `a` montre tous ceux que vous pouvez voir.
 
-Elle n'est pas dans le [Web cli](#web-cli), où les autres commandes marchent comme avant.
+Depuis la version 1.15.14, elle marche aussi dans le navigateur, dans le [Web cli](#web-cli) et dans le [terminal du Web IDE](./web-ide.md#terminal), sur le projet de la page :
+
+- `e` ouvre le fichier dans un éditeur de la page. `Ctrl`/`⌘` + `s` l'enregistre, puis le message et la branche du commit sont demandés. Si vous fermez l'éditeur sans enregistrer, éditez de nouveau le fichier pour retrouver votre texte.
+- Un clic sur une ligne la choisit, un deuxième l'ouvre, et la molette parcourt la liste.
+- Toutes les touches vont à l'interface, `Échap` aussi : `F10` ou `Ctrl` + `c` la quitte, et rend le terminal.
 
 ## Dans le navigateur {#web-cli}
 
@@ -132,10 +136,10 @@ gitness mr create --source-branch fix --title "Triple le total"
 - **Depuis la page d'un projet**, il s'ouvre sur ses fichiers, sur la branche par défaut : `git switch` en prend une autre. `git commit` envoie les changements au serveur. Ceux que vous ne commitez pas restent dans votre navigateur, branche par branche : ils sont aussi dans le [Web IDE](./web-ide.md). `gitness` porte sur ce projet, dont le nom est dans le titre. `--project` en prend un autre.
 - **Ailleurs**, il s'ouvre sur un dossier vide, pour `gitness`, `python` et les tubes. Ses fichiers disparaissent à la fermeture de la fenêtre, et il n'y a pas de `git`.
 - Vous êtes déjà authentifié : Gitness crée un jeton d'accès avec vos droits, nommé `web-cli-` suivi de 6 caractères. Il est valable 2 heures, et révoqué dès que vous fermez la fenêtre ou la page.
-- `Tab` complète, les flèches parcourent l'historique, `Ctrl` + `c` arrête une commande, et `Échap` ferme la fenêtre.
+- `Tab` complète, les flèches parcourent l'historique, `Ctrl` + `c` arrête une commande, et `Échap` ferme la fenêtre, sauf dans [`gitness tui`](#tui).
 - Le navigateur ne télécharge `gitness`, `awk` et `python` [qu'à leur première utilisation](./web-ide.md#what-it-downloads).
 
-Il ne voit pas les fichiers de votre machine. `gitness configure`, `gitness tui`, `gitness scion` et `gitness ai` n'y marchent pas.
+Il ne voit pas les fichiers de votre machine. `gitness configure`, `gitness scion` et `gitness ai` n'y marchent pas.
 
 ## Utiliser
 

@@ -1,5 +1,3 @@
-//go:build !js
-
 package cmd
 
 import (
@@ -10,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -31,7 +28,7 @@ func tuiCmd(version string) *cobra.Command {
 		Short: "Open the interface in the terminal: groups, projects, files, commits, merge requests, pipelines...",
 		Long: `Open the interface in the terminal, to go through the groups and the projects as in k9s.
 It begins in the project given, else in the one of the current git repository, else with the list of the projects.
-? shows the keys, and : runs any other command. e changes a file in $VISUAL or $EDITOR, then commits it.
+? shows the keys, and : runs any other command. e changes a file in $VISUAL or $EDITOR (in an editor of the page in the browser), then commits it.
 With the token of an administrator, it shows all the groups, the projects, the runners and the users.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -66,7 +63,7 @@ func tuiConfig(version string) (tui.Config, error) {
 	if err != nil {
 		return tui.Config{}, fmt.Errorf("%s: %w", config.URL(), err)
 	}
-	program, err := os.Executable()
+	program, err := executable()
 	if err != nil {
 		return tui.Config{}, err
 	}

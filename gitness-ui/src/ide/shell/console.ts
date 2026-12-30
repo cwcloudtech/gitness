@@ -4,7 +4,9 @@ import { store } from "../../lib/store";
 import type { TerminalToken } from "../../types";
 import { Cli } from "./cli";
 import type { Around } from "./cli";
+import type { Input, Size } from "./cli.worker";
 import { dim, red } from "./colors";
+import { Grid } from "./grid";
 
 export interface Prompt {
   user: string;
@@ -38,8 +40,14 @@ export abstract class Console {
   version = store(0);
   blocks: Block[] = [];
   history: string[] = [];
-  columns = 80;
+  size: Size = { columns: 80, rows: 24 };
   busy = false;
+  /** The program which runs has the whole screen. */
+  full?: Grid;
+  /** It has the keyboard, even when it leaves the screen for a while. */
+  grabbed = false;
+  /** The text that a program asks to change. */
+  editing?: { name: string; text: string; done: (text: string, saved: boolean) => void };
   /** The command which runs waits for lines. null is Ctrl+C. */
   ask?: { prompt: string; answer: (lines: (string | null)[]) => void };
   /** What was typed for it. */
@@ -67,6 +75,8 @@ export abstract class Console {
   protected abstract env(): Record<string, string>;
   /** Stops the programs. */
   protected end() {
+    this.full = this.editing = undefined;
+    this.grabbed = false;
     this.programs.stop();
   }
   protected begin() {}
@@ -104,6 +114,40 @@ export abstract class Console {
     else key?.value.then(revoke, () => {});
   };
 
+  /** The place there is on the screen. */
+  resize = (size: Size) => {
+    if (size.columns === this.size.columns && size.rows === this.size.rows) return;
+    this.size = size;
+    this.full?.resize(size);
+    this.press("resize");
+    this.touch();
+  };
+
+  /** What is done on the whole screen of a program. */
+  press = (...press: Input) => this.programs.press(press, this.size);
+
+  /** A program writes: on the whole screen between two marks, else after the other lines. */
+  private show(text: string, given: Size, out: (text: string) => void) {
+    text.split(/(\u001b\[\?1049[hl])/).forEach((x, i) => {
+      if (i % 2) {
+        this.full = x.endsWith("h") ? new Grid(this.size) : undefined;
+        this.grabbed = true;
+        if (this.full && given !== this.size) this.press("resize");
+      } else if (this.full) this.full.push(x);
+      else if (x) out(x);
+    });
+    this.touch();
+  }
+
+  private edit = (name: string, text: string) => new Promise<{ text: string; saved: boolean }>((resolve) => {
+    this.editing = { name, text, done: (text, saved) => {
+      this.editing = undefined;
+      this.touch();
+      resolve({ text, saved });
+    } };
+    this.touch();
+  });
+
   touch = () => this.version.set((n) => n + 1);
 
   protected block(line?: string): Block {
@@ -135,7 +179,7 @@ export abstract class Console {
   offer(line: string, found: string[]) {
     const block = this.block(line);
     const width = Math.max(...found.map((x) => x.length)) + 2;
-    const columns = Math.max(1, Math.floor(this.columns / width));
+    const columns = Math.max(1, Math.floor(this.size.columns / width));
     const shown = found.slice(0, 200);
     let text = "";
     for (let i = 0; i < shown.length; i += columns) text += `${shown.slice(i, i + columns).map((x) => x.padEnd(width)).join("").trimEnd()}\n`;
@@ -219,20 +263,27 @@ export abstract class Console {
   cli = async (tool: "gitness" | "awk", args: string[], io: Print) => {
     const token = tool === "gitness" ? await this.token() : undefined;
     const ready = this.loading(tool);
+    const { size } = this;
     return this.programs.run(tool, args, {
-      env: { ...this.env(), ...(io.screen && { COLUMNS: String(this.columns) }) }, // for its tables
+      env: { ...this.env(), ...(io.screen && { COLUMNS: String(size.columns), COLORTERM: "truecolor" }) }, // for its tables, and its whole screen
       input: io.input,
       token,
       ready,
+      ...(io.screen && { size, edit: this.edit }),
       text: (text, error) => {
         try {
-          (error ? io.err : io.out)(text);
+          const out = error ? io.err : io.out;
+          if (io.screen && !error) this.show(text, size, out);
+          else out(text);
         } catch {
           // Stopped.
         }
       },
       read: this.open,
-    }).finally(ready);
+    }).finally(() => {
+      if (io.screen) this.full = undefined, this.grabbed = false;
+      ready();
+    });
   };
 
   /** What gitness knows after some words. */

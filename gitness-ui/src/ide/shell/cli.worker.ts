@@ -7,9 +7,18 @@ export interface Run {
   args: string[];
   env: Record<string, string>;
   input: string | null;
+  /** It may take the whole screen. */
+  size?: Size;
 }
-export type ToCli = { run: Run } | { file: number; data: Uint8Array | null };
-export type FromCli = { ready: true } | { text: string; error: boolean } | { open: string; id: number } | { code: number };
+export interface Size {
+  columns: number;
+  rows: number;
+}
+/** What the user does on the whole screen. gitness-cli/tui/browser.go reads them. */
+export type Input = ["key", name: string, ctrl: boolean, alt: boolean, shift: boolean] | ["text", string] | ["click", x: number, y: number] | ["wheel", by: number] | ["resize"];
+export type ToCli = { run: Run } | { file: number; data: Uint8Array | null } | { press: Input; size: Size } | { edited: number; text: string; saved: boolean } | { of: number; text: string } | { of: number; code: number };
+export type FromCli = { ready: true } | { text: string; error: boolean } | { open: string; id: number } | { code: number }
+  | { edit: string; text: string; id: number } | { command: string[]; id: number; screen: boolean } | { stop: number };
 
 interface GoRuntime {
   argv: string[];
@@ -17,10 +26,34 @@ interface GoRuntime {
   importObject: WebAssembly.Imports;
   exit: (code: number) => void;
   run: (instance: WebAssembly.Instance) => Promise<void>;
+  _resume: () => void;
+  _scheduledTimeouts: Map<number, ReturnType<typeof setTimeout>>;
 }
 type Done = (error: Error | null, result?: unknown) => void;
 type Fs = Record<string, (...args: never[]) => unknown>;
-const scope = globalThis as unknown as { Go: new () => GoRuntime; fs: Fs; postMessage: (m: FromCli) => void; onmessage: (e: MessageEvent<ToCli>) => void };
+const scope = globalThis as unknown as { Go: new () => GoRuntime; fs: Fs; postMessage: (m: FromCli) => void; onmessage: (e: MessageEvent<ToCli>) => void; terminal?: Terminal };
+
+/** What a program on the whole screen asks to the page. */
+interface Terminal extends Size {
+  input?: (...input: Input) => void;
+  edit: (name: string, text: string) => Promise<[string, boolean]>;
+  run: (args: string[], write: ((text: string) => void) | null) => { done: Promise<number>; stop: () => void };
+}
+const edits = new Map<number, (answer: [string, boolean]) => void>();
+const commands = new Map<number, { write: ((text: string) => void) | null; end: (code: number) => void }>();
+const terminal = (size: Size): Terminal => ({
+  ...size,
+  edit: (name, text) => new Promise((resolve) => {
+    edits.set(++ids, resolve);
+    scope.postMessage({ edit: name, text, id: ids });
+  }),
+  run: (args, write) => {
+    const id = ++ids;
+    const done = new Promise<number>((end) => commands.set(id, { write, end }));
+    scope.postMessage({ command: [...args], id, screen: !write });
+    return { done, stop: () => scope.postMessage({ stop: id }) };
+  },
+});
 
 const fail = (code: string) => Object.assign(new Error(code), { code });
 const files = new Map<number, { data: Uint8Array; at: number }>();
@@ -76,7 +109,7 @@ const load = async (tool: Tool) => {
 };
 const programs: Partial<Record<Tool, Promise<WebAssembly.Module>>> = {};
 
-const run = async ({ tool, args, env, input }: Run) => {
+const run = async ({ tool, args, env, input, size }: Run) => {
   let code = 0;
   try {
     programs[tool] ??= load(tool);
@@ -85,21 +118,41 @@ const run = async ({ tool, args, env, input }: Run) => {
     files.clear();
     files.set(0, { data: new TextEncoder().encode(input ?? ""), at: 0 });
     scope.postMessage({ ready: true });
+    scope.terminal = size && terminal(size);
     const go = new scope.Go();
     go.argv = [tool, ...args];
     go.env = env;
     go.exit = (n) => (code = n);
     await go.run(await WebAssembly.instantiate(compiled, go.importObject));
+    // What it still waited for would wake it up: its runtime takes this as an error.
+    go._scheduledTimeouts.forEach((x) => clearTimeout(x));
+    go._scheduledTimeouts.clear();
+    go._resume = () => {};
   } catch (e) {
     delete programs[tool];
     code = 1;
     scope.postMessage({ text: `${tool}: ${(e as Error).message}\n`, error: true });
   }
+  scope.terminal = undefined;
+  edits.clear();
+  commands.clear();
   scope.postMessage({ code });
 };
 
 scope.onmessage = ({ data }) => {
   if ("run" in data) return void run(data.run);
-  asked.get(data.file)?.(data.data);
-  asked.delete(data.file);
+  if ("press" in data) {
+    if (scope.terminal) Object.assign(scope.terminal, data.size).input?.(...data.press);
+  } else if ("edited" in data) {
+    edits.get(data.edited)?.([data.text, data.saved]);
+    edits.delete(data.edited);
+  } else if ("of" in data) {
+    const command = commands.get(data.of);
+    if ("text" in data) return command?.write?.(data.text);
+    commands.delete(data.of);
+    command?.end(data.code);
+  } else {
+    asked.get(data.file)?.(data.data);
+    asked.delete(data.file);
+  }
 };

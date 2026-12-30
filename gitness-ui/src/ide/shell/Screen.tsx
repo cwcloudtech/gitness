@@ -1,10 +1,15 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ComponentType, KeyboardEvent, ReactNode } from "react";
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ComponentType, KeyboardEvent, MouseEvent, ReactNode, WheelEvent } from "react";
 import { t } from "../../i18n";
 import { partClass } from "../../lib/ansi";
 import type { LogLine } from "../../lib/ansi";
+import { Button, Modal } from "../../ui/controls";
 import type { Block, Console, Prompt as PromptOf } from "./console";
+import { partsOf } from "./grid";
+import type { Row } from "./grid";
 import "../ide.css";
+
+const CodeEditor = lazy(() => import("../../ui/CodeEditor"));
 
 /** Shows a file with the colors of its language. */
 type CodeView = ComponentType<{ path: string; code: string }>;
@@ -46,6 +51,34 @@ const Past = memo(({ block, shell, code: Code }: { block: Block; version: number
   </div>
 ));
 
+const GridRow = memo(({ row }: { row: Row; version: number }) => (
+  <div>
+    {partsOf(row).map(({ text, style, width }, i) => (
+      <span key={i} className={`${partClass(style)}${style.reverse ? " rev" : ""}` || undefined} style={{ color: style.fgRgb || undefined, background: style.bgRgb || undefined, ...(width && { display: "inline-block", width: `${width}ch` }) }}>{linked(text)}</span>
+    ))}
+  </div>
+));
+
+/** A text that a program asks to change. Closed without saving, what was typed goes back to the program all the same. */
+function Editing({ name, text, done }: NonNullable<Console["editing"]>) {
+  const [value, setValue] = useState(text);
+  const save = () => done(value, true);
+  const keys = (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
+    e.preventDefault();
+    save();
+  };
+  return (
+    <Modal wide stay title={name} onClose={() => done(value, false)} footer={<><Button onClick={() => done(value, false)}>{t("Cancel")}</Button><Button kind="confirm" onClick={save}>{t("Save changes")}</Button></>}>
+      <div onKeyDown={keys}><Suspense fallback={null}><CodeEditor path={name} value={value} onChange={setValue} label={name} focus /></Suspense></div>
+    </Modal>
+  );
+}
+
+/** The height of a row on the whole screen, in pixels: the lines of the frames touch. ide.css has it too. */
+const ROW = 15;
+const KEYS = /^(Escape|Enter|Tab|Backspace|Delete|Insert|Arrow\w+|Home|End|Page\w+|F\d+)$/;
+
 /** The text of a terminal, and the line which is typed. focus: it gets the keyboard when it's drawn. */
 export function Screen({ shell, group, labelledBy, code }: { shell: Console; group: { focus: boolean }; labelledBy?: string; code?: CodeView }) {
   shell.version.use();
@@ -58,7 +91,8 @@ export function Screen({ shell, group, labelledBy, code }: { shell: Console; gro
   const input = useRef<HTMLTextAreaElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
   const caret = useRef<number | null>(null);
-  const { ask } = shell;
+  const wheel = useRef(0);
+  const { ask, full, grabbed } = shell;
   const busy = shell.busy && !ask;
   const history = ask ? shell.answers : shell.history;
 
@@ -70,11 +104,18 @@ export function Screen({ shell, group, labelledBy, code }: { shell: Console; gro
     if (caret.current !== null) input.current?.setSelectionRange(caret.current, caret.current);
     caret.current = null;
   }, [line]);
+  // The window of a text had the keyboard.
+  const editing = !!shell.editing;
+  useEffect(() => {
+    if (!editing) return undefined;
+    return () => input.current?.focus();
+  }, [editing]);
   useEffect(() => {
     const look = new ResizeObserver(() => {
       if (!measure.current || !screen.current) return;
       const one = measure.current.getBoundingClientRect().width / 10;
-      shell.columns = Math.max(20, Math.floor((screen.current.clientWidth - 24) / one));
+      if (!one) return; // hidden
+      shell.resize({ columns: Math.max(20, Math.floor((screen.current.clientWidth - 24) / one)), rows: Math.max(8, Math.floor((screen.current.clientHeight - 16) / ROW)) });
     });
     look.observe(screen.current!);
     shell.token().catch((e: Error) => shell.fail(e));
@@ -144,17 +185,46 @@ export function Screen({ shell, group, labelledBy, code }: { shell: Console; gro
     else if (ctrl && key === "e") only(() => input.current!.setSelectionRange(line.length, line.length));
   };
 
+  // --- The program has the keyboard: every key goes to it ---
+
+  const selected = () => !!window.getSelection()?.toString();
+  const send = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const one = [...e.key].length === 1;
+    const ctrl = e.ctrlKey && !e.altKey; // both are AltGr
+    const key = e.key.toLowerCase();
+    // The browser copies, pastes, and has its own keys.
+    if (e.nativeEvent.isComposing || e.metaKey || (!one && !KEYS.test(e.key)) || (ctrl && (key === "v" || (key === "c" && (e.shiftKey || selected()))))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (one && !ctrl) shell.press("text", e.key);
+    else shell.press("key", one ? key : e.key, e.ctrlKey, e.altKey, e.shiftKey);
+  };
+  const click = (e: MouseEvent<HTMLDivElement>) => {
+    if (selected() || (e.target as Element).closest("a")) return;
+    const at = e.currentTarget.getBoundingClientRect();
+    shell.press("click", Math.floor((e.clientX - at.left) / (measure.current!.getBoundingClientRect().width / 10)), Math.floor((e.clientY - at.top) / ROW));
+  };
+  const roll = (e: WheelEvent) => {
+    wheel.current += e.deltaMode ? e.deltaY * ROW : e.deltaY;
+    const lines = Math.trunc(wheel.current / (3 * ROW));
+    wheel.current -= lines * 3 * ROW;
+    for (let i = 0; i < Math.min(Math.abs(lines), 10); i++) shell.press("wheel", lines);
+  };
+
   return (
-      <div ref={screen} role={labelledBy && "tabpanel"} aria-labelledby={labelledBy} className="log ide-screen" onClick={() => !window.getSelection()?.toString() && input.current?.focus()}>
+    <>
+      <div ref={screen} role={labelledBy && "tabpanel"} aria-labelledby={labelledBy} className={`log ide-screen${full ? " ide-full" : ""}`} data-grabbed={grabbed || undefined} onClick={() => !window.getSelection()?.toString() && input.current?.focus()}>
         <span ref={measure} className="ide-measure" aria-hidden>MMMMMMMMMM</span>
-        <div role="log">{shell.blocks.map((x) => <Past key={x.id} block={x} version={x.version} shell={shell} code={code} />)}</div>
+        {full ? <div onClick={click} onWheel={roll}>{full.rows.map((x, i) => <GridRow key={i} row={x} version={x.version} />)}</div> : <div role="log">{shell.blocks.map((x) => <Past key={x.id} block={x} version={x.version} shell={shell} code={code} />)}</div>}
         <div className={`ide-line${busy ? " busy" : ""}`}>
           {ask ? <span className="ide-prompt fg-5">{ask.prompt}</span> : !busy && <Prompt of={shell.prompt} />}
           <span className="ide-typed">
             <span aria-hidden>{ask ? line : typed(line, shell)}{"\u200b"}</span>
-            <textarea ref={input} id="ide-shell" rows={1} value={line} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" aria-label={t("Command")} onKeyDown={press} onChange={(e) => { setBack(0); const lines = e.target.value.split(/\r?\n/); if (ask && lines.length > 1) shell.answer(lines.slice(0, -1)); setLine(ask ? lines.at(-1)! : lines.join(" ")); }} />
+            <textarea ref={input} id="ide-shell" rows={1} value={line} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" aria-label={t(grabbed ? "Terminal" : "Command")} onKeyDown={grabbed ? send : press} onCompositionEnd={(e) => { if (grabbed) { shell.press("text", e.data); setLine(""); } }} onChange={(e) => { if (grabbed) { if ((e.nativeEvent as InputEvent).isComposing) setLine(e.target.value); else if (e.target.value) shell.press("text", e.target.value.replace(/\s+/g, " ")); return; } setBack(0); const lines = e.target.value.split(/\r?\n/); if (ask && lines.length > 1) shell.answer(lines.slice(0, -1)); setLine(ask ? lines.at(-1)! : lines.join(" ")); }} />
           </span>
         </div>
       </div>
+      {shell.editing && <Editing {...shell.editing} />}
+    </>
   );
 }

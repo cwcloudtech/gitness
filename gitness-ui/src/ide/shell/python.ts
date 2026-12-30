@@ -143,7 +143,7 @@ export const python: Program = async (args, io, shell) => {
   return shell.python({
     kind, what: kind === "file" ? file : what, args: [names[kind], ...args.slice(at).map(real)],
     input: kind === "console" || (kind !== "input" && io.input === null) ? null : io.input,
-    screen: io.screen, columns: shell.columns, user: ws.user.username, project: ws.project.path, dir: shell.dir, files,
+    screen: io.screen, columns: shell.size.columns, user: ws.user.username, project: ws.project.path, dir: shell.dir, files,
     source: { url: new URL(apiUrl(`/projects/${ws.project.id}/repository/files`), window.location.origin).href, ref: ws.head, token: await shell.token() },
   }, io);
 };

@@ -371,6 +371,8 @@ function Desk({ ws, first }: { ws: Workspace; first: string[] }) {
       const keys = e.key === "F1" ? "mod+shift+p" : e.ctrlKey && e.shiftKey && e.code === "Backquote" ? "alt+t" : e.ctrlKey && e.key === "`" ? "mod+j" : pressed(e);
       const found = Object.values(latest.current).find((x) => !x.inner && x.keys === keys);
       if (!found) return;
+      // A program has the keyboard of the terminal: only the keys of the terminal itself aren't for it.
+      if (!["alt+t", "mod+j"].includes(keys) && (e.target as Element | null)?.closest?.("[data-grabbed]")) return;
       // Even when it can't run now: the browser would print or save the page.
       e.preventDefault();
       e.stopPropagation();
