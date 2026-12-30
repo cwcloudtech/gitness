@@ -76,6 +76,7 @@ const scion = from(() => import("./pages/scion"));
 const pipelines = from(() => import("./pages/pipelines"));
 const job = from(() => import("./pages/job"));
 const deploy = from(() => import("./pages/deploy"));
+const artifacts = from(() => import("./pages/artifacts"));
 const members = from(() => import("./pages/members"));
 const settings = from(() => import("./pages/settings"));
 const runner = from(() => import("./pages/runner"));
@@ -223,6 +224,10 @@ export const projectRoutes: Route<ProjectPage>[] = [
   ["/releases", deploy("Releases")],
   ["/releases/new", deploy("NewRelease")],
   ["/releases/*", deploy("Release")],
+  ["/packages", artifacts("Packages")],
+  ["/packages/:id", artifacts("Package")],
+  ["/container_registry", artifacts("Images")],
+  ["/container_registry/:id", artifacts("Image")],
   ["/project_members", members("ProjectMembers")],
   ["/forks/new", create("Fork")],
   ["/hooks/*", settings("Webhooks")],
@@ -230,6 +235,7 @@ export const projectRoutes: Route<ProjectPage>[] = [
   ["/settings/integrations/*", integrations("Integrations")],
   ["/settings/repository", settings("Repository")],
   ["/settings/merge_requests", settings("MergeRequests")],
+  ["/settings/packages_and_registries", artifacts("ArtifactSettings")],
   ["/settings/ci_cd", ci("ProjectCi")],
 ];
 
@@ -249,6 +255,9 @@ export const groupRoutes: Route<GroupPage>[] = [
   ["/edit", settings("GroupGeneral")],
   ["/settings/access_tokens", settings("AccessTokens")],
   ["/settings/applications/*", applications("OfGroup")],
+  ["/packages", artifacts("Packages")],
+  ["/container_registries", artifacts("Images")],
+  ["/settings/packages_and_registries", artifacts("ArtifactSettings")],
   ["/settings/ci_cd", ci("GroupCi")],
   ["/runners", ci("GroupRunners")],
   ["/runners/new", ci("GroupRunners")],

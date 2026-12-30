@@ -19,7 +19,7 @@ interface ProviderForm {
 /** What each provider needs of its key. */
 const keyHint = (p: InfrastructureProvider) => (p.id === "cwcloud" ? t("The one of an administrator of CWCloud.") : undefined);
 
-/** The infrastructure providers, which create the buckets of the scion repositories. */
+/** The infrastructure providers, which create the buckets and the container registries. */
 export function Infrastructure() {
   const title = t("Infrastructure");
   usePage([title, t("Admin area")], { crumbs: [[t("Admin area"), "/admin"], [title]] });
@@ -31,10 +31,10 @@ export function Infrastructure() {
   };
   return (
     <>
-      <PageHead title={title} sub={t("With an infrastructure provider, the owners of the scion projects and of the groups can have their bucket created.")} />
+      <PageHead title={title} sub={t("With an infrastructure provider, the owners of the projects and of the groups can have a bucket created for their scion repositories, and a container registry and a bucket for their packages.")} />
       <Loaded from={settings}>
         {(x) => (
-          <Card title={t("Providers")} sub={x.providers.length > 1 && t("The first one of the list which is set creates the buckets.")} flush>
+          <Card title={t("Providers")} sub={x.providers.length > 1 && t("The first one of the list which is set creates the buckets and the registries.")} flush>
             <ul className="rows">
               {x.providers.map((p) => {
                 const known = p.configured || p.reuse_mail; // the e-mail provider which it follows may be gone

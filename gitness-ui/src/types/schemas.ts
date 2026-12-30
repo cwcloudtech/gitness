@@ -157,6 +157,8 @@ export interface Group {
   lfs_enabled: boolean;
   mentions_disabled: boolean | null;
   organization_id: number;
+  /** The packages and the container registry are available, for a single group */
+  packages_enabled: boolean;
   parent_id: number | null;
   project_creation_level: string;
   request_access_enabled: boolean;
@@ -190,6 +192,7 @@ export interface Project {
   ci_config_path: string | null;
   ci_default_git_depth: number;
   container_registry_enabled: boolean;
+  packages_enabled: boolean;
   /** Creation */
   created_at: string;
   creator_id: number;
@@ -1014,7 +1017,7 @@ export interface Variable {
 }
 
 export interface Infrastructure {
-  /** The provider which creates the buckets, blank without any */
+  /** The provider which creates the buckets and the registries, blank without any */
   active: string;
   providers: InfrastructureProvider[];
 }
@@ -1024,7 +1027,7 @@ export interface InfrastructureProvider {
   name: string;
   /** It's connected */
   configured: boolean;
-  /** The one which creates the buckets: the first one which is configured */
+  /** The one which creates the buckets and the registries: the first one which is configured */
   active: boolean;
   /** It has the address and the key of the e-mail provider of the same name */
   reuse_mail: boolean;
@@ -1048,6 +1051,140 @@ export interface InfrastructureAccess {
 
 export interface InfrastructureName {
   name: string;
+}
+
+export interface ArtifactStore {
+  /** The images and the charts, or the packages */
+  kind: "registry" | "packages";
+  /** There's one here, its own or the one of a group */
+  enabled: boolean;
+  /** It's set here, and not in a group */
+  own: boolean;
+  /** The group which has it */
+  inherited_from: string | null;
+  /** The infrastructure provider which created it */
+  provider: string;
+  /** Its cloud, when the provider has several of them */
+  cloud: string;
+  region: string;
+  /** Its address */
+  endpoint: string;
+  /** The name which the provider gave it */
+  name: string;
+  /** Gitness has its key. Else it's asked for */
+  key_set: boolean;
+  /** Where it's set only */
+  access_key: string | null;
+  /** It has images or packages, where it's set only */
+  used: boolean;
+  created_at: string | null;
+}
+
+export interface ContainerRepository {
+  /** Identifier */
+  id: number;
+  /** Its name in the project, blank for the one of the project itself */
+  name: string;
+  path: string;
+  project_id: number;
+  project_path: string;
+  /** What docker pulls */
+  location: string;
+  created_at: string;
+  /** The last push of a tag */
+  updated_at: string;
+  /** When it's asked for: null when the registry doesn't answer */
+  tags_count: number | null;
+  /** When they are asked for */
+  tags: ContainerTag[] | null;
+  cleanup_policy_started_at: string | null;
+  status: string | null;
+}
+
+export interface ContainerTag {
+  name: string;
+  path: string;
+  location: string;
+}
+
+export interface ContainerTagDetails {
+  name: string;
+  path: string;
+  location: string;
+  digest: string;
+  revision: string;
+  short_revision: string;
+  /** Bytes */
+  total_size: number;
+  created_at: string | null;
+  platforms: string[];
+  kind: "image" | "helm";
+}
+
+export interface PackagePipeline {
+  id: number;
+  project_id: number;
+  web_url: string;
+}
+
+export interface PackageTag {
+  id: number;
+  version: string;
+  created_at: string;
+  tags: string[];
+}
+
+export interface Package {
+  /** Identifier */
+  id: number;
+  name: string;
+  version: string | null;
+  package_type: "npm" | "maven" | "nuget" | "pypi" | "composer" | "generic" | "terraform_module";
+  status: string;
+  created_at: string;
+  last_downloaded_at: string | null;
+  project_id: number;
+  project_path: string;
+  tags: string[];
+  /** Bytes of all its files */
+  size: number;
+  creator_id: number | null;
+  /** The pipeline which published it */
+  pipeline: PackagePipeline | null;
+}
+
+export interface PackageDetails {
+  /** Identifier */
+  id: number;
+  name: string;
+  version: string | null;
+  package_type: "npm" | "maven" | "nuget" | "pypi" | "composer" | "generic" | "terraform_module";
+  status: string;
+  created_at: string;
+  last_downloaded_at: string | null;
+  project_id: number;
+  project_path: string;
+  tags: string[];
+  /** Bytes of all its files */
+  size: number;
+  creator_id: number | null;
+  /** The pipeline which published it */
+  pipeline: PackagePipeline | null;
+  /** The other versions */
+  versions: PackageTag[];
+}
+
+export interface PackageFile {
+  /** Identifier */
+  id: number;
+  package_id: number;
+  file_name: string;
+  /** Bytes */
+  size: number;
+  file_md5: string;
+  file_sha1: string;
+  file_sha256: string;
+  created_at: string;
 }
 
 export interface Vault {

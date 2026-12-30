@@ -113,7 +113,7 @@ export const projectMenu = (project: Project, user: Me): Menu => {
         label: t("Build"), icon: FiPlay, hidden: !project.jobs_enabled,
         items: [[t("Pipelines"), `${at}/-/pipelines`], [t("Jobs"), `${at}/-/jobs`], level >= DEVELOPER && [t("Pipeline editor"), `${at}/-/ci/editor`], [t("Pipeline schedules"), `${at}/-/pipeline_schedules`], [t("Artifacts"), `${at}/-/artifacts`]],
       },
-      { label: t("Deploy"), icon: FiTag, items: [[t("Releases"), `${at}/-/releases`]] },
+      { label: t("Deploy"), icon: FiTag, items: [[t("Releases"), `${at}/-/releases`], project.packages_enabled && [t("Package registry"), `${at}/-/packages`], project.container_registry_enabled && [t("Container registry"), `${at}/-/container_registry`]] },
       { label: t("Operate"), icon: FiCloud, items: [[t("Environments"), `${at}/-/environments`]] },
       {
         label: t("Settings"), icon: FiSettings, hidden: level < MAINTAINER,
@@ -125,6 +125,7 @@ export const projectMenu = (project: Project, user: Me): Menu => {
           [t("Repository"), `${at}/-/settings/repository`],
           [t("Merge requests"), `${at}/-/settings/merge_requests`],
           [t("CI/CD"), `${at}/-/settings/ci_cd`],
+          project.packages_enabled && [t("Packages and registries"), `${at}/-/settings/packages_and_registries`],
         ],
       },
     ],
@@ -140,9 +141,10 @@ export const groupMenu = (group: Group, user: Me, level?: { access_level: number
       { label: t("Manage"), icon: FiUsers, items: [user && [t("Members"), `${at}/-/group_members`], [t("Labels"), `${at}/-/labels`]] },
       { label: t("Plan"), icon: FiCheckSquare, items: [[t("Issues"), `${at}/-/issues`], [t("Epics"), `${at}/-/epics`], [t("Roadmap"), `${at}/-/roadmap`], [t("Milestones"), `${at}/-/milestones`]] },
       { label: t("Code"), icon: FiCode, items: [[t("Merge requests"), `${at}/-/merge_requests`], [t("AI skills"), `${at}/-/skills`]] },
+      { label: t("Deploy"), icon: FiTag, hidden: !group.packages_enabled, items: [[t("Package registry"), `${at}/-/packages`], [t("Container registry"), `${at}/-/container_registries`]] },
       {
         label: t("Settings"), icon: FiSettings, hidden: groupLevel(group, user, level) < MAINTAINER,
-        items: [[t("General"), `${at}/-/edit`], [t("Access tokens"), `${at}/-/settings/access_tokens`], groupLevel(group, user, level) >= OWNER && [t("Applications"), `${at}/-/settings/applications`], [t("CI/CD"), `${at}/-/settings/ci_cd`], [t("Runners"), `${at}/-/runners`]],
+        items: [[t("General"), `${at}/-/edit`], [t("Access tokens"), `${at}/-/settings/access_tokens`], groupLevel(group, user, level) >= OWNER && [t("Applications"), `${at}/-/settings/applications`], [t("CI/CD"), `${at}/-/settings/ci_cd`], [t("Runners"), `${at}/-/runners`], group.packages_enabled && [t("Packages and registries"), `${at}/-/settings/packages_and_registries`]],
       },
     ],
   };

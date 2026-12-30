@@ -18,6 +18,9 @@ const toApi = [
   "^/oauth/(token|token/info|revoke|introspect|userinfo|discovery/keys)$",
   "^/\\.well-known/(openid-configuration|oauth-authorization-server)$",
   "^/users/auth/saml/",
+  "^/v2(/|$)",
+  "^/jwt/auth",
+  "^/\\.well-known/terraform.json$",
 ];
 
 export default defineConfig({

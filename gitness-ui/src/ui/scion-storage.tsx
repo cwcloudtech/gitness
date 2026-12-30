@@ -90,10 +90,10 @@ const bucketBody = ({ create_bucket, new_cloud, new_region, new_access_key, new_
 };
 export type BucketBody = ReturnType<typeof bucketBody>;
 
-const names = (choose: string, l?: InfrastructureName[]): Option[] => [["", l ? choose : t("Loading…")], ...(l || []).map(({ name }): Option => [name, name])];
+export const names = (choose: string, l?: InfrastructureName[]): Option[] => [["", l ? choose : t("Loading…")], ...(l || []).map(({ name }): Option => [name, name])];
 
 /** An error of the infrastructure provider, in the language of the reader when it has refused for want of rights. */
-const refusal = (e: unknown, text: string) => (e instanceof ApiError && e.data?.code === "infrastructure_forbidden" ? new ApiError(text, e.status, e.data, e.cid) : e);
+export const refusal = (e: unknown, text: string) => (e instanceof ApiError && e.data?.code === "infrastructure_forbidden" ? new ApiError(text, e.status, e.data, e.cid) : e);
 
 /**
  * The fields of a bucket, with a switch to have it created when the instance has an infrastructure provider,
