@@ -70,14 +70,13 @@ func (s *API) projectScionStorage(ctx context.Context, p *core.Project) (M, erro
 			merge(now, M{"packs": use.Packs, "packs_size": use.PackBytes, "journal_rows": use.Rows, "journal_size": use.RowsBytes})
 			m["current"] = now
 		}
-		var wanted, now *int64
+		var wanted *int64
 		if want != nil {
 			wanted = want.BucketID
 		}
-		if use != nil {
-			now = use.BucketID
+		if m["settled"], err = s.Changesets.Settled(ctx, p.ID, wanted); err != nil {
+			return nil, err
 		}
-		m["settled"] = (wanted == nil) == (now == nil) && core.Deref(wanted) == core.Deref(now)
 	}
 	c, err := s.Conversion(ctx, p.ID)
 	if err == nil && c != nil && c.Target == core.ScionStorage {

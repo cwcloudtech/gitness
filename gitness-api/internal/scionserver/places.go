@@ -219,7 +219,9 @@ func (s *Store) MoveAll(ctx context.Context, u *core.User, group, project *int64
 		if want == nil {
 			want = &Storage{}
 		}
-		if !l[i].Scion || same(want.BucketID, l[i].ScionBucket) {
+		if settled, err := s.Settled(ctx, l[i].ID, want.BucketID); err != nil {
+			return n, err
+		} else if !l[i].Scion || settled {
 			continue
 		}
 		started, err := s.App.Convert(ctx, &l[i], u, core.ScionStorage)

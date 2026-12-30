@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -238,7 +239,15 @@ func (c *contents) loadStore(ctx context.Context, from *contents) error {
 
 // moveTo changes the place of the packs of a repository. The changes go on meanwhile.
 func (c *contents) moveTo(ctx context.Context, bucket *int64) error {
-	source, err := c.place(ctx)
+	type row struct {
+		BucketID *int64
+		Prefix   string
+	}
+	old, err := core.Row[row](ctx, c.q, `SELECT bucket_id, prefix FROM gitness_scion_stores WHERE id = $1`, c.store)
+	if err != nil || old == nil || same(old.BucketID, bucket) {
+		return err
+	}
+	source, err := c.s.packs(ctx, c.q, old.BucketID)
 	if err != nil {
 		return err
 	}
@@ -246,16 +255,17 @@ func (c *contents) moveTo(ctx context.Context, bucket *int64) error {
 	if err != nil {
 		return err
 	}
-	type row struct {
-		BucketID *int64
-		Prefix   string
+	there, err := c.s.samePlace(ctx, old.BucketID, bucket, old.Prefix)
+	if err != nil { // a bucket which is gone may be left when it had nothing: the copy says it otherwise
+		slog.Warn("the former object storage of a scion repository doesn't answer", "store", c.store, "error", err)
 	}
-	old, err := core.Row[row](ctx, c.q, `SELECT bucket_id, prefix FROM gitness_scion_stores WHERE id = $1`, c.store)
-	if err != nil || old == nil {
-		return err
-	}
-	return c.follow(ctx, func(x packRow) error { return carry(ctx, source, x.Name, place, x.Name) }, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE gitness_scion_stores SET bucket_id = $2 WHERE id = $1`, c.store, bucket); err != nil {
+	return c.follow(ctx, func(x packRow) error {
+		if there {
+			return nil
+		}
+		return carry(ctx, source, x.Name, place, x.Name)
+	}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE gitness_scion_stores SET bucket_id = $2 WHERE id = $1`, c.store, bucket); err != nil || there {
 			return err
 		}
 		return c.s.clean(ctx, tx, cleaning{Bucket: old.BucketID, Prefix: old.Prefix}, keepOld)
@@ -268,15 +278,27 @@ func (s *Store) relocate(ctx context.Context, p *core.Project) error {
 	if err != nil {
 		return err
 	}
+	if err := s.moveStores(ctx, p, bucket); err != nil {
+		return err
+	}
+	_, err = s.Pool.Exec(ctx, converted, p.ID)
+	return err
+}
+
+func (s *Store) moveStores(ctx context.Context, p *core.Project, bucket *int64) error {
 	for _, id := range []*int64{p.ScionStore, p.ScionWiki} {
-		if id != nil && !same(p.ScionBucket, bucket) {
+		if id != nil {
 			if err := s.contents(*id).moveTo(ctx, bucket); err != nil {
 				return err
 			}
 		}
 	}
-	_, err = s.Pool.Exec(ctx, converted, p.ID)
-	return err
+	return nil
+}
+
+// Settled is whether a repository and its wiki are both in a bucket, or on the disk without any.
+func (s *Store) Settled(ctx context.Context, project int64, bucket *int64) (bool, error) {
+	return core.One[bool](ctx, s.Pool, `SELECT NOT EXISTS (SELECT 1 FROM gitness_scion_stores WHERE project_id = $1 AND bucket_id IS DISTINCT FROM $2)`, project, bucket)
 }
 
 // Usage is what a repository takes, with its wiki: its packs, and what waits for the next one in the database.
@@ -302,6 +324,87 @@ type cleaning struct {
 // clean deletes the packs of a prefix, if no repository has it there.
 func (s *Store) clean(ctx context.Context, q db.Q, c cleaning, after time.Duration) error {
 	return s.Enqueue(ctx, q, cleanJob, core.Task{}.With(c), core.Options{Delay: after, Attempts: 50})
+}
+
+// cleanUp deletes the packs of a prefix. A repository which moves keeps its prefix, and may have come back
+// meanwhile, or be in the same bucket by another setting: nothing is deleted where it is.
+func (s *Store) cleanUp(ctx context.Context, c cleaning) error {
+	if c.Prefix == "" {
+		return nil
+	}
+	place := files.Directory(filepath.Join(s.Cfg.ReposPath, packDir))
+	if c.Bucket != nil {
+		if b, err := s.BucketByID(ctx, *c.Bucket); err != nil || b == nil {
+			return err
+		}
+		var err error
+		if place, err = s.bucket(ctx, s.Pool, *c.Bucket); err != nil {
+			return err
+		}
+	}
+	type row struct {
+		ProjectID int64
+		BucketID  *int64
+	}
+	const now = `SELECT project_id, bucket_id FROM gitness_scion_stores WHERE prefix = $1`
+	x, err := core.Row[row](ctx, s.Pool, now, c.Prefix)
+	if err != nil {
+		return err
+	}
+	if x == nil {
+		return place.RemoveAll(ctx, c.Prefix)
+	}
+	// Not during a move, which may be writing there.
+	return s.WithLock(ctx, fmt.Sprint("conversion:", x.ProjectID), time.Minute, func(ctx context.Context) error {
+		x, err := core.Row[row](ctx, s.Pool, now, c.Prefix)
+		if err != nil {
+			return err
+		}
+		if x != nil {
+			if is, err := s.samePlace(ctx, c.Bucket, x.BucketID, c.Prefix); err != nil || is {
+				return err
+			}
+		}
+		return place.RemoveAll(ctx, c.Prefix)
+	})
+}
+
+// samePlace is whether two settings lead to the same files. Two buckets may be one, with two addresses: what
+// is written in the second is searched in the first.
+func (s *Store) samePlace(ctx context.Context, a, b *int64, prefix string) (bool, error) {
+	if a == nil || b == nil || *a == *b {
+		return same(a, b), nil
+	}
+	first, err := s.bucket(ctx, s.Pool, *a)
+	if err != nil {
+		return false, err
+	}
+	second, err := s.bucket(ctx, s.Pool, *b)
+	if err != nil {
+		return false, err
+	}
+	f, err := os.CreateTemp("", "gitness-check-*")
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.WriteString("gitness")
+	if err = errors.Join(err, f.Close()); err != nil {
+		return false, err
+	}
+	name := prefix + "/check-" + strings.ToLower(rand.Text())
+	if err := second.Put(ctx, name, f.Name()); err != nil {
+		return false, err
+	}
+	defer func() { _ = second.Remove(context.WithoutCancel(ctx), name) }()
+	in, err := first.Open(ctx, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, in.Close()
 }
 
 // Refresh implements core.ScionStore. The packs never change: only the new ones are copied.
@@ -487,26 +590,7 @@ func (s *Store) StorageJobs() {
 		if err := json.Unmarshal(t.Data, &c); err != nil {
 			return core.Final{Err: err}
 		}
-		if c.Prefix == "" {
-			return nil
-		}
-		if c.Bucket != nil {
-			if b, err := s.BucketByID(ctx, *c.Bucket); err != nil || b == nil {
-				return err
-			}
-		}
-		used, err := core.One[bool](ctx, s.Pool, `SELECT EXISTS (SELECT 1 FROM gitness_scion_stores WHERE prefix = $1 AND bucket_id IS NOT DISTINCT FROM $2)`, c.Prefix, c.Bucket)
-		if err != nil || used {
-			return err
-		}
-		if c.Bucket == nil {
-			return files.Directory(filepath.Join(s.Cfg.ReposPath, packDir)).RemoveAll(ctx, c.Prefix)
-		}
-		store, err := s.bucket(ctx, s.Pool, *c.Bucket)
-		if err != nil {
-			return err
-		}
-		return store.RemoveAll(ctx, c.Prefix)
+		return s.cleanUp(ctx, c)
 	})
 	s.HandleSlow(dropJob, func(ctx context.Context, _ core.Task, project *core.Project, _ *core.User) error {
 		return s.WithLock(ctx, fmt.Sprint("conversion:", project.ID), time.Minute, func(ctx context.Context) error {

@@ -331,3 +331,81 @@ func TestTwoInstances(t *testing.T) {
 		}
 	}
 }
+
+// Two settings may be the same bucket, of a project and of its group for example, even with two addresses.
+// The cleaning of the old place must not delete the packs of the new one.
+func TestMoveToTheSameBucket(t *testing.T) {
+	ctx := context.Background()
+	s, p := store(t)
+	r := s.Open(p, ByUser(nil))
+	defer r.Close()
+	ref, err := r.Ref(ctx, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := r.testCommit(t, ref.Target, newChange(), "big", "big.bin", noise(3<<20))
+	if _, err := r.Land(ctx, "main", set.ID, false, false); err != nil {
+		t.Fatal(err)
+	}
+	first := bucketOf(t, s)
+	other := func(from string) *int64 {
+		t.Helper()
+		id, err := core.One[int64](ctx, s.Pool, `INSERT INTO gitness_scion_buckets (endpoint, region, bucket, folder, path_style, access_key, secret_key)
+			SELECT `+from+`, region, bucket, folder, path_style, access_key, secret_key FROM gitness_scion_buckets WHERE id = $1 RETURNING id`, *first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &id
+	}
+	again, alias := other("endpoint"), other("replace(endpoint, '127.0.0.1', 'localhost')")
+	c := s.contents(*p.ScionStore)
+	prefix, err := core.One[string](ctx, s.Pool, `SELECT prefix FROM gitness_scion_stores WHERE id = $1`, c.store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := (*int64)(nil)
+	for i, to := range []*int64{first, again, alias, nil, first, nil, alias} {
+		if err := c.moveTo(ctx, to); err != nil {
+			t.Fatal(i, err)
+		}
+		// Every cleaning which may be waiting, of this move and of the ones before.
+		for _, old := range []*int64{from, nil, first, again, alias} {
+			if err := s.cleanUp(ctx, cleaning{Bucket: old, Prefix: prefix}); err != nil {
+				t.Fatal(i, err)
+			}
+		}
+		s.objects = cache{}
+		s.Blocks = files.NewCache(t.TempDir(), 64<<20)
+		if exported(t, s, p).Ref(ctx, "refs/heads/main") == "" {
+			t.Fatalf("move %d: main is lost", i)
+		}
+		if _, err := os.Stat(filepath.Join(s.Cfg.ReposPath, packDir, prefix)); (err == nil) != (to == nil) {
+			t.Fatalf("move %d: the disk has the packs: %v", i, err == nil)
+		}
+		from = to
+	}
+}
+
+// A move which stopped between the repository and its wiki goes on.
+func TestMoveTheWikiToo(t *testing.T) {
+	ctx := context.Background()
+	s, p := store(t)
+	bucket := bucketOf(t, s)
+	if ok, err := s.Settled(ctx, p.ID, nil); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if err := s.contents(*p.ScionStore).moveTo(ctx, bucket); err != nil {
+		t.Fatal(err)
+	}
+	for _, place := range []*int64{nil, bucket} {
+		if ok, err := s.Settled(ctx, p.ID, place); err != nil || ok {
+			t.Fatal("half of the project has moved, and it's settled", err)
+		}
+	}
+	if err := s.moveStores(ctx, p, bucket); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.Settled(ctx, p.ID, bucket); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}
