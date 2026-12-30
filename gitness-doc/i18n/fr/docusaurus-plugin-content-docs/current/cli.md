@@ -91,6 +91,28 @@ Dans un petit terminal, le tableau laisse de côté ses dernières colonnes, et 
 
 Avant la version 1.15.12, `pretty` affichait une liste avec une ligne par champ. `-o table`, sans bordures, marche toujours.
 
+## L'interface dans le terminal {#tui}
+
+`gitness tui` ouvre une interface dans le terminal, pour parcourir les groupes et les projets comme dans k9s, avec les touches de fonction de Midnight Commander.
+
+```shell
+gitness tui              # le projet du dépôt git courant, sinon tous vos projets
+gitness tui team/demo
+```
+
+- `0` à `9` entrent dans un groupe, comme dans un namespace de k9s : le numéro de chacun est en haut. `:projects team/tools` entre dans n'importe quel autre, et `:groups` les montre tous.
+- `Entrée` ouvre une ligne : un projet, puis ses fichiers, ses commits, ses contributeurs, ses branches, ses merge requests, ses issues, ses pipelines, ses jobs et leurs logs. `Échap` revient en arrière, et `d` montre les détails.
+- Sur un contributeur, `Entrée` montre ses commits. Sur un fichier, `c` montre son historique.
+- `e` sur un fichier l'ouvre dans `$VISUAL` ou `$EDITOR`, puis demande le message et la branche du commit. Une branche qui n'existe pas est créée. Si le commit est refusé, votre texte est gardé, et son chemin est affiché.
+- `/` filtre les lignes, puis `Entrée` cherche sur le serveur.
+- `:` ouvre une vue, ou n'importe quelle autre commande de `gitness` à partir de quelques lettres : elle demande ses arguments, avec le projet déjà rempli.
+- `?` donne toutes les touches. Tout ce qui change quelque chose est demandé avant.
+- Les secrets sont masqués, aussi dans ce qu'affichent les commandes : `x` les montre, pour un nouveau jeton qui n'est donné qu'une fois.
+
+Avec le jeton d'un administrateur, elle montre tous les groupes et les projets du serveur, tous les runners et les utilisateurs. Avec un autre, elle montre les vôtres, et `a` montre tous ceux que vous pouvez voir.
+
+Elle n'est pas dans le [Web cli](#web-cli), où les autres commandes marchent comme avant.
+
 ## Dans le navigateur {#web-cli}
 
 **Web cli** dans la barre latérale ouvre un terminal avec cette ligne de commande, sans rien à installer ni à configurer. L'entrée est juste au-dessus d'*Administration*, et dans la recherche (`Ctrl`/`⌘` + `k`).
@@ -113,7 +135,7 @@ gitness mr create --source-branch fix --title "Triple le total"
 - `Tab` complète, les flèches parcourent l'historique, `Ctrl` + `c` arrête une commande, et `Échap` ferme la fenêtre.
 - Le navigateur ne télécharge `gitness`, `awk` et `python` [qu'à leur première utilisation](./web-ide.md#what-it-downloads).
 
-Il ne voit pas les fichiers de votre machine. `gitness configure`, `gitness scion` et `gitness ai` n'y marchent pas.
+Il ne voit pas les fichiers de votre machine. `gitness configure`, `gitness tui`, `gitness scion` et `gitness ai` n'y marchent pas.
 
 ## Utiliser
 

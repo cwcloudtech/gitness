@@ -2,6 +2,8 @@
 
 `gitness`, the command line of gitness, with an MCP server and an AI agent. Installation and commands: [Command line](../gitness-doc/docs/cli.md).
 
+`gitness tui` is the interface in the terminal: its views are in `cmd/tui.go`, and the other commands come from the tree of Cobra, so a new one is in it at once. It's asked twice unless its last word is in `reads` (`tui/command.go`). `tui` is the same package as in the CLI of CWCloud: change both. go-tui doesn't compile for the browser: import `tui` only in the files built with `!js`.
+
 `scion` is a copy of `gitness-api/internal/scion`: change both. `workcopy` is the working copy of `gitness scion`.
 
 ## Test

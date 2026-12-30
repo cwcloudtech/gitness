@@ -91,6 +91,28 @@ In a small terminal, the table leaves out its last columns, and says which ones.
 
 Before version 1.15.12, `pretty` showed a list with a line for each field. `-o table`, without borders, still works.
 
+## The interface in the terminal {#tui}
+
+`gitness tui` opens an interface in the terminal, to go through the groups and the projects as in k9s, with the function keys of Midnight Commander.
+
+```shell
+gitness tui              # the project of the current git repository, else all your projects
+gitness tui team/demo
+```
+
+- `0` to `9` go in a group, as in a namespace of k9s: the number of each one is at the top. `:projects team/tools` goes in any other one, and `:groups` shows them all.
+- `Enter` opens a line: a project, then its files, its commits, its contributors, its branches, its merge requests, its issues, its pipelines, its jobs and their logs. `Esc` goes back, and `d` shows the details.
+- On a contributor, `Enter` shows their commits. On a file, `c` shows its history.
+- `e` on a file opens it in `$VISUAL` or `$EDITOR`, then asks the message and the branch of the commit. A branch which doesn't exist is created. If the commit is refused, your text is kept, and its path is shown.
+- `/` filters the lines, and `Enter` then searches on the server.
+- `:` opens a view, or any other command of `gitness` from a few of its letters: it asks its arguments, with the project already filled.
+- `?` gives all the keys. Whatever changes something is asked first.
+- The secrets are hidden, also in what the commands print: `x` shows them, for a new token which is given only once.
+
+With the token of an administrator, it shows all the groups and the projects of the server, all the runners and the users. With any other one, it shows yours, and `a` shows all those that you can see.
+
+It isn't in the [Web cli](#web-cli), where the other commands work as before.
+
 ## In the browser {#web-cli}
 
 **Web cli** in the side bar opens a terminal with this command line, with nothing to install nor to configure. It's just above *Admin area*, and in the search (`Ctrl`/`⌘` + `k`).
@@ -113,7 +135,7 @@ gitness mr create --source-branch fix --title "Triple the total"
 - `Tab` completes, the arrows go through the history, `Ctrl` + `c` stops a command, and `Esc` closes the window.
 - The browser only downloads `gitness`, `awk` and `python` [when you first use them](./web-ide.md#what-it-downloads).
 
-It doesn't see the files of your machine. `gitness configure`, `gitness scion` and `gitness ai` aren't for it.
+It doesn't see the files of your machine. `gitness configure`, `gitness tui`, `gitness scion` and `gitness ai` aren't for it.
 
 ## Use
 
