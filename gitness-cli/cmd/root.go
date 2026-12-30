@@ -40,7 +40,7 @@ func New(version string) *cobra.Command {
 	})
 	root.AddCommand(loginCmd(), versionCmd(version),
 		projectCmd(), groupCmd(), issueCmd(), labelCmd(), boardCmd(), milestoneCmd(), epicCmd(), mrCmd(),
-		branchCmd(), commitCmd(), tagCmd(), releaseCmd(),
+		branchCmd(), commitCmd(), tagCmd(), releaseCmd(), packageCmd(), registryCmd(), storeCmd(),
 		pipelineCmd(), jobCmd(), variableCmd(), bumpRuleCmd(), mirrorRuleCmd(), skillCmd(), runnerCmd(), scheduleCmd(),
 		webhookCmd(), chatCmd("a project", "/v1/projects/{project}/integrations", "/projects/{project}/integrations"), userCmd(), tokenCmd(), applicationCmd(), apiCmd(), adminCmd())
 	root.AddCommand(machineCmds(version)...)

@@ -116,7 +116,7 @@ func adminVaultCmd() *cobra.Command {
 
 func adminInfrastructureCmd() *cobra.Command {
 	const base, one = "/v1/admin/infrastructure", "/v1/admin/infrastructure/providers/{provider}"
-	return ops("infrastructure", "Manage the infrastructure providers, which create the buckets of the scion repositories",
+	return ops("infrastructure", "Manage the infrastructure providers, which create the buckets and the container registries",
 		op{use: "get", short: "Show them, without their keys", path: base},
 		op{use: "set <provider>", short: "Set one, such as cwcloud, or change it: its key is tried first", method: "PUT", path: one, fields: []string{"reuse-mail bool Use the address and the key of the e-mail provider which has the same name",
 			"api-key The API key, of an administrator for cwcloud: the stored one is kept without it", "url The address of the API, the usual one without it"}},
