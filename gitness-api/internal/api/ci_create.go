@@ -46,12 +46,17 @@ type newPipeline struct {
 type refused struct {
 	reason string
 	list   []string
+	noCI   bool // the project has no CI/CD: the push isn't the cause
 }
 
 func (r *refused) Error() string { return strings.Join(r.list, ", ") }
 
 func refuse(reason, format string, args ...any) error {
-	return &refused{reason, []string{fmt.Sprintf(format, args...)}}
+	return &refused{reason: reason, list: []string{fmt.Sprintf(format, args...)}}
+}
+
+func withoutCI(reason, message string) error {
+	return &refused{reason: reason, list: []string{message}, noCI: true}
 }
 
 const (
@@ -114,8 +119,10 @@ func (s *API) CreatePipeline(ctx context.Context, n newPipeline) (*pipeline, err
 func (s *API) draw(ctx context.Context, n *newPipeline) (*drawn, error) {
 	p := n.Project
 	switch {
-	case p.BuildsAccess == 0 || p.PendingDelete:
+	case p.PendingDelete:
 		return nil, refuse("", "Pipelines are disabled!")
+	case p.BuildsAccess == 0:
+		return nil, withoutCI("", "Pipelines are disabled!")
 	case p.Archived:
 		return nil, refuse("", "Project is archived")
 	case n.User == nil:
@@ -158,7 +165,7 @@ func (s *API) draw(ctx context.Context, n *newPipeline) (*drawn, error) {
 			return nil, err
 		}
 		if strings.TrimSpace(content) == "" {
-			return nil, refuse("", "Missing CI config file")
+			return nil, withoutCI("", "Missing CI config file")
 		}
 	} else if n.Bridge == nil {
 		kind = configParameter
@@ -181,7 +188,7 @@ func (s *API) draw(ctx context.Context, n *newPipeline) (*drawn, error) {
 		if list == nil {
 			return nil, err
 		}
-		return d, &refused{"config_error", list}
+		return d, &refused{reason: "config_error", list: list}
 	}
 	cfg, err := ci.Load(ctx, ci.Request{Content: content, Inputs: n.Inputs, Rules: rules, Source: src, Secrets: secrets})
 	if err != nil {
@@ -198,6 +205,9 @@ func (s *API) draw(ctx context.Context, n *newPipeline) (*drawn, error) {
 		x, err := rules.Decide(ctx, cfg.Workflow.Rules, "always", rules.Vars)
 		if err != nil {
 			return bad(err)
+		}
+		if !x.Run && kind == configAutoDevOps { // nothing it knows how to build
+			return nil, withoutCI("filtered_by_workflow_rules", filteredByWorkflow)
 		}
 		if !x.Run {
 			return nil, refuse("filtered_by_workflow_rules", filteredByWorkflow)
@@ -255,7 +265,7 @@ func (s *API) draw(ctx context.Context, n *newPipeline) (*drawn, error) {
 				return nil, err
 			}
 			if x.env == "" {
-				return d, &refused{"config_error", []string{fmt.Sprintf("%s job: the name of the environment is empty", j.Name)}}
+				return d, &refused{reason: "config_error", list: []string{fmt.Sprintf("%s job: the name of the environment is empty", j.Name)}}
 			}
 		}
 		if j.ResourceGroup != "" {
@@ -275,6 +285,9 @@ func (s *API) draw(ctx context.Context, n *newPipeline) (*drawn, error) {
 		names[x.Name] = true
 		useful = useful || x.Stage != ".pre" && x.Stage != ".post"
 	}
+	if !useful && kind == configAutoDevOps {
+		return nil, withoutCI("filtered_by_rules", filteredByRules)
+	}
 	if !useful {
 		return nil, refuse("filtered_by_rules", filteredByRules)
 	}
@@ -287,7 +300,7 @@ func (s *API) draw(ctx context.Context, n *newPipeline) (*drawn, error) {
 		}
 	}
 	if len(missing) > 0 {
-		return d, &refused{"config_error", missing}
+		return d, &refused{reason: "config_error", list: missing}
 	}
 	for _, stage := range cfg.Stages {
 		if slices.ContainsFunc(d.seeds, func(x *seed) bool { return x.Stage == stage }) {
@@ -352,7 +365,7 @@ func (s *API) changedFiles(ctx context.Context, n *newPipeline, since string) ([
 	if since != "" {
 		sha, err := repo.Resolve(ctx, since)
 		if err != nil {
-			return nil, false, &refused{"config_error", []string{fmt.Sprintf("rules:changes:compare_to is not a valid ref")}}
+			return nil, false, &refused{reason: "config_error", list: []string{fmt.Sprintf("rules:changes:compare_to is not a valid ref")}}
 		}
 		base := repo.MergeBase(ctx, sha, n.SHA)
 		if base == "" {
@@ -688,7 +701,7 @@ func (s *API) deploy(ctx context.Context, tx pgx.Tx, p *core.Project, pipe *pipe
 	return err
 }
 
-// PipelinesAfterPush starts the pipeline of a push.
+// PipelinesAfterPush starts the pipeline of a push. Without any CI/CD, the mirror rules have nothing to wait for.
 func (s *API) PipelinesAfterPush(ctx context.Context, p *core.Project, u *core.User, c core.RefChange) {
 	if c.Deleted() || !c.IsBranch() && !c.IsTag() || u == nil {
 		return
@@ -696,6 +709,9 @@ func (s *API) PipelinesAfterPush(ctx context.Context, p *core.Project, u *core.U
 	given, inputs := pushOptions(c.Options)
 	_, err := s.CreatePipeline(ctx, newPipeline{Project: p, User: u, Ref: c.Name(), SHA: c.New, Before: c.Old, Tag: c.IsTag(), Source: "push", Options: c.Options, Given: given, Inputs: inputs})
 	s.warnPipeline(p, err)
+	if why := (*refused)(nil); errors.As(err, &why) && why.noCI && c.IsBranch() {
+		s.Warn("mirror of "+p.FullPath, s.mirrorPush(ctx, p, c.Name(), c.New))
+	}
 }
 
 func (s *API) warnPipeline(p *core.Project, err error) {

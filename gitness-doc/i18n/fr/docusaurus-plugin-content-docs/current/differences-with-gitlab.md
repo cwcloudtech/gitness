@@ -122,7 +122,7 @@ Quand une pipeline est toute verte, Gitness écrit la version du projet dans le 
 
 ## Mirrors {#mirrors}
 
-Les mirrors de GitLab (push) ne sont pas lus. Les [mirror rules](./mirror-rules.md) de Gitness les remplacent : elles attendent une pipeline verte, leurs identifiants sont dans une variable CI/CD, et la branche peut y avoir un autre nom. Elles marchent aussi avec [scion](./scion.md). Elles ne poussent que les branches protégées que vous choisissez, pas les tags.
+Les mirrors de GitLab (push) ne sont pas lus. Les [mirror rules](./mirror-rules.md) de Gitness les remplacent : elles attendent une pipeline verte quand le projet a une CI/CD, leurs identifiants sont dans une variable CI/CD, et la branche peut y avoir un autre nom. Elles marchent aussi avec [scion](./scion.md). Elles ne poussent que les branches protégées que vous choisissez, pas les tags.
 
 ## Plus que GitLab : un terminal dans le Web IDE {#web-ide-terminal}
 

@@ -1846,7 +1846,7 @@ export default {
   "Mirror even so": "Всё равно зеркалировать",
   "The other repository gets this commit even so.": "Другой репозиторий всё равно получит этот коммит.",
   "Mirror rules": "Mirror rules",
-  "When a pipeline of the branch is all green, its commit is pushed to another repository, by force.": "Когда конвейер ветки полностью зелёный, его коммит принудительно отправляется в другой репозиторий.",
+  "When a pipeline of the branch is all green, or at each push without any CI/CD, the commit is pushed to another repository, by force.": "Когда конвейер ветки полностью зелёный, а без CI/CD — при каждом push, коммит принудительно отправляется в другой репозиторий.",
   "Import mirror rules": "Импортировать правила зеркалирования",
   "This isn't an export of mirror rules.": "Это не экспорт правил зеркалирования.",
   "Add mirror rule": "Добавить правило зеркалирования",

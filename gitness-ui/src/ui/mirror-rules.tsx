@@ -41,7 +41,7 @@ const playTexts = (): PlayTexts => ({
 
 const fresh = (branches: string[] = [], main = ""): MirrorForm => ({ branch: branches.includes(main) ? main : branches[0] || "", protocol: "git", git: "", variable: "", target_branches: [], enabled: true });
 
-/** The protected branches of the project, pushed to other repositories once their pipeline is all green. */
+/** The protected branches of the project, pushed to other repositories once their pipeline is all green, or at each push without any CI/CD. */
 export function MirrorRules({ project, scope }: { project: Project; scope: string }) {
   const path = `/v1/projects/${project.id}/mirror-rules`;
   const [running, setRunning] = useState(false);
@@ -68,7 +68,7 @@ export function MirrorRules({ project, scope }: { project: Project; scope: strin
   };
 
   return (
-    <Card id="mirror-rules" title={t("Mirror rules")} sub={t("When a pipeline of the branch is all green, its commit is pushed to another repository, by force.")} flush
+    <Card id="mirror-rules" title={t("Mirror rules")} sub={t("When a pipeline of the branch is all green, or at each push without any CI/CD, the commit is pushed to another repository, by force.")} flush
       actions={<>
         <JsonFiles small path={path} name="mirror_rules" some={rules.length > 0} chosen={chosen} title={t("Import mirror rules")} wrong={t("This isn't an export of mirror rules.")} told={rulesTold} onDone={() => list.reload()} />
         <Button small kind="confirm" onClick={() => setEditing(fresh(branches, project.default_branch))}>{t("Add mirror rule")}</Button>

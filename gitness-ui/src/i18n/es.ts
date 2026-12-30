@@ -1846,7 +1846,7 @@ export default {
   "Mirror even so": "Replicar de todos modos",
   "The other repository gets this commit even so.": "El otro repositorio recibirá este commit de todos modos.",
   "Mirror rules": "Mirror rules",
-  "When a pipeline of the branch is all green, its commit is pushed to another repository, by force.": "Cuando un pipeline de la rama está todo en verde, su commit se envía a otro repositorio, de forma forzada.",
+  "When a pipeline of the branch is all green, or at each push without any CI/CD, the commit is pushed to another repository, by force.": "Cuando un pipeline de la rama está todo en verde, o en cada push si no hay CI/CD, el commit se envía a otro repositorio, de forma forzada.",
   "Import mirror rules": "Importar reglas de réplica",
   "This isn't an export of mirror rules.": "No es una exportación de reglas de réplica.",
   "Add mirror rule": "Añadir regla de réplica",

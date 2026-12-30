@@ -1,7 +1,7 @@
 ---
 title: "Tutoriel : le mirror d'un dépôt"
 sidebar_label: "Mirror rules"
-description: "Pousser une branche protégée d'un projet vers GitHub, GitLab, Bitbucket ou un autre Gitness quand sa pipeline est toute verte, en git ou scion, sans job."
+description: "Pousser une branche protégée d'un projet vers GitHub, GitLab, Bitbucket ou un autre Gitness quand sa pipeline est toute verte, ou à chaque push sans CI/CD, en git ou scion."
 tags:
   - gitness
   - git
@@ -12,7 +12,7 @@ tags:
 
 Vous travaillez sur Gitness, et vous voulez le même code sur GitHub, GitLab, Bitbucket ou un autre Gitness. C'est souvent un job, avec un script qui lance `git push -f` sur chaque remote, et un runner qui a les clés.
 
-Une **mirror rule** le fait sans job ni script. Quand une pipeline d'une branche protégée est toute verte, Gitness pousse son commit vers l'autre dépôt.
+Une **mirror rule** le fait sans job ni script. Quand une pipeline d'une branche protégée est toute verte, Gitness pousse son commit vers l'autre dépôt. Un projet sans CI/CD est copié à chaque push.
 
 Dans cette page, la branche `main` du projet `team/shop` est copiée vers `https://github.com/example/shop.git`.
 
@@ -53,11 +53,15 @@ Le push est **forcé** : la branche cible devient identique à la vôtre, et les
 
 ## Quand le mirror part-il ? {#when-does-it-mirror}
 
-Quand la pipeline de la branche est **toute verte**, comme pour les [bump rules](./bump-rules.md#when-does-it-bump). Il n'y a pas de mirror quand un job a échoué ou a été annulé, même avec `allow_failure: true`, ni pour les pipelines des merge requests et des tags. Un projet sans pipeline ne part qu'à la main.
+Quand la pipeline de la branche est **toute verte**, comme pour les [bump rules](./bump-rules.md#when-does-it-bump). Il n'y a pas de mirror quand un job a échoué ou a été annulé, même avec `allow_failure: true`, ni pour les pipelines des merge requests et des tags.
 
-- Le commit de cette pipeline est poussé, avec son historique. Les tags, les autres branches et les fichiers de Git LFS ne le sont pas.
+Un projet **sans CI/CD** n'a rien à attendre : chaque push sur la branche est copié tout de suite. C'est un projet qui n'a pas de fichier de configuration, et dans lequel Auto DevOps ne trouve rien à faire, ou dont les pipelines sont désactivées dans ses paramètres.
+
+Un projet qui a une CI/CD attend toujours une pipeline verte. Un push qui n'en lance aucune, à cause de `[ci skip]` ou des règles de ses jobs, part avec la prochaine verte.
+
+- Le commit de la pipeline, ou du push, est poussé, avec son historique. Les tags, les autres branches et les fichiers de Git LFS ne le sont pas.
 - C'est une tâche de fond : ni la pipeline ni le push ne l'attendent. En cas d'échec, elle est retentée, trois fois en tout, sauf si un nouvel essai dirait la même chose.
-- Quand deux pipelines finissent dans le désordre, la plus ancienne ne fait pas reculer la branche.
+- Quand deux pipelines finissent dans le désordre, la plus ancienne ne fait pas reculer la branche. Un push plus ancien non plus.
 - Avec plusieurs branches, celle qui échoue n'arrête pas les autres.
 
 La colonne *Dernier mirror* dit comment ça s'est passé : *En cours*, *Poussé*, *À jour* quand les branches avaient déjà ce commit, ou *Échoué* avec la raison.
@@ -88,7 +92,7 @@ Choisissez le protocole **scion** quand l'autre dépôt est un projet scion d'un
 2. Regardez la branche sur l'autre serveur.
 3. Supprimez le job de `.gitlab-ci.yml`, avec son script et son runner.
 
-Un job copie chaque push, même quand les tests échouent. La règle attend une pipeline verte.
+Un job copie chaque push, même quand les tests échouent. La règle attend une pipeline verte. Si ce job était le seul, supprimez tout le fichier : sans CI/CD, chaque push est copié.
 
 ## Export et import {#export-and-import}
 

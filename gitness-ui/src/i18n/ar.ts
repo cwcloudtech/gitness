@@ -1846,7 +1846,7 @@ export default {
   "Mirror even so": "النسخ رغم ذلك",
   "The other repository gets this commit even so.": "سيستلم المستودع الآخر هذا الـ commit رغم ذلك.",
   "Mirror rules": "Mirror rules",
-  "When a pipeline of the branch is all green, its commit is pushed to another repository, by force.": "عندما يكون pipeline الفرع أخضر بالكامل، يُدفع الـ commit الخاص به إلى مستودع آخر بالقوة.",
+  "When a pipeline of the branch is all green, or at each push without any CI/CD, the commit is pushed to another repository, by force.": "عندما يكون pipeline الفرع أخضر بالكامل، أو عند كل push بدون CI/CD، يُدفع الـ commit إلى مستودع آخر بالقوة.",
   "Import mirror rules": "استيراد قواعد النسخ المتطابق",
   "This isn't an export of mirror rules.": "هذا ليس تصديرًا لقواعد النسخ المتطابق.",
   "Add mirror rule": "إضافة قاعدة نسخ متطابق",

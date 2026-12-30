@@ -1846,7 +1846,7 @@ export default {
   "Mirror even so": "仍要镜像",
   "The other repository gets this commit even so.": "另一个仓库仍会收到此提交。",
   "Mirror rules": "Mirror rules",
-  "When a pipeline of the branch is all green, its commit is pushed to another repository, by force.": "当该分支的流水线全部通过时，其提交会被强制推送到另一个仓库。",
+  "When a pipeline of the branch is all green, or at each push without any CI/CD, the commit is pushed to another repository, by force.": "当该分支的流水线全部通过时（没有 CI/CD 时则在每次推送时），提交会被强制推送到另一个仓库。",
   "Import mirror rules": "导入镜像规则",
   "This isn't an export of mirror rules.": "这不是镜像规则的导出文件。",
   "Add mirror rule": "添加镜像规则",

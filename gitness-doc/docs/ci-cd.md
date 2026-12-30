@@ -69,7 +69,7 @@ When a pipeline is all green, a [bump rule](./bump-rules.md) writes the version 
 
 ## Mirror the repository
 
-When a pipeline of a protected branch is all green, a [mirror rule](./mirror-rules.md) pushes its commit to another server, such as GitHub, without any job either.
+When a pipeline of a protected branch is all green, a [mirror rule](./mirror-rules.md) pushes its commit to another server, such as GitHub, without any job either. A project without any CI/CD is mirrored at each push.
 
 ## Secrets in Vault or OpenBao
 

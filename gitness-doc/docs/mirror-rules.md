@@ -1,7 +1,7 @@
 ---
 title: "Tutorial: mirror a repository"
 sidebar_label: "Mirror rules"
-description: "Push a protected branch of a project to GitHub, GitLab, Bitbucket or another Gitness when its pipeline is all green, over git or scion, without any job."
+description: "Push a protected branch of a project to GitHub, GitLab, Bitbucket or another Gitness when its pipeline is all green, or at each push without any CI/CD, over git or scion."
 tags:
   - gitness
   - git
@@ -12,7 +12,7 @@ tags:
 
 You work on Gitness, and you want the same code on GitHub, GitLab, Bitbucket or another Gitness. It's often a job, with a script which runs `git push -f` on each remote, and a runner which has the keys.
 
-A **mirror rule** does it without any job nor script. When a pipeline of a protected branch is all green, Gitness pushes its commit to the other repository.
+A **mirror rule** does it without any job nor script. When a pipeline of a protected branch is all green, Gitness pushes its commit to the other repository. A project without any CI/CD is mirrored at each push.
 
 In this page, the branch `main` of the project `team/shop` is copied to `https://github.com/example/shop.git`.
 
@@ -53,11 +53,15 @@ The push is **forced**: the target branch becomes the same as yours, and the com
 
 ## When does it mirror?
 
-When the pipeline of the branch is **all green**, as for the [bump rules](./bump-rules.md#when-does-it-bump). There is no mirror when a job failed or was canceled, even with `allow_failure: true`, nor for the pipelines of the merge requests and of the tags. A project without any pipeline only mirrors by hand.
+When the pipeline of the branch is **all green**, as for the [bump rules](./bump-rules.md#when-does-it-bump). There is no mirror when a job failed or was canceled, even with `allow_failure: true`, nor for the pipelines of the merge requests and of the tags.
 
-- The commit of this pipeline is pushed, with its history. The tags, the other branches and the files of Git LFS aren't.
+A project **without any CI/CD** has nothing to wait for: each push to the branch is mirrored at once. It's a project which has no configuration file, and in which Auto DevOps finds nothing to do, or whose pipelines are disabled in its settings.
+
+A project which has a CI/CD always waits for a green pipeline. A push which starts none, because of `[ci skip]` or of the rules of its jobs, goes with the next green one.
+
+- The commit of the pipeline, or of the push, is pushed, with its history. The tags, the other branches and the files of Git LFS aren't.
 - It's a background task: neither the pipeline nor the push waits for it. If it fails, it's tried again, three times in all, unless another try would say the same.
-- When two pipelines end in the wrong order, the older one doesn't take the branch back.
+- When two pipelines end in the wrong order, the older one doesn't take the branch back. Neither does an older push.
 - With several branches, one which fails doesn't stop the others.
 
 The column *Last mirror* tells how it went: *Running*, *Pushed*, *Up to date* when the branches already had this commit, or *Failed* with the reason.
@@ -88,7 +92,7 @@ Choose the protocol **scion** when the other repository is a scion project of a 
 2. Look at the branch on the other server.
 3. Delete the job from `.gitlab-ci.yml`, with its script and its runner.
 
-A job mirrors every push, even when the tests fail. The rule waits for a green pipeline.
+A job mirrors every push, even when the tests fail. The rule waits for a green pipeline. If this job was the only one, delete the whole file: without any CI/CD, each push is mirrored.
 
 ## Export and import
 

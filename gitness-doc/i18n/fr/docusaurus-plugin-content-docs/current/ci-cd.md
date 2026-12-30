@@ -69,7 +69,7 @@ Quand une pipeline est toute verte, une [bump rule](./bump-rules.md) écrit la v
 
 ## Copier le dépôt ailleurs {#mirror-the-repository}
 
-Quand une pipeline d'une branche protégée est toute verte, une [mirror rule](./mirror-rules.md) pousse son commit vers un autre serveur, comme GitHub, sans job non plus.
+Quand une pipeline d'une branche protégée est toute verte, une [mirror rule](./mirror-rules.md) pousse son commit vers un autre serveur, comme GitHub, sans job non plus. Un projet sans CI/CD est copié à chaque push.
 
 ## Les secrets dans Vault ou OpenBao {#secrets-in-vault-or-openbao}
 

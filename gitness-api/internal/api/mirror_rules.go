@@ -25,7 +25,8 @@ const (
 	mirrorWait     = 15 * time.Second
 )
 
-// mirrorRule pushes a protected branch of a project to another repository, once its pipeline is green.
+// mirrorRule pushes a protected branch of a project to another repository: once its pipeline is green, or at each push
+// of a project without any CI/CD.
 type mirrorRule struct {
 	ID, ProjectID         int64
 	Enabled               bool
@@ -133,7 +134,7 @@ func (s *API) MirrorRoutes() {
 		}
 		return r, err
 	}
-	s.Add("GET", base, tag, "The rules which push protected branches of the project to other repositories, once their pipeline is all green", "", "MirrorRule[]", s.project(Maintain, func(c *C, p *Project) error {
+	s.Add("GET", base, tag, "The rules which push protected branches of the project to other repositories: once their pipeline is all green, or at each push without any CI/CD", "", "MirrorRule[]", s.project(Maintain, func(c *C, p *Project) error {
 		rules, err := list(c.R.Context(), p)
 		if err != nil {
 			return err
@@ -287,13 +288,9 @@ func (s *API) queueMirrors(ctx context.Context, p *core.Project, x *pipeline) er
 	if !x.Protected || x.Tag || x.MergeRequestID != nil || x.Source == parentSource {
 		return nil
 	}
-	rules, err := core.Rows[mirrorRule](ctx, s.Pool, `SELECT `+mirrorColumns+` FROM gitness_mirror_rules WHERE project_id = $1 AND enabled ORDER BY id`, p.ID)
-	if err != nil {
+	rules, err := s.mirrorsOf(ctx, p, x.Ref)
+	if err != nil || len(rules) == 0 {
 		return err
-	}
-	rules = slices.DeleteFunc(rules, func(r mirrorRule) bool { return !core.WildcardMatch(r.Branch, x.Ref) })
-	if len(rules) == 0 {
-		return nil
 	}
 	if green, err := s.allGreen(ctx, x); err != nil || !green {
 		return err
@@ -304,6 +301,32 @@ func (s *API) queueMirrors(ctx context.Context, p *core.Project, x *pipeline) er
 		}
 	}
 	return nil
+}
+
+// mirrorPush starts the rules of a branch at a push, for a project without any CI/CD.
+func (s *API) mirrorPush(ctx context.Context, p *core.Project, ref, sha string) error {
+	rules, err := s.mirrorsOf(ctx, p, ref)
+	if err != nil || len(rules) == 0 {
+		return err
+	}
+	if ok, err := s.ProtectedRef(ctx, p, ref, false); err != nil || !ok {
+		return err
+	}
+	latest, err := core.One[int64](ctx, s.Pool, `SELECT coalesce(max(id), 0) FROM p_ci_pipelines WHERE project_id = $1`, p.ID)
+	if err != nil {
+		return err
+	}
+	for _, r := range rules {
+		if err := s.queueMirror(ctx, p.ID, r.ID, bumpRun{Ref: ref, SHA: sha, Turn: max(latest, r.Turns[ref])}, 0); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *API) mirrorsOf(ctx context.Context, p *core.Project, ref string) ([]mirrorRule, error) {
+	rules, err := core.Rows[mirrorRule](ctx, s.Pool, `SELECT `+mirrorColumns+` FROM gitness_mirror_rules WHERE project_id = $1 AND enabled ORDER BY id`, p.ID)
+	return slices.DeleteFunc(rules, func(r mirrorRule) bool { return !core.WildcardMatch(r.Branch, ref) }), err
 }
 
 func (s *API) queueMirror(ctx context.Context, project, id int64, run bumpRun, delay time.Duration) error {
@@ -330,6 +353,13 @@ func (s *API) manualMirror(ctx context.Context, p *core.Project, r *mirrorRule, 
 
 // mirror does a rule for a commit, and writes down what became of it.
 func (s *API) mirror(ctx context.Context, p *core.Project, id int64, x bumpRun) error {
+	if x.Pipeline == 0 && !x.Manual { // a push: without pipelines, only the branch tells which one is the last
+		if last, err := s.Repo(p).Resolve(ctx, "refs/heads/"+x.Ref); err != nil && !errors.Is(err, gitx.ErrNotFound) {
+			return err
+		} else if last != x.SHA {
+			return nil
+		}
+	}
 	r, err := core.Row[mirrorRule](ctx, s.Pool, `UPDATE gitness_mirror_rules SET last_status = 'running', last_pipeline_id = nullif($2, 0::bigint), turns = turns || jsonb_build_object($4::text, $3::bigint), last_ref = $4, last_sha = $5, last_at = now(), last_error = NULL
 		WHERE id = $1 AND (enabled OR $6) AND coalesce((turns->>$4::text)::bigint, 0) <= $3 RETURNING `+mirrorColumns, id, x.Pipeline, x.Turn, x.Ref, x.SHA, x.Manual)
 	if err != nil || r == nil {
