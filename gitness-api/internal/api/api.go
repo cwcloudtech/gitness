@@ -101,7 +101,35 @@ func (s *API) serverError(c *C, status int, err error) {
 	if strings.HasPrefix(err.Error(), "panic:") {
 		slog.Error("stack", "cid", c.CID, "stack", string(debug.Stack()))
 	}
-	s.Notify(fmt.Sprintf("[ERROR] :fire: %d on %s %s, cid = %s", status, c.R.Method, c.R.URL.Path, c.CID))
+	s.Notify(fmt.Sprintf("[ERROR] :fire: %d on %s %s, cid = %s: %s", status, c.R.Method, c.R.URL.Path, c.CID, reason(err)))
+}
+
+const maxReason = 600
+
+var addressIn = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>` + "`" + `]+`)
+
+// reason is an error for the chats of the instance: on one line, not too long, and without what the
+// addresses may hide, a password or a signature. The client never gets it.
+func reason(err error) string {
+	text := addressIn.ReplaceAllStringFunc(strings.Join(strings.Fields(err.Error()), " "), func(address string) string {
+		scheme, rest, _ := strings.Cut(address, "://")
+		rest, _, hidden := strings.Cut(rest, "?")
+		host, path, slash := strings.Cut(rest, "/")
+		if i := strings.LastIndex(host, "@"); i >= 0 {
+			host = "***" + host[i:]
+		}
+		if slash {
+			host += "/" + path
+		}
+		if hidden {
+			host += "?***"
+		}
+		return scheme + "://" + host
+	})
+	if r := []rune(text); len(r) > maxReason {
+		text = string(r[:maxReason-1]) + "…"
+	}
+	return text
 }
 
 // Handler is the whole HTTP server.
