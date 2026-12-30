@@ -287,16 +287,17 @@ function Store({ scope, level, kind }: { scope: string; level: number; kind: Kin
   const registry = kind === "registry";
   const owns = level >= OWNER;
   /** The setting may have changed even when the answer is an error: the store exists, but its key doesn't work yet. */
-  const change = async (call: () => Promise<ArtifactStore>, forbidden: string) => {
+  const change = async (call: () => Promise<ArtifactStore>, forbidden: string, unsupported: string) => {
     try {
       store.setData(await call());
       setTyping(false);
     } catch (e) {
       store.reload();
-      throw refusal(e, forbidden);
+      throw refusal(e, forbidden, unsupported);
     }
   };
-  const create = (form: NewStore) => change(() => api.post<ArtifactStore>(path, form), registry ? t("You don't have the right to create a container registry on the infrastructure") : t("You don't have the right to create a bucket on the infrastructure"));
+  const create = (form: NewStore) => change(() => api.post<ArtifactStore>(path, form), registry ? t("You don't have the right to create a container registry on the infrastructure") : t("You don't have the right to create a bucket on the infrastructure"),
+    registry ? t("This provider can't create a container registry: choose another one") : t("This provider can't create a bucket: choose another one"));
   return (
     <Card title={registry ? t("Container registry") : t("Package registry")} sub={registry ? t("The Docker images, the Helm charts and the other OCI artifacts are in a registry of the infrastructure provider.") : t("The files of the packages are in a bucket of the infrastructure provider.")}>
       <Loaded from={store} lines={3}>
@@ -325,7 +326,7 @@ function Store({ scope, level, kind }: { scope: string; level: number; kind: Kin
                   <div className="actions">
                     {infra?.configured && (
                       <Action small confirm={t("{name} gives a new key to {store}, and Gitness keeps it. The current one stops working at once, wherever else it's used.", { name: infra.name!, store: s.name })} done={t("Credentials successfully renewed")}
-                        run={() => change(() => api.post<ArtifactStore>(`${path}/key`), t("You don't have the right to renew these credentials on the infrastructure"))}>{t("Refresh the credentials")}</Action>
+                        run={() => change(() => api.post<ArtifactStore>(`${path}/key`), t("You don't have the right to renew these credentials on the infrastructure"), t("This provider can't renew the credentials: replace them by hand"))}>{t("Refresh the credentials")}</Action>
                     )}
                     {s.key_set && <Button small onClick={() => setTyping(true)}>{t("Replace the credentials")}</Button>}
                     {!s.used && <Action small confirm={t("Gitness forgets {store}. It stays at the provider, where you can delete it.", { store: s.name })} done={t("Successfully removed")} run={async () => store.setData(await api.del<ArtifactStore>(path))}>{t("Remove")}</Action>}

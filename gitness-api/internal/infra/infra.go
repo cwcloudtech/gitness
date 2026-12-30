@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// Driver is a connection to an infrastructure provider. What it refuses is an Error, or a Forbidden.
+// Driver is a connection to an infrastructure provider. What it refuses is an Error, a Forbidden or an Unsupported.
 type Driver interface {
 	// Check tells whether the key can create buckets and registries.
 	Check(ctx context.Context) error
@@ -91,6 +91,11 @@ func (e Error) Error() string { return string(e) }
 type Forbidden string
 
 func (e Forbidden) Error() string { return string(e) }
+
+// Unsupported is what a provider, or the cloud behind it, doesn't implement: trying again is useless.
+type Unsupported string
+
+func (e Unsupported) Error() string { return string(e) }
 
 // Order is a bucket or a registry to create. Cloud is empty for a provider which is only one.
 type Order struct{ Cloud, Region, Name string }

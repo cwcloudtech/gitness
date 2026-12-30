@@ -3,6 +3,7 @@ package infra
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -35,7 +36,7 @@ func fake(t *testing.T, answers map[string][]string) (*cwcloud, *[]string) {
 		a := l[min(turn[route], len(l)-1)]
 		turn[route]++
 		status, text, _ := strings.Cut(a, " ")
-		w.WriteHeader(map[string]int{"200": 200, "302": 302, "400": 400, "403": 403, "500": 500}[status])
+		w.WriteHeader(map[string]int{"200": 200, "302": 302, "400": 400, "403": 403, "405": 405, "500": 500, "501": 501}[status])
 		_, _ = io.WriteString(w, text)
 	}))
 	t.Cleanup(srv.Close)
@@ -66,26 +67,29 @@ func TestLists(t *testing.T) {
 	if got, err := c.Regions(ctx, Buckets, "scaleway"); err != nil || !slices.Equal(got, []string{"fr-par", "nl-ams"}) {
 		t.Errorf("regions: %v, %v", got, err)
 	}
-	if _, err := c.Regions(ctx, Buckets, "machines"); err == nil || !strings.Contains(err.Error(), "no bucket at this provider") {
+	if _, err := c.Regions(ctx, Buckets, "machines"); !errors.As(err, new(Unsupported)) || !strings.Contains(err.Error(), "no private bucket at the provider machines") {
 		t.Errorf("a provider without a bucket: %v", err)
+	}
+	if _, err := c.Regions(ctx, Buckets, "unknown"); err == nil || errors.As(err, new(Unsupported)) {
+		t.Errorf("an unknown provider: %v", err)
 	}
 }
 
 func TestCreate(t *testing.T) {
 	const post, get = "POST /v1/admin/bucket/scaleway/fr-par/provision", "GET /v1/bucket/scaleway/fr-par/7"
 	order := Order{"scaleway", "fr-par", "shop"}
-	c, asked := fake(t, map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {starting, "500 oops",
+	c, asked := fake(t, map[string][]string{"GET /v1/user": {admin}, "GET /v1/provider": {providers}, post: {starting}, get: {starting, "500 oops",
 		`200 {"id":7,"name":"shop","hash":"abc123","status":"active","endpoint":"https://shop-abc123.s3.fr-par.scw.cloud","access_key":"AK","secret_key":"SK"}`}})
 	got, err := c.CreateBucket(context.Background(), order)
 	if want := (Bucket{"https://s3.fr-par.scw.cloud", "fr-par", "shop-abc123", Credentials{"AK", "SK"}}); err != nil || *got != want {
 		t.Fatalf("%v, %v", got, err)
 	}
-	c, _ = fake(t, map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {`200 {"id":7,"name":"shop","hash":"abc123","status":"active","endpoint":"https://shop-abc123.s3.fr-par.scw.cloud","access_key":"AK","secret_key":null}`}})
+	c, _ = fake(t, map[string][]string{"GET /v1/user": {admin}, "GET /v1/provider": {providers}, post: {starting}, get: {`200 {"id":7,"name":"shop","hash":"abc123","status":"active","endpoint":"https://shop-abc123.s3.fr-par.scw.cloud","access_key":"AK","secret_key":null}`}})
 	if got, err := c.CreateBucket(context.Background(), order); err != nil || *got != (Bucket{Endpoint: "https://s3.fr-par.scw.cloud", Region: "fr-par", Name: "shop-abc123"}) {
 		t.Errorf("without a key: %v, %v", got, err)
 	}
 	var sent map[string]string
-	if err := json.Unmarshal([]byte(strings.TrimPrefix((*asked)[1], post+" ")), &sent); err != nil || sent["type"] != "private" || sent["email"] != "ops@example.com" || sent["name"] != "shop" {
+	if err := json.Unmarshal([]byte(strings.TrimPrefix((*asked)[2], post+" ")), &sent); err != nil || sent["type"] != "private" || sent["email"] != "ops@example.com" || sent["name"] != "shop" {
 		t.Errorf("sent: %q", *asked)
 	}
 	for name, x := range map[string]struct {
@@ -102,10 +106,22 @@ func TestCreate(t *testing.T) {
 		"never ready":    {map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {starting}}, order, "hasn't finished to create the bucket shop-abc123"},
 		"no address":     {map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {`200 {"id":7,"name":"shop","hash":"abc123","status":"active"}`}}, order, "address can't be read"},
 	} {
+		x.answers["GET /v1/provider"] = []string{providers}
 		c, _ := fake(t, x.answers)
 		if b, err := c.CreateBucket(context.Background(), x.order); b != nil || err == nil || !strings.Contains(err.Error(), x.want) || strings.Contains(err.Error(), key) {
 			t.Errorf("%s: %v, %v", name, b, err)
 		}
+	}
+	// What isn't implemented is told at once, and nothing is ordered when CWCloud's list already says it.
+	for _, status := range []string{"405", "501"} {
+		c, _ = fake(t, map[string][]string{"GET /v1/user": {admin}, "GET /v1/provider": {providers}, post: {status + ` {"error":"not here"}`}})
+		if _, err := c.CreateBucket(context.Background(), order); !errors.As(err, new(Unsupported)) {
+			t.Errorf("%s: %v", status, err)
+		}
+	}
+	c, asked = fake(t, map[string][]string{"GET /v1/user": {admin}, "GET /v1/provider": {providers}})
+	if _, err := c.CreateBucket(context.Background(), Order{"azure", "westeurope", "shop"}); !errors.As(err, new(Unsupported)) || slices.ContainsFunc(*asked, func(a string) bool { return strings.HasPrefix(a, "POST") }) {
+		t.Errorf("a provider without the S3 API: %v, %q", err, *asked)
 	}
 	c, _ = fake(t, nil)
 	c.Key = "wrong"
@@ -183,7 +199,7 @@ func TestRegistry(t *testing.T) {
 		"GET /v1/provider": {`200 {"providers":[
 			{"name":"scaleway","driver":"ScalewayDriver","registry_types":["public","private"],"registry_available_regions":["fr-par"],"bucket_types":["private"],"bucket_available_regions":["fr-par","nl-ams"]},
 			{"name":"aws","driver":"AwsDriver","registry_types":["private"],"registry_available_regions":["us-east-1"]},
-			{"name":"ovh","driver":"OvhDriver","registry_types":[],"registry_available_regions":["GRA11"]}]}`},
+			{"name":"ovh","driver":"OvhDriver","registry_types":["private"],"registry_available_regions":["GRA11"]}]}`},
 		"GET /v1/provider/scaleway/region": {`200 {"regions":[{"name":"fr-par"},{"name":"nl-ams"}]}`},
 		post:                               {`200 {"id":9,"name":"shop","hash":"x1y2z3","status":"starting"}`},
 		wait:                               {`200 {"id":9,"name":"shop","hash":"x1y2z3","status":"starting"}`, "200 " + is("AK", "SK")},
@@ -214,6 +230,13 @@ func TestRegistry(t *testing.T) {
 	answers["PATCH /v1/admin/registry/9"], answers["GET /v1/admin/registry/9"] = []string{"500 oops"}, []string{"200 " + is("AK", "SK")}
 	if _, err := c.RefreshRegistryCredentials(ctx, got.Endpoint, got.Name); err == nil || !strings.Contains(err.Error(), "answered 500") {
 		t.Errorf("a failure which changed nothing: %v", err)
+	}
+	answers["PATCH /v1/admin/registry/9"] = []string{`501 {"i18n_code":"storage_not_supported"}`}
+	if _, err := c.RefreshRegistryCredentials(ctx, got.Endpoint, got.Name); !errors.As(err, new(Unsupported)) {
+		t.Errorf("a key which can't be renewed: %v", err)
+	}
+	if _, err := c.CreateRegistry(ctx, Order{"ovh", "GRA11", "shop"}); !errors.As(err, new(Unsupported)) {
+		t.Errorf("a driver which fails in the background: %v", err)
 	}
 	answers[wait] = []string{`200 {"id":9,"name":"shop","hash":"x1y2z3","status":"active"}`}
 	if _, err := c.CreateRegistry(ctx, Order{"scaleway", "fr-par", "shop"}); err == nil || !strings.Contains(err.Error(), "address can't be read") {

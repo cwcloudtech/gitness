@@ -69,7 +69,7 @@ func (c *cwcloud) call(ctx context.Context, method, path string, body, out any) 
 		return Error("CWCloud can't be read: " + err.Error())
 	}
 	if res.StatusCode/100 != 2 {
-		return c.refusal(res.StatusCode, raw)
+		return c.refusal(method, res.StatusCode, raw)
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return Error("CWCloud gave an answer which can't be read: check the address of its API")
@@ -77,8 +77,12 @@ func (c *cwcloud) call(ctx context.Context, method, path string, body, out any) 
 	return nil
 }
 
-func (c *cwcloud) refusal(status int, raw []byte) error {
+func (c *cwcloud) refusal(method string, status int, raw []byte) error {
 	switch status {
+	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		if method != http.MethodGet { // a list which is missing is rather a wrong address
+			return Unsupported(fmt.Sprintf("CWCloud doesn't implement this at this provider (%d)", status))
+		}
 	case http.StatusUnauthorized:
 		return Error("CWCloud refuses the API key (401)")
 	case http.StatusForbidden:
@@ -122,8 +126,13 @@ func (c *cwcloud) Check(ctx context.Context) error {
 	return err
 }
 
-// unusable are the drivers of CWCloud whose buckets have no S3 API, or whose registries don't take their key as a password.
-var unusable = map[Kind][]string{Buckets: {"AzureDriver"}, Registries: {"AwsDriver", "AlibabaDriver"}}
+// unusable are the drivers of CWCloud which don't implement a kind, whatever its configuration says: some fail in the
+// background, which CWCloud doesn't tell. Or which don't fit: the buckets of Azure have no S3 API, and the key of the
+// registries of AWS and of Alibaba isn't a password.
+var unusable = map[Kind][]string{
+	Buckets:    {"AzureDriver", "ProxmoxDriver", "CloudflareDriver"},
+	Registries: {"AwsDriver", "AlibabaDriver", "OvhDriver", "ExoscaleDriver", "ProxmoxDriver", "CloudflareDriver"},
+}
 
 type cwcloudProvider struct {
 	Name, Driver    string
@@ -140,13 +149,36 @@ func (p *cwcloudProvider) has(k Kind) (types, regions []string) {
 	return p.BucketTypes, p.BucketRegions
 }
 
-func (c *cwcloud) providers(ctx context.Context, k Kind) ([]cwcloudProvider, error) {
+func (p *cwcloudProvider) implements(k Kind) bool {
+	types, _ := p.has(k)
+	return slices.Contains(types, private) && !slices.Contains(unusable[k], p.Driver)
+}
+
+func (c *cwcloud) all(ctx context.Context) ([]cwcloudProvider, error) {
 	var x struct{ Providers []cwcloudProvider }
 	err := c.call(ctx, http.MethodGet, "/provider", nil, &x)
-	return slices.DeleteFunc(x.Providers, func(p cwcloudProvider) bool {
-		types, _ := p.has(k)
-		return !slices.Contains(types, private) || slices.Contains(unusable[k], p.Driver)
-	}), err
+	return x.Providers, err
+}
+
+func (c *cwcloud) providers(ctx context.Context, k Kind) ([]cwcloudProvider, error) {
+	l, err := c.all(ctx)
+	return slices.DeleteFunc(l, func(p cwcloudProvider) bool { return !p.implements(k) }), err
+}
+
+// provider is the one of a name, when it implements a kind.
+func (c *cwcloud) provider(ctx context.Context, k Kind, name string) (*cwcloudProvider, error) {
+	l, err := c.all(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(l, func(p cwcloudProvider) bool { return p.Name == name })
+	switch {
+	case i < 0:
+		return nil, Error("CWCloud doesn't have this provider")
+	case !l[i].implements(k):
+		return nil, Unsupported("CWCloud has no private " + string(k) + " at the provider " + l[i].Name)
+	}
+	return &l[i], nil
 }
 
 // Clouds are what CWCloud calls its providers: the ones which have private buckets with an S3 API, or private registries.
@@ -161,15 +193,11 @@ func (c *cwcloud) Clouds(ctx context.Context, k Kind) ([]string, error) {
 
 // Regions are the ones of a cloud where a bucket or a registry can be: some only have machines.
 func (c *cwcloud) Regions(ctx context.Context, k Kind, name string) ([]string, error) {
-	l, err := c.providers(ctx, k)
+	p, err := c.provider(ctx, k, name)
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(l, func(p cwcloudProvider) bool { return p.Name == name })
-	if i < 0 {
-		return nil, Error("CWCloud has no " + string(k) + " at this provider")
-	}
-	_, possible := l[i].has(k)
+	_, possible := p.has(k)
 	var x struct{ Regions []struct{ Name string } }
 	if err := c.call(ctx, http.MethodGet, "/provider/"+url.PathEscape(name)+"/region", nil, &x); err != nil {
 		return nil, err
@@ -208,6 +236,10 @@ func (b *created) name() string {
 func (c *cwcloud) create(ctx context.Context, k Kind, o Order) (*created, error) {
 	u, err := c.owner(ctx)
 	if err != nil {
+		return nil, err
+	}
+	// Asked first: CWCloud would accept the order, then fail in the background without telling it.
+	if _, err := c.provider(ctx, k, o.Cloud); err != nil {
 		return nil, err
 	}
 	kind, at := string(k), "/"+url.PathEscape(o.Cloud)+"/"+url.PathEscape(o.Region)

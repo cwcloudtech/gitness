@@ -99,7 +99,7 @@ func TestInfrastructureProvider(t *testing.T) {
 	ctx := context.Background()
 	cwcloud := infra.Find("cwcloud")
 	s3 := s3test.New(t)
-	endpoint, access, secret, refusal, admin, accepted := s3.URL, "AK", "bucket-secret", "", "true", "infra-key"
+	endpoint, access, secret, refusal, admin, accepted, types := s3.URL, "AK", "bucket-secret", "", "true", "infra-key", "private"
 	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch k := r.Header.Get("X-Auth-Token"); {
 		case k != accepted:
@@ -108,6 +108,8 @@ func TestInfrastructureProvider(t *testing.T) {
 			_, _ = io.WriteString(w, `{"email":"ops@example.com","is_admin":`+admin+`}`)
 		case r.URL.Path == "/v1/user/resources":
 			_, _ = io.WriteString(w, `{"buckets":[{"id":1,"provider":"scaleway","region":"fr-par","name":"shop","hash":"h4sh","endpoint":"`+endpoint+`","access_key":"`+access+`"}]}`)
+		case r.URL.Path == "/v1/provider":
+			_, _ = io.WriteString(w, `{"providers":[{"name":"scaleway","driver":"ScalewayDriver","bucket_types":["`+types+`"],"bucket_available_regions":["fr-par"]}]}`)
 		case refusal != "":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, `{"error":"`+refusal+`"}`)
@@ -188,6 +190,12 @@ func TestInfrastructureProvider(t *testing.T) {
 		t.Errorf("without the rights: %v", err)
 	}
 	refused(s.setInfrastructure(ctx, cwcloud, httpx.Params{"url": cloud.URL, "api_key": "infra-key"}), "administrator of CWCloud")
+	admin, types = "true", "public-read"
+	var unsupported *httpx.Error
+	if err := create(); !errors.As(err, &unsupported) || unsupported.Status != 405 || unsupported.Body.(M)["code"] != "infrastructure_unsupported" {
+		t.Errorf("a cloud without private buckets: %v", err)
+	}
+	types = "private"
 	admin, endpoint = "true", "http://127.0.0.1:1"
 	refused(create(), "shop-h4sh, but Gitness can't use it")
 	if n := stored(); n != 0 {
@@ -277,10 +285,10 @@ func (d single) Regions(context.Context, infra.Kind, string) ([]string, error) {
 	return []string{"here"}, nil
 }
 func (d single) CreateRegistry(context.Context, infra.Order) (*infra.Registry, error) {
-	return nil, errors.ErrUnsupported
+	return nil, infra.Unsupported("no registry here")
 }
 func (d single) RefreshRegistryCredentials(context.Context, string, string) (infra.Credentials, error) {
-	return infra.Credentials{}, errors.ErrUnsupported
+	return infra.Credentials{}, infra.Unsupported("no registry here")
 }
 func (d single) CreateBucket(_ context.Context, o infra.Order) (*infra.Bucket, error) {
 	return &infra.Bucket{Endpoint: d.endpoint, Region: o.Region, Name: o.Name, Credentials: infra.Credentials{AccessKey: "ONE", SecretKey: d.key}}, nil

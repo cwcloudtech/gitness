@@ -92,8 +92,12 @@ export type BucketBody = ReturnType<typeof bucketBody>;
 
 export const names = (choose: string, l?: InfrastructureName[]): Option[] => [["", l ? choose : t("Loading…")], ...(l || []).map(({ name }): Option => [name, name])];
 
-/** An error of the infrastructure provider, in the language of the reader when it has refused for want of rights. */
-export const refusal = (e: unknown, text: string) => (e instanceof ApiError && e.data?.code === "infrastructure_forbidden" ? new ApiError(text, e.status, e.data, e.cid) : e);
+/** An error of the infrastructure provider, in the language of the reader when it has refused for want of rights, or doesn't implement what is asked. */
+export const refusal = (e: unknown, forbidden: string, unsupported: string) => {
+  if (!(e instanceof ApiError)) return e;
+  const text = { infrastructure_forbidden: forbidden, infrastructure_unsupported: unsupported }[String(e.data?.code)];
+  return text ? new ApiError(text, e.status, e.data, e.cid) : e;
+};
 
 /**
  * The fields of a bucket, with a switch to have it created when the instance has an infrastructure provider,
@@ -114,7 +118,7 @@ export function useBucket(shown: boolean) {
       return value;
     } catch (e) {
       if (e instanceof ApiError && e.data?.code === "bucket_without_key") setKeyless({ by: String(e.data.provider), endpoint: String(e.data.endpoint), region: String(e.data.region), bucket: String(e.data.bucket) });
-      throw refusal(e, t("You don't have the right to create a bucket on the infrastructure"));
+      throw refusal(e, t("You don't have the right to create a bucket on the infrastructure"), t("This provider can't create a bucket: choose another one"));
     }
   };
   const fields = (form: BucketForm, own?: boolean): (FormField<BucketForm> | false)[] => {
@@ -186,7 +190,7 @@ export function ScionStorage({ scope, project, reload }: { scope: string; projec
             name: "renew", render: () => (
               <p>
                 <Action small confirm={t("{name} gives a new key to the bucket {bucket}, and Gitness keeps it. The current one stops working at once, wherever else it's used.", { name: bucket.renews, bucket: s3.bucket! })} done={t("Credentials successfully renewed")}
-                  run={async () => { try { setData(await api.post<StorageSetting>(`${path}/key`)); } catch (e) { retry(); throw refusal(e, t("You don't have the right to renew the credentials of a bucket on the infrastructure")); } }}>{t("Refresh the credentials")}</Action>
+                  run={async () => { try { setData(await api.post<StorageSetting>(`${path}/key`)); } catch (e) { retry(); throw refusal(e, t("You don't have the right to renew the credentials of a bucket on the infrastructure"), t("This provider can't renew the credentials: replace them by hand")); } }}>{t("Refresh the credentials")}</Action>
               </p>
             ),
           },

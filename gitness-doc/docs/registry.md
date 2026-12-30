@@ -34,7 +34,7 @@ Choose the provider, then the region. When there is only one, it's already chose
 - **Refresh the credentials** has the provider make a new key, which Gitness keeps. The former stops working at once. *Replace the credentials* takes a key which you type, after having tried it.
 - A registry or a bucket can only be removed once it's empty. It stays at the provider: Gitness never deletes one.
 
-Not all the clouds of CWCloud are offered. The key of a registry of AWS or of Alibaba isn't a password which docker takes, and some clouds have no registry. The bucket of the packages has a wider choice.
+Not all the clouds of CWCloud are offered. The key of a registry of AWS or of Alibaba isn't a password which docker takes, and others have no registry, or CWCloud can't create it there yet (OVH). With the API, such a cloud gets a 405 at once, and nothing is created. The bucket of the packages has a wider choice.
 
 When you create them for a group after a project has pushed something, nothing moves: what is already there stays where it is, and goes on working.
 
@@ -200,7 +200,7 @@ Deleting a project deletes its images and its packages.
 
 ## What isn't there
 
-- Conan, Debian, RubyGems, Go, RPM and the classic Helm index (`index.yaml`): push the charts with `oci://`.
+- Conan, Debian, RubyGems, Go and the classic Helm index (`index.yaml`): push the charts with `oci://`.
 - The cleanup policies, and the protected tags and packages.
 - The forwarding to npmjs, PyPI or Maven Central of what isn't found, and the dependency proxy. Set these registries beside the one of Gitness, or give it a scope such as `@acme`.
 - The images and the packages which GitLab kept on its own disk or in its object storage: after a [migration](./migrate-from-gitlab.md), the packages are listed but can't be downloaded, and the images aren't listed. Push them again.

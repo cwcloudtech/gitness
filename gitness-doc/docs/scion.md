@@ -252,6 +252,7 @@ An administrator can connect the instance to [CWCloud](https://console.cwcloud.t
 * The bucket is private. It has the name of the project, or of the group in its settings, and CWCloud adds a few characters which make it unique. Gitness keeps the real name, which the settings show.
 * The creation takes from a few seconds to a few minutes. Gitness waits for the bucket and its key, tries them, then saves them. If something fails, nothing is saved, and the project isn't created.
 * If the API key isn't, or isn't anymore, the one of an administrator of CWCloud, Gitness answers that you don't have the right to create a bucket on the infrastructure (403).
+* If the provider doesn't implement it, the answer is a 405, at once and without creating anything: choose another one. The same goes for a key which it can't renew: replace it by hand.
 * When CWCloud creates the bucket without a key, the form asks for its access key and its secret key.
 * Everyone who can choose the storage of a project or of a group can create a bucket, on the account of the instance at CWCloud.
 * Gitness never deletes a bucket: neither with the project, nor after a failure. Look for the ones you don't need in the console of CWCloud.

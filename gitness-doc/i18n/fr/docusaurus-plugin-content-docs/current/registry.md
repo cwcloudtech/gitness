@@ -34,7 +34,7 @@ Choisissez le fournisseur, puis la région. Quand il n'y a qu'un seul choix, il 
 - **Renouveler les clés** fait créer une nouvelle clé par le fournisseur, et Gitness la garde. L'ancienne cesse aussitôt de fonctionner. *Remplacer les clés* prend une clé que vous tapez, après l'avoir essayée.
 - Un registre ou un bucket ne peut être retiré qu'une fois vide. Il reste chez le fournisseur : Gitness n'en supprime jamais.
 
-Tous les clouds de CWCloud ne sont pas proposés. La clé d'un registre d'AWS ou d'Alibaba n'est pas un mot de passe que docker accepte, et certains clouds n'ont pas de registre. Le bucket des paquets a plus de choix.
+Tous les clouds de CWCloud ne sont pas proposés. La clé d'un registre d'AWS ou d'Alibaba n'est pas un mot de passe que docker accepte, et d'autres n'ont pas de registre, ou CWCloud ne sait pas encore l'y créer (OVH). Avec l'API, un tel cloud reçoit une 405 tout de suite, et rien n'est créé. Le bucket des paquets a plus de choix.
 
 Quand vous les créez pour un groupe après qu'un projet a poussé quelque chose, rien ne bouge : ce qui est déjà là reste à sa place, et continue de fonctionner.
 
@@ -200,7 +200,7 @@ Supprimer un projet supprime ses images et ses paquets.
 
 ## Ce qui n'y est pas
 
-- Conan, Debian, RubyGems, Go, RPM et l'index Helm classique (`index.yaml`) : poussez les charts avec `oci://`.
+- Conan, Debian, RubyGems, Go et l'index Helm classique (`index.yaml`) : poussez les charts avec `oci://`.
 - Les politiques de nettoyage, et les tags et paquets protégés.
 - Le renvoi vers npmjs, PyPI ou Maven Central de ce qui n'est pas trouvé, et le proxy de dépendances. Configurez ces registres à côté de celui de Gitness, ou donnez-lui un scope comme `@acme`.
 - Les images et les paquets que GitLab gardait sur son disque ou dans son stockage objet : après une [migration](./migrate-from-gitlab.md), les paquets sont listés mais ne se téléchargent pas, et les images ne sont pas listées. Poussez-les à nouveau.

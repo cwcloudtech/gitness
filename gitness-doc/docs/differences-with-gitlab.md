@@ -15,7 +15,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 
 | | |
 |---|---|
-| Conan, Debian, RubyGems, Go and RPM packages, cleanup policies, dependency proxy | The [other packages and the images](#registries) are there |
+| Conan, Debian, RubyGems and Go packages, cleanup policies, dependency proxy | The [other packages and the images](#registries) are there |
 | GitLab Pages | |
 | Object storage for the cache of the runner | It stays on the runner |
 | LDAP, WebAuthn keys | [Google, GitHub, Keycloak, any OpenID Connect server, or SAML](./sign-in.md) |
@@ -53,7 +53,6 @@ The [registries](./registry.md) have the addresses, the API and the pages of Git
 | Without a provider | | The two registries don't exist: no menu, no route |
 | Several projects, several regions | One place for all | Each group or project can have its own |
 | Helm charts | A classic index, or OCI | OCI only: `helm push` to `oci://` |
-| A package which isn't found | Asked to npmjs or PyPI | Not found |
 | Images and packages from before the migration | | To push again: the packages are listed, without their files |
 
 ## More than GitLab CE for the AI agents

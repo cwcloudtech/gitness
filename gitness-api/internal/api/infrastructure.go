@@ -102,6 +102,10 @@ func said(err error) error {
 	if errors.As(err, new(infra.Forbidden)) {
 		return &httpx.Error{Status: http.StatusForbidden, Body: M{"message": "You don't have the right to manage the infrastructure (403): an administrator of the instance can check its API key", "code": "infrastructure_forbidden"}}
 	}
+	var not infra.Unsupported
+	if errors.As(err, &not) {
+		return &httpx.Error{Status: http.StatusMethodNotAllowed, Body: M{"message": not.Error(), "code": "infrastructure_unsupported"}}
+	}
 	var why infra.Error
 	if errors.As(err, &why) {
 		return httpx.Invalid(why.Error())

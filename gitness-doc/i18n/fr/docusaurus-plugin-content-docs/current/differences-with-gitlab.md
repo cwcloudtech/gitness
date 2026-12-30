@@ -15,7 +15,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 
 | | |
 |---|---|
-| Paquets Conan, Debian, RubyGems, Go et RPM, politiques de nettoyage, proxy de dépendances | Les [autres paquets et les images](#registries) y sont |
+| Paquets Conan, Debian, RubyGems et Go, politiques de nettoyage, proxy de dépendances | Les [autres paquets et les images](#registries) y sont |
 | GitLab Pages | |
 | Stockage objet pour le cache du runner | Il reste sur le runner |
 | LDAP, clés WebAuthn | [Google, GitHub, Keycloak, n'importe quel serveur OpenID Connect, ou SAML](./sign-in.md) |
@@ -53,7 +53,6 @@ Les [registres](./registry.md) ont les adresses, l'API et les pages de GitLab : 
 | Sans fournisseur | | Les deux registres n'existent pas : ni menu, ni route |
 | Plusieurs projets, plusieurs régions | Un seul endroit pour tous | Chaque groupe ou projet peut avoir le sien |
 | Charts Helm | Un index classique, ou OCI | OCI seulement : `helm push` vers `oci://` |
-| Un paquet qui n'est pas trouvé | Demandé à npmjs ou PyPI | Introuvable |
 | Images et paquets d'avant la migration | | À pousser à nouveau : les paquets sont listés, sans leurs fichiers |
 
 ## Plus que GitLab CE pour les agents IA
