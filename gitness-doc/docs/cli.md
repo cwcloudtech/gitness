@@ -53,12 +53,43 @@ CGO_ENABLED=0 go build -ldflags "-X main.Version=1.9.3" -o gitness .
 ## Configure
 
 ```shell
-gitness configure   # asks the address of the server and a personal access token, nothing else
+gitness configure   # asks the address of the server and a personal access token, and the format of the results
 gitness configure --url https://git.example.com --token glpat-...
 gitness login   # checks them
 ```
 
-The settings are in `~/.gitness/config` (`gitness configure ls`, `get`, `set`). The variable `GITNESS_<SETTING>` wins over the file: `GITNESS_URL`, `GITNESS_TOKEN`, `GITNESS_FORMAT` (`pretty` by default, `json` or `table`, as `--output`), `GITNESS_PROJECT`.
+The settings are in `~/.gitness/config` (`gitness configure ls`, `get`, `set`). The variable `GITNESS_<SETTING>` wins over the file: `GITNESS_URL`, `GITNESS_TOKEN`, `GITNESS_FORMAT` (the [format of the results](#formats)), `GITNESS_PROJECT`.
+
+## The formats of the results {#formats}
+
+| Format | What it shows |
+| --- | --- |
+| `pretty` (by default) | A list is a table, and an object is a list of fields |
+| `raw`, or `tabs` | A line of titles, then a line for each object, with a tab between the fields: for `cut`, `awk` or a spreadsheet |
+| `json` | The whole objects, for `jq` |
+| `yaml` | The whole objects too |
+
+```
+$ gitness issue ls
++-----+--------------------------+--------+-----------+-----------+-----------+--------+
+| IID |          TITLE           | STATE  |  LABELS   | ASSIGNEES | MILESTONE | AUTHOR |
++-----+--------------------------+--------+-----------+-----------+-----------+--------+
+|  12 | The total is wrong       | opened | bug       | ada       |           | ann    |
+|   7 | Crash with an empty cart | opened | bug, todo | ada       | 1.4       | ann    |
++-----+--------------------------+--------+-----------+-----------+-----------+--------+
+```
+
+`gitness configure` asks the default one, and `--output` (`-o`) takes another one for a command:
+
+```shell
+gitness configure set format yaml
+gitness issue ls -o json
+gitness issue ls -o raw | cut -f 1,2
+```
+
+In a small terminal, the table leaves out its last columns, and says which ones. A long text is cut after four lines, except in the comments. The other formats never cut anything.
+
+Before version 1.15.12, `pretty` showed a list with a line for each field. `-o table`, without borders, still works.
 
 ## In the browser {#web-cli}
 
@@ -123,7 +154,7 @@ gitness admin user approve 12
 gitness admin user memberships 12
 gitness admin user update 12 --instance-role external_reporter
 gitness admin user reset-mfa 12
-gitness admin runner ls --all -o table
+gitness admin runner ls --all
 gitness admin runner create --description shared --run-untagged
 gitness admin settings update --signup-enabled=false --require-mfa
 gitness admin backup create

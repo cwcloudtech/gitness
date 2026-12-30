@@ -23,7 +23,7 @@ Or with the [command line](./cli.md):
 ```shell
 gitness admin backup create
 gitness admin backup get 12
-gitness admin backup ls -o table
+gitness admin backup ls
 ```
 
 Or ask the [assistant, or an MCP client](./ai.md): "back up the instance".

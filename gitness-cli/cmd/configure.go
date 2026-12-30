@@ -28,27 +28,40 @@ func checkKey(key string) error {
 	return nil
 }
 
+// set writes a setting. A format which doesn't exist would break every command after it.
+func set(key, value string) error {
+	if key == "format" {
+		known, err := output.Parse(value)
+		if err != nil {
+			return err
+		}
+		value = known
+	}
+	return config.Set(key, value)
+}
+
 func configureCmd() *cobra.Command {
 	var url, token, format string
 	cmd := &cobra.Command{
 		Use:   "configure",
 		Short: "Set the address of the server and a personal access token",
 		Long: `Set the address of the server and a personal access token, in ~/.gitness/config.
-Without a flag, both are asked, and nothing else is needed. The environment variables GITNESS_URL and GITNESS_TOKEN win over the file.`,
+Without a flag, both are asked, with the default format of the results (pretty, else raw, json or yaml). The environment variables GITNESS_URL and GITNESS_TOKEN win over the file.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if url == "" && token == "" && format == "" {
 				in := bufio.NewReader(os.Stdin)
-				ask := func(key string) string {
-					fmt.Fprintf(cmd.OutOrStdout(), "%s [%s]: ", key, shown(key, config.Get(key, "")))
+				ask := func(key, fallback, choices string) string {
+					fmt.Fprintf(cmd.OutOrStdout(), "%s%s [%s]: ", key, choices, shown(key, config.Get(key, fallback)))
 					line, _ := in.ReadString('\n')
 					return strings.TrimSpace(line)
 				}
-				url, token = ask("url"), ask("token")
+				url, token = ask("url", "", ""), ask("token", "", "")
+				format = ask("format", output.Pretty, ", "+output.Formats)
 			}
 			for _, kv := range [][2]string{{"url", url}, {"token", token}, {"format", format}} {
 				if kv[1] != "" {
-					if err := config.Set(kv[0], kv[1]); err != nil {
+					if err := set(kv[0], kv[1]); err != nil {
 						return err
 					}
 				}
@@ -59,14 +72,14 @@ Without a flag, both are asked, and nothing else is needed. The environment vari
 	}
 	cmd.Flags().StringVar(&url, "url", "", "The address of the server, e.g. https://git.example.com")
 	cmd.Flags().StringVar(&token, "token", "", "A personal access token with the api scope")
-	cmd.Flags().StringVar(&format, "format", "", "The default format: pretty, json or table")
+	cmd.Flags().StringVar(&format, "format", "", "The default format of the results: "+output.Formats)
 	cmd.AddCommand(&cobra.Command{
 		Use: "set <key> <value>", Short: "Change a setting", Args: cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if err := checkKey(args[0]); err != nil {
 				return err
 			}
-			return config.Set(args[0], args[1])
+			return set(args[0], args[1])
 		},
 	}, &cobra.Command{
 		Use: "get <key>", Short: "Show a setting (a secret is hidden)", Args: cobra.ExactArgs(1),
@@ -101,7 +114,7 @@ func loginCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("%s: %w", config.URL(), err)
 			}
-			if format(cmd) == output.JSON {
+			if output.Structured(format(cmd)) {
 				return show(cmd, user, nil)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Signed in to %s as %s (%s)\n", config.URL(), user["username"], user["name"])
@@ -115,7 +128,7 @@ func versionCmd(version string) *cobra.Command {
 		Use: "version", Short: "Show the version of the CLI and of the server", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			server, err := client.Get("/version")
-			if format(cmd) == output.JSON {
+			if output.Structured(format(cmd)) {
 				return show(cmd, client.Object{"version": version, "url": config.URL(), "server": server["version"]}, nil)
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "gitness", version)

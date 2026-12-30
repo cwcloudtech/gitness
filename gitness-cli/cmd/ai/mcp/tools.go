@@ -78,7 +78,7 @@ func tool(cmd *cobra.Command, path []string) Tool {
 		t.Description = cmd.Long
 	}
 	properties := map[string]any{
-		"output": map[string]any{"type": "string", "enum": []string{"table", "json", "pretty"}, "description": "table (the main fields, by default), json (everything) or pretty (a field per line)"},
+		"output": map[string]any{"type": "string", "enum": []string{"table", "json", "yaml", "raw", "pretty"}, "description": "table (the main fields, by default), json or yaml (everything), raw (the main fields, never cut, with tabs) or pretty (for people)"},
 	}
 	required := []string{}
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {

@@ -237,7 +237,7 @@ func answer(cmd *cobra.Command, out any, cols []string, done string) error {
 			done = "Done"
 		}
 	}
-	if done != "" && format(cmd) != output.JSON {
+	if done != "" && !output.Structured(format(cmd)) {
 		fmt.Fprintln(cmd.OutOrStdout(), done)
 		return nil
 	}
@@ -325,10 +325,22 @@ func projectPath(remote, server string) string {
 }
 
 func format(cmd *cobra.Command) string {
-	if f, _ := cmd.Flags().GetString("output"); f != "" {
+	f, _ := cmd.Flags().GetString("output")
+	if f == "" {
+		f = config.Get("format", output.Pretty)
+	}
+	if known, err := output.Parse(f); err == nil {
+		return known
+	}
+	return f // Print refuses it
+}
+
+// structured is the format of what is a whole object by nature: YAML when it's asked, else JSON.
+func structured(cmd *cobra.Command) string {
+	if f := format(cmd); f == output.YAML {
 		return f
 	}
-	return config.Get("format", output.Pretty)
+	return output.JSON
 }
 
 func show(cmd *cobra.Command, value any, cols []string) error {
@@ -364,5 +376,5 @@ func printJSON(cmd *cobra.Command, b []byte) error {
 	if err != nil {
 		return err
 	}
-	return output.Print(cmd.OutOrStdout(), value, nil, output.JSON)
+	return output.Print(cmd.OutOrStdout(), value, nil, structured(cmd))
 }

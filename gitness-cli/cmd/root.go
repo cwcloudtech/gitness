@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"gitness-cli/client"
+	"gitness-cli/output"
 
 	"github.com/spf13/cobra"
 	"moul.io/banner"
@@ -20,7 +21,14 @@ func New(version string) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.PersistentFlags().StringP("output", "o", "", "The format: pretty, json or table (default: the format setting, else pretty)")
+	root.PersistentFlags().StringP("output", "o", "", "The format: "+output.Formats+" (default: the format setting, else pretty)")
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error { // before any request
+		if f, _ := cmd.Flags().GetString("output"); f != "" {
+			_, err := output.Parse(f)
+			return err
+		}
+		return nil
+	}
 	art := banner.Inline("gitness")
 	root.SetVersionTemplate(art + "\n{{.Name}} {{.Version}}\n")
 	help := root.HelpFunc()

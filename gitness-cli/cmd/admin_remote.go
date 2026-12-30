@@ -10,7 +10,7 @@ func adminRemoteCmd() *cobra.Command {
 	fields := []string{"group Only this group, with its subgroups", "name The name", "verify-tls bool Check the certificate", "send-mails bool Send the new accounts a link to choose their password"}
 	cmd := ops("remote", "Copy other GitLab or gitness instances: their groups, projects, issues and accounts",
 		op{use: "ls", short: "List the other instances, with their last import", path: "/v1/admin/remotes", list: true, cols: cols},
-		op{use: "get <id>", short: "Show an instance, and how far its import is (-o json for the whole of it)", path: "/v1/admin/remotes/{id}", cols: cols},
+		op{use: "get <id>", short: "Show an instance, and how far its import is (-o json or yaml for the whole of it)", path: "/v1/admin/remotes/{id}", cols: cols},
 		op{use: "create", short: "Add an instance: its address and its token are checked", method: "POST", path: "/v1/admin/remotes", cols: cols,
 			fields: append([]string{"url string* The address", "token string* A personal access token, with the scopes read_api and read_repository"}, fields...)},
 		op{use: "update <id>", short: "Change an instance", method: "PUT", path: "/v1/admin/remotes/{id}", cols: cols,

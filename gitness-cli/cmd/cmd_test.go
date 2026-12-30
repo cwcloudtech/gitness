@@ -49,6 +49,38 @@ func run(args ...string) (string, error) {
 	return out.String(), err
 }
 
+// The format is the one of --output, else the setting, and a wrong one is refused before any request.
+func TestFormats(t *testing.T) {
+	seen := server(t, map[string]string{"GET /projects/1/labels": `[{"id":3,"name":"bug"}]`, "DELETE /projects/1/labels/bug": ""})
+	for _, c := range []struct{ env, args, want string }{
+		{"", "label ls -p 1", "| ID | NAME |"},
+		{"yaml", "label ls -p 1", "- id: 3\n  name: bug\n"},
+		{"yaml", "label ls -p 1 -o tabs", "ID\tName\t"},
+		{"yaml", "label ls -p 1 -o json", `"id": 3`},
+		{"yaml", "api /projects/1/labels", "- id: 3\n"},
+		{"raw", "api /projects/1/labels", `"id": 3`},
+	} {
+		t.Setenv("GITNESS_FORMAT", c.env)
+		if out, err := run(strings.Fields(c.args)...); err != nil || !strings.Contains(out, c.want) {
+			t.Errorf("%s with %q: %v\n%s", c.args, c.env, err, out)
+		}
+	}
+	t.Setenv("GITNESS_FORMAT", "")
+	n := len(*seen)
+	if _, err := run("label", "delete", "-p", "1", "bug", "-o", "xml"); err == nil || len(*seen) != n {
+		t.Errorf("%v %v", err, (*seen)[n:])
+	}
+	if _, err := run("configure", "set", "format", "xml"); err == nil {
+		t.Error("the setting takes any format")
+	}
+	if _, err := run("configure", "--format", "tabs"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run("configure", "get", "format"); err != nil || out != "raw\n" {
+		t.Errorf("%q %v", out, err)
+	}
+}
+
 // The requests that the commands send.
 func TestRequests(t *testing.T) {
 	for _, c := range []struct {

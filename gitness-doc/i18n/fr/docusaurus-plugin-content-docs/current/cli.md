@@ -53,12 +53,43 @@ CGO_ENABLED=0 go build -ldflags "-X main.Version=1.9.3" -o gitness .
 ## Configurer
 
 ```shell
-gitness configure   # demande l'adresse du serveur et un jeton d'accès personnel, rien d'autre
+gitness configure   # demande l'adresse du serveur et un jeton d'accès personnel, et le format des résultats
 gitness configure --url https://git.example.com --token glpat-...
 gitness login   # les vérifie
 ```
 
-Les réglages sont dans `~/.gitness/config` (`gitness configure ls`, `get`, `set`). La variable `GITNESS_<RÉGLAGE>` l'emporte sur le fichier : `GITNESS_URL`, `GITNESS_TOKEN`, `GITNESS_FORMAT` (`pretty` par défaut, `json` ou `table`, comme `--output`), `GITNESS_PROJECT`.
+Les réglages sont dans `~/.gitness/config` (`gitness configure ls`, `get`, `set`). La variable `GITNESS_<RÉGLAGE>` l'emporte sur le fichier : `GITNESS_URL`, `GITNESS_TOKEN`, `GITNESS_FORMAT` (le [format des résultats](#formats)), `GITNESS_PROJECT`.
+
+## Les formats des résultats {#formats}
+
+| Format | Ce qu'il affiche |
+| --- | --- |
+| `pretty` (par défaut) | Une liste est un tableau, et un objet une liste de champs |
+| `raw`, ou `tabs` | Une ligne de titres, puis une ligne par objet, avec une tabulation entre les champs : pour `cut`, `awk` ou un tableur |
+| `json` | Les objets entiers, pour `jq` |
+| `yaml` | Les objets entiers aussi |
+
+```
+$ gitness issue ls
++-----+--------------------------+--------+-----------+-----------+-----------+--------+
+| IID |          TITLE           | STATE  |  LABELS   | ASSIGNEES | MILESTONE | AUTHOR |
++-----+--------------------------+--------+-----------+-----------+-----------+--------+
+|  12 | The total is wrong       | opened | bug       | ada       |           | ann    |
+|   7 | Crash with an empty cart | opened | bug, todo | ada       | 1.4       | ann    |
++-----+--------------------------+--------+-----------+-----------+-----------+--------+
+```
+
+`gitness configure` demande celui par défaut, et `--output` (`-o`) en prend un autre pour une commande :
+
+```shell
+gitness configure set format yaml
+gitness issue ls -o json
+gitness issue ls -o raw | cut -f 1,2
+```
+
+Dans un petit terminal, le tableau laisse de côté ses dernières colonnes, et dit lesquelles. Un long texte est coupé après quatre lignes, sauf dans les commentaires. Les autres formats ne coupent jamais rien.
+
+Avant la version 1.15.12, `pretty` affichait une liste avec une ligne par champ. `-o table`, sans bordures, marche toujours.
 
 ## Dans le navigateur {#web-cli}
 
@@ -123,7 +154,7 @@ gitness admin user approve 12
 gitness admin user memberships 12
 gitness admin user update 12 --instance-role external_reporter
 gitness admin user reset-mfa 12
-gitness admin runner ls --all -o table
+gitness admin runner ls --all
 gitness admin runner create --description shared --run-untagged
 gitness admin settings update --signup-enabled=false --require-mfa
 gitness admin backup create

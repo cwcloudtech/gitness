@@ -26,7 +26,7 @@ export interface Block {
 export interface Job {
   stopped: boolean;
 }
-export type Print = Pick<Around, "input"> & { out: (text: string) => void; err: (text: string) => void };
+export type Print = Pick<Around, "input"> & { screen?: boolean; out: (text: string) => void; err: (text: string) => void };
 
 export class Stopped extends Error {}
 const MOST_BLOCKS = 200;
@@ -220,7 +220,7 @@ export abstract class Console {
     const token = tool === "gitness" ? await this.token() : undefined;
     const ready = this.loading(tool);
     return this.programs.run(tool, args, {
-      env: this.env(),
+      env: { ...this.env(), ...(io.screen && { COLUMNS: String(this.columns) }) }, // for its tables
       input: io.input,
       token,
       ready,

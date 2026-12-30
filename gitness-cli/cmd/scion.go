@@ -132,10 +132,10 @@ func connect(ctx context.Context, c *workcopy.Copy) error {
 	return err
 }
 
-// tell prints a result: as JSON when it's asked, else as the text.
+// tell prints a result: as JSON or YAML when it's asked, else as the text.
 func tell(cmd *cobra.Command, value any, text func(w io.Writer)) error {
-	if format(cmd) == output.JSON {
-		return output.Print(cmd.OutOrStdout(), value, nil, output.JSON)
+	if output.Structured(format(cmd)) {
+		return output.Print(cmd.OutOrStdout(), value, nil, structured(cmd))
 	}
 	text(cmd.OutOrStdout())
 	return nil

@@ -23,7 +23,7 @@ Ou avec la [ligne de commande](./cli.md) :
 ```shell
 gitness admin backup create
 gitness admin backup get 12
-gitness admin backup ls -o table
+gitness admin backup ls
 ```
 
 Ou demandez à l'[assistant, ou à un client MCP](./ai.md) : « sauvegarde l'instance ».

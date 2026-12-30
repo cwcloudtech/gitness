@@ -54,7 +54,7 @@ func apiCmd() *cobra.Command {
 					if err != nil {
 						return err
 					}
-					return output.Print(cmd.OutOrStdout(), list, nil, output.JSON)
+					return output.Print(cmd.OutOrStdout(), list, nil, structured(cmd))
 				}
 				return raw(cmd, method, client.WithQuery(path, q), nil)
 			}

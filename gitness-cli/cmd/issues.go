@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var noteCols = []string{"ID:id", "Author:author.username", "Date:created_at", "Comment:body"}
+var noteCols = []string{"ID:id", "Author:author.username", "Date:created_at", "Comment:body:all"}
 
 // notes is the comments of an issue or of a merge request.
 func notes(base, what string) []op {
@@ -178,7 +178,7 @@ func mrCmd() *cobra.Command {
 				return err
 			}
 			list, err := client.List(path, url.Values{}, true)
-			if err != nil || format(cmd) == output.JSON {
+			if err != nil || output.Structured(format(cmd)) {
 				return errors.Join(err, showIf(err == nil, cmd, list))
 			}
 			for _, d := range list {
