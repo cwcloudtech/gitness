@@ -172,7 +172,7 @@ Pour les [projets scion](./scion.md), `gitness scion` est un client complet : `c
 
 Dans un clone, le projet est celui d'`origin` ; ailleurs, `--project groupe/nom`. Les commandes : `project`, `group`, `issue` (les tickets), `label`, `board`, `milestone`, `epic`, `mr`, `branch`, `commit`, `tag`, `release`, `pipeline`, `job`, `variable`, `skill`, `runner`, `schedule`, `webhook`, `integration`, `user`, `token`, `application` et `api`. `--help` donne le reste.
 
-Ce qui demande un administrateur est à part, sous `gitness admin` : `user`, `token`, `runner`, `variable`, `webhook`, `integration`, `settings`, `ip`, `audit`, `backup`, `storage`, `application`, `vault`, `appearance` et `metrics`.
+Ce qui demande un administrateur est à part, sous `gitness admin` : `user`, `token`, `runner`, `variable`, `webhook`, `integration`, `settings`, `ip`, `audit`, `backup`, `storage`, `application`, `vault`, `cwcloud`, `appearance` et `metrics`.
 
 ```shell
 gitness admin user ls --blocked

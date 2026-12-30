@@ -58,7 +58,7 @@ var (
 	agentHidden = []string{"ai", "mfa", "session", "sessions", "signup", "oidc", "mail", "confirmation", "oauth", "saml"}
 	// ... and the credentials: reading or making one would hand it to the provider. The address of a webhook is often one.
 	agentSecrets = []string{"mfa", "password", "email", "keys", "gpg_keys", "personal_access_tokens", "impersonation_tokens", "access_tokens",
-		"deploy_tokens", "deploy_keys", "application", "triggers", "variables", "secure_files", "applications", "feed_token", "hooks", "integrations", "remotes", "vault", "authorized_applications",
+		"deploy_tokens", "deploy_keys", "application", "triggers", "variables", "secure_files", "applications", "feed_token", "hooks", "integrations", "remotes", "vault", "cwcloud", "authorized_applications",
 		// Their address gets the value of a variable.
 		"bump-rules", "bump-rules-export", "bump-rules-import", "bump-rules-branches",
 		"mirror-rules", "mirror-rules-export", "mirror-rules-import"}

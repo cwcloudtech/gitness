@@ -1013,6 +1013,30 @@ export interface Variable {
   vault: boolean;
 }
 
+export interface CWCloud {
+  /** It can create buckets */
+  configured: boolean;
+  /** It has the address and the key of the e-mail provider */
+  reuse_mail: boolean;
+  /** CWCloud is set in the e-mail providers */
+  mail_configured: boolean;
+  /** Its address there */
+  mail_url: string | null;
+  /** Its own address, blank for the usual one */
+  url: string;
+  default_url: string;
+  /** It has a key of its own */
+  key_set: boolean;
+}
+
+export interface CWCloudAccess {
+  configured: boolean;
+}
+
+export interface CWCloudName {
+  name: string;
+}
+
 export interface Vault {
   configured: boolean;
   url: string | null;

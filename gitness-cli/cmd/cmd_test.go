@@ -129,6 +129,8 @@ func TestRequests(t *testing.T) {
 		{"schedule run -p 1 2", "POST /projects/1/pipeline_schedules/2/play {}"},
 		{"admin runner create --run-untagged", `POST /user/runners {"run_untagged":true,"runner_type":"instance_type"}`},
 		{"admin vault set --url https://v.example.com --token t", `PUT /v1/admin/vault {"token":"t","url":"https://v.example.com"}`},
+		{"admin cwcloud set --api-key k --url https://c.example.com", `PUT /v1/admin/cwcloud {"api_key":"k","url":"https://c.example.com"}`},
+		{"admin cwcloud set --reuse-mail", `PUT /v1/admin/cwcloud {"reuse_mail":true}`},
 		{"admin vault secret list /kv/team/", `GET /v1/admin/vault/tree?path=%2Fkv%2Fteam%2F`},
 		{"admin vault secret set /kv/a b=c=d --remove x", `PUT /v1/admin/vault/secret {"entries":[{"key":"b","value":"c=d"}],"path":"/kv/a","remove":["x"]}`},
 		{"admin vault secret delete /kv/a", `DELETE /v1/admin/vault/secret?path=%2Fkv%2Fa`},

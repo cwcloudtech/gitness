@@ -754,6 +754,21 @@ Variable
   variable_type env_var|file
   vault boolean The value is a path in the Vault of the instance
 
+CWCloud
+  configured boolean It can create buckets = true
+  reuse_mail boolean It has the address and the key of the e-mail provider = false
+  mail_configured boolean CWCloud is set in the e-mail providers = true
+  mail_url string? Its address there
+  url string Its own address, blank for the usual one
+  default_url string = https://api.cwcloud.tech
+  key_set boolean It has a key of its own = true
+
+CWCloudAccess
+  configured boolean = true
+
+CWCloudName
+  name string = fr-par
+
 Vault
   configured boolean = true
   url string? = https://vault.example.com

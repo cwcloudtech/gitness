@@ -1,0 +1,170 @@
+package cwcloud
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const key = "s3cret-key"
+
+// fake answers like CWCloud: a route has its answers, in turn, and the last one again.
+func fake(t *testing.T, answers map[string][]string) (*Client, *[]string) {
+	t.Helper()
+	asked := &[]string{}
+	turn := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Auth-Token") != key {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		route := r.Method + " " + r.URL.Path
+		body, _ := io.ReadAll(r.Body)
+		*asked = append(*asked, strings.TrimSpace(route+" "+string(body)))
+		l := answers[route]
+		if len(l) == 0 {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		a := l[min(turn[route], len(l)-1)]
+		turn[route]++
+		status, text, _ := strings.Cut(a, " ")
+		w.WriteHeader(map[string]int{"200": 200, "302": 302, "400": 400, "403": 403, "500": 500}[status])
+		_, _ = io.WriteString(w, text)
+	}))
+	t.Cleanup(srv.Close)
+	c := New(srv.URL+"/", key)
+	c.Every, c.Patience = time.Millisecond, 200*time.Millisecond
+	return c, asked
+}
+
+const (
+	admin     = `200 {"email":"ops@example.com","is_admin":true}`
+	providers = `200 {"status":"ok","providers":[
+		{"name":"scaleway","driver":"ScalewayDriver","bucket_types":["public-read","private"],"bucket_available_regions":["fr-par","nl-ams"],"instance_configs":[{"zones":[{"name":1}]}]},
+		{"name":"machines","driver":"ProxmoxDriver"},
+		{"name":"azure","driver":"AzureDriver","bucket_types":["private"],"bucket_available_regions":["westeurope"]},
+		{"name":"open","driver":"AwsDriver","bucket_types":["public-read"]}]}`
+	starting = `200 {"id":7,"name":"shop","hash":"abc123","status":"starting","endpoint":null,"access_key":null,"secret_key":null}`
+)
+
+func TestLists(t *testing.T) {
+	ctx := context.Background()
+	c, _ := fake(t, map[string][]string{
+		"GET /v1/provider":                 {providers},
+		"GET /v1/provider/scaleway/region": {`200 {"status":"ok","regions":[{"name":"fr-par","zones":["1"]},{"name":"nl-ams","zones":[]},{"name":"pl-waw","zones":["1"]}]}`},
+	})
+	if got, err := c.Providers(ctx); err != nil || !slices.Equal(got, []string{"scaleway"}) {
+		t.Errorf("providers: %v, %v", got, err)
+	}
+	if got, err := c.Regions(ctx, "scaleway"); err != nil || !slices.Equal(got, []string{"fr-par", "nl-ams"}) {
+		t.Errorf("regions: %v, %v", got, err)
+	}
+	if _, err := c.Regions(ctx, "machines"); err != ErrProvider {
+		t.Errorf("a provider without a bucket: %v", err)
+	}
+}
+
+func TestCreate(t *testing.T) {
+	const post, get = "POST /v1/admin/bucket/scaleway/fr-par/provision", "GET /v1/bucket/scaleway/fr-par/7"
+	order := Order{"scaleway", "fr-par", "shop"}
+	c, asked := fake(t, map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {starting, "500 oops",
+		`200 {"id":7,"name":"shop","hash":"abc123","status":"active","endpoint":"https://shop-abc123.s3.fr-par.scw.cloud","access_key":"AK","secret_key":"SK"}`}})
+	got, err := c.Create(context.Background(), order)
+	if want := (Bucket{"https://s3.fr-par.scw.cloud", "fr-par", "shop-abc123", "AK", "SK"}); err != nil || *got != want {
+		t.Fatalf("%v, %v", got, err)
+	}
+	c, _ = fake(t, map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {`200 {"id":7,"name":"shop","hash":"abc123","status":"active","endpoint":"https://shop-abc123.s3.fr-par.scw.cloud","access_key":"AK","secret_key":null}`}})
+	if got, err := c.Create(context.Background(), order); err != nil || *got != (Bucket{Endpoint: "https://s3.fr-par.scw.cloud", Region: "fr-par", Name: "shop-abc123"}) {
+		t.Errorf("without a key: %v, %v", got, err)
+	}
+	var sent map[string]string
+	if err := json.Unmarshal([]byte(strings.TrimPrefix((*asked)[1], post+" ")), &sent); err != nil || sent["type"] != "private" || sent["email"] != "ops@example.com" || sent["name"] != "shop" {
+		t.Errorf("sent: %q", *asked)
+	}
+	for name, x := range map[string]struct {
+		answers map[string][]string
+		order   Order
+		want    string
+	}{
+		"refused":        {map[string][]string{"GET /v1/user": {admin}, post: {`400 {"error":"HTTP Error 400: the quota of ` + key + ` is reached"}`}}, order, "CWCloud answered 400: HTTP Error 400: the quota of *** is reached"},
+		"broken":         {map[string][]string{"GET /v1/user": {admin}, post: {`500 {"error":"pulumi: token abc"}`}}, order, "CWCloud answered 500"},
+		"not an admin":   {map[string][]string{"GET /v1/user": {`200 {"email":"a@example.com","is_admin":false}`}}, order, "administrator of CWCloud"},
+		"forbidden":      {map[string][]string{"GET /v1/user": {admin}, post: {"403 {}"}}, order, "refuses the API key (403)"},
+		"redirection":    {map[string][]string{"GET /v1/user": {"302 "}}, order, "CWCloud answered 302"},
+		"another server": {map[string][]string{"GET /v1/user": {"200 <html>"}}, order, "check the address"},
+		"never ready":    {map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {starting}}, order, "hasn't finished to create the bucket shop-abc123"},
+		"no address":     {map[string][]string{"GET /v1/user": {admin}, post: {starting}, get: {`200 {"id":7,"name":"shop","hash":"abc123","status":"active"}`}}, order, "address can't be read"},
+		"another path":   {nil, Order{"..", "fr-par", "shop"}, "provider:"},
+		"bad name":       {nil, Order{"scaleway", "fr-par", "My_Shop"}, "bucket:"},
+	} {
+		c, _ := fake(t, x.answers)
+		if b, err := c.Create(context.Background(), x.order); b != nil || err == nil || !strings.Contains(err.Error(), x.want) || strings.Contains(err.Error(), key) {
+			t.Errorf("%s: %v, %v", name, b, err)
+		}
+	}
+	c, _ = fake(t, nil)
+	c.Key = "wrong"
+	if err := c.Check(context.Background()); err == nil || !strings.Contains(err.Error(), "(401)") {
+		t.Errorf("a wrong key: %v", err)
+	}
+}
+
+// The addresses which the drivers of CWCloud give.
+func TestNameFor(t *testing.T) {
+	for path, want := range map[string]string{"shop": "shop", "My_Shop.v2": "my-shop-v2", "a": "gitness-a", "__": "gitness", strings.Repeat("a", 49) + ".b": strings.Repeat("a", 49)} {
+		got := NameFor(path)
+		if got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+		if err := (Order{"scaleway", "fr-par", got}).Check(); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+func TestRenew(t *testing.T) {
+	const list, patch, get = "GET /v1/user/resources", "PATCH /v1/bucket/scaleway/fr-par/7", "GET /v1/bucket/scaleway/fr-par/7"
+	const bucket = `{"id":%ID,"provider":"scaleway","region":"fr-par","name":"shop","hash":"abc123","status":"active","endpoint":"https://shop-abc123.s3.fr-par.scw.cloud","access_key":"%AK","secret_key":"SK"}`
+	is := func(id, access string) string { return strings.NewReplacer("%ID", id, "%AK", access).Replace(bucket) }
+	all := `200 {"projects":[],"buckets":[{"id":3,"provider":"ovh","region":"GRA11","name":"other","hash":"x1","endpoint":null},` + is("7", "OLD") + `]}`
+	for name, x := range map[string]struct {
+		answers              map[string][]string
+		endpoint, key, wrong string
+	}{
+		"renewed":                 {answers: map[string][]string{list: {all}, patch: {`200 {"status":"ok"}`}, get: {"500 oops", "200 " + is("7", "NEW")}}, key: "NEW"},
+		"refused":                 {answers: map[string][]string{list: {all}, patch: {`400 {"error":"no keys of its own"}`}, get: {"200 " + is("7", "OLD")}}, wrong: "no keys of its own"},
+		"changed, then a failure": {answers: map[string][]string{list: {all}, patch: {"500 oops"}, get: {"200 " + is("7", "NEW")}}, key: "NEW"},
+		"never read":              {answers: map[string][]string{list: {all}, patch: {`200 {"status":"ok"}`}, get: {"500 oops"}}, wrong: "try again"},
+		"at another provider":     {answers: map[string][]string{list: {all}}, endpoint: "https://s3.nl-ams.scw.cloud", wrong: "doesn't have the bucket"},
+	} {
+		c, asked := fake(t, x.answers)
+		if x.endpoint == "" {
+			x.endpoint = "https://s3.fr-par.scw.cloud"
+		}
+		access, _, err := c.Renew(context.Background(), x.endpoint, "shop-abc123")
+		if access != x.key || (err == nil) != (x.wrong == "") || err != nil && !strings.Contains(err.Error(), x.wrong) {
+			t.Errorf("%s: %q, %v (%q)", name, access, err, *asked)
+		}
+	}
+}
+
+func TestPlace(t *testing.T) {
+	for in, want := range map[[2]string][2]string{
+		{"https://b.s3.gra.io.cloud.ovh.net/", "GRA11"}:         {"https://s3.gra.io.cloud.ovh.net", "gra"},
+		{"b.s3.eu-west-3.amazonaws.com/", "eu-west-3"}:          {"https://s3.eu-west-3.amazonaws.com", "eu-west-3"},
+		{"https://b.sos-ch-gva-2.exo.io", "ch-gva-2"}:           {"https://sos-ch-gva-2.exo.io", "ch-gva-2"},
+		{"b.oss-eu-central-1.aliyuncs.com", "eu-central-1"}:     {"https://oss-eu-central-1.aliyuncs.com", "eu-central-1"},
+		{"https://www.googleapis.com/storage/v1/b/b", "europe"}: {"https://storage.googleapis.com", "europe"},
+	} {
+		if endpoint, region, err := place(in[0], "b", in[1]); err != nil || endpoint != want[0] || region != want[1] {
+			t.Errorf("%v: %s, %s, %v", in, endpoint, region, err)
+		}
+	}
+}

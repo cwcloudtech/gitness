@@ -89,6 +89,7 @@ const mail = from(() => import("./pages/mail"));
 const applications = from(() => import("./pages/applications"));
 const authorize = from(() => import("./pages/authorize"));
 const vault = from(() => import("./pages/vault"));
+const infrastructure = from(() => import("./pages/infrastructure"));
 const notifications = from(() => import("./pages/notifications"));
 const admin = from(() => import("./pages/admin"));
 const appearance = from(() => import("./pages/appearance"));
@@ -158,6 +159,7 @@ export const rootRoutes: RootRoute[] = [
   ["/admin/mail", mail("Mail"), { menu: "admin" }],
   ["/admin/applications/*", applications("OfInstance"), { menu: "admin" }],
   ["/admin/vault", vault("Vault"), { menu: "admin" }],
+  ["/admin/infrastructure", infrastructure("Infrastructure"), { menu: "admin" }],
   ["/admin/application_settings/integrations/*", integrations("InstanceIntegrations"), { menu: "admin" }],
   ["/admin/application_settings/appearance", appearance("Appearance"), { menu: "admin" }],
   ["/admin/application_settings/general", admin("SignUps"), { menu: "admin" }],

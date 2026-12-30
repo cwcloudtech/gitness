@@ -185,6 +185,27 @@ func (s *Store) SetStorage(ctx context.Context, u *core.User, group, project *in
 	})
 }
 
+// RenewKey replaces the key of a bucket by the one which renew gets, wherever this key is used: another group or
+// project may have the same bucket. The row is locked meanwhile, so that two renewals don't cross.
+func (s *Store) RenewKey(ctx context.Context, id int64, renew func(*Bucket) (access, secret string, err error)) error {
+	return s.Tx(ctx, func(tx pgx.Tx) error {
+		b, err := core.Row[Bucket](ctx, tx, `SELECT `+bucketColumns+` FROM gitness_scion_buckets b WHERE id = $1 FOR UPDATE`, id)
+		if err != nil {
+			return err
+		}
+		if b == nil {
+			return core.InputError("The bucket has changed meanwhile")
+		}
+		access, secret, err := renew(b)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE gitness_scion_buckets SET access_key = $4, secret_key = $5, updated_at = clock_timestamp() WHERE endpoint = $1 AND bucket = $2 AND access_key = $3`,
+			b.Endpoint, b.Bucket, b.AccessKey, access, s.Box.EncryptToken(secret))
+		return err
+	})
+}
+
 func (s *Store) dropStorage(ctx context.Context, q db.Q, group, project *int64) error {
 	_, err := q.Exec(ctx, `DELETE FROM gitness_scion_storages WHERE group_id = $1 OR project_id = $2`, group, project)
 	return err

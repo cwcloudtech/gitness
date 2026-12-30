@@ -227,7 +227,7 @@ Les projets qui sont **dans un bucket** avec une version d'avant doivent être c
 
 Un propriétaire choisit où sont gardés les dépôts scion, dans *Paramètres > Général > Stockage des dépôts scion*, d'un groupe ou d'un projet. Le choix le plus proche l'emporte : celui du projet, puis de son groupe, puis des groupes au-dessus. Sans aucun, c'est le disque. *Disque de l'instance* sur un projet l'y laisse même si son groupe a un bucket.
 
-Tout stockage qui a une API S3 convient : donnez son adresse, la région, le bucket (qui doit exister), un dossier si vous voulez, et une clé qui peut y lire, écrire et supprimer. Gitness les essaie avant de les enregistrer. La clé secrète est chiffrée, et n'est plus jamais montrée.
+Tout stockage qui a une API S3 convient : donnez son adresse, la région, le bucket (qui doit exister, sauf si [CWCloud le crée](#faire-créer-le-bucket)), un dossier si vous voulez, et une clé qui peut y lire, écrire et supprimer. Gitness les essaie avant de les enregistrer. La clé secrète est chiffrée, et n'est plus jamais montrée.
 
 Les dépôts existants du groupe se déplacent alors en arrière-plan, avec leurs wikis. Chacun est en lecture seule pendant son propre déplacement. Cela marche dans tous les sens : du disque vers un bucket, d'un bucket vers un autre, et de retour sur le disque. L'ancien emplacement est vidé une heure après le déplacement. Les nouveaux projets vont directement dans le bucket. Après un transfert vers un autre groupe, les paramètres du projet proposent de le déplacer.
 
@@ -242,6 +242,34 @@ curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
 :::warning
 Avec plusieurs instances qui ne partagent pas de disque, déplacez les dépôts qui sont encore sur un disque **avant** de démarrer la deuxième instance : seule celle qui a le disque peut les déplacer.
 :::
+
+#### Faire créer le bucket
+
+Un administrateur peut relier l'instance à [CWCloud](https://console.cwcloud.tech), dans *Admin > Infrastructure*, avec la clé d'API d'un **administrateur** de CWCloud, et l'adresse de son API si ce n'est pas la publique. Quand CWCloud envoie déjà [les e-mails](./emails.md), *Réutiliser la connexion CWCloud comme fournisseur d'infrastructure* prend plutôt son adresse et sa clé. La clé est chiffrée et n'est plus jamais montrée, et seul le serveur parle à CWCloud.
+
+*Créer le bucket* apparaît alors avec *Stockage objet (S3)*, pour un nouveau projet scion et dans les paramètres d'un projet ou d'un groupe. Choisissez le fournisseur et la région : rien d'autre n'est demandé.
+
+* Le bucket est privé. Il porte le nom du projet, ou celui du groupe dans ses paramètres, et CWCloud y ajoute quelques caractères qui le rendent unique. Gitness garde le vrai nom, que les paramètres montrent.
+* La création prend de quelques secondes à quelques minutes. Gitness attend le bucket et sa clé, les essaie, puis les enregistre. Si quelque chose échoue, rien n'est enregistré, et le projet n'est pas créé.
+* Quand CWCloud crée le bucket sans clé, le formulaire demande sa clé d'accès et sa clé secrète.
+* Tous ceux qui peuvent choisir le stockage d'un projet ou d'un groupe peuvent créer un bucket, sur le compte de l'instance chez CWCloud.
+* Gitness ne supprime jamais un bucket : ni avec le projet, ni après un échec. Cherchez ceux dont vous n'avez pas besoin dans la console de CWCloud.
+
+Avec l'API, `GET /v1/cwcloud/providers` et `GET /v1/cwcloud/providers/{provider}/regions` donnent les choix :
+
+```shell
+curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
+  https://git.example.com/api/v4/groups/acme/scion_storage \
+  -d '{"type": "s3", "create_bucket": true, "provider": "scaleway", "region": "fr-par"}'
+```
+
+#### Remplacer la clé
+
+Saisissez une autre clé d'accès et sa clé secrète dans les mêmes paramètres, à tout moment : Gitness les essaie, puis les utilise aussitôt. Rien ne se déplace, et cela marche même quand le projet est archivé ou pendant un déplacement, dont la clé a pu expirer.
+
+Quand l'instance est reliée à [CWCloud](#faire-créer-le-bucket), *Renouveler les clés* le fait pour vous : CWCloud crée une nouvelle clé, et Gitness l'écrit partout où il utilisait l'ancienne, dans les autres groupes et projets aussi. L'ancienne cesse aussitôt de fonctionner : changez-la dans vos autres outils. Le bucket ne vient pas forcément de Gitness, mais ce doit être un bucket de CWCloud, qui appartient à l'utilisateur de la clé d'API.
+
+Avec l'API, c'est `PUT` avec la nouvelle clé, ou `POST /api/v4/groups/:id/scion_storage/key` et `POST /api/v4/projects/:id/scion_storage/key` pour CWCloud.
 
 #### La copie sur le disque
 

@@ -16,7 +16,9 @@ const (
 	onS3       = "s3"
 	bucketBody = "type* disk|s3 The disk of the instance, or a bucket with an S3 API\nendpoint string Address of the storage, https://s3.amazonaws.com by default\nregion string us-east-1 by default\n" +
 		"bucket string Name of the bucket, which must exist. Required for s3\nfolder string Folder in the bucket\npath_style auto|true|false Whether the bucket is in the path of the addresses\n" +
-		"access_key string Required for s3\nsecret_key string Required for s3, unless it doesn't change. It's encrypted and never shown"
+		"access_key string Required for s3\nsecret_key string Required for s3, unless it doesn't change. It's encrypted and never shown\n" +
+		"create_bucket boolean CWCloud creates the bucket: only the provider and the region are read. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When CWCloud has no key for it, a 422 with the code bucket_without_key has the endpoint, the region and the bucket: send them again with a key, without create_bucket\n" +
+		"provider string One of GET /v1/cwcloud/providers, with create_bucket"
 )
 
 func showBucket(b *scionserver.Bucket) M {
@@ -94,8 +96,8 @@ func (s *API) readBucket(ctx context.Context, in httpx.Params, old *scionserver.
 	default:
 		return nil, httpx.Invalid("type: disk or s3")
 	}
-	b := &scionserver.Bucket{Endpoint: strings.TrimRight(first(strings.TrimSpace(in.Str("endpoint")), "https://s3.amazonaws.com"), "/"), Region: first(strings.TrimSpace(in.Str("region")), "us-east-1"),
-		Bucket: strings.Trim(strings.TrimSpace(in.Str("bucket")), "/"), Folder: strings.Trim(strings.TrimSpace(in.Str("folder")), "/"),
+	b := &scionserver.Bucket{Endpoint: bucketEndpoint(in), Region: first(strings.TrimSpace(in.Str("region")), "us-east-1"),
+		Bucket: bucketPath(in, "bucket"), Folder: bucketPath(in, "folder"),
 		PathStyle: first(in.Str("path_style"), "auto"), AccessKey: strings.TrimSpace(in.Str("access_key"))}
 	if b.Bucket == "" || strings.Contains(b.Bucket, "/") {
 		return nil, httpx.Invalid("bucket: the name of a bucket")
@@ -124,6 +126,19 @@ func (s *API) readBucket(ctx context.Context, in httpx.Params, old *scionserver.
 	return b, err
 }
 
+// sameBucket tells whether a request only changes how to reach the bucket, such as its key: nothing moves.
+func sameBucket(in httpx.Params, old *scionserver.Bucket) bool {
+	return old != nil && in.Str("type") == onS3 && !newBucket(in) && old.Endpoint == bucketEndpoint(in) && old.Bucket == bucketPath(in, "bucket") && old.Folder == bucketPath(in, "folder")
+}
+
+func bucketEndpoint(in httpx.Params) string {
+	return strings.TrimRight(first(strings.TrimSpace(in.Str("endpoint")), "https://s3.amazonaws.com"), "/")
+}
+
+func bucketPath(in httpx.Params, name string) string {
+	return strings.Trim(strings.TrimSpace(in.Str(name)), "/")
+}
+
 // firstStorage is the storage which was asked for a new scion project, nil when it follows its groups.
 // As in the settings, it takes an owner to choose it.
 func (s *API) firstStorage(ctx context.Context, u *core.User, n *core.Namespace, in httpx.Params) (func(context.Context, int64) error, error) {
@@ -134,6 +149,26 @@ func (s *API) firstStorage(ctx context.Context, u *core.User, n *core.Namespace,
 			return nil, httpx.Forbidden("scion_storage: only an owner of the group can choose the storage of a project")
 		}
 	}
+	if newBucket(in) { // once the project exists: its path may be taken
+		if err := orderOf(in, n.Path).Check(); err != nil {
+			return nil, said(err)
+		}
+		client, err := s.mustInfrastructure(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context, project int64) error {
+			p, err := s.ProjectByID(ctx, project)
+			if err != nil {
+				return err
+			}
+			b, err := s.createBucket(ctx, client, orderOf(in, p.Path))
+			if err != nil {
+				return err
+			}
+			return s.Changesets.SetStorage(ctx, u, nil, &project, b)
+		}, nil
+	}
 	b, err := s.readBucket(ctx, in, nil)
 	if err != nil {
 		return nil, err
@@ -143,15 +178,26 @@ func (s *API) firstStorage(ctx context.Context, u *core.User, n *core.Namespace,
 	}, nil
 }
 
-// setScionStorage writes the setting, then moves what has to.
-func (s *API) setScionStorage(c *C, u *core.User, group, project *int64, old *scionserver.Storage, own bool) (moving int, err error) {
-	var now *scionserver.Bucket
-	if own && old != nil {
-		now = old.Bucket
-	}
-	b, err := s.readBucket(c.R.Context(), c.P, now)
-	if err != nil {
-		return 0, err
+// setScionStorage writes the setting, then moves what has to, unless still.
+func (s *API) setScionStorage(c *C, u *core.User, group, project *int64, path string, old *scionserver.Storage, own, still bool) (moving int, err error) {
+	var b *scionserver.Bucket
+	if newBucket(c.P) {
+		client, err := s.mustInfrastructure(c.R.Context())
+		if err != nil {
+			return 0, err
+		}
+		untilTheEnd(c)
+		if b, err = s.createBucket(c.R.Context(), client, orderOf(c.P, path)); err != nil {
+			return 0, err
+		}
+	} else {
+		var now *scionserver.Bucket
+		if own && old != nil {
+			now = old.Bucket
+		}
+		if b, err = s.readBucket(c.R.Context(), c.P, now); err != nil {
+			return 0, err
+		}
 	}
 	if b != nil {
 		if at, err := url.Parse(b.Endpoint); err == nil {
@@ -161,6 +207,9 @@ func (s *API) setScionStorage(c *C, u *core.User, group, project *int64, old *sc
 	ctx := c.R.Context()
 	if err := s.Changesets.SetStorage(ctx, u, group, project, b); err != nil {
 		return 0, err
+	}
+	if still {
+		return 0, nil
 	}
 	return s.Changesets.MoveAll(ctx, u, group, project)
 }
@@ -194,14 +243,17 @@ func (s *API) ScionStorageRoutes() {
 		return show(c, p, 200, 0)
 	}))
 	s.Add("PUT", "/projects/:id/scion_storage", tag, "Choose where the scion repository of the project is kept. It moves there in the background, and is read-only meanwhile", bucketBody, "ScionStorage", s.project(Own, func(c *C, p *Project) error {
-		if err := busy(c, p); err != nil {
-			return err
-		}
 		m, old, err := s.scionStorage(c.R.Context(), p.ID, p.TraversalIDs)
 		if err != nil {
 			return err
 		}
-		n, err := s.setScionStorage(c, p.User, nil, &p.ID, old, m["own"] == true)
+		// The key of the bucket can always be replaced, or a move whose key has expired would never end.
+		own := m["own"] == true
+		err = busy(c, p)
+		if err != nil && (!own || old == nil || !sameBucket(c.P, old.Bucket)) {
+			return err
+		}
+		n, err := s.setScionStorage(c, p.User, nil, &p.ID, p.Path, old, own, err != nil)
 		if err != nil {
 			return err
 		}
@@ -230,6 +282,17 @@ func (s *API) ScionStorageRoutes() {
 		}
 		return show(c, p, 202, n)
 	}))
+	const renewed = "Have CWCloud replace the key of the bucket, and keep the new one. The former stops working at once. The bucket must be in the CWCloud of the instance"
+	s.Add("POST", "/projects/:id/scion_storage/key", tag, renewed, "", "ScionStorage", s.project(Own, func(c *C, p *Project) error {
+		m, x, err := s.scionStorage(c.R.Context(), p.ID, p.TraversalIDs)
+		if err != nil {
+			return err
+		}
+		if err := s.renewKey(c, x, m["own"] == true); err != nil {
+			return err
+		}
+		return show(c, p, 200, 0)
+	}))
 	group := func(c *C, g *Group, moving int) error {
 		m, _, err := s.scionStorage(c.R.Context(), 0, g.TraversalIDs)
 		if err != nil {
@@ -244,11 +307,21 @@ func (s *API) ScionStorageRoutes() {
 		if err != nil {
 			return err
 		}
-		n, err := s.setScionStorage(c, g.User, &g.ID, nil, old, m["own"] == true)
+		n, err := s.setScionStorage(c, g.User, &g.ID, nil, g.Path, old, m["own"] == true, false)
 		if err != nil {
 			return err
 		}
 		return group(c, g, n)
+	}))
+	s.Add("POST", "/groups/:id/scion_storage/key", groups, renewed, "", "ScionStorage", s.group(core.Owner, func(c *C, g *Group) error {
+		m, x, err := s.scionStorage(c.R.Context(), 0, g.TraversalIDs)
+		if err != nil {
+			return err
+		}
+		if err := s.renewKey(c, x, m["own"] == true); err != nil {
+			return err
+		}
+		return group(c, g, 0)
 	}))
 	s.Add("DELETE", "/groups/:id/scion_storage", groups, "Follow the settings of the parent group again, for the scion repositories", "", "ScionStorage", s.group(core.Owner, func(c *C, g *Group) error {
 		if err := s.Changesets.DropStorage(c.R.Context(), &g.ID, nil); err != nil {

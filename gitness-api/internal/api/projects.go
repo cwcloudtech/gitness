@@ -274,6 +274,9 @@ func (s *API) ProjectRoutes() {
 			if storage, err = s.firstStorage(c.R.Context(), u, n, in); err != nil {
 				return err
 			}
+			if newBucket(in) {
+				untilTheEnd(c)
+			}
 		}
 		picture, err := avatarOf(c)
 		if err != nil {

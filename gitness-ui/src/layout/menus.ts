@@ -75,6 +75,7 @@ export const admin = (): Menu => ({
     { label: t("CI/CD variables"), icon: FiCpu, to: "/admin/application_settings/ci_cd" },
     { label: t("Applications"), icon: FiLogIn, to: "/admin/applications" },
     { label: "Vault", icon: FiLock, to: "/admin/vault" },
+    { label: t("Infrastructure"), icon: FiCloud, to: "/admin/infrastructure" },
     { label: t("IP addresses"), icon: FiMapPin, to: "/admin/ips" },
     { label: t("Audit trail"), icon: FiActivity, to: "/admin/audit" },
   ],
