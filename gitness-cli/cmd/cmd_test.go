@@ -137,6 +137,8 @@ func TestRequests(t *testing.T) {
 		{"registry delete-tag -p 1 12 v1.0", "DELETE /projects/1/registry/repositories/12/tags/v1.0"},
 		{"store regions --kind registry --cloud scaleway", "GET /v1/infrastructure/regions?cloud=scaleway&kind=registry"},
 		{"store create -p a/b registry --region fr-par", `POST /v1/projects/a%2Fb/artifacts/registry {"region":"fr-par"}`},
+		{"store existing --kind registry", "GET /v1/infrastructure/existing?kind=registry"},
+		{"store import -p 1 registry --existing 42", `POST /v1/projects/1/artifacts/registry {"existing":"42"}`},
 		{"store group set -g a packages --access-key k --secret-key s", `PUT /v1/groups/a/artifacts/packages {"access_key":"k","secret_key":"s"}`},
 		{"store refresh -p 1 registry", "POST /v1/projects/1/artifacts/registry/key {}"},
 		{"admin infrastructure set cwcloud --reuse-mail", `PUT /v1/admin/infrastructure/providers/cwcloud {"reuse_mail":true}`},

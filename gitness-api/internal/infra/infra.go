@@ -29,6 +29,9 @@ type Driver interface {
 	CreateRegistry(ctx context.Context, o Order) (*Registry, error)
 	// RefreshRegistryCredentials replaces the ones of a registry, as RefreshCredentials does.
 	RefreshRegistryCredentials(ctx context.Context, endpoint, registry string) (Credentials, error)
+	// Existing are the private buckets or registries which are ready on the account of the key, to import one of them.
+	// The credentials are empty when the provider doesn't have them.
+	Existing(ctx context.Context, k Kind) ([]Existing, error)
 }
 
 // Kind is what a provider creates.
@@ -113,6 +116,13 @@ type Bucket struct {
 // registry.example.com/shop-abc123.
 type Registry struct {
 	Endpoint, Region, Name string
+	Credentials
+}
+
+// Existing is a bucket or a registry which is already there. ID is the one of the provider, and Cloud is empty when it's
+// only one.
+type Existing struct {
+	ID, Cloud, Region, Endpoint, Name string
 	Credentials
 }
 

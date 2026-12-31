@@ -776,9 +776,18 @@ InfrastructureAccess
   configured boolean = true
   name string? = CWCloud
   clouds boolean It has several clouds: a bucket needs one of them = true
+  imports boolean The caller can import what the provider already has = true
 
 InfrastructureName
   name string = fr-par
+
+InfrastructureExisting
+  id string What existing takes to import it = 42
+  name string = shop-a1b2c3
+  cloud string Its cloud, when the provider has several of them = scaleway
+  region string = fr-par
+  endpoint string Its address = https://s3.fr-par.scw.cloud
+  key_set boolean The provider has its key. Else it's asked for = true
 
 ArtifactStore
   kind registry|packages The images and the charts, or the packages

@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { ApiError, api } from "../lib/api";
 import { bytes } from "../lib/format";
 import { useApi } from "../lib/useApi";
-import type { InfrastructureAccess, InfrastructureName } from "../types";
+import type { InfrastructureAccess, InfrastructureExisting, InfrastructureName } from "../types";
 import { Alert, Badge, Card, Failure } from "./bits";
 import { Action } from "./controls";
 import type { Option } from "./controls";
@@ -48,6 +48,8 @@ export interface BucketForm {
   access_key?: string;
   secret_key?: string;
   create_bucket?: boolean;
+  import_bucket?: boolean;
+  existing?: string;
   new_cloud?: string;
   new_region?: string;
   new_access_key?: string;
@@ -83,14 +85,18 @@ const bucketFields = (own?: boolean): FormField[] => [
 ];
 
 /** What the API reads of these fields. keyless: the bucket is already there, and only misses its key. */
-const bucketBody = ({ create_bucket, new_cloud, new_region, new_access_key, new_secret_key, endpoint, region, bucket, folder, path_style, access_key, secret_key }: BucketForm, keyless?: Keyless) => {
-  if (create_bucket && keyless) return { type: "s3", endpoint: keyless.endpoint, region: keyless.region, bucket: keyless.bucket, access_key: new_access_key, secret_key: new_secret_key };
+const bucketBody = ({ create_bucket, import_bucket, existing, new_cloud, new_region, new_access_key, new_secret_key, endpoint, region, bucket, folder, path_style, access_key, secret_key }: BucketForm, keyless?: Keyless) => {
+  if ((create_bucket || import_bucket) && keyless) return { type: "s3", endpoint: keyless.endpoint, region: keyless.region, bucket: keyless.bucket, access_key: new_access_key, secret_key: new_secret_key };
+  if (import_bucket) return { type: "s3", existing };
   if (create_bucket) return { type: "s3", create_bucket, cloud: new_cloud, region: new_region };
   return { type: "s3", endpoint, region, bucket, folder, path_style, access_key, ...(secret_key && { secret_key }) };
 };
 export type BucketBody = ReturnType<typeof bucketBody>;
 
 export const names = (choose: string, l?: InfrastructureName[]): Option[] => [["", l ? choose : t("Loading…")], ...(l || []).map(({ name }): Option => [name, name])];
+
+/** What the infrastructure provider already has, and which can be imported. */
+export const existingOptions = (choose: string, l?: InfrastructureExisting[]): Option[] => [["", l ? choose : t("Loading…")], ...(l || []).map((x): Option => [x.id, `${x.name} (${[x.cloud, x.region].filter(Boolean).join(" · ")})`])];
 
 /** An error of the infrastructure provider, in the language of the reader when it has refused for want of rights, or doesn't implement what is asked. */
 export const refusal = (e: unknown, forbidden: string, unsupported: string) => {
@@ -106,11 +112,13 @@ export const refusal = (e: unknown, forbidden: string, unsupported: string) => {
  */
 export function useBucket(shown: boolean) {
   const [creates, setCreates] = useState(false);
+  const [imports, setImports] = useState(false);
   const [cloud, setCloud] = useState("");
   const [keyless, setKeyless] = useState<Keyless>();
   const { data: infra } = useApi<InfrastructureAccess>(shown && "/v1/infrastructure");
   const clouds = useApi<InfrastructureName[]>(creates && infra?.clouds && "/v1/infrastructure/clouds");
   const regions = useApi<InfrastructureName[]>(creates && (!infra?.clouds || cloud) && `/v1/infrastructure/regions?cloud=${encodeURIComponent(cloud)}`);
+  const existing = useApi<InfrastructureExisting[]>(imports && "/v1/infrastructure/existing");
   const send = async <T,>(form: BucketForm, call: (body: BucketBody) => Promise<T>) => {
     try {
       const value = await call(bucketBody(form, keyless));
@@ -124,18 +132,28 @@ export function useBucket(shown: boolean) {
   const fields = (form: BucketForm, own?: boolean): (FormField<BucketForm> | false)[] => {
     if (!infra?.configured) return bucketFields(own);
     const name = infra.name!;
-    const create: FormField<BucketForm> = { name: "create_bucket", label: t("Create the bucket"), type: "switch", onChange: (on) => { setCreates(on); setKeyless(undefined); }, hint: form.create_bucket && !keyless ? t("{name} creates it, with a key of its own. It has the name of the project or of the group, with a few characters which make it unique. The creation may take a few minutes: stay on this page.", { name }) : t("{name} creates it, with a key of its own.", { name }) };
-    if (!form.create_bucket) return [create, ...bucketFields(own)];
+    const create: FormField<BucketForm> = { name: "create_bucket", label: t("Create the bucket"), type: "switch", onChange: (on, set) => { setCreates(on); setImports(false); set("import_bucket", false); setKeyless(undefined); }, hint: form.create_bucket && !keyless ? t("{name} creates it, with a key of its own. It has the name of the project or of the group, with a few characters which make it unique. The creation may take a few minutes: stay on this page.", { name }) : t("{name} creates it, with a key of its own.", { name }) };
+    const take: FormField<BucketForm> | false = infra.imports && { name: "import_bucket", label: t("Import an existing bucket"), type: "switch", onChange: (on, set) => { setImports(on); setCreates(false); set("create_bucket", false); setKeyless(undefined); }, hint: t("{name} already has it, and no group or project uses it.", { name }) };
+    if (!form.create_bucket && !form.import_bucket) return [create, take, ...bucketFields(own)];
     if (keyless) {
       return [
         create,
-        { name: "keyless", render: () => <Alert kind="warning">{t("{name} created the bucket {bucket}, but gave no key for it. Give one which can read, write and delete there: it's in the console of the provider.", { name: keyless.by, bucket: keyless.bucket })}</Alert> },
+        take,
+        { name: "keyless", render: () => <Alert kind="warning">{t("{name} gave no key for the bucket {bucket}. Give one which can read, write and delete there: it's in the console of the provider.", { name: keyless.by, bucket: keyless.bucket })}</Alert> },
         { name: "new_access_key", label: t("Access key"), required: true, autoComplete: "off", dir: "ltr" },
         { name: "new_secret_key", label: t("Secret key"), type: "password", required: true, autoComplete: "new-password", dir: "ltr" },
       ];
     }
+    if (form.import_bucket) {
+      return [
+        create,
+        take,
+        { name: "existing", label: t("Bucket"), type: "select", search: true, required: true, options: existingOptions(t("Select a bucket"), existing.error ? [] : existing.data), hint: existing.error?.message ?? (existing.data?.length === 0 && t("There's nothing left to import.")) },
+      ];
+    }
     return [
       create,
+      take,
       infra.clouds && { name: "new_cloud", label: t("Provider"), type: "select", search: true, required: true, options: names(t("Select a provider"), clouds.error ? [] : clouds.data), hint: clouds.error?.message,
         onChange: (v, set) => { setCloud(v); set("new_region", ""); } },
       { name: "new_region", label: t("Region"), type: "select", search: true, required: true, disabled: infra.clouds && !form.new_cloud, options: names(t("Select a region"), (infra.clouds && !form.new_cloud) || regions.error ? [] : regions.data), hint: regions.error?.message },
@@ -182,11 +200,11 @@ export function ScionStorage({ scope, project, reload }: { scope: string; projec
       {status === "failed" && <Alert kind="danger">{t("The move failed: {error}", { error: s.error! })}</Alert>}
       {s.settled === false && !running && <p><Action run={async () => setData(await api.post<StorageSetting>(`${path}/move`))} done={t("Move successfully started")}>{t("Move the repository to {place}", { place: where(s) })}</Action></p>}
       <Form key={`${s.own}-${s.type}-${s.bucket}-${s.access_key}`} onSubmit={save} done={t("Storage successfully saved")}
-        values={{ mode: s.own ? s.type : "inherited", endpoint: s3.endpoint || "", region: s3.region || "", bucket: s3.bucket || "", folder: s3.folder || "", path_style: s3.path_style || "auto", access_key: s3.access_key || "", secret_key: "", create_bucket: false }}
+        values={{ mode: s.own ? s.type : "inherited", endpoint: s3.endpoint || "", region: s3.region || "", bucket: s3.bucket || "", folder: s3.folder || "", path_style: s3.path_style || "auto", access_key: s3.access_key || "", secret_key: "", create_bucket: false, import_bucket: false, existing: "" }}
         fields={(form) => [
           { name: "mode", label: t("Storage"), type: "radio", options: storageOptions() },
           ...(form.mode === "s3" ? bucket.fields(form, kept(form)) : []),
-          own && bucket.renews && form.mode === "s3" && !form.create_bucket && {
+          own && bucket.renews && form.mode === "s3" && !form.create_bucket && !form.import_bucket && {
             name: "renew", render: () => (
               <p>
                 <Action small confirm={t("{name} gives a new key to the bucket {bucket}, and Gitness keeps it. The current one stops working at once, wherever else it's used.", { name: bucket.renews, bucket: s3.bucket! })} done={t("Credentials successfully renewed")}

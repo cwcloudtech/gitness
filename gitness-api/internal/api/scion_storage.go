@@ -18,7 +18,8 @@ const (
 		"bucket string Name of the bucket, which must exist. Required for s3\nfolder string Folder in the bucket\npath_style auto|true|false Whether the bucket is in the path of the addresses\n" +
 		"access_key string Required for s3\nsecret_key string Required for s3, unless it doesn't change. It's encrypted and never shown\n" +
 		"create_bucket boolean The infrastructure provider of the instance creates the bucket: only the cloud and the region are read. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When there is no key for it, a 422 with the code bucket_without_key has the endpoint, the region and the bucket: send them again with a key, without create_bucket\n" +
-		"cloud string One of GET /v1/infrastructure/clouds, with create_bucket, when the provider has several of them"
+		"cloud string One of GET /v1/infrastructure/clouds, with create_bucket, when the provider has several of them\n" +
+		"existing string Import this bucket of the infrastructure provider, one of GET /v1/infrastructure/existing: nothing else is read. Only for the administrators of the instance"
 )
 
 func showBucket(b *scionserver.Bucket) M {
@@ -154,15 +155,20 @@ func (s *API) firstStorage(ctx context.Context, u *core.User, n *core.Namespace,
 		if err != nil {
 			return nil, err
 		}
-		if err := by.check(orderOf(in, n.Path)); err != nil {
-			return nil, said(err)
+		if existingID(in) != "" {
+			err = mayImport(u)
+		} else {
+			err = said(by.check(orderOf(in, n.Path)))
+		}
+		if err != nil {
+			return nil, err
 		}
 		return func(ctx context.Context, project int64) error {
 			p, err := s.ProjectByID(ctx, project)
 			if err != nil {
 				return err
 			}
-			b, err := s.createBucket(ctx, by, orderOf(in, p.Path))
+			b, err := s.bucketFrom(ctx, u, by, in, p.Path)
 			if err != nil {
 				return err
 			}
@@ -187,7 +193,7 @@ func (s *API) setScionStorage(c *C, u *core.User, group, project *int64, path st
 			return 0, err
 		}
 		untilTheEnd(c)
-		if b, err = s.createBucket(c.R.Context(), by, orderOf(c.P, path)); err != nil {
+		if b, err = s.bucketFrom(c.R.Context(), u, by, c.P, path); err != nil {
 			return 0, err
 		}
 	} else {

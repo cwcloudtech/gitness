@@ -35,12 +35,16 @@ type maker struct {
 	s3       *s3test.Server
 	keyless  *bool
 	missing  *bool // it implements nothing
+	existing *[]infra.Existing
 }
 
 func (m maker) Check(context.Context) error                          { return nil }
 func (m maker) Clouds(context.Context, infra.Kind) ([]string, error) { return nil, nil }
 func (m maker) Regions(context.Context, infra.Kind, string) ([]string, error) {
 	return []string{"here"}, nil
+}
+func (m maker) Existing(context.Context, infra.Kind) ([]infra.Existing, error) {
+	return slices.Clone(*m.existing), nil
 }
 func (m maker) CreateBucket(_ context.Context, o infra.Order) (*infra.Bucket, error) {
 	if *m.missing {
@@ -74,6 +78,7 @@ type bench struct {
 	s3       *s3test.Server
 	keyless  bool
 	missing  bool
+	existing []infra.Existing
 	tokens   map[string]string
 }
 
@@ -86,13 +91,14 @@ func newBench(t *testing.T) *bench {
 	s := withTables(t, "gitness_infrastructure_providers", "gitness_mail_providers", "gitness_artifact_stores", "gitness_artifact_images", "gitness_artifact_files", "container_repositories", "users", "namespaces", "routes",
 		"projects", "project_features", "members", "personal_access_tokens", "deploy_tokens", "namespace_package_settings", "gitness_jobs", "packages_packages", "packages_package_files", "packages_tags", "packages_npm_metadata",
 		"packages_maven_metadata", "packages_pypi_metadata", "packages_nuget_metadata", "packages_composer_metadata", "packages_build_infos",
-		"namespace_settings", "namespace_details", "project_settings", "project_ci_cd_settings", "project_statistics", "gitness_scion_repositories")
+		"namespace_settings", "namespace_details", "project_settings", "project_ci_cd_settings", "project_statistics", "gitness_scion_repositories",
+		"gitness_scion_storages", "gitness_scion_buckets", "gitness_scion_stores", "p_ci_builds", "p_ci_job_artifacts")
 	b := &bench{T: t, registry: ocitest.New(t, "robot", "first"), s3: s3test.New(t), tokens: map[string]string{}}
 	b.registry.Bearer = true
 	before := infra.Providers
 	t.Cleanup(func() { infra.Providers = before })
 	infra.Providers = append(slices.Clone(before), infra.Provider{ID: "maker", Name: "Maker", URL: "https://maker.example.com", New: func(infra.Settings) infra.Driver {
-		return maker{b.registry, b.s3, &b.keyless, &b.missing}
+		return maker{b.registry, b.s3, &b.keyless, &b.missing, &b.existing}
 	}})
 	cfg := config.Config{ExternalURL: outside, DBKeyBase: strings.Repeat("0123456789abcdef", 4), Features: config.Features{S3AllowPrivate: true, PackageSize: 1 << 20}}
 	dir := t.TempDir()
@@ -132,6 +138,9 @@ func newBench(t *testing.T) *bench {
 	exec(`INSERT INTO members (user_id, source_id, source_type, access_level, notification_level, type, member_namespace_id) VALUES (1, 10, 'Namespace', 50, 3, 'GroupMember', 10), (2, 21, 'Project', 20, 3, 'ProjectMember', 31)`)
 	b.api.ArtifactRoutes()
 	b.api.ProjectRoutes()
+	b.api.ScionStorageRoutes()
+	b.api.InfrastructureRoutes()
+	b.api.CIRoutes()
 	b.h = b.api.Handler()
 	return b
 }
@@ -249,6 +258,120 @@ func TestArtifactsNotImplemented(t *testing.T) {
 	refused("/api/v4/projects", M{"name": "Code", "namespace_id": 10, "repository_type": "scion", "scion_storage": M{"type": "s3", "create_bucket": true, "region": "here"}})
 	if n, err := core.One[int](context.Background(), b.api.Pool, `SELECT count(*) FROM projects`); err != nil || n != 2 {
 		t.Errorf("%d projects, %v", n, err)
+	}
+}
+
+// Only an administrator imports what the provider has, and nothing is used twice.
+func TestImport(t *testing.T) {
+	b := newBench(t)
+	b.provider()
+	ctx := context.Background()
+	if _, err := b.api.Pool.Exec(ctx, `UPDATE users SET admin = true WHERE username = 'carl'`); err != nil {
+		t.Fatal(err)
+	}
+	good, bad := infra.Credentials{AccessKey: b.registry.User, SecretKey: b.registry.Password}, infra.Credentials{AccessKey: b.registry.User, SecretKey: "wrong"}
+	listed := func(kind string) string {
+		t.Helper()
+		res := b.want(200, b.as("carl", "GET", "/v1/infrastructure/existing?kind="+kind, nil))
+		if strings.Contains(res.Body.String(), b.registry.Password) || strings.Contains(res.Body.String(), "wrong") {
+			t.Errorf("a secret is shown: %s", res.Body)
+		}
+		var l []struct{ ID string }
+		if err := json.Unmarshal(res.Body.Bytes(), &l); err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, x := range l {
+			ids = append(ids, x.ID)
+		}
+		return strings.Join(ids, " ")
+	}
+
+	b.existing = []infra.Existing{
+		{ID: "1", Cloud: "one", Region: "here", Endpoint: b.registry.URL + "/old", Name: "old", Credentials: good},
+		{ID: "2", Region: "here", Endpoint: b.registry.URL + "/broken", Name: "broken", Credentials: bad},
+		{ID: "3", Region: "here", Endpoint: b.registry.URL + "/keyless", Name: "keyless"},
+	}
+	const group, project = "/v1/groups/acme/artifacts/registry", "/v1/projects/21/artifacts/registry"
+	b.want(403, b.as("ann", "GET", "/v1/infrastructure/existing?kind=registry", nil)) // an owner of the group
+	b.want(403, b.as("ann", "POST", group, M{"existing": "1"}))
+	if m := b.object(b.as("ann", "GET", "/v1/infrastructure", nil)); m["imports"] != false {
+		t.Errorf("for an owner: %v", m)
+	}
+	if got := listed("registry"); got != "1 2 3" {
+		t.Errorf("to import: %s", got)
+	}
+	b.want(400, b.as("carl", "POST", group, M{"existing": "2"})) // its key doesn't work
+	b.want(400, b.as("carl", "POST", group, M{"existing": "9"}))
+	if m := b.object(b.as("carl", "GET", group, nil)); m["enabled"] != false {
+		t.Errorf("a refusal is written: %v", m)
+	}
+	b.want(201, b.as("carl", "POST", group, M{"existing": "1"}))
+	if m := b.object(b.as("carl", "GET", group, nil)); m["name"] != "old" || m["cloud"] != "one" || m["key_set"] != true || m["own"] != true {
+		t.Errorf("imported: %v", m)
+	}
+	if got := listed("registry"); got != "2 3" {
+		t.Errorf("once it's used: %s", got)
+	}
+	b.want(400, b.as("carl", "POST", project, M{"existing": "1"}))
+	b.want(201, b.as("carl", "POST", project, M{"existing": "3"}))
+	if m := b.object(b.as("carl", "GET", project, nil)); m["name"] != "keyless" || m["key_set"] != false {
+		t.Errorf("without a key: %v", m)
+	}
+	b.object(b.as("carl", "DELETE", group, nil))
+	if got := listed("registry"); got != "1 2" {
+		t.Errorf("once it's removed: %s", got)
+	}
+
+	// A bucket has the packages, or scion repositories: never both.
+	key := infra.Credentials{AccessKey: "test", SecretKey: "test"}
+	b.existing = nil
+	for i, name := range []string{"first", "second", "third"} {
+		b.existing = append(b.existing, infra.Existing{ID: fmt.Sprint(i + 1), Region: "here", Endpoint: b.s3.URL, Name: name, Credentials: key})
+	}
+	b.api.Cfg.S3.Endpoint, b.api.Cfg.S3.Uploads = b.s3.URL+"/", "third/uploads" // the one of the instance
+	b.want(201, b.as("carl", "POST", "/v1/groups/acme/artifacts/packages", M{"existing": "1"}))
+	const scion = "/api/v4/groups/acme/scion_storage"
+	b.want(403, b.as("ann", "PUT", scion, M{"type": "s3", "existing": "2"}))
+	b.want(400, b.as("carl", "PUT", scion, M{"type": "s3", "existing": "1"}))
+	if got := listed("bucket"); got != "2" {
+		t.Errorf("the buckets to import: %s", got)
+	}
+	if m := b.object(b.as("carl", "PUT", scion, M{"type": "s3", "existing": "2"})); m["bucket"] != "second" || m["access_key"] != "test" {
+		t.Errorf("scion: %v", m)
+	}
+	if got := listed("bucket"); got != "" {
+		t.Errorf("nothing is left, but %s", got)
+	}
+	b.want(403, b.as("ann", "POST", "/api/v4/projects", M{"name": "Code", "namespace_id": 10, "repository_type": "scion", "scion_storage": M{"type": "s3", "existing": "2"}}))
+}
+
+// The pages only count the jobs which have something to show.
+func TestJobsWithArtifacts(t *testing.T) {
+	b := newBench(t)
+	for i := 1; i <= 30; i++ {
+		if _, err := b.api.Pool.Exec(context.Background(), `INSERT INTO p_ci_builds (id, partition_id, project_id, commit_id, type, status, name, stage_idx) VALUES ($1, 100, 21, 1, 'Ci::Build', 'success', 'build', 0)`, i); err != nil {
+			t.Fatal(err)
+		}
+		types := []int{3} // the log
+		switch i {
+		case 4:
+			types = []int{1, 2, 3}
+		case 9:
+			types = []int{3, 4} // only a report
+		case 12:
+			types = []int{2}
+		}
+		for _, kind := range types {
+			if _, err := b.api.Pool.Exec(context.Background(), `INSERT INTO p_ci_job_artifacts (id, project_id, job_id, partition_id, file_type, size, file, created_at, updated_at) VALUES ($1 * 10 + $2, 21, $1, 100, $2, 5, 'x', now(), now())`, i, kind); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for query, want := range map[string]string{"": "30", "&with_artifacts=true": "2", "&with_artifacts=true&scope[]=failed": "0"} {
+		if res := b.want(200, b.as("ann", "GET", "/api/v4/projects/21/jobs?per_page=20"+query, nil)); res.Header().Get("X-Total") != want {
+			t.Errorf("%q: %s jobs, want %s", query, res.Header().Get("X-Total"), want)
+		}
 	}
 }
 

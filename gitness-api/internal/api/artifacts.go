@@ -245,20 +245,43 @@ func (s *API) checkRegistry(ctx context.Context, a *artifactStore) error {
 
 var errOwnStore = httpx.Conflict("There is one already: delete it first")
 
-// createStore has the infrastructure provider create a registry or a bucket. It's written before it's tried: it exists
-// from then on, with the real name which the provider gave.
+// newStore has the provider create a registry or a bucket.
+func newStore(ctx context.Context, by *infrastructure, kind string, o infra.Order) (*infra.Existing, error) {
+	if kind == registryKind {
+		x, err := by.CreateRegistry(ctx, o)
+		if err != nil {
+			return nil, err
+		}
+		return &infra.Existing{Cloud: o.Cloud, Region: x.Region, Endpoint: x.Endpoint, Name: x.Name, Credentials: x.Credentials}, nil
+	}
+	x, err := by.CreateBucket(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	return &infra.Existing{Cloud: o.Cloud, Region: x.Region, Endpoint: x.Endpoint, Name: x.Name, Credentials: x.Credentials}, nil
+}
+
+// createStore has the infrastructure provider create a registry or a bucket, or imports one which it already has. A new
+// one is written before it's tried: it exists from then on, with the real name which the provider gave.
 func (s *API) createStore(c *C, o *owner, kind string) (*artifactStore, error) {
 	by, err := s.mustInfrastructure(c.R.Context())
 	if err != nil {
 		return nil, err
 	}
-	order := orderOf(c.P, o.path())
-	if err := by.check(order); err != nil {
-		return nil, said(err)
+	order, id := orderOf(c.P, o.path()), existingID(c.P)
+	lock := fmt.Sprintf("artifacts:%s:%s:%d", kind, o.col(), o.id())
+	if id != "" {
+		lock = "artifacts:import" // so that two groups don't take the same
+		err = mayImport(o.user())
+	} else {
+		err = said(by.check(order))
+	}
+	if err != nil {
+		return nil, err
 	}
 	untilTheEnd(c)
 	var a *artifactStore
-	err = s.WithLock(c.R.Context(), fmt.Sprintf("artifacts:%s:%s:%d", kind, o.col(), o.id()), 0, func(ctx context.Context) error {
+	err = s.WithLock(c.R.Context(), lock, 0, func(ctx context.Context) error {
 		old, err := s.storeOf(ctx, kind, o.projectID(), o.groups())
 		if err != nil {
 			return err
@@ -266,33 +289,25 @@ func (s *API) createStore(c *C, o *owner, kind string) (*artifactStore, error) {
 		if old != nil && old.own(o) {
 			return errOwnStore
 		}
-		var region, endpoint, name string
-		var key infra.Credentials
-		if kind == registryKind {
-			var x *infra.Registry
-			if x, err = by.CreateRegistry(ctx, order); err == nil {
-				region, endpoint, name, key = x.Region, x.Endpoint, x.Name, x.Credentials
+		var x *infra.Existing
+		if id != "" {
+			if x, err = s.importStore(ctx, by, kind, id); err != nil {
+				return err
 			}
-		} else {
-			var x *infra.Bucket
-			if x, err = by.CreateBucket(ctx, order); err == nil {
-				region, endpoint, name, key = x.Region, x.Endpoint, x.Name, x.Credentials
-			}
-		}
-		if err != nil {
+		} else if x, err = newStore(ctx, by, kind, order); err != nil {
 			slog.Warn("an artifact store wasn't created", "provider", by.ID, "kind", kind, "cloud", order.Cloud, "region", order.Region, "name", order.Name, "error", err)
 			return said(err)
 		}
-		slog.Info("an artifact store was created", "provider", by.ID, "kind", kind, "cloud", order.Cloud, "region", order.Region, "name", name)
-		core.TrailOf(ctx).Target += " → " + name
+		slog.Info("an artifact store was added", "provider", by.ID, "kind", kind, "cloud", x.Cloud, "region", x.Region, "name", x.Name, "imported", id != "")
+		core.TrailOf(ctx).Target += " → " + x.Name
 		var access, secret *string
-		if key.AccessKey != "" {
-			access, secret = &key.AccessKey, core.Ptr(s.Box.EncryptToken(key.SecretKey))
+		if x.AccessKey != "" {
+			access, secret = &x.AccessKey, core.Ptr(s.Box.EncryptToken(x.SecretKey))
 		}
 		id, err := core.One[int64](ctx, s.Pool, `INSERT INTO gitness_artifact_stores (kind, `+o.col()+`, provider, cloud, region, endpoint, name, access_key, secret_key, user_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, kind, o.id(), by.ID, order.Cloud, region, endpoint, name, access, secret, o.user().ID)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, kind, o.id(), by.ID, x.Cloud, x.Region, x.Endpoint, x.Name, access, secret, o.user().ID)
 		if err != nil {
-			slog.Error("an artifact store exists at the provider, but isn't written", "provider", by.ID, "kind", kind, "name", name)
+			slog.Error("an artifact store exists at the provider, but isn't written", "provider", by.ID, "kind", kind, "name", x.Name)
 			return err
 		}
 		a, err = s.storeByID(ctx, id)
@@ -304,10 +319,30 @@ func (s *API) createStore(c *C, o *owner, kind string) (*artifactStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.AccessKey != nil {
+	if a.AccessKey != nil && id == "" {
 		err = s.checkStore(c.R.Context(), a, by.Name+" created "+a.Name+", but Gitness can't use it yet: ")
 	}
 	return a, err
+}
+
+// importStore is one which the provider already has. Its key is tried first: nothing is written when it doesn't work.
+func (s *API) importStore(ctx context.Context, by *infrastructure, kind, id string) (*infra.Existing, error) {
+	k := infra.Buckets
+	if kind == registryKind {
+		k = infra.Registries
+	}
+	x, err := s.existing(ctx, by, k, id)
+	if err != nil || x.AccessKey == "" {
+		return x, err
+	}
+	return x, asHTTP(s.tryStore(ctx, &artifactStore{Kind: kind, Region: x.Region, Endpoint: x.Endpoint, Name: x.Name, AccessKey: &x.AccessKey, SecretKey: core.Ptr(s.Box.EncryptToken(x.SecretKey))}))
+}
+
+func (s *API) tryStore(ctx context.Context, a *artifactStore) error {
+	if a.Kind == packagesKind {
+		return s.Changesets.CheckBucket(ctx, a.bucket())
+	}
+	return s.checkRegistry(ctx, a)
 }
 
 // setStoreKey replaces the key of a store by one which was typed. It's tried first.
@@ -323,12 +358,7 @@ func (s *API) setStoreKey(c *C, a *artifactStore) error {
 	next := *a
 	next.AccessKey, next.SecretKey = &access, core.Ptr(s.Box.EncryptToken(secret))
 	ctx := c.R.Context()
-	if a.Kind == packagesKind {
-		err = s.Changesets.CheckBucket(ctx, next.bucket())
-	} else {
-		err = s.checkRegistry(ctx, &next)
-	}
-	if err != nil {
+	if err := s.tryStore(ctx, &next); err != nil {
 		return asHTTP(err)
 	}
 	_, err = s.Pool.Exec(ctx, `UPDATE gitness_artifact_stores SET access_key = $2, secret_key = $3, updated_at = clock_timestamp() WHERE id = $1`, a.ID, next.AccessKey, next.SecretKey)
@@ -555,8 +585,8 @@ func (s *API) ArtifactRoutes() {
 	add("GET", "", "Where the images and the Helm charts (registry), or the packages (packages), are", "", "ArtifactStore", core.Maintainer, func(c *C, o *owner, kind string) error {
 		return show(c, o, kind, 200)
 	})
-	add("POST", "", "Have the infrastructure provider create the container registry (registry) or the bucket of the packages (packages). The projects and the subgroups without their own follow it. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When key_set is false, the provider gave no key: send it with PUT",
-		"cloud string One of GET /v1/infrastructure/clouds, when the provider has several of them\nregion* string One of GET /v1/infrastructure/regions", "ArtifactStore", core.Owner, func(c *C, o *owner, kind string) error {
+	add("POST", "", "Have the infrastructure provider create the container registry (registry) or the bucket of the packages (packages). The projects and the subgroups without their own follow it. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When key_set is false, the provider gave no key: send it with PUT. With existing, one which the provider already has is imported instead",
+		"cloud string One of GET /v1/infrastructure/clouds, when the provider has several of them\nregion string One of GET /v1/infrastructure/regions. Required, but with existing\nexisting string Import this one, which is in GET /v1/infrastructure/existing: nothing else is read. Only for the administrators of the instance", "ArtifactStore", core.Owner, func(c *C, o *owner, kind string) error {
 			if _, err := s.createStore(c, o, kind); err != nil {
 				return err
 			}

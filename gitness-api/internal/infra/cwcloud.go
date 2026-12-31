@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -195,6 +196,7 @@ type created struct {
 	Name      string
 	Hash      string
 	Status    string
+	Type      string
 	Endpoint  string
 	AccessKey string `json:"access_key"`
 	SecretKey string `json:"secret_key"`
@@ -238,10 +240,15 @@ func (c *cwcloud) create(ctx context.Context, k Kind, o Order) (*created, error)
 			b = now
 		} // else it's tried again: it exists, or soon will
 	}
-	if b.AccessKey == "" || b.SecretKey == "" {
-		b.AccessKey, b.SecretKey = "", ""
-	}
 	return &b, nil
+}
+
+// credentials are empty unless both are there.
+func (b *created) credentials() Credentials {
+	if b.AccessKey == "" || b.SecretKey == "" {
+		return Credentials{}
+	}
+	return Credentials{b.AccessKey, b.SecretKey}
 }
 
 // CreateBucket makes a private bucket.
@@ -254,7 +261,7 @@ func (c *cwcloud) CreateBucket(ctx context.Context, o Order) (*Bucket, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Bucket{Endpoint: endpoint, Region: region, Name: b.name(), Credentials: Credentials{AccessKey: b.AccessKey, SecretKey: b.SecretKey}}, nil
+	return &Bucket{Endpoint: endpoint, Region: region, Name: b.name(), Credentials: b.credentials()}, nil
 }
 
 // CreateRegistry makes a private registry.
@@ -266,7 +273,7 @@ func (c *cwcloud) CreateRegistry(ctx context.Context, o Order) (*Registry, error
 	if r.registry() == "" {
 		return nil, Error("CWCloud created the registry " + r.name() + ", but its address can't be read")
 	}
-	return &Registry{Endpoint: r.registry(), Region: o.Region, Name: r.name(), Credentials: Credentials{AccessKey: r.AccessKey, SecretKey: r.SecretKey}}, nil
+	return &Registry{Endpoint: r.registry(), Region: o.Region, Name: r.name(), Credentials: r.credentials()}, nil
 }
 
 // registry is the address of a registry, without the scheme which some providers write.
@@ -283,6 +290,42 @@ func (b *created) is(k Kind, endpoint, name string) bool {
 	return err == nil && b.name() == name && strings.EqualFold(at, endpoint)
 }
 
+// mine are the ones of the administrator who has the key, as the ones which gitness has created.
+func (c *cwcloud) mine(ctx context.Context, k Kind) ([]created, error) {
+	if _, err := c.owner(ctx); err != nil {
+		return nil, err
+	}
+	var own struct{ Buckets, Registries []created }
+	err := c.call(ctx, http.MethodGet, "/user/resources", nil, &own)
+	if k == Registries {
+		return own.Registries, err
+	}
+	return own.Buckets, err
+}
+
+// Existing never has what belongs to the other users of CWCloud, nor what anyone can read.
+func (c *cwcloud) Existing(ctx context.Context, k Kind) ([]Existing, error) {
+	l, err := c.mine(ctx, k)
+	if err != nil {
+		return nil, err
+	}
+	out := []Existing{}
+	for i := range l {
+		b := &l[i]
+		if b.ID == 0 || b.Name == "" || b.Status != "active" || b.Type != private || b.registry() == "" {
+			continue
+		}
+		x := Existing{ID: strconv.FormatInt(b.ID, 10), Cloud: b.Provider, Region: b.Region, Endpoint: b.registry(), Name: b.name(), Credentials: b.credentials()}
+		if k == Buckets {
+			if x.Endpoint, x.Region, err = place(b.Endpoint, b.name(), b.Region); err != nil {
+				continue
+			}
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
 // find looks for a bucket or a registry: among the ones of the administrator, as the ones of gitness, then everywhere.
 func (c *cwcloud) find(ctx context.Context, k Kind, endpoint, name string) (*created, error) {
 	among := func(l []created) *created {
@@ -291,16 +334,9 @@ func (c *cwcloud) find(ctx context.Context, k Kind, endpoint, name string) (*cre
 		}
 		return nil
 	}
-	if _, err := c.owner(ctx); err != nil {
+	mine, err := c.mine(ctx, k)
+	if err != nil {
 		return nil, err
-	}
-	var own struct{ Buckets, Registries []created }
-	if err := c.call(ctx, http.MethodGet, "/user/resources", nil, &own); err != nil {
-		return nil, err
-	}
-	mine := own.Buckets
-	if k == Registries {
-		mine = own.Registries
 	}
 	if b := among(mine); b != nil {
 		return b, nil

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FiBox, FiDownload, FiPackage } from "react-icons/fi";
+import { FiBox, FiDownload, FiPackage, FiPlus } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
 import { t, tn } from "../i18n";
 import { DEVELOPER, MAINTAINER, OWNER } from "../lib/access";
@@ -8,12 +8,12 @@ import { bytes, dateTime } from "../lib/format";
 import { usePage } from "../lib/page";
 import { useApi, usePaged, useQuery } from "../lib/useApi";
 import type { GroupPage, ProjectPage } from "../routes";
-import type { ArtifactStore, ContainerRepository, ContainerTag, ContainerTagDetails, InfrastructureAccess, InfrastructureName, PackageDetails, PackageFile, Package as PackageRow } from "../types";
+import type { ArtifactStore, ContainerRepository, ContainerTag, ContainerTagDetails, InfrastructureAccess, InfrastructureExisting, InfrastructureName, PackageDetails, PackageFile, Package as PackageRow } from "../types";
 import { Alert, Badge, Card, Empty, Loaded, PageHead, Pager, Skeleton, Time } from "../ui/bits";
 import { Action, Button, CopyField, Select } from "../ui/controls";
 import { Form } from "../ui/form";
 import { FilterBox } from "../ui/pickers";
-import { names, refusal } from "../ui/scion-storage";
+import { existingOptions, names, refusal } from "../ui/scion-storage";
 
 type Either = ProjectPage | GroupPage;
 type Kind = "registry" | "packages";
@@ -29,7 +29,8 @@ function NotReady({ page: { scope, at, level }, kind }: { page: Either; kind: Ki
   return (
     <Alert kind="warning">
       {data.enabled ? t("{name} has no key yet: nothing can be read or written there.", { name: data.name }) : kind === "registry" ? t("There's no container registry here yet.") : t("There's no bucket for the packages here yet.")}{" "}
-      {level >= OWNER ? <Link to={settingsAt(at)}>{t("Set it")}</Link> : t("An owner can create it.")}
+      {level < OWNER && t("An owner can create it.")}
+      {level >= OWNER && (data.enabled ? <Button kind="confirm" small to={settingsAt(at)}>{t("Set it")}</Button> : <Button kind="confirm" small icon={FiPlus} to={settingsAt(at)}>{t("Add it")}</Button>)}
     </Alert>
   );
 }
@@ -249,17 +250,25 @@ export function Image({ scope, at, name, id, level }: ProjectPage) {
 
 interface NewStore {
   cloud?: string;
-  region: string;
+  region?: string;
+  existing?: string;
+}
+interface StoreForm extends NewStore {
+  source: string;
 }
 interface Key {
   access_key: string;
   secret_key: string;
 }
 
-/** The form which has a store created: its provider when there are several of them, then its region. */
+/** The form which has a store created: its provider when there are several of them, then its region. An administrator may import one instead. */
 function Creation({ infra, kind, create }: { infra: InfrastructureAccess; kind: Kind; create: (form: NewStore) => Promise<void> }) {
   const [cloud, setCloud] = useState("");
-  const what = kind === "registry" ? "registry" : "bucket";
+  const [source, setSource] = useState("new");
+  const registry = kind === "registry";
+  const what = registry ? "registry" : "bucket";
+  const imports = source === "existing";
+  const existing = useApi<InfrastructureExisting[]>(imports && `/v1/infrastructure/existing?kind=${what}`);
   const clouds = useApi<InfrastructureName[]>(infra.clouds && `/v1/infrastructure/clouds?kind=${what}`);
   const ready = !infra.clouds || cloud;
   const regions = useApi<InfrastructureName[]>(ready && `/v1/infrastructure/regions?kind=${what}&cloud=${encodeURIComponent(cloud)}`);
@@ -268,12 +277,15 @@ function Creation({ infra, kind, create }: { infra: InfrastructureAccess; kind: 
   useEffect(() => { if (single) setCloud(single); }, [single]);
   const region = (ready && only(regions.data)) || "";
   return (
-    <Form<NewStore> key={`${cloud}-${region}`} onSubmit={create} submit={t("Create")} done={kind === "registry" ? t("Container registry successfully created") : t("Bucket successfully created")} values={{ cloud, region }}
+    <Form<StoreForm> key={`${source}-${cloud}-${region}`} onSubmit={({ source: from, existing, ...form }) => create(from === "existing" ? { existing } : form)} submit={imports ? t("Import") : t("Create")} values={{ source, cloud, region }}
+      done={imports ? (registry ? t("Container registry successfully imported") : t("Bucket successfully imported")) : registry ? t("Container registry successfully created") : t("Bucket successfully created")}
       fields={[
-        infra.clouds && { name: "cloud", label: t("Provider"), type: "select", search: true, required: true, options: names(t("Select a provider"), clouds.error ? [] : clouds.data), hint: clouds.error?.message, onChange: setCloud },
-        { name: "region", label: t("Region"), type: "select", search: true, required: true, disabled: !ready, options: names(t("Select a region"), !ready || regions.error ? [] : regions.data), hint: regions.error?.message },
+        infra.imports && { name: "source", label: registry ? t("Container registry") : t("Bucket"), type: "radio", onChange: setSource, options: [["new", t("Create a new one")], ["existing", t("Import an existing one"), t("{name} already has it, and no group or project uses it.", { name: infra.name! })]] },
+        imports && { name: "existing", label: t("Name"), type: "select", search: true, required: true, options: existingOptions(registry ? t("Select a container registry") : t("Select a bucket"), existing.error ? [] : existing.data), hint: existing.error?.message ?? (existing.data?.length === 0 && t("There's nothing left to import.")) },
+        !imports && infra.clouds && { name: "cloud", label: t("Provider"), type: "select", search: true, required: true, options: names(t("Select a provider"), clouds.error ? [] : clouds.data), hint: clouds.error?.message, onChange: setCloud },
+        !imports && { name: "region", label: t("Region"), type: "select", search: true, required: true, disabled: !ready, options: names(t("Select a region"), !ready || regions.error ? [] : regions.data), hint: regions.error?.message },
       ]}>
-      <p className="muted">{t("{name} creates it, with a key of its own. It has the name of the project or of the group, with a few characters which make it unique. The creation may take a few minutes: stay on this page.", { name: infra.name! })}</p>
+      <p className="muted">{imports ? t("Gitness uses it with the key it already has. What is inside stays there, and isn't shown.") : t("{name} creates it, with a key of its own. It has the name of the project or of the group, with a few characters which make it unique. The creation may take a few minutes: stay on this page.", { name: infra.name! })}</p>
     </Form>
   );
 }
@@ -313,7 +325,7 @@ function Store({ scope, level, kind }: { scope: string; level: number; kind: Kin
                   <dt>{t("Address")}</dt><dd className="mono">{s.endpoint}</dd>
                   {s.access_key && <><dt>{t("Access key")}</dt><dd className="mono">{s.access_key}</dd></>}
                 </dl>
-                {!s.key_set && <Alert kind="warning">{t("{name} created {store}, but gave no key for it. Give one which can read, write and delete there: it's in the console of the provider.", { name: s.provider, store: s.name })}</Alert>}
+                {!s.key_set && <Alert kind="warning">{t("{name} gave no key for {store}. Give one which can read, write and delete there: it's in the console of the provider.", { name: s.provider, store: s.name })}</Alert>}
                 {owns && (typing || !s.key_set) && (
                   <Form<Key> onCancel={s.key_set ? () => setTyping(false) : undefined} done={t("Credentials successfully saved")} values={{ access_key: s.access_key || "", secret_key: "" }}
                     onSubmit={async (form) => { store.setData(await api.put<ArtifactStore>(path, form)); setTyping(false); }}

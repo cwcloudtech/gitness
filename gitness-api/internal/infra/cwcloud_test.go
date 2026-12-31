@@ -159,6 +159,34 @@ func TestRefreshCredentials(t *testing.T) {
 	}
 }
 
+// What is on the account of the key, but what isn't ready, what anyone can read and what has no address.
+func TestExisting(t *testing.T) {
+	const more = `,"provider":"scaleway","region":"fr-par","hash":"h1","type":"private"`
+	c, asked := fake(t, map[string][]string{"GET /v1/user": {admin}, "GET /v1/user/resources": {`200 {"buckets":[
+		{"id":1,"name":"a","status":"active","endpoint":"https://a-h1.s3.fr-par.scw.cloud","access_key":"AK","secret_key":"SK"` + more + `},
+		{"id":2,"name":"b","status":"active","endpoint":"https://b-h1.s3.fr-par.scw.cloud","access_key":"AK","secret_key":null` + more + `},
+		{"id":3,"name":"c","status":"starting","endpoint":"https://c-h1.s3.fr-par.scw.cloud"` + more + `},
+		{"id":4,"name":"d","status":"active","endpoint":null` + more + `},
+		{"id":5,"name":"e","hash":"h1","status":"active","type":"public-read","endpoint":"https://e-h1.s3.fr-par.scw.cloud"}],
+		"registries":[{"id":1,"name":"r","status":"active","endpoint":"rg.fr-par.scw.cloud/r-h1","access_key":"U","secret_key":"P"` + more + `}]}`}})
+	for k, want := range map[Kind][]Existing{
+		Buckets: {{"1", "scaleway", "fr-par", "https://s3.fr-par.scw.cloud", "a-h1", Credentials{"AK", "SK"}},
+			{"2", "scaleway", "fr-par", "https://s3.fr-par.scw.cloud", "b-h1", Credentials{}}},
+		Registries: {{"1", "scaleway", "fr-par", "rg.fr-par.scw.cloud/r-h1", "r-h1", Credentials{"U", "P"}}},
+	} {
+		if got, err := c.Existing(context.Background(), k); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v, %v", k, got, err)
+		}
+	}
+	if slices.ContainsFunc(*asked, func(a string) bool { return strings.Contains(a, "/admin/") }) {
+		t.Errorf("the ones of the other users are read: %q", *asked)
+	}
+	c, _ = fake(t, map[string][]string{"GET /v1/user": {`200 {"email":"a@example.com","is_admin":false}`}})
+	if _, err := c.Existing(context.Background(), Buckets); !errors.As(err, new(Forbidden)) {
+		t.Errorf("without the rights: %v", err)
+	}
+}
+
 // The addresses which the drivers of CWCloud give.
 func TestPlace(t *testing.T) {
 	for in, want := range map[[2]string][2]string{

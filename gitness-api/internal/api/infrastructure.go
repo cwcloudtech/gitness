@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -113,8 +114,95 @@ func said(err error) error {
 	return err
 }
 
+// newBucket tells whether the bucket comes from the infrastructure provider: a new one, or one which it already has.
 func newBucket(in httpx.Params) bool {
-	return in.Str("type") == onS3 && in.Bool("create_bucket", false)
+	return in.Str("type") == onS3 && (in.Bool("create_bucket", false) || existingID(in) != "")
+}
+
+func existingID(in httpx.Params) string { return strings.TrimSpace(in.Str("existing")) }
+
+// mayImport is for the administrators of the instance: the key of the provider reaches everything of its account, which
+// may have nothing to do with Gitness. An owner of a group must neither see it, nor renew its keys.
+func mayImport(u *core.User) error {
+	if u == nil || !u.Admin {
+		return httpx.Forbidden("Only an administrator of the instance can import what already exists at the infrastructure provider")
+	}
+	return nil
+}
+
+// storeAt is the same for a bucket or a registry, however its address is written.
+func storeAt(endpoint, name string) string {
+	if _, host, ok := strings.Cut(endpoint, "://"); ok {
+		endpoint = host
+	}
+	return strings.ToLower(strings.Trim(endpoint, "/") + " " + name)
+}
+
+// importable are the buckets or the registries which the provider has, and which nothing in Gitness uses.
+func (s *API) importable(ctx context.Context, by *infrastructure, k infra.Kind) ([]infra.Existing, error) {
+	all, err := by.Existing(ctx, k)
+	if err != nil {
+		return nil, said(err)
+	}
+	type row struct{ Endpoint, Name string }
+	sql := `SELECT endpoint, name FROM gitness_artifact_stores WHERE kind = 'registry'`
+	if k == infra.Buckets { // a scion repository may still be in a bucket which its settings don't have anymore
+		sql = `SELECT endpoint, name FROM gitness_artifact_stores WHERE kind = 'packages' UNION SELECT endpoint, bucket FROM gitness_scion_buckets b
+			WHERE EXISTS (SELECT 1 FROM gitness_scion_storages WHERE bucket_id = b.id) OR EXISTS (SELECT 1 FROM gitness_scion_stores WHERE bucket_id = b.id)`
+	}
+	rows, err := core.Rows[row](ctx, s.Pool, sql)
+	if err != nil {
+		return nil, err
+	}
+	used := map[string]bool{}
+	for _, r := range rows {
+		used[storeAt(r.Endpoint, r.Name)] = true
+	}
+	if k == infra.Buckets { // the ones of the instance itself
+		for _, place := range []string{s.Cfg.S3.Artifacts, s.Cfg.S3.Uploads, s.Cfg.S3.LFS, s.Cfg.S3.Backups} {
+			name, _, _ := strings.Cut(place, "/")
+			used[storeAt(s.Cfg.S3.Endpoint, name)] = true
+		}
+	}
+	return slices.DeleteFunc(all, func(x infra.Existing) bool { return used[storeAt(x.Endpoint, x.Name)] }), nil
+}
+
+// existing is the one to import.
+func (s *API) existing(ctx context.Context, by *infrastructure, k infra.Kind, id string) (*infra.Existing, error) {
+	l, err := s.importable(ctx, by, k)
+	if err != nil {
+		return nil, err
+	}
+	if i := slices.IndexFunc(l, func(x infra.Existing) bool { return x.ID == id }); i >= 0 {
+		return &l[i], nil
+	}
+	return nil, httpx.Invalid("existing: " + by.Name + " doesn't have this " + string(k) + ", or it's already used")
+}
+
+// bucketFrom has a bucket created by the provider, or imports one of its own.
+func (s *API) bucketFrom(ctx context.Context, u *core.User, by *infrastructure, in httpx.Params, path string) (*scionserver.Bucket, error) {
+	id := existingID(in)
+	if id == "" {
+		return s.createBucket(ctx, by, orderOf(in, path))
+	}
+	if err := mayImport(u); err != nil {
+		return nil, err
+	}
+	x, err := s.existing(ctx, by, infra.Buckets, id)
+	if err != nil {
+		return nil, err
+	}
+	if x.AccessKey == "" {
+		return nil, withoutKey(by, x.Endpoint, x.Region, x.Name)
+	}
+	b := &scionserver.Bucket{Endpoint: x.Endpoint, Region: x.Region, Bucket: x.Name, PathStyle: "auto", AccessKey: x.AccessKey, SecretKey: s.Box.EncryptToken(x.SecretKey)}
+	return b, asHTTP(s.Changesets.CheckBucket(ctx, b))
+}
+
+// withoutKey has the client ask for a key, then give everything as for any bucket.
+func withoutKey(by *infrastructure, endpoint, region, name string) error {
+	return &httpx.Error{Status: http.StatusUnprocessableEntity, Body: M{"message": by.Name + " gave no key for the bucket " + name + ": give its access key and its secret key",
+		"code": "bucket_without_key", "provider": by.Name, "endpoint": endpoint, "region": region, "bucket": name}}
 }
 
 // orderOf asks for a bucket with the name of the project or of the group. The provider may add some characters to it,
@@ -141,9 +229,8 @@ func (s *API) createBucket(ctx context.Context, by *infrastructure, o infra.Orde
 		return nil, said(err)
 	}
 	slog.Info("a bucket was created", "provider", by.ID, "cloud", o.Cloud, "region", o.Region, "bucket", x.Name)
-	if x.AccessKey == "" { // the client asks for one, then gives everything as for any bucket
-		return nil, &httpx.Error{Status: http.StatusUnprocessableEntity, Body: M{"message": by.Name + " created the bucket " + x.Name + " without a key: give its access key and its secret key",
-			"code": "bucket_without_key", "provider": by.Name, "endpoint": x.Endpoint, "region": x.Region, "bucket": x.Name}}
+	if x.AccessKey == "" {
+		return nil, withoutKey(by, x.Endpoint, x.Region, x.Name)
 	}
 	b := &scionserver.Bucket{Endpoint: x.Endpoint, Region: x.Region, Bucket: x.Name, PathStyle: "auto", AccessKey: x.AccessKey, SecretKey: s.Box.EncryptToken(x.SecretKey)}
 	if err := s.checkNewKey(ctx, b, by.Name+" created the bucket "+x.Name+", but Gitness can't use it: "); err != nil {
@@ -318,24 +405,31 @@ func (s *API) InfrastructureRoutes() {
 		s.Notify(fmt.Sprintf("[SECURITY] :cloud: infrastructure provider removed, provider = %s, user = %s", p.ID, u.Username))
 		return show(c)
 	}))
-	s.Add("GET", "/v1/infrastructure", tag, "The infrastructure provider which can create the buckets and the container registries, if there's one", "", "InfrastructureAccess", s.signedIn(func(c *C, _ *core.User) error {
+	s.Add("GET", "/v1/infrastructure", tag, "The infrastructure provider which can create the buckets and the container registries, if there's one", "", "InfrastructureAccess", s.signedIn(func(c *C, u *core.User) error {
 		x, err := s.infrastructure(c.R.Context())
 		if err != nil {
 			return err
 		}
 		if x == nil {
-			return c.OK(M{"configured": false, "name": nil, "clouds": false})
+			return c.OK(M{"configured": false, "name": nil, "clouds": false, "imports": false})
 		}
-		return c.OK(M{"configured": true, "name": x.Name, "clouds": x.Provider.Clouds})
+		return c.OK(M{"configured": true, "name": x.Name, "clouds": x.Provider.Clouds, "imports": mayImport(u) == nil})
 	}))
+	kindOf := func(c *C) (infra.Kind, error) {
+		kind := infra.Kind(first(c.P.Str("kind"), string(infra.Buckets)))
+		if kind != infra.Buckets && kind != infra.Registries {
+			return "", httpx.Invalid("kind: bucket or registry")
+		}
+		return kind, nil
+	}
 	names := func(c *C, get func(*infrastructure, infra.Kind) ([]string, error)) error {
 		x, err := s.mustInfrastructure(c.R.Context())
 		if err != nil {
 			return err
 		}
-		kind := infra.Kind(first(c.P.Str("kind"), string(infra.Buckets)))
-		if kind != infra.Buckets && kind != infra.Registries {
-			return httpx.Invalid("kind: bucket or registry")
+		kind, err := kindOf(c)
+		if err != nil {
+			return err
 		}
 		l, err := get(x, kind)
 		if err != nil {
@@ -345,6 +439,23 @@ func (s *API) InfrastructureRoutes() {
 	}
 	s.Add("GET", "/v1/infrastructure/clouds", tag, "The clouds where the infrastructure provider can create a bucket or a registry, when it has several of them", "kind bucket|registry What to create, a bucket by default", "InfrastructureName[]", s.signedIn(func(c *C, _ *core.User) error {
 		return names(c, func(x *infrastructure, k infra.Kind) ([]string, error) { return x.Driver.Clouds(c.R.Context(), k) })
+	}))
+	s.Add("GET", "/v1/infrastructure/existing", tag, "The private buckets or registries which are already on the account of the infrastructure provider, and which no group and no project uses: they can be imported (administrators)", "kind bucket|registry What to import, a bucket by default", "InfrastructureExisting[]", s.admin(func(c *C, _ *core.User) error {
+		by, err := s.mustInfrastructure(c.R.Context())
+		if err != nil {
+			return err
+		}
+		kind, err := kindOf(c)
+		if err != nil {
+			return err
+		}
+		l, err := s.importable(c.R.Context(), by, kind)
+		if err != nil {
+			return err
+		}
+		return c.OK(views(l, func(x infra.Existing) M {
+			return M{"id": x.ID, "name": x.Name, "cloud": x.Cloud, "region": x.Region, "endpoint": x.Endpoint, "key_set": x.AccessKey != ""}
+		}))
 	}))
 	s.Add("GET", "/v1/infrastructure/regions", tag, "The regions where the infrastructure provider can create a bucket or a registry", "cloud string One of the clouds, when the provider has several of them\nkind bucket|registry What to create, a bucket by default", "InfrastructureName[]", s.signedIn(func(c *C, _ *core.User) error {
 		return names(c, func(x *infrastructure, k infra.Kind) ([]string, error) {

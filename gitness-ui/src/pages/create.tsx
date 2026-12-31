@@ -69,11 +69,11 @@ export function NewProject() {
   if (!list.length) return <NoRoom />;
   const usual = (n?: Namespace) => (n?.kind === "group" ? "inherited" : "disk");
   const change = (to: string) => { setMode(to); setPicked(undefined); setScion(false); };
-  const create = async ({ initialize_with_readme, import_url, skills, storage, endpoint, region, bucket, folder, access_key, secret_key, create_bucket, new_cloud, new_region, new_access_key, new_secret_key, ...form }: ProjectForm) => {
+  const create = async ({ initialize_with_readme, import_url, skills, storage, endpoint, region, bucket, folder, access_key, secret_key, create_bucket, import_bucket, existing, new_cloud, new_region, new_access_key, new_secret_key, ...form }: ProjectForm) => {
     if (chooses && storage === "disk") form.scion_storage = { type: "disk" };
     const post = (scion_storage = form.scion_storage) => api.post<Project & { skills_error?: string }>("/projects", { ...form, scion_storage, namespace_id: Number(form.namespace_id), skills: skills && (mode === "import" || initialize_with_readme), ...(mode === "import" ? { import_url } : { initialize_with_readme }) });
     const p = chooses && storage === "s3"
-      ? await own.send({ endpoint, region, bucket, folder, access_key, secret_key, create_bucket, new_cloud, new_region, new_access_key, new_secret_key }, post)
+      ? await own.send({ endpoint, region, bucket, folder, access_key, secret_key, create_bucket, import_bucket, existing, new_cloud, new_region, new_access_key, new_secret_key }, post)
       : await post();
     if (p.skills_error) toast.error(new Error(p.skills_error));
     navigate(`/${p.path_with_namespace}`);

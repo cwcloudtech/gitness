@@ -284,6 +284,7 @@ func (d single) Clouds(context.Context, infra.Kind) ([]string, error) { return n
 func (d single) Regions(context.Context, infra.Kind, string) ([]string, error) {
 	return []string{"here"}, nil
 }
+func (d single) Existing(context.Context, infra.Kind) ([]infra.Existing, error) { return nil, nil }
 func (d single) CreateRegistry(context.Context, infra.Order) (*infra.Registry, error) {
 	return nil, infra.Unsupported("no registry here")
 }

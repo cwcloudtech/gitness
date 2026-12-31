@@ -48,6 +48,8 @@ func storeOps(base string) []op {
 		{use: "get <kind>", short: "Show the registry (registry) or the bucket of the packages (packages)", path: base + one, cols: cols},
 		{use: "create <kind>", short: "Have the infrastructure provider create it: it may take a few minutes", method: "POST", path: base + one, cols: cols,
 			fields: []string{"cloud The cloud, when the provider has several of them: see store clouds", "region string* The region: see store regions"}},
+		{use: "import <kind>", short: "Use one which the infrastructure provider already has (administrators)", method: "POST", path: base + one, cols: cols,
+			fields: []string{"existing string* Its ID: see store existing"}},
 		{use: "set <kind>", short: "Replace its key", method: "PUT", path: base + one, cols: cols,
 			fields: []string{"access-key string* The access key, or the user of the registry", "secret-key string* The secret key, or the password of the registry"}},
 		{use: "refresh <kind>", short: "Have the infrastructure provider replace its key: the former stops working at once", method: "POST", path: base + one + "/key", cols: cols},
@@ -61,6 +63,8 @@ func storeCmd() *cobra.Command {
 	name := []string{"Name:name"}
 	cmd := ops("store", "Manage the container registry and the bucket of the packages, which the infrastructure provider creates", append(storeOps("/v1/projects/{project}/artifacts"),
 		op{use: "clouds", short: "List the clouds of the infrastructure provider", path: "/v1/infrastructure/clouds", cols: name, fields: []string{kind}},
+		op{use: "existing", short: "List the ones which the infrastructure provider already has, and which can be imported (administrators)", path: "/v1/infrastructure/existing",
+			cols: []string{"ID:id", "Name:name", "Cloud:cloud", "Region:region", "Address:endpoint", "Key set:key_set"}, fields: []string{kind}},
 		op{use: "regions", short: "List the regions of a cloud", path: "/v1/infrastructure/regions", cols: name, fields: []string{kind, "cloud The cloud, when the provider has several of them"}})...)
 	cmd.AddCommand(ops("group", "Manage the ones of a group, which its projects follow", storeOps("/v1/groups/{group}/artifacts")...))
 	return cmd

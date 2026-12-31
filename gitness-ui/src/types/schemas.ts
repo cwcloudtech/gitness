@@ -1047,10 +1047,25 @@ export interface InfrastructureAccess {
   name: string | null;
   /** It has several clouds: a bucket needs one of them */
   clouds: boolean;
+  /** The caller can import what the provider already has */
+  imports: boolean;
 }
 
 export interface InfrastructureName {
   name: string;
+}
+
+export interface InfrastructureExisting {
+  /** What existing takes to import it */
+  id: string;
+  name: string;
+  /** Its cloud, when the provider has several of them */
+  cloud: string;
+  region: string;
+  /** Its address */
+  endpoint: string;
+  /** The provider has its key. Else it's asked for */
+  key_set: boolean;
 }
 
 export interface ArtifactStore {
