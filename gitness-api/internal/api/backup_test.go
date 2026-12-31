@@ -35,14 +35,24 @@ func TestBackupNotices(t *testing.T) {
 	said := make(chan string, 9)
 	app.Notify = func(text string) { said <- text }
 	t.Setenv("PATH", dir)
-	for i, x := range []struct{ dump, end string }{
-		{"for a; do case $a in --file=*) echo dump > ${a#--file=};; esac; done", `^\[BACKUP\] :white_check_mark: ended, result = success, id = \d+, file = \S+\.tar\.gz, size = \d+\.\d MB, duration = \d+s$`},
-		{"echo no more space >&2; exit 1", `^\[ERROR\] :fire: backup failed, id = \d+, cid = c1d, error = dump of the database: .*no more space$`},
+	works := "for a; do case $a in --file=*) echo dump > ${a#--file=};; esac; done"
+	ended := `^\[BACKUP\] :white_check_mark: ended, result = success, id = \d+, file = \S+\.tar\.gz, size = \d+\.\d MB, duration = \d+s`
+	other := filepath.Join(cfg.BackupPath, "gitness-of-someone-20200101T000000Z.tar.gz")
+	for i, x := range []struct {
+		dump, end string
+		purge     bool
+		kept      int
+	}{
+		{works, ended + "$", false, 1},
+		{works, ended + "$", false, 2},
+		{"echo no more space >&2; exit 1", `^\[ERROR\] :fire: backup failed, id = \d+, cid = c1d, error = dump of the database: .*no more space$`, true, 2}, // what works isn't lost
+		{works, ended + ", old backups deleted = 2$", true, 1},
+		{works, ended + ", old backups deleted = 1$", true, 1},
 	} {
 		if err := os.WriteFile(filepath.Join(dir, "pg_dump"), []byte("#!/bin/sh\n"+x.dump+"\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := app.StartBackup(context.Background(), &core.User{ID: 1}, "c1d"); err != nil {
+		if _, err := app.StartBackup(context.Background(), &core.User{ID: 1}, x.purge, "c1d"); err != nil {
 			t.Fatal(i, err)
 		}
 		for _, want := range []string{`^\[BACKUP\] :rocket: started, id = \d+, file = \S+\.tar\.gz, cid = c1d$`, x.end} {
@@ -60,5 +70,28 @@ func TestBackupNotices(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if i == 0 {
+			if err := os.WriteFile(other, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if there := namesIn(t, cfg.BackupPath); len(there) != x.kept+1 {
+			t.Errorf("%d: %v", i, there)
+		}
+		if left, err := core.One[int](context.Background(), s.Pool, `SELECT count(*) FROM gitness_backups WHERE status = 'success' AND deleted_at IS NULL`); err != nil || left != x.kept {
+			t.Errorf("%d: %d backups in the list, %v", i, left, err)
+		}
 	}
+}
+
+func namesIn(t *testing.T, dir string) (names []string) {
+	t.Helper()
+	l, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range l {
+		names = append(names, x.Name())
+	}
+	return names
 }

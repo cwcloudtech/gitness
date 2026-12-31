@@ -38,6 +38,19 @@ curl -H "X-Api-Key: $TOKEN" https://git.example.com/v1/backup/12
 
 Only one backup runs at a time, whatever the number of instances: the others are refused with a `409`.
 
+## Delete the old backups
+
+They stay by default. Ask for their deletion when you start a backup:
+
+```shell
+curl -X POST -H "X-Api-Key: $TOKEN" \
+  -d '{"purge_old_backups": true}' https://git.example.com/v1/backup
+```
+
+Or `gitness admin backup create --purge-old`.
+
+The older ones are deleted **once the new one succeeds**: if it fails, they all stay. The disk still needs the room of both for a while. Only the backups which Gitness made are deleted, on the disk or in its bucket: neither the other files of the directory, nor the copies which you made elsewhere. They stay in the list, with the date of the deletion in `deleted_at`.
+
 ## The file
 
 It's in `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` by default), and only has its name once it's complete: `gitness-k3v7q2mz-20261224T030000Z.tar.gz`, with the date in UTC. With an [object storage](./configuration.md#object-storage), it goes to the bucket as soon as it's complete, and leaves the disk: `path` is then `s3://bucket/backups/gitness-….tar.gz`.
@@ -54,7 +67,7 @@ It's in `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` by default), and only ha
 - **The artifacts and the logs of the jobs aren't in it.** To keep them, copy the directories of [their variables](./configuration.md#files), or their folder of the bucket, too.
 - The uploads and the LFS objects which are in a bucket are in the archive too, at the places they have on the disk.
 - The scion repositories which are in a [bucket](./scion.md#storage-in-a-bucket) are in the archive too, whole.
-- The old backups aren't deleted: do it once they are copied elsewhere.
+- The old backups are only deleted [when you ask for it](#delete-the-old-backups).
 - The server needs the room of the dump and of the archive at the same time, on the disk, even when the archive goes to a bucket.
 - `pg_dump` 17 is in the image: it reads PostgreSQL 13 to 17.
 

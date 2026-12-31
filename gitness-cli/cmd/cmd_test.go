@@ -167,6 +167,7 @@ func TestRequests(t *testing.T) {
 		{"admin audit ls --user-id 4 --result failure", "GET /v1/admin/audit?page=1&per_page=20&result=failure&user_id=4"},
 		{"admin token impersonation revoke 4 5", "DELETE /users/4/impersonation_tokens/5"},
 		{"admin backup create", "POST /v1/backup {}"},
+		{"admin backup create --purge-old", `POST /v1/backup {"purge_old_backups":true}`},
 		{"admin backup get 4", "GET /v1/backup/4"},
 		{"admin storage show", "GET /v1/storage"},
 		{"admin storage move", "POST /v1/storage/move {}"},

@@ -38,6 +38,19 @@ curl -H "X-Api-Key: $TOKEN" https://git.example.com/v1/backup/12
 
 Une seule sauvegarde tourne à la fois, quel que soit le nombre d'instances : les autres sont refusées avec un `409`.
 
+## Supprimer les anciennes sauvegardes
+
+Elles restent par défaut. Demandez leur suppression en lançant une sauvegarde :
+
+```shell
+curl -X POST -H "X-Api-Key: $TOKEN" \
+  -d '{"purge_old_backups": true}' https://git.example.com/v1/backup
+```
+
+Ou `gitness admin backup create --purge-old`.
+
+Les anciennes sont supprimées **une fois que la nouvelle a réussi** : si elle échoue, elles restent toutes. Il faut donc encore, un moment, la place des deux sur le disque. Seules les sauvegardes faites par Gitness sont supprimées, sur le disque ou dans son bucket : ni les autres fichiers du dossier, ni les copies que vous avez faites ailleurs. Elles restent dans la liste, avec la date de la suppression dans `deleted_at`.
+
 ## Le fichier
 
 Il est dans `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` par défaut), et n'a son nom qu'une fois complet : `gitness-k3v7q2mz-20261224T030000Z.tar.gz`, avec la date en UTC. Avec un [stockage objet](./configuration.md#stockage-objet), il va dans le bucket dès qu'il est complet, et quitte le disque : `path` est alors `s3://bucket/backups/gitness-….tar.gz`.
@@ -54,7 +67,7 @@ Il est dans `GITNESS_BACKUP_DIR` (`/var/opt/gitlab/backups` par défaut), et n'a
 - **Les artefacts et les journaux des jobs n'y sont pas.** Pour les garder, copiez aussi les dossiers de [leurs variables](./configuration.md#fichiers), ou leur dossier du bucket.
 - Les fichiers envoyés et les objets LFS qui sont dans un bucket sont aussi dans l'archive, à la place qu'ils ont sur le disque.
 - Les dépôts scion qui sont dans un [bucket](./scion.md#le-stockage-dans-un-bucket) sont aussi dans l'archive, en entier.
-- Les anciennes sauvegardes ne sont pas supprimées : faites-le une fois qu'elles sont copiées ailleurs.
+- Les anciennes sauvegardes ne sont supprimées que [si vous le demandez](#supprimer-les-anciennes-sauvegardes).
 - Le serveur a besoin de la place du dump et de l'archive en même temps, sur le disque, même quand l'archive va dans un bucket.
 - `pg_dump` 17 est dans l'image : il lit PostgreSQL 13 à 17.
 

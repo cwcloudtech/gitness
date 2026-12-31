@@ -1668,6 +1668,7 @@ Backup
   user_id integer? Who asked for it
   created_at datetime
   finished_at datetime?
+  deleted_at datetime? When a later backup deleted its file
 
 Remote
   id integer = 1

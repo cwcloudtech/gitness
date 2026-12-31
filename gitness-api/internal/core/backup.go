@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"runtime/debug"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"gitness-api/internal/backup"
 	"gitness-api/internal/db"
+	"gitness-api/internal/files"
 )
 
 // Backup is a backup asked by an administrator.
@@ -24,10 +26,12 @@ type Backup struct {
 	CreatedAt  time.Time
 	FinishedAt *time.Time
 	FileStore  int
+	// DeletedAt is when a later backup deleted its file.
+	DeletedAt *time.Time
 }
 
 const (
-	backupColumns = `id, user_id, status, filename, size, error, created_at, finished_at, file_store::int AS file_store`
+	backupColumns = `id, user_id, status, filename, size, error, created_at, finished_at, file_store::int AS file_store, deleted_at`
 	backupBeat    = 20 * time.Second
 	backupLease   = 2 * time.Minute
 )
@@ -69,8 +73,9 @@ func (a *App) BackupByID(ctx context.Context, id int64) (*Backup, error) {
 	return Row[Backup](ctx, a.Pool, `SELECT `+backupColumns+` FROM gitness_backups WHERE id = $1`, id)
 }
 
-// StartBackup begins a backup and doesn't wait for it. cid is the one of the request, for the logs.
-func (a *App) StartBackup(ctx context.Context, u *User, cid string) (*Backup, error) {
+// StartBackup begins a backup and doesn't wait for it. With purge, the older ones are deleted once it succeeds. cid is the
+// one of the request, for the logs.
+func (a *App) StartBackup(ctx context.Context, u *User, purge bool, cid string) (*Backup, error) {
 	if err := a.closeDeadBackups(ctx); err != nil {
 		return nil, err
 	}
@@ -82,11 +87,43 @@ func (a *App) StartBackup(ctx context.Context, u *User, cid string) (*Backup, er
 	if err != nil {
 		return nil, err
 	}
-	go a.runBackup(context.WithoutCancel(ctx), b, cid)
+	go a.runBackup(context.WithoutCancel(ctx), b, purge, cid)
 	return b, nil
 }
 
-func (a *App) runBackup(ctx context.Context, b *Backup, cid string) {
+// purgeBackups deletes the files of the backups which are older than b, and tells how many there were. The ones which aren't
+// in the table aren't touched, nor the ones of a bucket which isn't configured anymore.
+func (a *App) purgeBackups(ctx context.Context, b *Backup) (n int, err error) {
+	old, err := Rows[Backup](ctx, a.Pool, `SELECT `+backupColumns+` FROM gitness_backups WHERE id < $1 AND status <> 'running' AND deleted_at IS NULL ORDER BY id`, b.ID)
+	if err != nil {
+		return 0, err
+	}
+	var failed []error
+	for _, x := range old {
+		if x.FileStore == files.Bucket && !a.Files.Backups.HasBucket() {
+			continue
+		}
+		store := a.Files.Backups.In(x.FileStore)
+		f, err := store.Open(ctx, x.Filename)
+		switch {
+		case err == nil:
+			if err = errors.Join(f.Close(), store.Remove(ctx, x.Filename)); err == nil {
+				n++
+			}
+		case errors.Is(err, fs.ErrNotExist): // it failed, or was moved elsewhere
+			err = nil
+		}
+		if err == nil {
+			_, err = a.Pool.Exec(ctx, `UPDATE gitness_backups SET deleted_at = now() WHERE id = $1`, x.ID)
+		}
+		if err != nil {
+			failed = append(failed, fmt.Errorf("%s: %w", x.Filename, err))
+		}
+	}
+	return n, errors.Join(failed...)
+}
+
+func (a *App) runBackup(ctx context.Context, b *Backup, purge bool, cid string) {
 	start := time.Now()
 	slog.Info("backup started", "id", b.ID, "cid", cid, "file", b.Filename)
 	a.Notify(fmt.Sprintf("[BACKUP] :rocket: started, id = %d, file = %s, cid = %s", b.ID, b.Filename, cid))
@@ -115,9 +152,24 @@ func (a *App) runBackup(ctx context.Context, b *Backup, cid string) {
 		status, message = "failed", Ptr("The backup failed: the logs of the API tell why, cid = "+cid)
 	} else {
 		slog.Info("backup done", "id", b.ID, "cid", cid, "file", b.Filename, "size", size, "ms", time.Since(start).Milliseconds())
-		a.Notify(fmt.Sprintf("[BACKUP] :white_check_mark: ended, result = success, id = %d, file = %s, size = %.1f MB, duration = %s", b.ID, b.Filename, float64(size)/1e6, time.Since(start).Round(time.Second)))
 	}
-	_, err = a.Pool.Exec(ctx, `UPDATE gitness_backups SET status = $2, error = $3, size = $4, finished_at = now() WHERE id = $1 AND status = 'running'`,
+	took := time.Since(start).Round(time.Second)
+	tag, err := a.Pool.Exec(ctx, `UPDATE gitness_backups SET status = $2, error = $3, size = $4, finished_at = now() WHERE id = $1 AND status = 'running'`,
 		b.ID, status, message, map[bool]*int64{true: &size}[status == "success"])
 	a.warn("backup end", err)
+	if status != "success" {
+		return
+	}
+	text := fmt.Sprintf("[BACKUP] :white_check_mark: ended, result = success, id = %d, file = %s, size = %.1f MB, duration = %s", b.ID, b.Filename, float64(size)/1e6, took)
+	if purge && tag.RowsAffected() > 0 { // else it was closed meanwhile: nothing says that it can replace the others
+		n, err := a.purgeBackups(ctx, b)
+		text += fmt.Sprintf(", old backups deleted = %d", n)
+		if err != nil {
+			slog.Error("old backups not deleted", "id", b.ID, "cid", cid, "error", err)
+			text += ", error = " + strings.Join(strings.Fields(err.Error()), " ")
+		} else {
+			slog.Info("old backups deleted", "id", b.ID, "cid", cid, "count", n)
+		}
+	}
+	a.Notify(text)
 }

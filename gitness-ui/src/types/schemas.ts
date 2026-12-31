@@ -2367,6 +2367,8 @@ export interface Backup {
   user_id: number | null;
   created_at: string;
   finished_at: string | null;
+  /** When a later backup deleted its file */
+  deleted_at: string | null;
 }
 
 export interface Remote {
