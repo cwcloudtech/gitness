@@ -1688,7 +1688,7 @@ export default {
   "You're not a member of any scion project": "您不是任何 scion 项目的成员",
   "Code shown by the client": "客户端显示的代码",
   "The usual one: clone, commit, push, from any git client.": "常用类型：可用任意 git 客户端 clone、commit、push。",
-  "Each change keeps its identity through its revisions, and is sent without a branch, with the scion client of the gitness CLI. Git can clone it, but not push to it.": "每个变更在其各次修订中保持同一标识，无需分支即可通过 gitness CLI 的 scion 客户端发送。Git 可以克隆，但不能推送。",
+  "Each change keeps its identity through its revisions, and is sent without a branch, with the scion client of the gitness CLI. Git can clone it and push to it too.": "每个变更在其各次修订中保持同一标识，无需分支即可通过 gitness CLI 的 scion 客户端发送。Git 也可以克隆和推送。",
   "{n} change to review": "{n} 个待评审的变更",
   "{n} changes to review": "{n} 个待评审的变更",
   "{n} revision": "{n} 个修订",

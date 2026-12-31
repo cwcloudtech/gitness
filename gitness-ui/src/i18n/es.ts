@@ -1688,7 +1688,7 @@ export default {
   "You're not a member of any scion project": "No eres miembro de ningún proyecto scion",
   "Code shown by the client": "Código mostrado por el cliente",
   "The usual one: clone, commit, push, from any git client.": "El habitual: clone, commit, push, desde cualquier cliente git.",
-  "Each change keeps its identity through its revisions, and is sent without a branch, with the scion client of the gitness CLI. Git can clone it, but not push to it.": "Cada cambio conserva su identidad en todas sus revisiones y se envía sin rama, con el cliente scion de la CLI de gitness. Git puede clonarlo, pero no hacer push.",
+  "Each change keeps its identity through its revisions, and is sent without a branch, with the scion client of the gitness CLI. Git can clone it and push to it too.": "Cada cambio conserva su identidad en todas sus revisiones y se envía sin rama, con el cliente scion de la CLI de gitness. Git también puede clonarlo y hacer push.",
   "{n} change to review": "{n} cambio por revisar",
   "{n} changes to review": "{n} cambios por revisar",
   "{n} revision": "{n} revisión",

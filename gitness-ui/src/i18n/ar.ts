@@ -1688,7 +1688,7 @@ export default {
   "You're not a member of any scion project": "لست عضوًا في أي مشروع scion",
   "Code shown by the client": "الرمز الذي يعرضه العميل",
   "The usual one: clone, commit, push, from any git client.": "المعتاد: clone وcommit وpush من أي عميل git.",
-  "Each change keeps its identity through its revisions, and is sent without a branch, with the scion client of the gitness CLI. Git can clone it, but not push to it.": "يحتفظ كل تغيير بهويته عبر مراجعاته، ويُرسل دون فرع، بعميل scion في أداة gitness. يمكن لـ git استنساخه، لكن لا يمكنه الدفع إليه.",
+  "Each change keeps its identity through its revisions, and is sent without a branch, with the scion client of the gitness CLI. Git can clone it and push to it too.": "يحتفظ كل تغيير بهويته عبر مراجعاته، ويُرسل دون فرع، بعميل scion في أداة gitness. يمكن لـ git أيضًا استنساخه والدفع إليه.",
   "{n} change to review": "{n} تغيير للمراجعة",
   "{n} changes to review": {"zero": "{n} تغيير للمراجعة", "one": "{n} تغيير للمراجعة", "two": "تغييران للمراجعة ({n})", "few": "{n} تغييرات للمراجعة", "many": "{n} تغييرًا للمراجعة", "other": "{n} تغيير للمراجعة"},
   "{n} revision": "{n} مراجعة",

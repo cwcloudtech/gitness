@@ -140,7 +140,7 @@ export function Form<V extends Values = Record<string, any>>({ fields, values = 
 
 export const repositoryOptions = (): Option[] => [
   ["git", "Git", t("The usual one: clone, commit, push, from any git client.")],
-  ["scion", "Scion", t("Each change keeps its identity through its revisions, and is sent without a branch, with the scion client of the gitness CLI. Git can clone it, but not push to it.")],
+  ["scion", "Scion", t("Each change keeps its identity through its revisions, and is sent without a branch, with the scion client of the gitness CLI. Git can clone it and push to it too.")],
 ];
 
 export const visibilityOptions = (): Option[] => [
