@@ -34,7 +34,7 @@ The answer comes at once (`202`), and the backup goes on in the server. Follow i
 curl -H "X-Api-Key: $TOKEN" https://git.example.com/v1/backup/12
 ```
 
-`status` is `running`, `success` or `failed`. The cause of a failure is in the logs of the API, in the line `backup failed` which has the `cid` of the error, and in the [chats of the instance](./observability.md#discord-slack-and-other-chats): it tells the step (dump of the database, writing of the archive, sending to the bucket…) and the error. With several instances, look at the logs of all of them: only the one which made the backup has it. A backup whose instance stopped becomes `failed` two minutes later.
+`status` is `running`, `success` or `failed`. The [chats of the instance](./observability.md#discord-slack-and-other-chats) get a message when a backup starts, and its result when it ends. The cause of a failure is in the logs of the API, in the line `backup failed` which has the `cid` of the error, and in these chats: it tells the step (dump of the database, writing of the archive, sending to the bucket…) and the error. With several instances, look at the logs of all of them: only the one which made the backup has it. A backup whose instance stopped becomes `failed` two minutes later.
 
 Only one backup runs at a time, whatever the number of instances: the others are refused with a `409`.
 

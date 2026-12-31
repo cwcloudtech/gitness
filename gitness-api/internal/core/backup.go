@@ -89,6 +89,7 @@ func (a *App) StartBackup(ctx context.Context, u *User, cid string) (*Backup, er
 func (a *App) runBackup(ctx context.Context, b *Backup, cid string) {
 	start := time.Now()
 	slog.Info("backup started", "id", b.ID, "cid", cid, "file", b.Filename)
+	a.Notify(fmt.Sprintf("[BACKUP] :rocket: started, id = %d, file = %s, cid = %s", b.ID, b.Filename, cid))
 	held, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	stop := a.renew(ctx, 4*backupBeat, func() (bool, error) {
@@ -113,7 +114,8 @@ func (a *App) runBackup(ctx context.Context, b *Backup, cid string) {
 		a.Notify(fmt.Sprintf("[ERROR] :fire: backup failed, id = %d, cid = %s, error = %s", b.ID, cid, strings.Join(strings.Fields(err.Error()), " ")))
 		status, message = "failed", Ptr("The backup failed: the logs of the API tell why, cid = "+cid)
 	} else {
-		slog.Info("backup done", "id", b.ID, "file", b.Filename, "size", size, "ms", time.Since(start).Milliseconds())
+		slog.Info("backup done", "id", b.ID, "cid", cid, "file", b.Filename, "size", size, "ms", time.Since(start).Milliseconds())
+		a.Notify(fmt.Sprintf("[BACKUP] :white_check_mark: ended, result = success, id = %d, file = %s, size = %.1f MB, duration = %s", b.ID, b.Filename, float64(size)/1e6, time.Since(start).Round(time.Second)))
 	}
 	_, err = a.Pool.Exec(ctx, `UPDATE gitness_backups SET status = $2, error = $3, size = $4, finished_at = now() WHERE id = $1 AND status = 'running'`,
 		b.ID, status, message, map[bool]*int64{true: &size}[status == "success"])
