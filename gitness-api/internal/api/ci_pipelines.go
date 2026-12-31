@@ -360,9 +360,12 @@ func (s *API) sendTrace(c *C, p *Project, b *build) error {
 
 func (s *API) jobRoutes() {
 	const tag = "Jobs"
-	s.Add("GET", "/projects/:id/jobs", tag, "List the jobs of a project", "scope string[] Statuses\nref string Branch or tag", "Job[]", s.project(ReadBuilds, func(c *C, p *Project) error {
+	s.Add("GET", "/projects/:id/jobs", tag, "List the jobs of a project", "scope string[] Statuses\nref string Branch or tag\nwith_artifacts boolean Only the ones which have files or reports, besides their log", "Job[]", s.project(ReadBuilds, func(c *C, p *Project) error {
 		w := &core.Where{}
 		w.Add("b.project_id = ? AND b.type = 'Ci::Build' AND NOT coalesce(b.retried, false)", p.ID)
+		if c.P.Bool("with_artifacts", false) { // neither the metadata of the archive nor the log
+			w.Add("EXISTS (SELECT 1 FROM p_ci_job_artifacts a WHERE a.job_id = b.id AND a.partition_id = b.partition_id AND a.file_type NOT IN (2, 3))")
+		}
 		if r := c.P.Str("ref"); r != "" {
 			w.Add("b.ref = ?", r)
 		}

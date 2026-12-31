@@ -194,25 +194,22 @@ export function Jobs({ scope, at, name, level }: ProjectPage) {
 
 export function Artifacts({ scope, at, name, level }: ProjectPage) {
   usePage([t("Artifacts"), name], { crumbs: [[t("Artifacts")]] });
-  const list = usePaged<JobRow[]>(`${scope}/jobs`, { scope: ["success", "failed"], per_page: 50 });
+  const list = usePaged<JobRow[]>(`${scope}/jobs`, { scope: ["success", "failed"], with_artifacts: true });
   return (
     <>
       <PageHead title={t("Artifacts")} />
-      <Loaded from={list}>
-        {(jobs) => {
-          const rows = jobs.filter((j) => j.artifacts?.some((a) => a.file_type !== "trace" && a.file_type !== "metadata"));
-          return rows.length ? (
-            <ul className="rows">
-              {rows.map((j) => (
-                <li className="row" key={j.id}>
-                  <div className="grow"><div className="row-title"><Link to={`${at}/jobs/${j.id}`}>{j.name}</Link></div><div className="row-sub muted"><Link to={`${at}/pipelines/${j.pipeline?.id}`}>#{j.pipeline?.id}</Link><span className="mono">{j.ref}</span><Time at={j.finished_at || j.created_at} />{j.artifacts_expire_at && <span>{t("expires")} <Time at={j.artifacts_expire_at} /></span>}</div></div>
-                  <span className="muted">{bytes(j.artifacts.filter((a) => a.file_type !== "trace" && a.file_type !== "metadata").reduce((n, a) => n + a.size, 0))}</span>
-                  <div className="actions">{j.artifacts_file && <Button small icon={FiDownload} href={`${at}/jobs/${j.id}/artifacts/download`} download>{t("Download")}</Button>}{level >= MAINTAINER && <Action small icon={FiTrash2} title={t("Delete artifacts")} aria-label={t("Delete the artifacts of {name}", { name: j.name })} confirm={t("The artifacts of this job are deleted.")} confirmLabel={t("Delete artifacts")} run={async () => { await api.del(`${scope}/jobs/${j.id}/artifacts`); list.reload(); }} />}</div>
-                </li>
-              ))}
-            </ul>
-          ) : <Empty title={t("No artifacts here")}>{t("A job keeps files with artifacts:paths in the CI/CD configuration file.")}</Empty>;
-        }}
+      <Loaded from={list} empty={<Empty title={t("No artifacts here")}>{t("A job keeps files with artifacts:paths in the CI/CD configuration file.")}</Empty>}>
+        {(jobs) => (
+          <ul className="rows">
+            {jobs.map((j) => (
+              <li className="row" key={j.id}>
+                <div className="grow"><div className="row-title"><Link to={`${at}/jobs/${j.id}`}>{j.name}</Link></div><div className="row-sub muted"><Link to={`${at}/pipelines/${j.pipeline?.id}`}>#{j.pipeline?.id}</Link><span className="mono">{j.ref}</span><Time at={j.finished_at || j.created_at} />{j.artifacts_expire_at && <span>{t("expires")} <Time at={j.artifacts_expire_at} /></span>}</div></div>
+                <span className="muted">{bytes(j.artifacts.filter((a) => a.file_type !== "trace" && a.file_type !== "metadata").reduce((n, a) => n + a.size, 0))}</span>
+                <div className="actions">{j.artifacts_file && <Button small icon={FiDownload} href={`${at}/jobs/${j.id}/artifacts/download`} download>{t("Download")}</Button>}{level >= MAINTAINER && <Action small icon={FiTrash2} title={t("Delete artifacts")} aria-label={t("Delete the artifacts of {name}", { name: j.name })} confirm={t("The artifacts of this job are deleted.")} confirmLabel={t("Delete artifacts")} run={async () => { await api.del(`${scope}/jobs/${j.id}/artifacts`); list.reload(); }} />}</div>
+              </li>
+            ))}
+          </ul>
+        )}
       </Loaded>
       <Pager page={list.page} />
     </>
