@@ -3,6 +3,8 @@
 package httpx
 
 import (
+	"bufio"
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -328,7 +330,32 @@ type File struct{ *multipart.FileHeader }
 // The files of the jobs have the limit of their project instead.
 const maxJSON, maxForm = 100 << 20, 200 << 20
 
-// ReadParams merges the query and the body. The raw bodies (packages, traces) are left alone.
+// maxGuess is the size of a body which is looked at when its type isn't said.
+const maxGuess = 10 << 20
+
+// looksJSON reports a JSON body without its type: none at all, or the one of a form, which curl -d gives by itself. Only for
+// the routes of gitness: the ones of GitLab do as GitLab. The body can still be read after that.
+func looksJSON(r *http.Request, ct string) bool {
+	if !strings.HasPrefix(r.URL.Path, "/v1/") || ct != "" && ct != "application/x-www-form-urlencoded" {
+		return false
+	}
+	type body struct {
+		io.Reader
+		io.Closer
+	}
+	b := bufio.NewReader(r.Body)
+	r.Body = body{b, r.Body}
+	first, _ := b.Peek(1)
+	if len(first) == 0 || !strings.Contains("{[ \t\r\n", string(first)) {
+		return false
+	}
+	start, err := io.ReadAll(io.LimitReader(b, maxGuess))
+	r.Body = body{io.MultiReader(bytes.NewReader(start), b), r.Body}
+	text := bytes.TrimSpace(start)
+	return err == nil && len(text) > 0 && (text[0] == '{' || text[0] == '[') && (json.Valid(text) || ct != "")
+}
+
+// ReadParams merges the query and the body, which is in JSON or a form. The raw bodies (packages, traces) are left alone.
 func ReadParams(r *http.Request) (Params, error) {
 	p := Params{}
 	add := func(values url.Values) {
@@ -342,10 +369,13 @@ func ReadParams(r *http.Request) (Params, error) {
 	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	switch {
 	case r.Body == nil || r.Method == http.MethodGet && r.ContentLength <= 0 || Late(r):
-	case ct == "application/json":
+	case ct == "application/json" || looksJSON(r, ct):
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxJSON))
 		if err != nil {
 			return nil, BadRequest("the body can't be read")
+		}
+		if ct == "" { // it may still be a file which is sent as it is
+			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
 		if len(strings.TrimSpace(string(body))) == 0 {
 			return p, nil

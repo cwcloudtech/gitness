@@ -24,7 +24,7 @@ The documentation of all the routes, with their payloads, is at `/api-docs`, and
 | Personal, project or group access token | `Private-Token: <token>`, `Authorization: Bearer <token>` or `X-Api-Key: <token>` |
 | Token of a CI job | `Job-Token: <CI_JOB_TOKEN>` |
 
-What GitLab doesn't have is under `/v1`: sessions, MFA, AI, health.
+What GitLab doesn't have is under `/v1`: sessions, MFA, AI, health. A JSON body doesn't need its `Content-Type` there. Under `/api/v4` it does, as in GitLab: without it, `curl -d` sends a form.
 
 ## Webhooks
 

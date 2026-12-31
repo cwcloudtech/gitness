@@ -24,7 +24,7 @@ La documentation de toutes les routes, avec leurs contenus, est sur `/api-docs`,
 | Jeton d'accès personnel, de projet ou de groupe | `Private-Token: <jeton>`, `Authorization: Bearer <jeton>` ou `X-Api-Key: <jeton>` |
 | Jeton d'un job de CI | `Job-Token: <CI_JOB_TOKEN>` |
 
-Ce que GitLab n'a pas est sous `/v1` : sessions, MFA, IA, santé.
+Ce que GitLab n'a pas est sous `/v1` : sessions, MFA, IA, santé. Un contenu JSON n'y a pas besoin de son `Content-Type`. Sous `/api/v4` si, comme dans GitLab : sans lui, `curl -d` envoie un formulaire.
 
 ## Webhooks
 
