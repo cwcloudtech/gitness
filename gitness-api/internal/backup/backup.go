@@ -50,18 +50,18 @@ func Name(at time.Time) string {
 // it's complete. refresh brings the repositories of the disk up to date, once the database is written.
 func Create(ctx context.Context, cfg config.Config, f *files.Files, name string, refresh func(ctx context.Context) error) (size int64, err error) {
 	if err := os.MkdirAll(cfg.BackupPath, 0o700); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("directory of the backups: %w", err)
 	}
 	// Only one runs at a time: what is there was left by an instance which died.
 	old, _ := filepath.Glob(filepath.Join(cfg.BackupPath, workPrefix+"*"))
 	for _, dir := range old {
 		if err := os.RemoveAll(dir); err != nil {
-			return 0, err
+			return 0, fmt.Errorf("deletion of a former backup: %w", err)
 		}
 	}
 	work, err := os.MkdirTemp(cfg.BackupPath, workPrefix)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("directory of the backups: %w", err)
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(work)) }()
 
@@ -72,21 +72,24 @@ func Create(ctx context.Context, cfg config.Config, f *files.Files, name string,
 	// The database first: a repository may then be ahead of it, but never late.
 	dumpFile := filepath.Join(work, dumpName)
 	if err := dump(ctx, cfg.DatabaseURL, dumpFile); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("dump of the database: %w", err)
 	}
 	if err := refresh(ctx); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("update of the scion repositories: %w", err)
 	}
 	partial := filepath.Join(work, name)
 	if err := write(ctx, partial, secrets, dumpFile, []tree{{cfg.ReposPath, reposName}, {cfg.UploadsPath, uploadsName}, {cfg.LFSPath, lfsName}},
 		objects{&f.Uploads, cfg.UploadsPath, uploadsName, files.OnDisk}, objects{&f.LFS, cfg.LFSPath, lfsName, nil}); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("writing of the archive: %w", err)
 	}
 	fi, err := os.Stat(partial)
 	if err != nil {
 		return 0, err
 	}
-	return fi.Size(), f.Backups.In(f.Backups.Target()).Put(ctx, name, partial)
+	if err := f.Backups.In(f.Backups.Target()).Put(ctx, name, partial); err != nil {
+		return 0, fmt.Errorf("sending of the archive (%d bytes) to %s: %w", fi.Size(), f.Backups.Place(f.Backups.Target(), name), err)
+	}
+	return fi.Size(), nil
 }
 
 // Secrets is the gitlab-secrets.json of the keys gitness knows. GitLab makes the others again.

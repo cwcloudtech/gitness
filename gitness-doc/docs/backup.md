@@ -34,7 +34,7 @@ The answer comes at once (`202`), and the backup goes on in the server. Follow i
 curl -H "X-Api-Key: $TOKEN" https://git.example.com/v1/backup/12
 ```
 
-`status` is `running`, `success` or `failed`. The cause of a failure is in the logs of the API, with the `cid` of the error. A backup whose instance stopped becomes `failed` two minutes later.
+`status` is `running`, `success` or `failed`. The cause of a failure is in the logs of the API, in the line `backup failed` which has the `cid` of the error, and in the [chats of the instance](./observability.md#discord-slack-and-other-chats): it tells the step (dump of the database, writing of the archive, sending to the bucket…) and the error. With several instances, look at the logs of all of them: only the one which made the backup has it. A backup whose instance stopped becomes `failed` two minutes later.
 
 Only one backup runs at a time, whatever the number of instances: the others are refused with a `409`.
 
@@ -106,4 +106,4 @@ All the scion projects are then on the disk. Choose the bucket again in the sett
 
 ### The images and the packages
 
-The [registries](./registry.md) are at your infrastructure provider: the archive only has their list and their keys, encrypted. Once restored, Gitness finds them again if they are still there. Use the tools of the provider to back up their content. As with the other buckets, never let a second instance work on them: what it deletes is deleted for both.
+The [registries](./registry.md) are in buckets or at your infrastructure provider: the archive only has their list and their keys, encrypted. Once restored, Gitness finds them again if they are still there. Use the tools of the provider to back up their content. As with the other buckets, never let a second instance work on them: what it deletes is deleted for both.

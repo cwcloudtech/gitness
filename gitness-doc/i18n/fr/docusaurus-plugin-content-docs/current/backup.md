@@ -34,7 +34,7 @@ La réponse arrive tout de suite (`202`), et la sauvegarde continue sur le serve
 curl -H "X-Api-Key: $TOKEN" https://git.example.com/v1/backup/12
 ```
 
-`status` vaut `running`, `success` ou `failed`. La cause d'un échec est dans les logs de l'API, avec le `cid` de l'erreur. Une sauvegarde dont l'instance s'est arrêtée passe à `failed` deux minutes plus tard.
+`status` vaut `running`, `success` ou `failed`. La cause d'un échec est dans les logs de l'API, dans la ligne `backup failed` qui a le `cid` de l'erreur, et dans les [messageries de l'instance](./observability.md#discord-slack-and-other-chats) : elle dit l'étape (dump de la base, écriture de l'archive, envoi vers le bucket…) et l'erreur. Avec plusieurs instances, regardez les logs de toutes : seule celle qui a fait la sauvegarde l'a. Une sauvegarde dont l'instance s'est arrêtée passe à `failed` deux minutes plus tard.
 
 Une seule sauvegarde tourne à la fois, quel que soit le nombre d'instances : les autres sont refusées avec un `409`.
 
@@ -106,4 +106,4 @@ Tous les projets scion sont alors sur le disque. Choisissez à nouveau le bucket
 
 ### Les images et les paquets
 
-Les [registres](./registry.md) sont chez votre fournisseur d'infrastructure : l'archive n'a que leur liste et leurs clés, chiffrées. Une fois restauré, Gitness les retrouve s'ils sont toujours là. Pour sauvegarder leur contenu, utilisez les outils du fournisseur. Comme pour les autres buckets, ne laissez jamais une deuxième instance travailler dessus : ce qu'elle supprime l'est pour les deux.
+Les [registres](./registry.md) sont dans des buckets ou chez votre fournisseur d'infrastructure : l'archive n'a que leur liste et leurs clés, chiffrées. Une fois restauré, Gitness les retrouve s'ils sont toujours là. Pour sauvegarder leur contenu, utilisez les outils du fournisseur. Comme pour les autres buckets, ne laissez jamais une deuxième instance travailler dessus : ce qu'elle supprime l'est pour les deux.

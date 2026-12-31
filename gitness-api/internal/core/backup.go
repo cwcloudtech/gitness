@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
+	"strings"
 	"time"
 
 	"gitness-api/internal/backup"
@@ -33,10 +35,17 @@ const (
 // ErrBackupRunning means that there is already one.
 var ErrBackupRunning = errors.New("a backup is already running")
 
+// errBackupLost is the cause of a backup which stopped because nothing said anymore that it was alive.
+var errBackupLost = errors.New("the database couldn't be told for 2 minutes that the backup was alive, or has closed it")
+
 // closeDeadBackups ends the backups whose instance stopped.
 func (a *App) closeDeadBackups(ctx context.Context) error {
-	_, err := a.Pool.Exec(ctx, `UPDATE gitness_backups SET status = 'failed', error = 'The backup was interrupted', finished_at = now()
-		WHERE status = 'running' AND heartbeat_at < now() - make_interval(secs => $1)`, backupLease.Seconds())
+	dead, err := Col[int64](ctx, a.Pool, `UPDATE gitness_backups SET status = 'failed', error = 'The backup was interrupted', finished_at = now()
+		WHERE status = 'running' AND heartbeat_at < now() - make_interval(secs => $1) RETURNING id`, backupLease.Seconds())
+	for _, id := range dead {
+		slog.Error("backup interrupted: its instance stopped, look at why it did (memory, disk, deployment)", "id", id)
+		a.Notify(fmt.Sprintf("[ERROR] :fire: backup interrupted, id = %d: its instance stopped", id))
+	}
 	return err
 }
 
@@ -79,16 +88,17 @@ func (a *App) StartBackup(ctx context.Context, u *User, cid string) (*Backup, er
 
 func (a *App) runBackup(ctx context.Context, b *Backup, cid string) {
 	start := time.Now()
-	held, cancel := context.WithCancel(ctx)
-	defer cancel()
+	slog.Info("backup started", "id", b.ID, "cid", cid, "file", b.Filename)
+	held, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	stop := a.renew(ctx, 4*backupBeat, func() (bool, error) {
 		tag, err := a.Pool.Exec(ctx, `UPDATE gitness_backups SET heartbeat_at = now() WHERE id = $1 AND status = 'running'`, b.ID)
 		return tag.RowsAffected() > 0, err
-	}, cancel)
+	}, func() { cancel(errBackupLost) })
 	size, err := func() (size int64, err error) {
 		defer func() {
 			if v := recover(); v != nil {
-				err = fmt.Errorf("panic: %v", v)
+				err = fmt.Errorf("panic: %v\n%s", v, debug.Stack())
 			}
 		}()
 		return backup.Create(held, a.Cfg, a.Files, b.Filename, a.Scion.Refresh)
@@ -96,8 +106,11 @@ func (a *App) runBackup(ctx context.Context, b *Backup, cid string) {
 	stop()
 	status, message := "success", (*string)(nil)
 	if err != nil {
-		slog.Error("backup failed", "id", b.ID, "cid", cid, "error", err)
-		a.Notify(fmt.Sprintf("[ERROR] :fire: backup failed, id = %d, cid = %s", b.ID, cid))
+		if cause := context.Cause(held); cause != nil {
+			err = fmt.Errorf("%w: %w", cause, err)
+		}
+		slog.Error("backup failed", "id", b.ID, "cid", cid, "file", b.Filename, "to", a.Files.Backups.Place(b.FileStore, b.Filename), "ms", time.Since(start).Milliseconds(), "error", err)
+		a.Notify(fmt.Sprintf("[ERROR] :fire: backup failed, id = %d, cid = %s, error = %s", b.ID, cid, strings.Join(strings.Fields(err.Error()), " ")))
 		status, message = "failed", Ptr("The backup failed: the logs of the API tell why, cid = "+cid)
 	} else {
 		slog.Info("backup done", "id", b.ID, "file", b.Filename, "size", size, "ms", time.Since(start).Milliseconds())
