@@ -1077,7 +1077,7 @@ export interface ArtifactStore {
   own: boolean;
   /** The group which has it */
   inherited_from: string | null;
-  /** The infrastructure provider which created it */
+  /** The infrastructure provider which created it, blank when an owner gave the bucket */
   provider: string;
   /** Its cloud, when the provider has several of them */
   cloud: string;
@@ -1086,6 +1086,12 @@ export interface ArtifactStore {
   endpoint: string;
   /** The name which the provider gave it */
   name: string;
+  /** Its folder in the bucket, blank for the whole bucket */
+  folder: string;
+  /** auto, true or false: whether the bucket is in the path of the address */
+  path_style: string;
+  /** The images are in a bucket, which Gitness makes a registry of */
+  on_bucket: boolean;
   /** Gitness has its key. Else it's asked for */
   key_set: boolean;
   /** Where it's set only */

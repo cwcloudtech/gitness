@@ -794,11 +794,14 @@ ArtifactStore
   enabled boolean There's one here, its own or the one of a group = true
   own boolean It's set here, and not in a group = true
   inherited_from string? The group which has it = acme
-  provider string The infrastructure provider which created it = CWCloud
+  provider string The infrastructure provider which created it, blank when an owner gave the bucket = CWCloud
   cloud string Its cloud, when the provider has several of them = scaleway
   region string = fr-par
   endpoint string Its address = registry.example.com/shop-a1b2c3
   name string The name which the provider gave it = shop-a1b2c3
+  folder string Its folder in the bucket, blank for the whole bucket
+  path_style string auto, true or false: whether the bucket is in the path of the address = auto
+  on_bucket boolean The images are in a bucket, which Gitness makes a registry of = false
   key_set boolean Gitness has its key. Else it's asked for = true
   access_key string? Where it's set only
   used boolean It has images or packages, where it's set only = true

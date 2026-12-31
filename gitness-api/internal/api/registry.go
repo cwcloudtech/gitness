@@ -27,8 +27,8 @@ import (
 )
 
 // The container registry: docker, helm and the others speak to gitness, at the address of the instance. It checks who
-// they are, then speaks for them to the registry which the infrastructure provider has created. The layers are only
-// streamed, or read at the address which the registry gives.
+// they are, then speaks for them to the registry which the infrastructure provider has created, or to the one which
+// gitness makes of a bucket (ocibucket). The layers are only streamed, or read at the address which the registry gives.
 
 const (
 	registryService = "container_registry"
@@ -156,12 +156,32 @@ func (s *API) image(ctx context.Context, project int64, name string) (*imageRepo
 
 // upstream is the connection to the registry of an image.
 func (s *API) upstream(ctx context.Context, i *imageRepo) (*oci.Registry, error) {
+	o, err := s.registryOf(ctx, i)
+	return o.registry, err
+}
+
+func (s *API) registryOf(ctx context.Context, i *imageRepo) (connected, error) {
 	a, err := s.storeByID(ctx, *i.StoreID)
 	if err != nil {
-		return nil, err
+		return connected{}, err
 	}
-	o, err := s.connection(a)
-	return o.registry, err
+	return s.connection(a)
+}
+
+// changing writes or deletes a manifest of an image. In a bucket, it's done alone, and what isn't needed anymore is
+// deleted afterwards.
+func (s *API) changing(ctx context.Context, o connected, i *imageRepo, deletes bool, do func() error) error {
+	if o.images == nil {
+		return do()
+	}
+	err := s.WithLock(ctx, imageLock(*i.StoreID, *i.Path), time.Minute, func(context.Context) error { return do() })
+	if errors.Is(err, core.ErrLocked) {
+		return registryError(429, "TOOMANYREQUESTS", "This image is being changed: try again")
+	}
+	if err == nil && deletes {
+		err = s.sweepSoon(ctx, *i.StoreID, *i.Path)
+	}
+	return err
 }
 
 var errNoRegistry = registryError(403, "DENIED", "This project has no container registry yet: an owner of the project or of its group can create it in Settings > Packages and registries")
@@ -271,10 +291,11 @@ func (s *API) registry(c *C) error {
 	if i == nil || i.StoreID == nil {
 		return unknown
 	}
-	up, err := s.upstream(ctx, i)
+	o, err := s.registryOf(ctx, i)
 	if err != nil {
 		return err
 	}
+	up := o.registry
 	q := r.URL.Query()
 	at := up.URL(*i.Path, rest, q)
 	switch {
@@ -304,7 +325,11 @@ func (s *API) registry(c *C) error {
 		}
 		at = up.URL(*i.Path, "blobs/uploads/", q)
 	}
-	return s.relay(c, up, i, name, rest, at)
+	relay := func() error { return s.relay(c, up, i, name, rest, at) }
+	if strings.HasPrefix(rest, "manifests/") && action != "pull" {
+		return s.changing(ctx, o, i, action == "delete", relay)
+	}
+	return relay()
 }
 
 // An upload goes on at an address which the registry chooses. The client gets it sealed: it can't change it.
@@ -436,9 +461,6 @@ func (s *API) projectRegistry(ctx context.Context, p *core.Project) (string, err
 	if s.Cfg.Registry != "" {
 		return s.Cfg.Registry, nil
 	}
-	if on, err := s.artifactsOn(ctx); err != nil || !on {
-		return "", err
-	}
 	a, err := s.storeOf(ctx, registryKind, p.ID, p.TraversalIDs)
 	if err != nil || a == nil {
 		return "", err
@@ -467,9 +489,9 @@ func tagError(err error) error {
 // registryRoutes adds what docker calls, then GitLab's API of the container registry.
 func (s *API) registryRoutes() {
 	const tag = "Container registry"
-	s.r.Get("/jwt/auth", httpx.Adapt(s.withArtifacts(s.registryToken), s.serverError))
+	s.r.Get("/jwt/auth", httpx.Adapt(s.registryToken, s.serverError))
 	for _, path := range []string{"/v2", "/v2/", "/v2/*"} {
-		s.r.HandleFunc(path, httpx.Adapt(s.withArtifacts(s.registry), s.serverError))
+		s.r.HandleFunc(path, httpx.Adapt(s.registry, s.serverError))
 	}
 	list := func(c *C, w *core.Where, projects map[int64]*core.Project) error {
 		ctx, page := c.R.Context(), c.Page()
@@ -511,15 +533,15 @@ func (s *API) registryRoutes() {
 		return c.Paginated(page, total, out)
 	}
 	const listed = "search string Part of the name\ntags boolean Give the tags too\ntags_count boolean Give the number of tags"
-	s.Add("GET", "/projects/:id/registry/repositories", tag, "List the images and the charts of a project", listed, "ContainerRepository[]", s.withArtifacts(s.project(ReadProject, func(c *C, p *Project) error {
+	s.Add("GET", "/projects/:id/registry/repositories", tag, "List the images and the charts of a project", listed, "ContainerRepository[]", s.project(ReadProject, func(c *C, p *Project) error {
 		if err := s.readArtifacts(c, p, registryKind, false); err != nil {
 			return err
 		}
 		w := &core.Where{}
 		w.Add("r.project_id = ?", p.ID)
 		return list(c, w, map[int64]*core.Project{p.ID: p.Project})
-	})))
-	s.Add("GET", "/groups/:id/registry/repositories", tag, "List the images and the charts of a group", listed, "ContainerRepository[]", s.withArtifacts(s.group(0, func(c *C, g *Group) error {
+	}))
+	s.Add("GET", "/groups/:id/registry/repositories", tag, "List the images and the charts of a group", listed, "ContainerRepository[]", s.group(0, func(c *C, g *Group) error {
 		projects, err := s.groupProjects(c, g.Namespace, registryKind, `SELECT r.project_id FROM container_repositories r`)
 		if err != nil {
 			return err
@@ -527,9 +549,9 @@ func (s *API) registryRoutes() {
 		w := &core.Where{}
 		w.Add("r.project_id = ANY(?)", keysOf(projects))
 		return list(c, w, projects)
-	})))
+	}))
 	one := func(write bool, h func(c *C, p *Project, i *imageRepo) error) httpx.Handler {
-		return s.withArtifacts(s.project(ReadProject, func(c *C, p *Project) error {
+		return s.project(ReadProject, func(c *C, p *Project) error {
 			if err := s.readArtifacts(c, p, registryKind, write); err != nil {
 				return err
 			}
@@ -545,7 +567,7 @@ func (s *API) registryRoutes() {
 				return httpx.NotFound("Repository")
 			}
 			return h(c, p, i)
-		}))
+		})
 	}
 	const base = "/projects/:id/registry/repositories/:repository_id"
 	s.Add("GET", base, tag, "Read an image or a chart", "", "ContainerRepository", one(false, func(c *C, p *Project, i *imageRepo) error {
@@ -557,7 +579,7 @@ func (s *API) registryRoutes() {
 		m["tags_count"] = len(tags)
 		return c.OK(m)
 	}))
-	s.Add("GET", "/registry/repositories/:repository_id", tag, "Read an image or a chart, by its number only", "", "ContainerRepository", s.withArtifacts(func(c *C) error {
+	s.Add("GET", "/registry/repositories/:repository_id", tag, "Read an image or a chart, by its number only", "", "ContainerRepository", func(c *C) error {
 		id, err := c.ID("repository_id")
 		if err != nil {
 			return err
@@ -582,7 +604,7 @@ func (s *API) registryRoutes() {
 			return httpx.NotFound("Repository")
 		}
 		return c.OK(s.imageView(i, p))
-	}))
+	})
 	s.Add("DELETE", base, tag, "Delete an image or a chart, with all its tags. The registry deletes them in the background", "", "", one(true, func(c *C, p *Project, i *imageRepo) error {
 		core.TrailOf(c.R.Context()).Target += " → " + first(i.Name, p.Path)
 		if err := s.Tx(c.R.Context(), func(tx pgx.Tx) error { return s.eraseImages(c.R.Context(), tx, `r.id = $1`, i.ID) }); err != nil {
@@ -619,7 +641,7 @@ func (s *API) registryRoutes() {
 			"total_size": t.Size, "created_at": httpx.Time(t.CreatedAt), "platforms": append([]string{}, t.Platforms...), "kind": kind}))
 	}))
 	s.Add("DELETE", base+"/tags/:tag_name", tag, "Delete a tag. The others which have the same image stay", "", "", one(true, func(c *C, p *Project, i *imageRepo) error {
-		up, err := s.upstream(c.R.Context(), i)
+		o, err := s.registryOf(c.R.Context(), i)
 		if err != nil {
 			return err
 		}
@@ -628,7 +650,7 @@ func (s *API) registryRoutes() {
 			return httpx.NotFound("Tag")
 		}
 		core.TrailOf(c.R.Context()).Target += " → " + strings.Trim(i.Name+":"+name, ":")
-		if err := up.DeleteTag(c.R.Context(), *i.Path, name); err != nil {
+		if err := s.changing(c.R.Context(), o, i, true, func() error { return o.registry.DeleteTag(c.R.Context(), *i.Path, name) }); err != nil {
 			return tagError(err)
 		}
 		return c.OK(M{})

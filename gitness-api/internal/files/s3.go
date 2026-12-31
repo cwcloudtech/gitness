@@ -35,7 +35,7 @@ type bucket struct {
 
 // Remote opens a place, bucket or bucket/folder, for the ones who bring their own. The transport
 // decides which addresses may be reached, and the key is never the one of the machine.
-func Remote(cfg config.S3, place string, t http.RoundTripper) (Store, error) {
+func Remote(cfg config.S3, place string, t http.RoundTripper) (Objects, error) {
 	if cfg.AccessKey == "" || cfg.SecretKey == "" {
 		return nil, errors.New("an object storage needs a key and its secret")
 	}

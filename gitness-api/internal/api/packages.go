@@ -137,13 +137,13 @@ func (s *API) packageAuth(c *C) error {
 // wire adds a route which a package manager calls. The path tells where it looks.
 func (s *API) wire(method, path string, h func(c *C, at *packSource) error) {
 	pattern := patternOf(path)
-	run := httpx.Adapt(s.withArtifacts(func(c *C) error {
+	run := httpx.Adapt(func(c *C) error {
 		at, err := s.packagePlace(c, method != http.MethodGet)
 		if err != nil {
 			return err
 		}
 		return h(c, at)
-	}), s.serverError, s.packageAuth)
+	}, s.serverError, s.packageAuth)
 	s.r.Method(method, pattern, run)
 	if method == http.MethodGet {
 		s.r.Method(http.MethodHead, pattern, run)
@@ -527,21 +527,21 @@ func (s *API) packageRoutes() {
 	}
 	const listed = "package_type maven|npm|nuget|pypi|composer|generic|terraform_module Type\npackage_name string Part of the name\npackage_version string Version\ninclude_versionless boolean Give the packages without a version too\n" +
 		"order_by created_at|name|version|type|project_path Order\nsort asc|desc Direction"
-	s.Add("GET", "/projects/:id/packages", tag, "List the packages of a project", listed, "Package[]", s.withArtifacts(s.project(ReadProject, func(c *C, p *Project) error {
+	s.Add("GET", "/projects/:id/packages", tag, "List the packages of a project", listed, "Package[]", s.project(ReadProject, func(c *C, p *Project) error {
 		if err := s.readArtifacts(c, p, packagesKind, false); err != nil {
 			return err
 		}
 		return list(c, map[int64]*core.Project{p.ID: p.Project})
-	})))
-	s.Add("GET", "/groups/:id/packages", tag, "List the packages of a group and of its subgroups", listed, "Package[]", s.withArtifacts(s.group(0, func(c *C, g *Group) error {
+	}))
+	s.Add("GET", "/groups/:id/packages", tag, "List the packages of a group and of its subgroups", listed, "Package[]", s.group(0, func(c *C, g *Group) error {
 		projects, err := s.groupProjects(c, g.Namespace, packagesKind, `SELECT q.project_id FROM packages_packages q`)
 		if err != nil {
 			return err
 		}
 		return list(c, projects)
-	})))
+	}))
 	one := func(write bool, h func(c *C, p *Project, k *pack) error) httpx.Handler {
-		return s.withArtifacts(s.project(ReadProject, func(c *C, p *Project) error {
+		return s.project(ReadProject, func(c *C, p *Project) error {
 			if err := s.readArtifacts(c, p, packagesKind, write); err != nil {
 				return err
 			}
@@ -560,7 +560,7 @@ func (s *API) packageRoutes() {
 				return httpx.NotFound("Package")
 			}
 			return h(c, p, k)
-		}))
+		})
 	}
 	const base = "/projects/:id/packages/:package_id"
 	s.Add("GET", base, tag, "Read a package", "", "PackageDetails", one(false, func(c *C, p *Project, k *pack) error {

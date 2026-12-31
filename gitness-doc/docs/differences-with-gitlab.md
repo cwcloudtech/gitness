@@ -45,12 +45,12 @@ The [registries](./registry.md) have the addresses, the API and the pages of Git
 
 | | GitLab | Gitness |
 |---|---|---|
-| Where the images are | A registry to install beside GitLab, on its disk or in a bucket | A registry which the [infrastructure provider](./infrastructure.md) creates at your cloud |
-| Where the packages are | On the disk of GitLab, or in one bucket for the whole instance | In a bucket which the provider creates |
+| Where the images are | A registry to install beside GitLab, on its disk or in a bucket | A registry which the [infrastructure provider](./infrastructure.md) creates at your cloud, or a bucket: Gitness is [then the registry](./registry.md#in-a-bucket) |
+| Where the packages are | On the disk of GitLab, or in one bucket for the whole instance | In a bucket which the provider creates, or which you give |
 | Turned on by | The administrator, in `gitlab.rb` | An owner, for a project or for a group and all its projects |
 | What is asked | Nothing | The **provider**, then the **region**. The name is the one of the project, with a random suffix |
 | The keys | In `gitlab.rb` | In the database, encrypted, with a button to have them renewed |
-| Without a provider | | The two registries don't exist: no menu, no route |
+| Without an infrastructure provider | | An owner [gives a bucket](./registry.md#give-a-bucket) |
 | Several projects, several regions | One place for all | Each group or project can have its own |
 | Helm charts | A classic index, or OCI | OCI only: `helm push` to `oci://` |
 | Images and packages from before the migration | | To push again: the packages are listed, without their files |

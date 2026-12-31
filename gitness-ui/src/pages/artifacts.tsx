@@ -11,9 +11,10 @@ import type { GroupPage, ProjectPage } from "../routes";
 import type { ArtifactStore, ContainerRepository, ContainerTag, ContainerTagDetails, InfrastructureAccess, InfrastructureExisting, InfrastructureName, PackageDetails, PackageFile, Package as PackageRow } from "../types";
 import { Alert, Badge, Card, Empty, Loaded, PageHead, Pager, Skeleton, Time } from "../ui/bits";
 import { Action, Button, CopyField, Select } from "../ui/controls";
+import type { Option } from "../ui/controls";
 import { Form } from "../ui/form";
 import { FilterBox } from "../ui/pickers";
-import { existingOptions, names, refusal } from "../ui/scion-storage";
+import { bucketFields, existingOptions, names, refusal } from "../ui/scion-storage";
 
 type Either = ProjectPage | GroupPage;
 type Kind = "registry" | "packages";
@@ -248,11 +249,7 @@ export function Image({ scope, at, name, id, level }: ProjectPage) {
   );
 }
 
-interface NewStore {
-  cloud?: string;
-  region?: string;
-  existing?: string;
-}
+type NewStore = Partial<Record<"cloud" | "region" | "existing" | "endpoint" | "bucket" | "folder" | "access_key" | "secret_key", string>> & { in_bucket?: boolean };
 interface StoreForm extends NewStore {
   source: string;
 }
@@ -261,31 +258,35 @@ interface Key {
   secret_key: string;
 }
 
-/** The form which has a store created: its provider when there are several of them, then its region. An administrator may import one instead. */
+/** The form of a new store: a bucket whose settings are given, or one which the infrastructure provider creates. An administrator may import one instead. */
 function Creation({ infra, kind, create }: { infra: InfrastructureAccess; kind: Kind; create: (form: NewStore) => Promise<void> }) {
   const [cloud, setCloud] = useState("");
-  const [source, setSource] = useState("new");
+  const [source, setSource] = useState(infra.configured ? "new" : "bucket");
+  const creates = source === "new";
+  const [inBucket, setInBucket] = useState(false);
   const registry = kind === "registry";
-  const what = registry ? "registry" : "bucket";
+  const what = registry && !(creates && inBucket) ? "registry" : "bucket";
   const imports = source === "existing";
   const existing = useApi<InfrastructureExisting[]>(imports && `/v1/infrastructure/existing?kind=${what}`);
-  const clouds = useApi<InfrastructureName[]>(infra.clouds && `/v1/infrastructure/clouds?kind=${what}`);
+  const clouds = useApi<InfrastructureName[]>(creates && infra.clouds && `/v1/infrastructure/clouds?kind=${what}`);
   const ready = !infra.clouds || cloud;
-  const regions = useApi<InfrastructureName[]>(ready && `/v1/infrastructure/regions?kind=${what}&cloud=${encodeURIComponent(cloud)}`);
+  const regions = useApi<InfrastructureName[]>(creates && ready && `/v1/infrastructure/regions?kind=${what}&cloud=${encodeURIComponent(cloud)}`);
   const only = (l?: InfrastructureName[]) => (l?.length === 1 ? l[0].name : "");
   const single = only(clouds.data);
   useEffect(() => { if (single) setCloud(single); }, [single]);
   const region = (ready && only(regions.data)) || "";
   return (
-    <Form<StoreForm> key={`${source}-${cloud}-${region}`} onSubmit={({ source: from, existing, ...form }) => create(from === "existing" ? { existing } : form)} submit={imports ? t("Import") : t("Create")} values={{ source, cloud, region }}
-      done={imports ? (registry ? t("Container registry successfully imported") : t("Bucket successfully imported")) : registry ? t("Container registry successfully created") : t("Bucket successfully created")}
+    <Form<StoreForm> key={`${source}-${inBucket}-${cloud}-${region}`} onSubmit={({ source: from, existing, ...form }) => create(from === "existing" ? { existing } : form)} submit={imports ? t("Import") : creates ? t("Create") : undefined} values={{ source, ...(creates && { cloud, region, ...(registry && { in_bucket: inBucket }) }) }}
+      done={imports ? (registry ? t("Container registry successfully imported") : t("Bucket successfully imported")) : !creates ? t("Storage successfully saved") : registry ? t("Container registry successfully created") : t("Bucket successfully created")}
       fields={[
-        infra.imports && { name: "source", label: registry ? t("Container registry") : t("Bucket"), type: "radio", onChange: setSource, options: [["new", t("Create a new one")], ["existing", t("Import an existing one"), t("{name} already has it, and no group or project uses it.", { name: infra.name! })]] },
+        infra.configured && { name: "source", label: registry ? t("Container registry") : t("Bucket"), type: "radio", onChange: setSource, options: [["new", t("Create a new one"), t("{name} creates it, with a key of its own.", { name: infra.name! })], ["bucket", t("Give the settings of a bucket"), t("A bucket of AWS, Scaleway, OVHcloud, SeaweedFS, MinIO…")], ...(infra.imports ? [["existing", t("Import an existing one"), t("{name} already has it, and no group or project uses it.", { name: infra.name! })] as Option] : [])] },
         imports && { name: "existing", label: t("Name"), type: "select", search: true, required: true, options: existingOptions(registry ? t("Select a container registry") : t("Select a bucket"), existing.error ? [] : existing.data), hint: existing.error?.message ?? (existing.data?.length === 0 && t("There's nothing left to import.")) },
-        !imports && infra.clouds && { name: "cloud", label: t("Provider"), type: "select", search: true, required: true, options: names(t("Select a provider"), clouds.error ? [] : clouds.data), hint: clouds.error?.message, onChange: setCloud },
-        !imports && { name: "region", label: t("Region"), type: "select", search: true, required: true, disabled: !ready, options: names(t("Select a region"), !ready || regions.error ? [] : regions.data), hint: regions.error?.message },
+        ...(source === "bucket" ? bucketFields() : []),
+        creates && registry && { name: "in_bucket", label: t("Create the registry in a bucket"), type: "switch", hint: t("A bucket is created in place of a container registry, which may cost more, and Gitness is the registry. Without it, this is only done when the provider has no registries."), onChange: (on) => { setInBucket(on); setCloud(""); } },
+        creates && infra.clouds && { name: "cloud", label: t("Provider"), type: "select", search: true, required: true, options: names(t("Select a provider"), clouds.error ? [] : clouds.data), hint: clouds.error?.message, onChange: setCloud },
+        creates && { name: "region", label: t("Region"), type: "select", search: true, required: true, disabled: !ready, options: names(t("Select a region"), !ready || regions.error ? [] : regions.data), hint: regions.error?.message },
       ]}>
-      <p className="muted">{imports ? t("Gitness uses it with the key it already has. What is inside stays there, and isn't shown.") : t("{name} creates it, with a key of its own. It has the name of the project or of the group, with a few characters which make it unique. The creation may take a few minutes: stay on this page.", { name: infra.name! })}</p>
+      {source !== "bucket" && <p className="muted">{imports ? t("Gitness uses it with the key it already has. What is inside stays there, and isn't shown.") : t("{name} creates it, with a key of its own. It has the name of the project or of the group, with a few characters which make it unique. The creation may take a few minutes: stay on this page.", { name: infra.name! })}</p>}
     </Form>
   );
 }
@@ -309,9 +310,9 @@ function Store({ scope, level, kind }: { scope: string; level: number; kind: Kin
     }
   };
   const create = (form: NewStore) => change(() => api.post<ArtifactStore>(path, form), registry ? t("You don't have the right to create a container registry on the infrastructure") : t("You don't have the right to create a bucket on the infrastructure"),
-    registry ? t("This provider doesn't implement the creation of a container registry: choose another one") : t("This provider doesn't implement the creation of a bucket: choose another one"));
+    registry && !form.in_bucket ? t("This provider implements neither the container registries nor the buckets: choose another one") : t("This provider doesn't implement the creation of a bucket: choose another one"));
   return (
-    <Card title={registry ? t("Container registry") : t("Package registry")} sub={registry ? t("The Docker images, the Helm charts and the other OCI artifacts are in a registry of the infrastructure provider.") : t("The files of the packages are in a bucket of the infrastructure provider.")}>
+    <Card title={registry ? t("Container registry") : t("Package registry")} sub={registry ? t("The Docker images, the Helm charts and the other OCI artifacts are in a registry of the infrastructure provider, or in a bucket.") : t("The files of the packages are in a bucket.")}>
       <Loaded from={store} lines={3}>
         {(s) => (
           <>
@@ -320,18 +321,20 @@ function Store({ scope, level, kind }: { scope: string; level: number; kind: Kin
               <>
                 <dl className="facts">
                   <dt>{t("Name")}</dt><dd className="mono">{s.name}</dd>
-                  <dt>{t("Provider")}</dt><dd>{[s.provider, s.cloud].filter(Boolean).join(" · ")}</dd>
+                  {s.provider && <><dt>{t("Provider")}</dt><dd>{[s.provider, s.cloud].filter(Boolean).join(" · ")}</dd></>}
+                  {s.folder && <><dt>{t("Folder")}</dt><dd className="mono">{s.folder}</dd></>}
                   <dt>{t("Region")}</dt><dd>{s.region}</dd>
                   <dt>{t("Address")}</dt><dd className="mono">{s.endpoint}</dd>
                   {s.access_key && <><dt>{t("Access key")}</dt><dd className="mono">{s.access_key}</dd></>}
                 </dl>
+                {s.on_bucket && <p className="muted">{t("The images are in this bucket, and Gitness is their registry.")}</p>}
                 {!s.key_set && <Alert kind="warning">{t("{name} gave no key for {store}. Give one which can read, write and delete there: it's in the console of the provider.", { name: s.provider, store: s.name })}</Alert>}
                 {owns && (typing || !s.key_set) && (
                   <Form<Key> onCancel={s.key_set ? () => setTyping(false) : undefined} done={t("Credentials successfully saved")} values={{ access_key: s.access_key || "", secret_key: "" }}
                     onSubmit={async (form) => { store.setData(await api.put<ArtifactStore>(path, form)); setTyping(false); }}
                     fields={[
-                      { name: "access_key", label: registry ? t("User of the registry") : t("Access key"), required: true, autoComplete: "off", dir: "ltr" },
-                      { name: "secret_key", label: registry ? t("Password of the registry") : t("Secret key"), type: "password", required: true, autoComplete: "new-password", dir: "ltr" },
+                      { name: "access_key", label: registry && !s.on_bucket ? t("User of the registry") : t("Access key"), required: true, autoComplete: "off", dir: "ltr" },
+                      { name: "secret_key", label: registry && !s.on_bucket ? t("Password of the registry") : t("Secret key"), type: "password", required: true, autoComplete: "new-password", dir: "ltr" },
                     ]} />
                 )}
                 {owns && !typing && (
@@ -346,7 +349,7 @@ function Store({ scope, level, kind }: { scope: string; level: number; kind: Kin
                 )}
               </>
             )}
-            {!s.own && (owns ? infra?.configured && <Creation infra={infra} kind={kind} create={create} /> : !s.enabled && <p>{t("An owner can create it.")}</p>)}
+            {!s.own && (owns ? infra && <Creation infra={infra} kind={kind} create={create} /> : !s.enabled && <p>{t("An owner can create it.")}</p>)}
           </>
         )}
       </Loaded>

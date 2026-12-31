@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"sync"
 	"time"
@@ -17,11 +18,13 @@ import (
 	"gitness-api/internal/httpx"
 	"gitness-api/internal/infra"
 	"gitness-api/internal/oci"
+	"gitness-api/internal/ocibucket"
 	"gitness-api/internal/scionserver"
 )
 
-// The artifact registry: the images and the charts are in a container registry, the packages in a bucket, and the
-// infrastructure provider creates both. Nothing of it is there without such a provider.
+// The artifact registry: the images and the charts are in a container registry, the packages in a bucket. The
+// infrastructure provider creates both, or an owner gives a bucket, as for the scion repositories. When the images are in
+// a bucket too, gitness is their registry.
 
 const (
 	registryKind = "registry"
@@ -34,75 +37,37 @@ type artifactStore struct {
 	Kind                 string
 	GroupID, ProjectID   *int64
 	FullPath             *string // of the group or of the project
-	Provider, Cloud      string
+	Provider, Cloud      string  // empty when an owner gave the bucket
 	Region               string
 	Endpoint, Name       string
+	Folder, PathStyle    string  // of a bucket
+	OnBucket             bool    // a registry which gitness makes of a bucket
 	AccessKey, SecretKey *string // the second one is encrypted
 	CreatedAt, UpdatedAt time.Time
 }
 
-const storeColumns = `a.id, a.kind, a.group_id, a.project_id, a.provider, a.cloud, a.region, a.endpoint, a.name, a.access_key, a.secret_key, a.created_at, a.updated_at,
+const storeColumns = `a.id, a.kind, a.group_id, a.project_id, a.provider, a.cloud, a.region, a.endpoint, a.name, a.folder, a.path_style, a.on_bucket, a.access_key, a.secret_key, a.created_at, a.updated_at,
 	(SELECT r.path FROM routes r WHERE r.source_type = CASE WHEN a.group_id IS NULL THEN 'Project' ELSE 'Namespace' END AND r.source_id = coalesce(a.group_id, a.project_id)) AS full_path`
 
+// inBucket tells whether the store is a bucket: endpoint and name are then the ones which S3 needs.
+func (a *artifactStore) inBucket() bool { return a.Kind == packagesKind || a.OnBucket }
+
 func (a *artifactStore) bucket() *scionserver.Bucket {
-	return &scionserver.Bucket{ID: a.ID, Endpoint: a.Endpoint, Region: a.Region, Bucket: a.Name, PathStyle: "auto",
+	return &scionserver.Bucket{ID: a.ID, Endpoint: a.Endpoint, Region: a.Region, Bucket: a.Name, Folder: a.Folder, PathStyle: a.PathStyle,
 		AccessKey: core.Deref(a.AccessKey), SecretKey: core.Deref(a.SecretKey), UpdatedAt: a.UpdatedAt}
 }
 
-// artifactState is what is kept in memory: the connections, and whether there's a provider.
+// artifactState has the connections, which are kept in memory.
 type artifactState struct {
-	mu      sync.Mutex
-	open    map[int64]connected
-	on      bool
-	checked time.Time
+	mu   sync.Mutex
+	open map[int64]connected
 }
 
 type connected struct {
 	at       time.Time
 	files    files.Store
 	registry *oci.Registry
-}
-
-const onFor = 5 * time.Second
-
-// artifactsOn tells whether an infrastructure provider is set: nothing of the artifact registry exists without it.
-func (s *API) artifactsOn(ctx context.Context) (bool, error) {
-	a := &s.artifacts
-	a.mu.Lock()
-	on, fresh := a.on, time.Since(a.checked) < onFor
-	a.mu.Unlock()
-	if fresh {
-		return on, nil
-	}
-	x, err := s.infrastructure(ctx)
-	if err != nil {
-		return false, err
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.on, a.checked = x != nil, time.Now()
-	return a.on, nil
-}
-
-// forgetArtifacts asks for it again, once a provider has changed.
-func (s *API) forgetArtifacts() {
-	s.artifacts.mu.Lock()
-	defer s.artifacts.mu.Unlock()
-	s.artifacts.checked = time.Time{}
-}
-
-// withArtifacts hides a route while there's no infrastructure provider.
-func (s *API) withArtifacts(h httpx.Handler) httpx.Handler {
-	return func(c *C) error {
-		on, err := s.artifactsOn(c.R.Context())
-		if err != nil {
-			return err
-		}
-		if !on {
-			return httpx.NotFound("")
-		}
-		return h(c)
-	}
+	images   *ocibucket.Registry // what is behind registry, when it's in a bucket
 }
 
 // connection opens a store. It stays open until its key changes.
@@ -129,8 +94,14 @@ func (s *API) connect(a *artifactStore) (o connected, err error) {
 		return o, httpx.Conflict("The " + a.label() + " " + a.Name + " has no key yet: an owner has to give it in the settings")
 	}
 	o.at = a.UpdatedAt
-	if a.Kind == packagesKind {
-		o.files, err = s.Changesets.OpenBucket(a.bucket())
+	if a.inBucket() {
+		b, err := s.Changesets.OpenBucket(a.bucket())
+		if err != nil || a.Kind == packagesKind {
+			o.files = b
+			return o, err
+		}
+		o.images = ocibucket.New(b)
+		o.registry, err = oci.Open(ocibucket.Endpoint, "", "", o.images)
 		return o, err
 	}
 	secret, err := s.Box.DecryptToken(core.Deref(a.SecretKey))
@@ -142,10 +113,10 @@ func (s *API) connect(a *artifactStore) (o connected, err error) {
 }
 
 func (a *artifactStore) label() string {
-	if a.Kind == registryKind {
-		return string(infra.Registries)
+	if a.inBucket() {
+		return string(infra.Buckets)
 	}
-	return string(infra.Buckets)
+	return string(infra.Registries)
 }
 
 // storeOf is where a project or a group puts its new artifacts: its own store, else the one of its nearest group.
@@ -199,7 +170,7 @@ func (s *API) storeView(ctx context.Context, o *owner, kind string) (M, *artifac
 		return m, nil, err
 	}
 	own := a.own(o)
-	merge(m, M{"enabled": true, "own": own, "provider": a.Provider, "cloud": a.Cloud, "region": a.Region, "endpoint": a.Endpoint, "name": a.Name,
+	merge(m, M{"enabled": true, "own": own, "provider": a.Provider, "cloud": a.Cloud, "region": a.Region, "endpoint": a.Endpoint, "name": a.Name, "folder": a.Folder, "path_style": a.PathStyle, "on_bucket": a.OnBucket,
 		"key_set": a.AccessKey != nil, "created_at": httpx.Time(&a.CreatedAt)})
 	if p := infra.Find(a.Provider); p != nil {
 		m["provider"] = p.Name
@@ -219,7 +190,7 @@ func (s *API) storeUsed(ctx context.Context, id int64) (bool, error) {
 
 // checkStore tries a store until its new key works.
 func (s *API) checkStore(ctx context.Context, a *artifactStore, but string) error {
-	if a.Kind == packagesKind {
+	if a.inBucket() {
 		return s.checkNewKey(ctx, a.bucket(), but)
 	}
 	return patiently(but, func() error { return s.checkRegistry(ctx, a) })
@@ -245,43 +216,37 @@ func (s *API) checkRegistry(ctx context.Context, a *artifactStore) error {
 
 var errOwnStore = httpx.Conflict("There is one already: delete it first")
 
-// newStore has the provider create a registry or a bucket.
-func newStore(ctx context.Context, by *infrastructure, kind string, o infra.Order) (*infra.Existing, error) {
-	if kind == registryKind {
-		x, err := by.CreateRegistry(ctx, o)
-		if err != nil {
-			return nil, err
+// newStore has the provider create a registry or a bucket. When it doesn't implement the registries (405), a bucket is
+// created in its place, and gitness is the registry. When it doesn't implement the buckets either, nothing is created. With
+// inBucket, the bucket is asked for at once: it may cost less than a registry.
+func newStore(ctx context.Context, by *infrastructure, kind string, inBucket bool, o infra.Order) (x *infra.Existing, onBucket bool, err error) {
+	var not infra.Unsupported
+	refused := false
+	onBucket = kind == registryKind
+	if onBucket && !inBucket {
+		r, err := by.CreateRegistry(ctx, o)
+		if err == nil {
+			return &infra.Existing{Cloud: o.Cloud, Region: r.Region, Endpoint: r.Endpoint, Name: r.Name, Credentials: r.Credentials}, false, nil
 		}
-		return &infra.Existing{Cloud: o.Cloud, Region: x.Region, Endpoint: x.Endpoint, Name: x.Name, Credentials: x.Credentials}, nil
+		if !errors.As(err, &not) {
+			return nil, false, err
+		}
+		slog.Info("the provider has no registries: a bucket is created in its place", "provider", by.ID, "cloud", o.Cloud, "region", o.Region, "name", o.Name)
+		refused = true
 	}
-	x, err := by.CreateBucket(ctx, o)
+	b, err := by.CreateBucket(ctx, o)
+	if refused && errors.As(err, &not) {
+		err = infra.Unsupported("This provider implements neither the container registries nor the buckets (405): choose another one")
+	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return &infra.Existing{Cloud: o.Cloud, Region: x.Region, Endpoint: x.Endpoint, Name: x.Name, Credentials: x.Credentials}, nil
+	return &infra.Existing{Cloud: o.Cloud, Region: b.Region, Endpoint: b.Endpoint, Name: b.Name, Credentials: b.Credentials}, onBucket, nil
 }
 
-// createStore has the infrastructure provider create a registry or a bucket, or imports one which it already has. A new
-// one is written before it's tried: it exists from then on, with the real name which the provider gave.
-func (s *API) createStore(c *C, o *owner, kind string) (*artifactStore, error) {
-	by, err := s.mustInfrastructure(c.R.Context())
-	if err != nil {
-		return nil, err
-	}
-	order, id := orderOf(c.P, o.path()), existingID(c.P)
-	lock := fmt.Sprintf("artifacts:%s:%s:%d", kind, o.col(), o.id())
-	if id != "" {
-		lock = "artifacts:import" // so that two groups don't take the same
-		err = mayImport(o.user())
-	} else {
-		err = said(by.check(order))
-	}
-	if err != nil {
-		return nil, err
-	}
-	untilTheEnd(c)
-	var a *artifactStore
-	err = s.WithLock(c.R.Context(), lock, 0, func(ctx context.Context) error {
+// addStore writes a new store, which make gives. There's one at most: lock says of what.
+func (s *API) addStore(ctx context.Context, o *owner, kind, lock string, make func(context.Context) (*artifactStore, error)) (a *artifactStore, err error) {
+	err = s.WithLock(ctx, lock, 0, func(ctx context.Context) error {
 		old, err := s.storeOf(ctx, kind, o.projectID(), o.groups())
 		if err != nil {
 			return err
@@ -289,40 +254,85 @@ func (s *API) createStore(c *C, o *owner, kind string) (*artifactStore, error) {
 		if old != nil && old.own(o) {
 			return errOwnStore
 		}
-		var x *infra.Existing
-		if id != "" {
-			if x, err = s.importStore(ctx, by, kind, id); err != nil {
-				return err
-			}
-		} else if x, err = newStore(ctx, by, kind, order); err != nil {
-			slog.Warn("an artifact store wasn't created", "provider", by.ID, "kind", kind, "cloud", order.Cloud, "region", order.Region, "name", order.Name, "error", err)
-			return said(err)
-		}
-		slog.Info("an artifact store was added", "provider", by.ID, "kind", kind, "cloud", x.Cloud, "region", x.Region, "name", x.Name, "imported", id != "")
-		core.TrailOf(ctx).Target += " → " + x.Name
-		var access, secret *string
-		if x.AccessKey != "" {
-			access, secret = &x.AccessKey, core.Ptr(s.Box.EncryptToken(x.SecretKey))
-		}
-		id, err := core.One[int64](ctx, s.Pool, `INSERT INTO gitness_artifact_stores (kind, `+o.col()+`, provider, cloud, region, endpoint, name, access_key, secret_key, user_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, kind, o.id(), by.ID, x.Cloud, x.Region, x.Endpoint, x.Name, access, secret, o.user().ID)
+		x, err := make(ctx)
 		if err != nil {
-			slog.Error("an artifact store exists at the provider, but isn't written", "provider", by.ID, "kind", kind, "name", x.Name)
 			return err
 		}
+		core.TrailOf(ctx).Target += " → " + x.Name
+		id, err := core.One[int64](ctx, s.Pool, `INSERT INTO gitness_artifact_stores (kind, `+o.col()+`, provider, cloud, region, endpoint, name, folder, path_style, on_bucket, access_key, secret_key, user_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`, kind, o.id(), x.Provider, x.Cloud, x.Region, x.Endpoint, x.Name, x.Folder, x.PathStyle, x.OnBucket, x.AccessKey, x.SecretKey, o.user().ID)
+		if err != nil {
+			slog.Error("an artifact store exists, but isn't written", "provider", x.Provider, "kind", kind, "name", x.Name)
+			return err
+		}
+		slog.Info("an artifact store was added", "provider", x.Provider, "kind", kind, "cloud", x.Cloud, "region", x.Region, "name", x.Name, "on_bucket", x.OnBucket)
 		a, err = s.storeByID(ctx, id)
 		return err
 	})
 	if errors.Is(err, core.ErrLocked) {
-		return nil, httpx.Conflict("It's already being created")
-	}
-	if err != nil {
-		return nil, err
-	}
-	if a.AccessKey != nil && id == "" {
-		err = s.checkStore(c.R.Context(), a, by.Name+" created "+a.Name+", but Gitness can't use it yet: ")
+		err = httpx.Conflict("It's already being created")
 	}
 	return a, err
+}
+
+func storeLock(o *owner, kind string) string {
+	return fmt.Sprintf("artifacts:%s:%s:%d", kind, o.col(), o.id())
+}
+
+// giveStore uses a bucket whose settings are given, once they work. It needs no infrastructure provider.
+func (s *API) giveStore(c *C, o *owner, kind string) error {
+	in := maps.Clone(c.P)
+	in["type"] = onS3
+	b, err := s.readBucket(c.R.Context(), in, nil)
+	if err != nil {
+		return err
+	}
+	_, err = s.addStore(c.R.Context(), o, kind, storeLock(o, kind), func(context.Context) (*artifactStore, error) {
+		return &artifactStore{Region: b.Region, Endpoint: b.Endpoint, Name: b.Bucket, Folder: b.Folder, PathStyle: b.PathStyle, OnBucket: kind == registryKind, AccessKey: &b.AccessKey, SecretKey: &b.SecretKey}, nil
+	})
+	return err
+}
+
+// createStore has the infrastructure provider create a registry or a bucket, or imports one which it already has. A new
+// one is written before it's tried: it exists from then on, with the real name which the provider gave.
+func (s *API) createStore(c *C, o *owner, kind string) error {
+	by, err := s.mustInfrastructure(c.R.Context())
+	if err != nil {
+		return err
+	}
+	order, id := orderOf(c.P, o.path()), existingID(c.P)
+	lock := storeLock(o, kind)
+	if id != "" {
+		lock = "artifacts:import" // so that two groups don't take the same
+		err = mayImport(o.user())
+	} else {
+		err = said(by.check(order))
+	}
+	if err != nil {
+		return err
+	}
+	untilTheEnd(c)
+	a, err := s.addStore(c.R.Context(), o, kind, lock, func(ctx context.Context) (*artifactStore, error) {
+		var x *infra.Existing
+		onBucket := false
+		if id != "" {
+			if x, err = s.importStore(ctx, by, kind, id); err != nil {
+				return nil, err
+			}
+		} else if x, onBucket, err = newStore(ctx, by, kind, c.P.Bool("in_bucket", false), order); err != nil {
+			slog.Warn("an artifact store wasn't created", "provider", by.ID, "kind", kind, "cloud", order.Cloud, "region", order.Region, "name", order.Name, "error", err)
+			return nil, said(err)
+		}
+		a := &artifactStore{Provider: by.ID, Cloud: x.Cloud, Region: x.Region, Endpoint: x.Endpoint, Name: x.Name, PathStyle: "auto", OnBucket: onBucket}
+		if x.AccessKey != "" {
+			a.AccessKey, a.SecretKey = &x.AccessKey, core.Ptr(s.Box.EncryptToken(x.SecretKey))
+		}
+		return a, nil
+	})
+	if err == nil && a.AccessKey != nil && id == "" {
+		err = s.checkStore(c.R.Context(), a, by.Name+" created "+a.Name+", but Gitness can't use it yet: ")
+	}
+	return err
 }
 
 // importStore is one which the provider already has. Its key is tried first: nothing is written when it doesn't work.
@@ -335,11 +345,11 @@ func (s *API) importStore(ctx context.Context, by *infrastructure, kind, id stri
 	if err != nil || x.AccessKey == "" {
 		return x, err
 	}
-	return x, asHTTP(s.tryStore(ctx, &artifactStore{Kind: kind, Region: x.Region, Endpoint: x.Endpoint, Name: x.Name, AccessKey: &x.AccessKey, SecretKey: core.Ptr(s.Box.EncryptToken(x.SecretKey))}))
+	return x, asHTTP(s.tryStore(ctx, &artifactStore{Kind: kind, Region: x.Region, Endpoint: x.Endpoint, Name: x.Name, PathStyle: "auto", AccessKey: &x.AccessKey, SecretKey: core.Ptr(s.Box.EncryptToken(x.SecretKey))}))
 }
 
 func (s *API) tryStore(ctx context.Context, a *artifactStore) error {
-	if a.Kind == packagesKind {
+	if a.inBucket() {
 		return s.Changesets.CheckBucket(ctx, a.bucket())
 	}
 	return s.checkRegistry(ctx, a)
@@ -374,7 +384,7 @@ func (s *API) renewStoreKey(c *C, a *artifactStore) error {
 	untilTheEnd(c)
 	ctx := c.R.Context()
 	refresh := by.RefreshCredentials
-	if a.Kind == registryKind {
+	if !a.inBucket() {
 		refresh = by.RefreshRegistryCredentials
 	}
 	err = s.Tx(ctx, func(tx pgx.Tx) error { // locked, so that two renewals don't cross
@@ -464,6 +474,7 @@ type eraseArtifacts struct {
 	Store int64
 	Keys  []string `json:",omitempty"` // of files
 	Image string   `json:",omitempty"`
+	Sweep bool     `json:",omitempty"` // only what the image doesn't need anymore
 }
 
 func (s *API) erase(ctx context.Context, t core.Task, _ *core.Project, _ *core.User) error {
@@ -479,7 +490,16 @@ func (s *API) erase(ctx context.Context, t core.Task, _ *core.Project, _ *core.U
 	if err != nil {
 		return err
 	}
-	if e.Image != "" {
+	switch {
+	case e.Sweep && o.images != nil:
+		return o.images.Sweep(ctx, e.Image, func(f func(context.Context) error) error {
+			return s.WithLock(ctx, imageLock(a.ID, e.Image), 30*time.Second, f)
+		})
+	case e.Sweep:
+		return nil
+	case e.Image != "" && o.images != nil:
+		return o.images.Erase(ctx, e.Image)
+	case e.Image != "":
 		return o.registry.DeleteImage(ctx, e.Image)
 	}
 	for _, k := range e.Keys {
@@ -490,7 +510,34 @@ func (s *API) erase(ctx context.Context, t core.Task, _ *core.Project, _ *core.U
 	return nil
 }
 
-const eraseJob = "artifacts_erase"
+const (
+	eraseJob   = "artifacts_erase"
+	sweepEvery = 24 * time.Hour
+)
+
+// imageLock is held by who writes a manifest of an image in a bucket, and by the sweep.
+func imageLock(store int64, image string) string {
+	return fmt.Sprintf("artifacts:image:%d:%s", store, image)
+}
+
+// sweepSoon has an image cleaned up, when it's in a bucket: nobody else does it there.
+func (s *API) sweepSoon(ctx context.Context, store int64, image string) error {
+	return s.Enqueue(ctx, s.Pool, eraseJob, core.Task{}.With(eraseArtifacts{Store: store, Image: image, Sweep: true}), core.Options{})
+}
+
+// sweepImages cleans up the images which were pushed lately: a push which was cut leaves its layers.
+func (s *API) sweepImages(ctx context.Context) error {
+	type image struct {
+		StoreID int64
+		Path    string
+	}
+	l, err := core.Rows[image](ctx, s.Pool, `SELECT i.store_id, i.path FROM gitness_artifact_images i JOIN gitness_artifact_stores a ON a.id = i.store_id JOIN container_repositories r ON r.id = i.repository_id
+		WHERE a.on_bucket AND r.updated_at > now() - interval '3 days'`)
+	for _, i := range l {
+		err = errors.Join(err, s.sweepSoon(ctx, i.StoreID, i.Path))
+	}
+	return err
+}
 
 // eraseFiles forgets the files of a condition, and has them deleted from their buckets afterwards.
 func (s *API) eraseFiles(ctx context.Context, tx pgx.Tx, cond string, args ...any) error {
@@ -541,6 +588,7 @@ func (s *API) ArtifactRoutes() {
 	const tag = "Artifact registry"
 	s.OnDestroy = s.eraseProject
 	s.Handle(eraseJob, s.erase)
+	s.Every("registry_sweep", sweepEvery, s.sweepImages)
 	kindOf := func(c *C) (string, error) {
 		if k := c.Param("kind"); k == registryKind || k == packagesKind {
 			return k, nil
@@ -556,13 +604,11 @@ func (s *API) ArtifactRoutes() {
 	}
 	add := func(method, path, summary, params, returns string, level int, h func(c *C, o *owner, kind string) error) {
 		s.ownedAt("/v1", method, "/artifacts/:kind"+path, tag, summary, params, returns, ReadProject, level, func(c *C, o *owner) error {
-			return s.withArtifacts(func(c *C) error {
-				kind, err := kindOf(c)
-				if err != nil {
-					return err
-				}
-				return h(c, o, kind)
-			})(c)
+			kind, err := kindOf(c)
+			if err != nil {
+				return err
+			}
+			return h(c, o, kind)
 		})
 	}
 	// own is the store which is set here: an inherited one is changed in its group.
@@ -585,9 +631,13 @@ func (s *API) ArtifactRoutes() {
 	add("GET", "", "Where the images and the Helm charts (registry), or the packages (packages), are", "", "ArtifactStore", core.Maintainer, func(c *C, o *owner, kind string) error {
 		return show(c, o, kind, 200)
 	})
-	add("POST", "", "Have the infrastructure provider create the container registry (registry) or the bucket of the packages (packages). The projects and the subgroups without their own follow it. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When key_set is false, the provider gave no key: send it with PUT. With existing, one which the provider already has is imported instead",
-		"cloud string One of GET /v1/infrastructure/clouds, when the provider has several of them\nregion string One of GET /v1/infrastructure/regions. Required, but with existing\nexisting string Import this one, which is in GET /v1/infrastructure/existing: nothing else is read. Only for the administrators of the instance", "ArtifactStore", core.Owner, func(c *C, o *owner, kind string) error {
-			if _, err := s.createStore(c, o, kind); err != nil {
+	add("POST", "", "Have the infrastructure provider create the container registry (registry) or the bucket of the packages (packages). When it has no registries, it creates a bucket, and Gitness makes a registry of it: on_bucket is then true. When it has no buckets either, the answer is 405. The projects and the subgroups without their own follow it. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When key_set is false, the provider gave no key: send it with PUT. With existing, one which the provider already has is imported instead. With bucket, nothing is created and no infrastructure provider is needed: Gitness uses this bucket, once it has tried its key, for the packages or as a registry",
+		"cloud string One of GET /v1/infrastructure/clouds, when the provider has several of them\nregion string One of GET /v1/infrastructure/regions. Required, but with existing\nin_bucket boolean For a registry: ask for a bucket at once, and not for a container registry first, which may cost more. Gitness is then the registry\nexisting string Import this one, which is in GET /v1/infrastructure/existing: nothing else is read. Only for the administrators of the instance\nbucket string Use this bucket: its name. The next ones go with it, and region is then the one of the bucket, us-east-1 by default\nendpoint string Address of its S3 API, the one of AWS by default\nfolder string Folder of the bucket\npath_style auto|true|false Whether the bucket is in the path of the address\naccess_key string Its access key\nsecret_key string Its secret key. It's encrypted and never shown", "ArtifactStore", core.Owner, func(c *C, o *owner, kind string) error {
+			make := s.createStore
+			if c.P.Has("bucket") {
+				make = s.giveStore
+			}
+			if err := make(c, o, kind); err != nil {
 				return err
 			}
 			return show(c, o, kind, 201)

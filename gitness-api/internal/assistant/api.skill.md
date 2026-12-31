@@ -137,7 +137,7 @@ They can also hand over the open issues which have the label `todo` (*AI auto de
 
 ## Packages and images
 
-These routes answer 404 as long as no infrastructure provider is set, or when the registry of the project isn't created.
+The images and the packages need a place first: without it, publishing is refused.
 
 | To do | Call |
 |---|---|
@@ -148,7 +148,7 @@ These routes answer 404 as long as no infrastructure provider is set, or when th
 | The tags of an image, and one of them with its size and its date | `GET /api/v4/projects/:id/registry/repositories/:repository_id/tags`, then `/tags/:tag_name` |
 | Delete a tag | `DELETE /api/v4/projects/:id/registry/repositories/:repository_id/tags/:tag_name` |
 
-An owner creates the registry and the bucket of the packages in *Settings > Packages and registries* of the project or of its group: you can't do it. The packages are published with their own tools (`docker`, `helm`, `npm`, `mvn`, `twine`…), never with these routes.
+An owner sets the place of the images and the one of the packages in *Settings > Packages and registries* of the project or of its group: you can't do it. They give the settings of a bucket (address, region, name, folder, key), as for the scion repositories, or have the infrastructure provider create it when the instance has one. When the infrastructure provider has no registries, it creates a bucket. With the images in a bucket, gitness itself is the registry: docker and helm see no difference. When it has no buckets either, the creation is refused with a 405: another cloud must be chosen. The packages are published with their own tools (`docker`, `helm`, `npm`, `mvn`, `twine`…), never with these routes.
 
 ## Skills of the AI agents
 

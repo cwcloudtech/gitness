@@ -21,7 +21,7 @@ It gives Gitness their keys, renews them, and lists what already exists to impor
 The only one today is [CWCloud](https://www.cwcloud.tech), which speaks to several clouds.
 
 :::info
-It's optional. Without it, the scion repositories go on the disk, or in a bucket whose key you give. The container registry and the package registry don't exist without it.
+It's optional. Without it, the scion repositories go on the disk, or in a bucket whose key you give. The images and the packages then go in [a bucket which you give](./registry.md#give-a-bucket) too.
 :::
 
 ## Connect it
@@ -47,6 +47,7 @@ An owner chooses the provider, then the region: nothing else is asked.
 
 - It's private. It has the name of the project or of the group, and CWCloud adds a few characters which make it unique. Gitness keeps the real name, which the settings show.
 - The creation takes from a few seconds to a few minutes: stay on the page. When a bucket for a new scion project can't be created, the project isn't either.
+- When a cloud has no container registries, Gitness has a bucket created in its place, and [is the registry itself](./registry.md#in-a-bucket).
 - When CWCloud gives no key, the form asks for it in two fields.
 - Gitness never deletes a bucket or a registry: neither with the project, nor after a failure. Look for the ones you don't need in the console of CWCloud.
 
@@ -71,7 +72,7 @@ An **administrator of the instance** can also use a registry or a bucket which i
 | Answer | Why | What to do |
 |---|---|---|
 | 403, you don't have the right | The API key isn't, or isn't anymore, the one of an administrator of CWCloud | An administrator of the instance changes it in *Admin > Infrastructure* |
-| 405, the provider doesn't implement it | CWCloud can't create it at this cloud | Choose another provider |
+| 405, the provider doesn't implement it | CWCloud can't create it at this cloud. For a container registry, it can't create [a bucket in its place](./registry.md#in-a-bucket) either | Choose another provider |
 | 405, when the key is renewed | CWCloud can't renew it at this cloud | Replace it by hand |
 
 ## With the API and the command line

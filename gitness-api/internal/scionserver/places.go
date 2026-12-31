@@ -48,7 +48,7 @@ type opened struct {
 }
 
 // OpenBucket connects to an object storage.
-func (s *Store) OpenBucket(b *Bucket) (files.Store, error) {
+func (s *Store) OpenBucket(b *Bucket) (files.Objects, error) {
 	secret, err := s.Box.DecryptToken(b.SecretKey)
 	if err != nil {
 		return nil, fmt.Errorf("the secret of the object storage %d can't be read: %w", b.ID, err)

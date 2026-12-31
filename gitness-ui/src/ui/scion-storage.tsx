@@ -75,7 +75,7 @@ export const storageOptions = (): Option[] => [
 ];
 
 /** The settings of a bucket. own: its secret key is already there, for this address and this access key. */
-const bucketFields = (own?: boolean): FormField[] => [
+export const bucketFields = (own?: boolean): FormField[] => [
   { name: "endpoint", label: t("Address of the storage"), placeholder: "https://s3.fr-par.scw.cloud", dir: "ltr", hint: t("Empty for AWS.") },
   { name: "region", label: t("Region"), placeholder: "us-east-1", dir: "ltr" },
   { name: "bucket", label: t("Bucket"), required: true, dir: "ltr" },

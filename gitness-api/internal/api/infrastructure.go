@@ -97,6 +97,39 @@ func (s *API) mustInfrastructure(ctx context.Context) (*infrastructure, error) {
 	return x, err
 }
 
+// clouds are the ones where a bucket or a registry can be: gitness makes a registry of a bucket where there are none.
+func (x *infrastructure) clouds(ctx context.Context, k infra.Kind) ([]string, error) {
+	l, err := x.Driver.Clouds(ctx, k)
+	if err != nil || k != infra.Registries {
+		return l, err
+	}
+	more, err := x.Driver.Clouds(ctx, infra.Buckets)
+	for _, name := range more {
+		if !slices.Contains(l, name) {
+			l = append(l, name)
+		}
+	}
+	return l, err
+}
+
+// regions are the ones of a cloud: the ones of its registries first, else the ones of its buckets.
+func (x *infrastructure) regions(ctx context.Context, k infra.Kind, cloud string) ([]string, error) {
+	if k == infra.Registries && x.Provider.Clouds {
+		l, err := x.Driver.Clouds(ctx, k)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(l, cloud) {
+			k = infra.Buckets
+		}
+	}
+	l, err := x.Driver.Regions(ctx, k, cloud)
+	if err == nil && len(l) == 0 && k == infra.Registries {
+		return x.Driver.Regions(ctx, infra.Buckets, cloud)
+	}
+	return l, err
+}
+
 // said gives the reason of the provider to the client. The one who asks can't change the key of the instance: the code lets
 // the interface tell it in their language.
 func said(err error) error {
@@ -145,9 +178,9 @@ func (s *API) importable(ctx context.Context, by *infrastructure, k infra.Kind) 
 		return nil, said(err)
 	}
 	type row struct{ Endpoint, Name string }
-	sql := `SELECT endpoint, name FROM gitness_artifact_stores WHERE kind = 'registry'`
+	sql := `SELECT endpoint, name FROM gitness_artifact_stores WHERE kind = 'registry' AND NOT on_bucket`
 	if k == infra.Buckets { // a scion repository may still be in a bucket which its settings don't have anymore
-		sql = `SELECT endpoint, name FROM gitness_artifact_stores WHERE kind = 'packages' UNION SELECT endpoint, bucket FROM gitness_scion_buckets b
+		sql = `SELECT endpoint, name FROM gitness_artifact_stores WHERE kind = 'packages' OR on_bucket UNION SELECT endpoint, bucket FROM gitness_scion_buckets b
 			WHERE EXISTS (SELECT 1 FROM gitness_scion_storages WHERE bucket_id = b.id) OR EXISTS (SELECT 1 FROM gitness_scion_stores WHERE bucket_id = b.id)`
 	}
 	rows, err := core.Rows[row](ctx, s.Pool, sql)
@@ -354,7 +387,6 @@ func (s *API) setInfrastructure(ctx context.Context, p *infra.Provider, in httpx
 			return httpx.Invalid("the address has changed: type the key again")
 		}
 	}
-	defer s.forgetArtifacts()
 	d, err := s.driver(p, &x, mails)
 	if err != nil {
 		return err
@@ -401,7 +433,6 @@ func (s *API) InfrastructureRoutes() {
 		if _, err := s.Pool.Exec(c.R.Context(), `DELETE FROM gitness_infrastructure_providers WHERE provider = $1`, p.ID); err != nil {
 			return err
 		}
-		s.forgetArtifacts()
 		s.Notify(fmt.Sprintf("[SECURITY] :cloud: infrastructure provider removed, provider = %s, user = %s", p.ID, u.Username))
 		return show(c)
 	}))
@@ -438,7 +469,7 @@ func (s *API) InfrastructureRoutes() {
 		return c.OK(views(l, func(name string) M { return M{"name": name} }))
 	}
 	s.Add("GET", "/v1/infrastructure/clouds", tag, "The clouds where the infrastructure provider can create a bucket or a registry, when it has several of them", "kind bucket|registry What to create, a bucket by default", "InfrastructureName[]", s.signedIn(func(c *C, _ *core.User) error {
-		return names(c, func(x *infrastructure, k infra.Kind) ([]string, error) { return x.Driver.Clouds(c.R.Context(), k) })
+		return names(c, func(x *infrastructure, k infra.Kind) ([]string, error) { return x.clouds(c.R.Context(), k) })
 	}))
 	s.Add("GET", "/v1/infrastructure/existing", tag, "The private buckets or registries which are already on the account of the infrastructure provider, and which no group and no project uses: they can be imported (administrators)", "kind bucket|registry What to import, a bucket by default", "InfrastructureExisting[]", s.admin(func(c *C, _ *core.User) error {
 		by, err := s.mustInfrastructure(c.R.Context())
@@ -459,7 +490,7 @@ func (s *API) InfrastructureRoutes() {
 	}))
 	s.Add("GET", "/v1/infrastructure/regions", tag, "The regions where the infrastructure provider can create a bucket or a registry", "cloud string One of the clouds, when the provider has several of them\nkind bucket|registry What to create, a bucket by default", "InfrastructureName[]", s.signedIn(func(c *C, _ *core.User) error {
 		return names(c, func(x *infrastructure, k infra.Kind) ([]string, error) {
-			return x.Regions(c.R.Context(), k, c.P.Str("cloud"))
+			return x.regions(c.R.Context(), k, c.P.Str("cloud"))
 		})
 	}))
 }

@@ -45,12 +45,12 @@ Les [registres](./registry.md) ont les adresses, l'API et les pages de GitLab : 
 
 | | GitLab | Gitness |
 |---|---|---|
-| Où sont les images | Un registre à installer à côté de GitLab, sur son disque ou dans un bucket | Un registre que le [fournisseur d'infrastructure](./infrastructure.md) crée chez votre cloud |
-| Où sont les paquets | Sur le disque de GitLab, ou dans un bucket pour toute l'instance | Dans un bucket que le fournisseur crée |
+| Où sont les images | Un registre à installer à côté de GitLab, sur son disque ou dans un bucket | Un registre que le [fournisseur d'infrastructure](./infrastructure.md) crée chez votre cloud, ou un bucket : c'est [alors Gitness le registre](./registry.md#in-a-bucket) |
+| Où sont les paquets | Sur le disque de GitLab, ou dans un bucket pour toute l'instance | Dans un bucket que le fournisseur crée, ou que vous donnez |
 | Qui les active | L'administrateur, dans `gitlab.rb` | Un propriétaire, pour un projet ou pour un groupe et tous ses projets |
 | Ce qui est demandé | Rien | Le **fournisseur**, puis la **région**. Le nom est celui du projet, avec un suffixe aléatoire |
 | Les clés | Dans `gitlab.rb` | Dans la base, chiffrées, avec un bouton pour les faire renouveler |
-| Sans fournisseur | | Les deux registres n'existent pas : ni menu, ni route |
+| Sans fournisseur d'infrastructure | | Un propriétaire [donne un bucket](./registry.md#give-a-bucket) |
 | Plusieurs projets, plusieurs régions | Un seul endroit pour tous | Chaque groupe ou projet peut avoir le sien |
 | Charts Helm | Un index classique, ou OCI | OCI seulement : `helm push` vers `oci://` |
 | Images et paquets d'avant la migration | | À pousser à nouveau : les paquets sont listés, sans leurs fichiers |

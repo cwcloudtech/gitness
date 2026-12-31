@@ -21,7 +21,7 @@ Il donne leurs clés à Gitness, les renouvelle, et liste ce qui existe déjà p
 Le seul aujourd'hui est [CWCloud](https://www.cwcloud.tech), qui parle à plusieurs clouds.
 
 :::info
-Il est facultatif. Sans lui, les dépôts scion vont sur le disque, ou dans un bucket dont vous donnez la clé. Le registre de conteneurs et le registre de paquets n'existent pas sans lui.
+Il est facultatif. Sans lui, les dépôts scion vont sur le disque, ou dans un bucket dont vous donnez la clé. Les images et les paquets vont alors eux aussi dans [un bucket que vous donnez](./registry.md#give-a-bucket).
 :::
 
 ## Le connecter
@@ -47,6 +47,7 @@ Un propriétaire choisit le fournisseur, puis la région : rien d'autre n'est de
 
 - Il est privé. Il porte le nom du projet ou du groupe, et CWCloud y ajoute quelques caractères qui le rendent unique. Gitness garde le vrai nom, que les paramètres montrent.
 - La création prend de quelques secondes à quelques minutes : restez sur la page. Quand le bucket d'un nouveau projet scion ne peut pas être créé, le projet ne l'est pas non plus.
+- Quand un cloud n'a pas de registres de conteneurs, Gitness fait créer un bucket à la place, et [c'est lui le registre](./registry.md#in-a-bucket).
 - Quand CWCloud ne donne pas de clé, le formulaire la demande dans deux champs.
 - Gitness ne supprime jamais un bucket ni un registre : ni avec le projet, ni après un échec. Cherchez ceux dont vous n'avez pas besoin dans la console de CWCloud.
 
@@ -71,7 +72,7 @@ Un **administrateur de l'instance** peut aussi utiliser un registre ou un bucket
 | Réponse | Pourquoi | Que faire |
 |---|---|---|
 | 403, vous n'avez pas les droits | La clé d'API n'est pas, ou n'est plus, celle d'un administrateur de CWCloud | Un administrateur de l'instance la change dans *Administration > Infrastructure* |
-| 405, le fournisseur ne l'implémente pas | CWCloud ne sait pas le créer dans ce cloud | Choisir un autre fournisseur |
+| 405, le fournisseur ne l'implémente pas | CWCloud ne sait pas le créer dans ce cloud. Pour un registre de conteneurs, il ne sait pas non plus créer [un bucket à la place](./registry.md#in-a-bucket) | Choisir un autre fournisseur |
 | 405, au renouvellement de la clé | CWCloud ne sait pas la renouveler dans ce cloud | La remplacer à la main |
 
 ## Avec l'API et la ligne de commande

@@ -34,7 +34,7 @@ type maker struct {
 	registry *ocitest.Server
 	s3       *s3test.Server
 	keyless  *bool
-	missing  *bool // it implements nothing
+	missing  *[]infra.Kind // what it doesn't implement
 	existing *[]infra.Existing
 }
 
@@ -47,13 +47,13 @@ func (m maker) Existing(context.Context, infra.Kind) ([]infra.Existing, error) {
 	return slices.Clone(*m.existing), nil
 }
 func (m maker) CreateBucket(_ context.Context, o infra.Order) (*infra.Bucket, error) {
-	if *m.missing {
+	if slices.Contains(*m.missing, infra.Buckets) {
 		return nil, infra.Unsupported("not here: choose another one")
 	}
 	return &infra.Bucket{Endpoint: m.s3.URL, Region: o.Region, Name: o.Name + "-x1", Credentials: infra.Credentials{AccessKey: "test", SecretKey: "test"}}, nil
 }
 func (m maker) CreateRegistry(_ context.Context, o infra.Order) (*infra.Registry, error) {
-	if *m.missing {
+	if slices.Contains(*m.missing, infra.Registries) {
 		return nil, infra.Unsupported("not here: choose another one")
 	}
 	x := &infra.Registry{Endpoint: m.registry.URL + "/" + o.Name + "-x1", Region: o.Region, Name: o.Name + "-x1"}
@@ -77,7 +77,7 @@ type bench struct {
 	registry *ocitest.Server
 	s3       *s3test.Server
 	keyless  bool
-	missing  bool
+	missing  []infra.Kind
 	existing []infra.Existing
 	tokens   map[string]string
 }
@@ -150,7 +150,6 @@ func (b *bench) provider() {
 	if err := b.api.setInfrastructure(context.Background(), infra.Find("maker"), httpx.Params{"api_key": "x"}); err != nil {
 		b.Fatal(err)
 	}
-	b.api.forgetArtifacts()
 }
 
 // stores creates both stores in the group.
@@ -224,24 +223,55 @@ func basic(user, password string) http.Header {
 	return r.Header
 }
 
-func TestArtifactsNeedAProvider(t *testing.T) {
+// An owner gives a bucket, with or without an infrastructure provider: the images and the packages work in it.
+func TestGivenBuckets(t *testing.T) {
 	b := newBench(t)
-	paths := []string{"/v1/projects/21/artifacts/registry", "/api/v4/projects/21/packages", "/api/v4/projects/21/registry/repositories", "/v2/", "/jwt/auth", "/.well-known/terraform.json", "/api/v4/projects/21/packages/npm/x"}
-	for _, p := range paths {
-		b.want(404, b.as("ann", "GET", p, nil))
+	at := "/v1/projects/21/artifacts/"
+	if m := b.object(b.as("ann", "GET", at+"registry", nil)); m["enabled"] != false {
+		t.Errorf("%v", m)
 	}
+	b.want(400, b.as("ann", "POST", at+"registry", M{"region": "here"})) // nobody can create one
+	given := M{"bucket": "mine", "folder": "/some/where/", "endpoint": b.s3.URL, "region": "here", "path_style": "true", "access_key": "a", "secret_key": "hidden"}
+	b.want(403, b.as("bob", "POST", at+"registry", given))
+	b.want(400, b.as("ann", "POST", at+"registry", M{"bucket": "mine", "endpoint": b.s3.URL}))
+	b.want(400, b.as("ann", "POST", at+"registry", M{"bucket": "mine", "endpoint": "http://127.0.0.1:1", "access_key": "a", "secret_key": "b"}))
+	for _, kind := range []string{"registry", "packages"} {
+		if w := b.want(201, b.as("ann", "POST", at+kind, given)); strings.Contains(w.Body.String(), "hidden") {
+			t.Error(w.Body)
+		}
+		m := b.object(b.as("ann", "GET", at+kind, nil))
+		if m["provider"] != "" || m["name"] != "mine" || m["folder"] != "some/where" || m["path_style"] != "true" || m["on_bucket"] != (kind == "registry") || m["access_key"] != "a" {
+			t.Errorf("%v", m)
+		}
+		b.want(409, b.as("ann", "POST", at+kind, given))
+	}
+	digest := b.pushImage("ann", "acme/shop", "1.0", "a layer")
+	b.want(200, b.docker("bob", "GET", "/v2/acme/shop/manifests/"+digest, nil))
+	b.want(201, b.as("ann", "PUT", "/api/v4/projects/21/packages/generic/tool/1.0/tool.bin", "content"))
+	if w := b.want(200, b.as("bob", "GET", "/api/v4/projects/21/packages/generic/tool/1.0/tool.bin", nil)); w.Body.String() != "content" {
+		t.Error(w.Body)
+	}
+	for _, k := range b.s3.Keys() {
+		if !strings.HasPrefix(k, "mine/some/where/images/") && !strings.HasPrefix(k, "mine/some/where/packages/") {
+			t.Errorf("outside of its folder: %s", k)
+		}
+	}
+	// The provider doesn't offer it to the others.
 	b.provider()
-	for _, p := range paths[:3] {
-		b.want(200, b.as("ann", "GET", p, nil))
+	if _, err := b.api.Pool.Exec(context.Background(), `UPDATE users SET admin = true WHERE username = 'carl'`); err != nil {
+		t.Fatal(err)
 	}
-	b.want(401, b.as("", "GET", "/v2/", nil))
+	b.existing = []infra.Existing{{ID: "1", Name: "mine", Endpoint: b.s3.URL}}
+	if l := b.list(b.as("carl", "GET", "/v1/infrastructure/existing", nil)); len(l) != 0 {
+		t.Errorf("%v", l)
+	}
 }
 
 // What the provider doesn't implement stops the creation, and leaves nothing behind.
 func TestArtifactsNotImplemented(t *testing.T) {
 	b := newBench(t)
 	b.provider()
-	b.missing = true
+	b.missing = []infra.Kind{infra.Buckets, infra.Registries}
 	refused := func(path string, body M) {
 		t.Helper()
 		answer := b.want(405, b.as("ann", "POST", path, body)).Body.String()
@@ -258,6 +288,85 @@ func TestArtifactsNotImplemented(t *testing.T) {
 	refused("/api/v4/projects", M{"name": "Code", "namespace_id": 10, "repository_type": "scion", "scion_storage": M{"type": "s3", "create_bucket": true, "region": "here"}})
 	if n, err := core.One[int](context.Background(), b.api.Pool, `SELECT count(*) FROM projects`); err != nil || n != 2 {
 		t.Errorf("%d projects, %v", n, err)
+	}
+}
+
+// A provider without registries gives a bucket, and docker sees no difference.
+func TestRegistryInABucket(t *testing.T) {
+	b := newBench(t)
+	b.provider()
+	b.missing = []infra.Kind{infra.Registries}
+	b.s3.Modified = time.Now()
+	b.want(201, b.as("ann", "POST", "/v1/projects/21/artifacts/registry", M{"region": "here"}))
+	m := b.object(b.as("ann", "GET", "/v1/projects/21/artifacts/registry", nil))
+	if m["on_bucket"] != true || m["enabled"] != true || m["key_set"] != true || m["endpoint"] != b.s3.URL {
+		t.Fatalf("%v", m)
+	}
+	bucket := m["name"].(string)
+	digest := b.pushImage("ann", "acme/shop/api", "1.0", "a layer")
+	b.pushImage("ann", "acme/shop/api", "latest", "a layer")
+	b.pushImage("ann", "acme/shop/api", "2.0", "another")
+	w := b.want(200, b.docker("bob", "GET", "/v2/acme/shop/api/manifests/1.0", nil))
+	if w.Header().Get("Docker-Content-Digest") != digest || w.Header().Get("Content-Type") != "application/vnd.oci.image.manifest.v1+json" || oci.Digest(w.Body.Bytes()) != digest {
+		t.Errorf("%v %s", w.Header(), w.Body)
+	}
+	layer := oci.Digest([]byte("a layer"))
+	if w := b.want(200, b.docker("bob", "GET", "/v2/acme/shop/api/blobs/"+layer, nil)); w.Body.String() != "a layer" {
+		t.Error(w.Body)
+	}
+	if w := b.want(206, b.docker("bob", "GET", "/v2/acme/shop/api/blobs/"+layer, nil, "Range", "bytes=2-")); w.Body.String() != "layer" {
+		t.Error(w.Body)
+	}
+	b.want(401, b.docker("bob", "DELETE", "/v2/acme/shop/api/manifests/1.0", nil))
+	b.want(201, b.docker("ann", "POST", "/v2/acme/shop/blobs/uploads/?mount="+url.QueryEscape(layer)+"&from=acme/shop/api", nil, "scope", "repository:acme/shop/api:pull"))
+
+	// The administrators import what isn't used: this bucket is.
+	ctx := context.Background()
+	if _, err := b.api.Pool.Exec(ctx, `UPDATE users SET admin = true WHERE username = 'carl'`); err != nil {
+		t.Fatal(err)
+	}
+	b.existing = []infra.Existing{{ID: "1", Name: bucket, Endpoint: b.s3.URL}, {ID: "2", Name: "free", Endpoint: b.s3.URL}}
+	if l := b.list(b.as("carl", "GET", "/v1/infrastructure/existing?kind=bucket", nil)); len(l) != 1 || l[0]["name"] != "free" {
+		t.Errorf("%v", l)
+	}
+	// Its key is the one of a bucket.
+	if b.object(b.as("ann", "POST", "/v1/projects/21/artifacts/registry/key", nil)); b.registry.Password != "first" {
+		t.Error("the key of a registry was renewed")
+	}
+
+	// What a deleted tag leaves goes, except what another tag has.
+	one := fmt.Sprintf("/api/v4/projects/21/registry/repositories/%v", b.list(b.as("bob", "GET", "/api/v4/projects/21/registry/repositories?search=api", nil))[0]["id"])
+	b.s3.Modified = time.Now().Add(-48 * time.Hour)
+	b.want(200, b.as("ann", "DELETE", one+"/tags/1.0", nil))
+	b.want(200, b.as("ann", "DELETE", one+"/tags/2.0", nil))
+	has := func(part string) bool {
+		return slices.ContainsFunc(b.s3.Keys(), func(k string) bool { return strings.Contains(k, "shop-api-") && strings.Contains(k, part) })
+	}
+	b.work(func() bool {
+		return !has(strings.TrimPrefix(oci.Digest([]byte("another")), "sha256:")) && !has("/deleted/")
+	})
+	b.want(200, b.docker("bob", "GET", "/v2/acme/shop/api/manifests/latest", nil))
+	b.want(200, b.docker("bob", "GET", "/v2/acme/shop/api/blobs/"+layer, nil))
+	b.want(409, b.as("ann", "DELETE", "/v1/projects/21/artifacts/registry", nil))
+	b.want(202, b.as("ann", "DELETE", one, nil))
+	b.work(func() bool { return !has("/") })
+}
+
+// A bucket may be preferred to the registry which the provider has.
+func TestRegistryAskedInABucket(t *testing.T) {
+	b := newBench(t)
+	b.provider()
+	at := "/v1/projects/21/artifacts/registry"
+	b.missing = []infra.Kind{infra.Buckets}
+	b.want(405, b.as("ann", "POST", at, M{"region": "here", "in_bucket": true}))
+	b.missing = nil
+	b.want(201, b.as("ann", "POST", at, M{"region": "here", "in_bucket": true}))
+	if m := b.object(b.as("ann", "GET", at, nil)); m["on_bucket"] != true || m["endpoint"] != b.s3.URL {
+		t.Errorf("%v", m)
+	}
+	b.pushImage("ann", "acme/shop", "1.0", "a layer")
+	if len(b.registry.Images()) != 0 {
+		t.Error("the image is in the registry of the provider")
 	}
 }
 

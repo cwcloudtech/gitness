@@ -138,9 +138,7 @@ func (s *API) GroupRoutes() {
 		if g.Level >= core.Owner {
 			m["runners_token"] = s.runnersToken(c.R.Context(), "namespaces", g.ID)
 		}
-		if m["packages_enabled"], err = s.artifactsOn(c.R.Context()); err != nil {
-			return err
-		}
+		m["packages_enabled"] = true
 		return c.OK(m)
 	}))
 	s.Add("PUT", "/groups/:id", "Groups", "Change a group", "name string Name\npath string Path\ndescription string Description\nvisibility public|internal|private Visibility\nrequest_access_enabled boolean Access requests\nauto_devops_enabled boolean Auto DevOps\nproject_creation_level noone|owner|maintainer|developer Who creates projects\nrequire_two_factor_authentication boolean The members need a second factor\ntwo_factor_grace_period integer Hours left to add it\navatar binary Picture, 200 KiB at most: an empty one removes it", "Group", s.group(core.Owner, func(c *C, g *Group) error {

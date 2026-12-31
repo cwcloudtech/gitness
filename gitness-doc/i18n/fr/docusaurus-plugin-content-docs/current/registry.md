@@ -1,7 +1,7 @@
 ---
 title: "Registre de conteneurs et registre de paquets"
 sidebar_label: "Registres de conteneurs et de paquets"
-description: "Poussez vers Gitness des images Docker, des charts Helm et des paquets npm, Maven, PyPI, NuGet, Composer ou Terraform, stockés chez votre fournisseur cloud."
+description: "Poussez vers Gitness des images Docker, des charts Helm et des paquets npm, Maven, PyPI, NuGet, Composer ou Terraform, stockés dans un bucket ou chez votre fournisseur cloud."
 tags:
   - gitness
   - Docker
@@ -16,17 +16,34 @@ Gitness a les deux registres de GitLab, aux mêmes adresses et avec la même API
 - le **registre de conteneurs** a les images Docker, les charts Helm et les autres artefacts OCI,
 - le **registre de paquets** a les paquets npm, Maven, Gradle, PyPI, NuGet et Composer, les modules Terraform, et n'importe quel autre fichier.
 
-Rien n'est gardé sur le disque de Gitness. Les images sont dans un registre, et les paquets dans un bucket, qu'un **fournisseur d'infrastructure** crée chez votre cloud. Gitness vérifie qui peut lire ou écrire, et leur parle avec une clé dont personne d'autre n'a besoin.
+Rien n'est gardé sur le disque de Gitness. Les paquets sont dans un bucket, et les images dans un bucket ou dans un registre de votre cloud. Gitness vérifie qui peut lire ou écrire, et leur parle avec une clé dont personne d'autre n'a besoin.
 
-:::info
-Sans fournisseur d'infrastructure, rien de tout cela n'existe : ni les menus ni les routes. Un administrateur [en connecte un](./infrastructure.md) dans *Administration > Infrastructure*. Le seul aujourd'hui est CWCloud.
-:::
+Il y a deux façons d'avoir cet endroit :
 
-## 1. Les créer
+- **donner un bucket** à vous, quel que soit son fournisseur : il ne faut rien d'autre,
+- le faire **créer** en deux clics, quand un administrateur a connecté un [fournisseur d'infrastructure](./infrastructure.md) dans *Administration > Infrastructure*. Le seul aujourd'hui est CWCloud.
 
-Un propriétaire le fait une fois, dans *Paramètres > Paquets et registres* d'un projet ou d'un groupe. Un projet qui n'a pas les siens suit ceux de son groupe le plus proche : les créer dans le groupe principal suffit pour tous ses projets.
+## 1. Choisir où ils sont
 
-Choisissez le fournisseur, puis la région. Quand il n'y a qu'un seul choix, il est déjà fait. Rien d'autre n'est demandé.
+Un propriétaire le fait une fois, dans *Paramètres > Paquets et registres* d'un projet ou d'un groupe. Un projet qui n'a pas les siens suit ceux de son groupe le plus proche : les régler dans le groupe principal suffit pour tous ses projets.
+
+### Donner un bucket {#give-a-bucket}
+
+C'est toujours possible, avec ou sans fournisseur d'infrastructure, pour les images comme pour les paquets. Les champs sont ceux des [dépôts scion](./scion.md#le-stockage-dans-un-bucket) :
+
+| Champ | Ce que c'est |
+|---|---|
+| Adresse du stockage | Celle de son API S3, comme `https://s3.fr-par.scw.cloud`. Vide pour AWS |
+| Région | Celle du bucket |
+| Bucket | Son nom. Il doit exister |
+| Dossier | Facultatif, quand le bucket contient autre chose |
+| Clé d'accès, clé secrète | Elles doivent pouvoir y lire, écrire, lister et supprimer |
+
+Gitness les essaie d'abord : rien n'est enregistré si elles ne marchent pas. La clé secrète est chiffrée, et n'est plus jamais montrée. Les images et les paquets peuvent partager un bucket, même avec les dépôts scion : chacun y a son dossier. Deux instances de Gitness n'en partagent jamais un, sauf avec deux dossiers.
+
+### Le faire créer {#create}
+
+Avec un fournisseur d'infrastructure, choisissez *En créer un nouveau*, puis le fournisseur et la région. Quand il n'y a qu'un seul choix, il est déjà fait. Rien d'autre n'est demandé.
 
 - Le nom est celui du projet ou du groupe, et CWCloud ajoute quelques caractères qui le rendent unique. Gitness garde le vrai nom, et les paramètres le montrent.
 - La création prend de quelques secondes à quelques minutes. Restez sur la page.
@@ -35,7 +52,21 @@ Choisissez le fournisseur, puis la région. Quand il n'y a qu'un seul choix, il 
 - Un administrateur de l'instance peut aussi [en importer un existant](./infrastructure.md#import).
 - Un registre ou un bucket ne peut être retiré qu'une fois vide. Il reste chez le fournisseur : Gitness n'en supprime jamais.
 
-Les clouds proposés sont ceux que CWCloud est configuré pour offrir en registre privé. Quand il répond que l'un d'eux ne sait pas le faire, Gitness répond une 405 : choisissez-en un autre. Le bucket des paquets a plus de choix.
+### Les images dans un bucket {#in-a-bucket}
+
+Certains clouds n'ont que des buckets. Quand vous faites créer le registre, Gitness essaie les deux, dans cet ordre :
+
+1. Il demande un **registre de conteneurs** à CWCloud.
+2. Quand CWCloud répond une 405, parce que ce cloud n'en a pas, il demande un **bucket** dans la même région.
+3. Quand le bucket reçoit une 405 lui aussi, rien n'est créé, et la page demande de choisir un autre fournisseur.
+
+Un bucket coûte souvent moins cher qu'un registre. Activez *Créer le registre dans un bucket* pour le demander tout de suite, sans la première étape. En ligne de commande, c'est `gitness store create registry --in-bucket`.
+
+Dans ce bucket, comme dans celui que vous donnez, c'est Gitness le registre : il y garde les couches et les manifestes. `docker`, `podman`, `helm`, `cosign` et les autres ne voient aucune différence : l'adresse, les droits et les commandes sont les mêmes. Les paramètres disent que les images sont dans un bucket, et la clé est celle d'un bucket.
+
+- Les couches passent par Gitness, dans les deux sens : les clients n'ont pas besoin d'accéder au bucket.
+- Chaque image a son dossier, `images/<nom>-<id>/`. Deux images n'y partagent jamais un fichier. N'y changez rien à la main.
+- C'est Gitness qui fait le ménage : quand un tag est supprimé, ses couches dont aucun autre tag n'a besoin partent en arrière-plan. Une couche envoyée dans les dernières 24 heures reste jusqu'au ménage suivant, car elle peut appartenir à un push qui n'est pas fini.
 
 Quand vous les créez pour un groupe après qu'un projet a poussé quelque chose, rien ne bouge : ce qui est déjà là reste à sa place, et continue de fonctionner.
 
@@ -191,11 +222,13 @@ gitness registry tags 12
 gitness registry delete-tag 12 1.0
 gitness package ls --type npm
 gitness store create registry --cloud scaleway --region fr-par   # un propriétaire
+gitness store give registry --bucket images --endpoint https://s3.fr-par.scw.cloud --region fr-par \
+  --access-key "$ACCESS_KEY" --secret-key "$SECRET_KEY"
 gitness store refresh packages
 gitness store group get registry --group acme
 ```
 
-Une image supprimée disparaît aussitôt. Le registre du fournisseur la supprime en arrière-plan, et peut garder ses couches jusqu'à son propre nettoyage : cela dépend du fournisseur.
+Une image supprimée disparaît aussitôt. Le registre du fournisseur la supprime en arrière-plan, et peut garder ses couches jusqu'à son propre nettoyage : cela dépend du fournisseur. Dans un bucket, [c'est Gitness qui le fait](#in-a-bucket).
 
 Supprimer un projet supprime ses images et ses paquets.
 

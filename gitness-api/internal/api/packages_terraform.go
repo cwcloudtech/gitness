@@ -22,9 +22,9 @@ const (
 
 // terraformRoutes: a module is published in a project, and found in the top group of this project.
 func (s *API) terraformRoutes() {
-	s.r.Get("/.well-known/terraform.json", httpx.Adapt(s.withArtifacts(func(c *C) error {
+	s.r.Get("/.well-known/terraform.json", httpx.Adapt(func(c *C) error {
 		return c.OK(M{"modules.v1": s.WebURL("api/v4/packages/terraform/modules/v1/")})
-	}), s.serverError))
+	}, s.serverError))
 	const route = "/projects/:id/packages/terraform/modules/:module_name/:module_system/:module_version/file"
 	read := func(c *C) (name, version string, err error) {
 		n, system, version := c.Param("module_name"), c.Param("module_system"), c.Param("module_version")
@@ -119,7 +119,7 @@ func (s *API) terraformRoutes() {
 		}
 		return missing(c, "Module")
 	})
-	s.r.Get(patternOf(terraformRoot+"/:module_version/file"), httpx.Adapt(s.withArtifacts(func(c *C) error {
+	s.r.Get(patternOf(terraformRoot+"/:module_version/file"), httpx.Adapt(func(c *C) error {
 		claims, ok := s.signed(c.R.URL.Query().Get("token"), terraformFile)
 		if !ok {
 			return httpx.Unauthorized()
@@ -129,5 +129,5 @@ func (s *API) terraformRoutes() {
 			return err
 		}
 		return s.send(c, f)
-	}), s.serverError))
+	}, s.serverError))
 }

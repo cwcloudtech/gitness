@@ -333,3 +333,33 @@ func TestAnotherInfrastructureProvider(t *testing.T) {
 		t.Errorf("%+v, %v", now, err)
 	}
 }
+
+// clouds has registries at one, and buckets at one and two.
+type clouds struct{ single }
+
+func (clouds) Clouds(_ context.Context, k infra.Kind) ([]string, error) {
+	if k == infra.Registries {
+		return []string{"one"}, nil
+	}
+	return []string{"one", "two"}, nil
+}
+func (clouds) Regions(_ context.Context, k infra.Kind, cloud string) ([]string, error) {
+	if k == infra.Registries && cloud != "one" {
+		return nil, infra.Error("no registry there")
+	}
+	return []string{cloud + "-" + string(k)}, nil
+}
+
+// A cloud which only has buckets is offered for the images too.
+func TestCloudsOfTheRegistries(t *testing.T) {
+	x := &infrastructure{&infra.Provider{Clouds: true}, clouds{}}
+	ctx := context.Background()
+	if l, err := x.clouds(ctx, infra.Registries); err != nil || strings.Join(l, " ") != "one two" {
+		t.Errorf("%v %v", l, err)
+	}
+	for cloud, want := range map[string]string{"one": "one-registry", "two": "two-bucket"} {
+		if l, err := x.regions(ctx, infra.Registries, cloud); err != nil || strings.Join(l, " ") != want {
+			t.Errorf("%s: %v %v", cloud, l, err)
+		}
+	}
+}

@@ -1,7 +1,7 @@
 ---
 title: "Container registry and package registry"
 sidebar_label: "Container and package registries"
-description: "Push Docker images, Helm charts and npm, Maven, PyPI, NuGet, Composer or Terraform packages to Gitness, stored at your cloud provider."
+description: "Push Docker images, Helm charts and npm, Maven, PyPI, NuGet, Composer or Terraform packages to Gitness, stored in a bucket or at your cloud provider."
 tags:
   - gitness
   - Docker
@@ -16,17 +16,34 @@ Gitness has the two registries of GitLab, at the same addresses and with the sam
 - the **container registry** has the Docker images, the Helm charts and the other OCI artifacts,
 - the **package registry** has the npm, Maven, Gradle, PyPI, NuGet and Composer packages, the Terraform modules, and any other file.
 
-Nothing is kept on the disk of Gitness. The images are in a registry, and the packages in a bucket, which an **infrastructure provider** creates at your cloud. Gitness checks who may read or write, and speaks to them with a key which nobody else needs.
+Nothing is kept on the disk of Gitness. The packages are in a bucket, and the images in a bucket or in a registry of your cloud. Gitness checks who may read or write, and speaks to them with a key which nobody else needs.
 
-:::info
-Without an infrastructure provider, none of this exists: neither the menus nor the routes. An administrator [connects one](./infrastructure.md) in *Admin > Infrastructure*. The only one today is CWCloud.
-:::
+There are two ways to have this place:
 
-## 1. Create them
+- **give a bucket** of yours, whichever its provider is: nothing else is needed,
+- have it **created** in two clicks, when an administrator has connected an [infrastructure provider](./infrastructure.md) in *Admin > Infrastructure*. The only one today is CWCloud.
 
-An owner does it once, in *Settings > Packages and registries* of a project or of a group. A project without its own follows the ones of its nearest group: creating them in the top group is enough for all its projects.
+## 1. Choose where they are
 
-Choose the provider, then the region. When there is only one, it's already chosen. Nothing else is asked.
+An owner does it once, in *Settings > Packages and registries* of a project or of a group. A project without its own follows the ones of its nearest group: setting them in the top group is enough for all its projects.
+
+### Give a bucket {#give-a-bucket}
+
+It's always possible, with or without an infrastructure provider, for the images as for the packages. The fields are the ones of the [scion repositories](./scion.md#storage-in-a-bucket):
+
+| Field | What it is |
+|---|---|
+| Address of the storage | The one of its S3 API, such as `https://s3.fr-par.scw.cloud`. Empty for AWS |
+| Region | The one of the bucket |
+| Bucket | Its name. It must exist |
+| Folder | Optional, when the bucket has something else |
+| Access key, secret key | They must read, write, list and delete there |
+
+Gitness tries them first: nothing is saved when they don't work. The secret key is encrypted, and never shown again. The images and the packages may share a bucket, even with the scion repositories: each has its own folder there. Two instances of Gitness never share one, except with two folders.
+
+### Have it created {#create}
+
+With an infrastructure provider, choose *Create a new one*, then the provider and the region. When there is only one, it's already chosen. Nothing else is asked.
 
 - The name is the one of the project or of the group, and CWCloud adds a few characters which make it unique. Gitness keeps the real name, and the settings show it.
 - The creation takes from a few seconds to a few minutes. Stay on the page.
@@ -35,7 +52,21 @@ Choose the provider, then the region. When there is only one, it's already chose
 - An administrator of the instance can also [import an existing one](./infrastructure.md#import).
 - A registry or a bucket can only be removed once it's empty. It stays at the provider: Gitness never deletes one.
 
-The clouds are the ones which CWCloud is configured to offer for private registries. When it answers that one of them doesn't implement it, Gitness answers a 405: choose another one. The bucket of the packages has a wider choice.
+### The images in a bucket {#in-a-bucket}
+
+Some clouds only have buckets. When you have the registry created, Gitness tries both, in this order:
+
+1. It asks CWCloud for a **container registry**.
+2. When CWCloud answers a 405, because this cloud has none, it asks for a **bucket** in the same region.
+3. When the bucket gets a 405 too, nothing is created, and the page asks for another provider.
+
+A bucket often costs less than a registry. Switch on *Create the registry in a bucket* to ask for it at once, without the first step. In the command line, it's `gitness store create registry --in-bucket`.
+
+In this bucket, as in one which you give, Gitness is the registry: it keeps the layers and the manifests there. `docker`, `podman`, `helm`, `cosign` and the others see no difference: the address, the rights and the commands are the same. The settings tell that the images are in a bucket, and its key is the one of a bucket.
+
+- The layers go through Gitness, both ways: the clients need no access to the bucket.
+- Each image has its own folder, `images/<name>-<id>/`. Two images never share a file there. Don't change anything in it by hand.
+- Gitness does the cleaning: once a tag is deleted, its layers which no other tag needs go in the background. A layer which was sent in the last 24 hours stays until the next cleaning, as it may belong to a push which isn't over.
 
 When you create them for a group after a project has pushed something, nothing moves: what is already there stays where it is, and goes on working.
 
@@ -191,11 +222,13 @@ gitness registry tags 12
 gitness registry delete-tag 12 1.0
 gitness package ls --type npm
 gitness store create registry --cloud scaleway --region fr-par   # an owner
+gitness store give registry --bucket images --endpoint https://s3.fr-par.scw.cloud --region fr-par \
+  --access-key "$ACCESS_KEY" --secret-key "$SECRET_KEY"
 gitness store refresh packages
 gitness store group get registry --group acme
 ```
 
-An image which is deleted disappears at once. The registry of the provider deletes it in the background, and may keep its layers until it cleans up: this depends on the provider.
+An image which is deleted disappears at once. The registry of the provider deletes it in the background, and may keep its layers until it cleans up: this depends on the provider. In a bucket, [Gitness does it](#in-a-bucket).
 
 Deleting a project deletes its images and its packages.
 
