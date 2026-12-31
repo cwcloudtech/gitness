@@ -19,7 +19,7 @@ Gitness has the two registries of GitLab, at the same addresses and with the sam
 Nothing is kept on the disk of Gitness. The images are in a registry, and the packages in a bucket, which an **infrastructure provider** creates at your cloud. Gitness checks who may read or write, and speaks to them with a key which nobody else needs.
 
 :::info
-Without an infrastructure provider, none of this exists: neither the menus nor the routes. An administrator [connects one](./scion.md#have-the-bucket-created) in *Admin > Infrastructure*. The only one today is CWCloud.
+Without an infrastructure provider, none of this exists: neither the menus nor the routes. An administrator [connects one](./infrastructure.md) in *Admin > Infrastructure*. The only one today is CWCloud.
 :::
 
 ## 1. Create them
@@ -32,6 +32,7 @@ Choose the provider, then the region. When there is only one, it's already chose
 - The creation takes from a few seconds to a few minutes. Stay on the page.
 - When the provider gives no key, the form asks for two fields: the user and the password of the registry, or the access key and the secret key of the bucket.
 - **Refresh the credentials** has the provider make a new key, which Gitness keeps. The former stops working at once. *Replace the credentials* takes a key which you type, after having tried it.
+- An administrator of the instance can also [import an existing one](./infrastructure.md#import).
 - A registry or a bucket can only be removed once it's empty. It stays at the provider: Gitness never deletes one.
 
 The clouds are the ones which CWCloud is configured to offer for private registries. When it answers that one of them doesn't implement it, Gitness answers a 405: choose another one. The bucket of the packages has a wider choice.

@@ -144,7 +144,7 @@ On Kubernetes, it's the ephemeral storage of the pod. If you limit it in `api.re
 
 ## On CWCloud
 
-On [CWCloud](https://console.cwcloud.tech), Gitness is an environment of the [deployment as a service (DaaS)](https://www.cwcloud.tech/docs/tutorials/daas): the machine, its domain name and the deployment are made for you.
+On [CWCloud](https://www.cwcloud.tech), Gitness is an environment of the [deployment as a service (DaaS)](https://www.cwcloud.tech/docs/tutorials/daas): the machine, its domain name and the deployment are made for you.
 
 1. On the dashboard of the console, choose **gitness** in *Available environments*.
 2. Give a name to the instance, then choose its git project, its size, its availability zone and its DNS zone.

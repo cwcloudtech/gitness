@@ -19,7 +19,7 @@ Gitness a les deux registres de GitLab, aux mêmes adresses et avec la même API
 Rien n'est gardé sur le disque de Gitness. Les images sont dans un registre, et les paquets dans un bucket, qu'un **fournisseur d'infrastructure** crée chez votre cloud. Gitness vérifie qui peut lire ou écrire, et leur parle avec une clé dont personne d'autre n'a besoin.
 
 :::info
-Sans fournisseur d'infrastructure, rien de tout cela n'existe : ni les menus ni les routes. Un administrateur [en connecte un](./scion.md#faire-créer-le-bucket) dans *Administration > Infrastructure*. Le seul aujourd'hui est CWCloud.
+Sans fournisseur d'infrastructure, rien de tout cela n'existe : ni les menus ni les routes. Un administrateur [en connecte un](./infrastructure.md) dans *Administration > Infrastructure*. Le seul aujourd'hui est CWCloud.
 :::
 
 ## 1. Les créer
@@ -32,6 +32,7 @@ Choisissez le fournisseur, puis la région. Quand il n'y a qu'un seul choix, il 
 - La création prend de quelques secondes à quelques minutes. Restez sur la page.
 - Quand le fournisseur ne donne pas de clé, le formulaire demande deux champs : l'utilisateur et le mot de passe du registre, ou la clé d'accès et la clé secrète du bucket.
 - **Renouveler les clés** fait créer une nouvelle clé par le fournisseur, et Gitness la garde. L'ancienne cesse aussitôt de fonctionner. *Remplacer les clés* prend une clé que vous tapez, après l'avoir essayée.
+- Un administrateur de l'instance peut aussi [en importer un existant](./infrastructure.md#import).
 - Un registre ou un bucket ne peut être retiré qu'une fois vide. Il reste chez le fournisseur : Gitness n'en supprime jamais.
 
 Les clouds proposés sont ceux que CWCloud est configuré pour offrir en registre privé. Quand il répond que l'un d'eux ne sait pas le faire, Gitness répond une 405 : choisissez-en un autre. Le bucket des paquets a plus de choix.

@@ -144,7 +144,7 @@ Sur Kubernetes, c'est le stockage éphémère du pod. Si vous le limitez dans `a
 
 ## Sur CWCloud
 
-Sur [CWCloud](https://console.cwcloud.tech), Gitness est un environnement du [déploiement en tant que service (DaaS)](https://www.cwcloud.tech/fr/docs/tutorials/daas) : la machine, son nom de domaine et le déploiement sont faits pour vous.
+Sur [CWCloud](https://www.cwcloud.tech), Gitness est un environnement du [déploiement en tant que service (DaaS)](https://www.cwcloud.tech/fr/docs/tutorials/daas) : la machine, son nom de domaine et le déploiement sont faits pour vous.
 
 1. Sur le tableau de bord de la console, choisissez **gitness** dans *Environnements disponibles*.
 2. Donnez un nom à l'instance, puis choisissez son projet git, sa taille, sa zone de disponibilité et sa zone DNS.

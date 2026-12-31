@@ -227,7 +227,7 @@ The projects which are **in a bucket** with a version before must be converted t
 
 An owner chooses where the scion repositories are kept, in *Settings > General > Storage of the scion repositories*, of a group or of a project. The closest choice wins: the one of the project, then of its group, then of the groups above. Without any, it's the disk. *Disk of the instance* on a project keeps it there even if its group has a bucket.
 
-Any storage with an S3 API works: give its address, the region, the bucket (which must exist, unless [CWCloud creates it](#have-the-bucket-created)), a folder if you want, and a key which can read, write and delete there. Gitness tries them before it saves them. The secret key is encrypted, and never shown again.
+Any storage with an S3 API works: give its address, the region, the bucket (which must exist, unless an [infrastructure provider](./infrastructure.md) creates it), a folder if you want, and a key which can read, write and delete there. Gitness tries them before it saves them. The secret key is encrypted, and never shown again.
 
 The existing repositories of the group then move in the background, with their wikis. Each one is read-only during its own move. It works in every direction: from the disk to a bucket, from a bucket to another one, and back to the disk. The former place is emptied an hour after the move. The new projects go to the bucket at once. After a transfer to another group, the settings of the project offer to move it.
 
@@ -243,35 +243,9 @@ curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
 With several instances which don't share a disk, move the repositories which are still on a disk **before** you start the second instance: only the one which has the disk can move them.
 :::
 
-#### Have the bucket created
-
-An administrator can connect the instance to [CWCloud](https://console.cwcloud.tech), in *Admin > Infrastructure*, with the API key of an **administrator** of CWCloud and the address of its API if it isn't the public one. When CWCloud already sends [the e-mails](./emails.md), *Reuse the CWCloud connection as the infrastructure provider* takes its address and its key instead. The key is encrypted and never shown again, and only the server talks to CWCloud.
-
-*Create the bucket* then appears with *Object storage (S3)*, for a new scion project and in the settings of a project or of a group. Choose the provider and the region: nothing else is asked.
-
-* The bucket is private. It has the name of the project, or of the group in its settings, and CWCloud adds a few characters which make it unique. Gitness keeps the real name, which the settings show.
-* The creation takes from a few seconds to a few minutes. Gitness waits for the bucket and its key, tries them, then saves them. If something fails, nothing is saved, and the project isn't created.
-* If the API key isn't, or isn't anymore, the one of an administrator of CWCloud, Gitness answers that you don't have the right to create a bucket on the infrastructure (403).
-* If CWCloud answers that the provider doesn't implement it, Gitness answers a 405: choose another one. The same goes for a key which it can't renew: replace it by hand.
-* When CWCloud creates the bucket without a key, the form asks for its access key and its secret key.
-* Everyone who can choose the storage of a project or of a group can create a bucket, on the account of the instance at CWCloud.
-* Gitness never deletes a bucket: neither with the project, nor after a failure. Look for the ones you don't need in the console of CWCloud.
-
-With the API, `GET /v1/infrastructure/clouds` and `GET /v1/infrastructure/regions?cloud={cloud}` give the choices:
-
-```shell
-curl -X PUT -H "PRIVATE-TOKEN: $TOKEN" -H "Content-Type: application/json" \
-  https://git.example.com/api/v4/groups/acme/scion_storage \
-  -d '{"type": "s3", "create_bucket": true, "cloud": "scaleway", "region": "fr-par"}'
-```
-
 #### Replace the key
 
 Type another access key and its secret key in the same settings, at any time: Gitness tries them, then uses them at once. Nothing moves, and it works even when the project is archived or during a move, whose key may have expired.
-
-When the instance is connected to [CWCloud](#have-the-bucket-created), *Refresh the credentials* does it for you: CWCloud makes a new key, and Gitness writes it wherever it used the former one, in the other groups and projects too. The former stops working at once, so change it in your other tools. The bucket doesn't have to come from Gitness, but it must be a bucket of CWCloud.
-
-With the API, it's `PUT` with the new key, or `POST /api/v4/groups/:id/scion_storage/key` and `POST /api/v4/projects/:id/scion_storage/key` for CWCloud.
 
 #### The copy on the disk
 

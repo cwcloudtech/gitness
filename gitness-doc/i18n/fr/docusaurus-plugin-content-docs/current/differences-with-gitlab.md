@@ -45,7 +45,7 @@ Les [registres](./registry.md) ont les adresses, l'API et les pages de GitLab : 
 
 | | GitLab | Gitness |
 |---|---|---|
-| Où sont les images | Un registre à installer à côté de GitLab, sur son disque ou dans un bucket | Un registre que le [fournisseur d'infrastructure](./scion.md#faire-créer-le-bucket) crée chez votre cloud |
+| Où sont les images | Un registre à installer à côté de GitLab, sur son disque ou dans un bucket | Un registre que le [fournisseur d'infrastructure](./infrastructure.md) crée chez votre cloud |
 | Où sont les paquets | Sur le disque de GitLab, ou dans un bucket pour toute l'instance | Dans un bucket que le fournisseur crée |
 | Qui les active | L'administrateur, dans `gitlab.rb` | Un propriétaire, pour un projet ou pour un groupe et tous ses projets |
 | Ce qui est demandé | Rien | Le **fournisseur**, puis la **région**. Le nom est celui du projet, avec un suffixe aléatoire |

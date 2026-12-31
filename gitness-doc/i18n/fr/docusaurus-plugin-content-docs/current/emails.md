@@ -17,12 +17,12 @@ Dans *Administration > E-mails*, configurez au moins un fournisseur. Le premier 
 
 | Fournisseur | Ce qu'il lui faut |
 |---|---|
-| CWCloud | Une clé d'API de [CWCloud](https://console.cwcloud.tech), et l'adresse de l'API si ce n'est pas la publique |
+| CWCloud | Une clé d'API de [CWCloud](https://www.cwcloud.tech), et l'adresse de l'API si ce n'est pas la publique |
 | Brevo | Une clé d'API |
 | SendGrid | Une clé d'API |
 | SMTP | Un serveur, avec STARTTLS (port 587 par défaut), TLS (465) ou rien pour un relais local, et un compte s'il en demande un |
 
-Les clés et les mots de passe sont chiffrés avec `GITNESS_DB_KEY_BASE` et ne sont plus jamais affichés. Laissez le champ vide pour garder celui qui est enregistré. Il faut le retaper quand l'adresse du serveur change. La connexion à CWCloud peut aussi [créer les buckets des projets scion](./scion.md#faire-créer-le-bucket).
+Les clés et les mots de passe sont chiffrés avec `GITNESS_DB_KEY_BASE` et ne sont plus jamais affichés. Laissez le champ vide pour garder celui qui est enregistré. Il faut le retaper quand l'adresse du serveur change. La connexion à CWCloud peut aussi [créer les buckets des projets scion](./infrastructure.md).
 
 Ensuite :
 

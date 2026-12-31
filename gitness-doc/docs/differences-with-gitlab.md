@@ -45,7 +45,7 @@ The [registries](./registry.md) have the addresses, the API and the pages of Git
 
 | | GitLab | Gitness |
 |---|---|---|
-| Where the images are | A registry to install beside GitLab, on its disk or in a bucket | A registry which the [infrastructure provider](./scion.md#have-the-bucket-created) creates at your cloud |
+| Where the images are | A registry to install beside GitLab, on its disk or in a bucket | A registry which the [infrastructure provider](./infrastructure.md) creates at your cloud |
 | Where the packages are | On the disk of GitLab, or in one bucket for the whole instance | In a bucket which the provider creates |
 | Turned on by | The administrator, in `gitlab.rb` | An owner, for a project or for a group and all its projects |
 | What is asked | Nothing | The **provider**, then the **region**. The name is the one of the project, with a random suffix |

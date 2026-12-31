@@ -17,12 +17,12 @@ In *Admin > E-mails*, set at least one provider. The first one of this list whic
 
 | Provider | What it needs |
 |---|---|
-| CWCloud | An API key of [CWCloud](https://console.cwcloud.tech), and the address of the API if it isn't the public one |
+| CWCloud | An API key of [CWCloud](https://www.cwcloud.tech), and the address of the API if it isn't the public one |
 | Brevo | An API key |
 | SendGrid | An API key |
 | SMTP | A server, with STARTTLS (port 587 by default), TLS (465) or nothing for a local relay, and an account if it asks for one |
 
-The keys and the passwords are encrypted with `GITNESS_DB_KEY_BASE` and never shown again. Leave the field blank to keep the stored one. It has to be typed again when the address of the server changes. The connection to CWCloud can also [create the buckets of the scion projects](./scion.md#have-the-bucket-created).
+The keys and the passwords are encrypted with `GITNESS_DB_KEY_BASE` and never shown again. Leave the field blank to keep the stored one. It has to be typed again when the address of the server changes. The connection to CWCloud can also [create the buckets of the scion projects](./infrastructure.md).
 
 Then:
 
