@@ -152,6 +152,7 @@ type Project struct {
 	RepositoryAccess          int
 	ReleasesAccess            int
 	EnvironmentsAccess        int
+	PagesAccess               int
 	DefaultGitDepth           *int
 	ForkedFromID              *int64
 	SquashOption              *int16
@@ -183,7 +184,7 @@ const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '')
 	p.merge_requests_ff_only_enabled ff_only, p.merge_requests_rebase_enabled rebase_merge, p.remove_source_branch_after_merge remove_source_branch, p.runners_token_encrypted,
 	coalesce(f.issues_access_level, 20) issues_access, coalesce(f.merge_requests_access_level, 20) merge_requests_access, coalesce(f.wiki_access_level, 20) wiki_access,
 	coalesce(f.snippets_access_level, 20) snippets_access, coalesce(f.builds_access_level, 20) builds_access, coalesce(f.repository_access_level, 20) repository_access,
-	coalesce(f.releases_access_level, 20) releases_access, coalesce(f.environments_access_level, 20) environments_access,
+	coalesce(f.releases_access_level, 20) releases_access, coalesce(f.environments_access_level, 20) environments_access, coalesce(f.pages_access_level, 10) pages_access,
 	cs.default_git_depth, coalesce(cs.group_runners_enabled, true) group_runners_enabled, coalesce(cs.keep_latest_artifact, true) keep_latest_artifact,
 	(SELECT forked_from_project_id FROM fork_network_members WHERE project_id = p.id LIMIT 1) forked_from_id,
 	ps.squash_option, ps.merge_commit_template, ps.squash_commit_template, ad.enabled auto_devops, ad.deploy_strategy auto_devops_strategy,
@@ -446,7 +447,7 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		batch.Queue(`INSERT INTO routes (source_id, source_type, path, name, namespace_id, created_at, updated_at) VALUES ($1, 'Project', $2, $3, $4, $5, $5)`,
 			id, full, n.Namespace.FullName+" / "+n.Name, nsID, now)
 		batch.Queue(`INSERT INTO project_features (project_id, pages_access_level, model_experiments_access_level, model_registry_access_level, issues_access_level, merge_requests_access_level,
-			wiki_access_level, snippets_access_level, builds_access_level, created_at, updated_at) VALUES ($1, 10, 20, 20, 20, 20, 20, 20, 20, $2, $2) ON CONFLICT DO NOTHING`, id, now)
+			wiki_access_level, snippets_access_level, builds_access_level, created_at, updated_at) VALUES ($1, $3, 20, 20, 20, 20, 20, 20, 20, $2, $2) ON CONFLICT DO NOTHING`, id, now, map[bool]int{true: 20, false: 10}[n.Visibility == Public])
 		batch.Queue(`INSERT INTO project_settings (project_id, created_at, updated_at) VALUES ($1, $2, $2) ON CONFLICT DO NOTHING`, id, now)
 		batch.Queue(`INSERT INTO project_ci_cd_settings (project_id, default_git_depth) VALUES ($1, 20) ON CONFLICT DO NOTHING`, id)
 		batch.Queue(`INSERT INTO project_statistics (project_id, namespace_id, created_at, updated_at) VALUES ($1, $2, $3, $3) ON CONFLICT DO NOTHING`, id, n.Namespace.ID, now)

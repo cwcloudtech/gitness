@@ -141,6 +141,7 @@ La plupart des fichiers marchent sans aucun changement. Cherchez ceci :
 | `tags: [saas-linux-small-amd64]` et les autres `saas-…` | Ce sont les machines de gitlab.com. Retirez le tag, ou donnez-le à votre runner |
 | `$CI_REGISTRY` | Elle marche telle quelle une fois qu'un propriétaire a [créé le registre](./registry.md) du projet ou de son groupe. Pour un autre, donnez son adresse dans [`GITNESS_REGISTRY`](./configuration.md) |
 | `registry.gitlab.com/acme/…` | Ces images restent sur gitlab.com. Poussez-les vers votre nouveau registre avant de fermer le groupe |
+| Un job `pages` | Il marche tel quel une fois qu'un propriétaire a [choisi un bucket](./pages.md#bucket). L'adresse du site change |
 | `include: component: gitlab.com/…` | Les composants viennent de la même instance : copiez aussi leur projet, et écrivez `$CI_SERVER_FQDN` à la place de `gitlab.com` |
 | `include: project`, `trigger: project` | Ces projets doivent avoir déménagé aussi |
 | Des adresses écrites `https://gitlab.com/…` | Préférez `$CI_SERVER_URL` et `$CI_PROJECT_URL` |

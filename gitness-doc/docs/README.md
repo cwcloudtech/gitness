@@ -34,6 +34,7 @@ The API, git over HTTP and SSH and the background jobs are one Go program, witho
 
 * [Epics and roadmap](./epics.md): the issues of several projects in one goal, over time
 * [CI/CD](./ci-cd.md): `.gitness-ci.yml` or `.gitlab-ci.yml`, Auto DevOps
+* [Pages](./pages.md): the websites which the jobs publish, in a bucket
 * [Runners](./runners.md): docker, shell, Kubernetes and the others
 * [Command line](./cli.md)
 * [API and webhooks](./api.md)

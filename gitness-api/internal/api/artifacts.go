@@ -24,7 +24,7 @@ import (
 
 // The artifact registry: the images and the charts are in a container registry, the packages in a bucket. The
 // infrastructure provider creates both, or an owner gives a bucket, as for the scion repositories. When the images are in
-// a bucket too, gitness is their registry.
+// a bucket too, gitness is their registry. The websites of Pages are in a bucket as well.
 
 const (
 	registryKind = "registry"
@@ -50,7 +50,7 @@ const storeColumns = `a.id, a.kind, a.group_id, a.project_id, a.provider, a.clou
 	(SELECT r.path FROM routes r WHERE r.source_type = CASE WHEN a.group_id IS NULL THEN 'Project' ELSE 'Namespace' END AND r.source_id = coalesce(a.group_id, a.project_id)) AS full_path`
 
 // inBucket tells whether the store is a bucket: endpoint and name are then the ones which S3 needs.
-func (a *artifactStore) inBucket() bool { return a.Kind == packagesKind || a.OnBucket }
+func (a *artifactStore) inBucket() bool { return a.Kind != registryKind || a.OnBucket }
 
 func (a *artifactStore) bucket() *scionserver.Bucket {
 	return &scionserver.Bucket{ID: a.ID, Endpoint: a.Endpoint, Region: a.Region, Bucket: a.Name, Folder: a.Folder, PathStyle: a.PathStyle,
@@ -96,7 +96,7 @@ func (s *API) connect(a *artifactStore) (o connected, err error) {
 	o.at = a.UpdatedAt
 	if a.inBucket() {
 		b, err := s.Changesets.OpenBucket(a.bucket())
-		if err != nil || a.Kind == packagesKind {
+		if err != nil || a.Kind != registryKind {
 			o.files = b
 			return o, err
 		}
@@ -185,7 +185,8 @@ func (s *API) storeView(ctx context.Context, o *owner, kind string) (M, *artifac
 }
 
 func (s *API) storeUsed(ctx context.Context, id int64) (bool, error) {
-	return core.One[bool](ctx, s.Pool, `SELECT EXISTS (SELECT 1 FROM gitness_artifact_images WHERE store_id = $1) OR EXISTS (SELECT 1 FROM gitness_artifact_files WHERE store_id = $1)`, id)
+	return core.One[bool](ctx, s.Pool, `SELECT EXISTS (SELECT 1 FROM gitness_artifact_images WHERE store_id = $1) OR EXISTS (SELECT 1 FROM gitness_artifact_files WHERE store_id = $1)
+		OR EXISTS (SELECT 1 FROM gitness_pages WHERE store_id = $1)`, id)
 }
 
 // checkStore tries a store until its new key works.
@@ -580,6 +581,9 @@ func (s *API) eraseProject(ctx context.Context, tx pgx.Tx, id int64) error {
 	if err := s.eraseFiles(ctx, tx, `f.project_id = $1`, id); err != nil {
 		return err
 	}
+	if err := s.erasePages(ctx, tx, `d.project_id = $1`, id); err != nil {
+		return err
+	}
 	return s.eraseImages(ctx, tx, `r.project_id = $1`, id)
 }
 
@@ -590,7 +594,7 @@ func (s *API) ArtifactRoutes() {
 	s.Handle(eraseJob, s.erase)
 	s.Every("registry_sweep", sweepEvery, s.sweepImages)
 	kindOf := func(c *C) (string, error) {
-		if k := c.Param("kind"); k == registryKind || k == packagesKind {
+		if k := c.Param("kind"); k == registryKind || k == packagesKind || k == pagesKind {
 			return k, nil
 		}
 		return "", httpx.NotFound("")
@@ -628,10 +632,10 @@ func (s *API) ArtifactRoutes() {
 			return h(c, o, a)
 		}
 	}
-	add("GET", "", "Where the images and the Helm charts (registry), or the packages (packages), are", "", "ArtifactStore", core.Maintainer, func(c *C, o *owner, kind string) error {
+	add("GET", "", "Where the images and the Helm charts (registry), the packages (packages) or the websites (pages) are", "", "ArtifactStore", core.Maintainer, func(c *C, o *owner, kind string) error {
 		return show(c, o, kind, 200)
 	})
-	add("POST", "", "Have the infrastructure provider create the container registry (registry) or the bucket of the packages (packages). When it has no registries, it creates a bucket, and Gitness makes a registry of it: on_bucket is then true. When it has no buckets either, the answer is 405. The projects and the subgroups without their own follow it. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When key_set is false, the provider gave no key: send it with PUT. With existing, one which the provider already has is imported instead. With bucket, nothing is created and no infrastructure provider is needed: Gitness uses this bucket, once it has tried its key, for the packages or as a registry",
+	add("POST", "", "Have the infrastructure provider create the container registry (registry) or the bucket of the packages (packages) or of the websites (pages). When it has no registries, it creates a bucket, and Gitness makes a registry of it: on_bucket is then true. When it has no buckets either, the answer is 405. The projects and the subgroups without their own follow it. Its name is the path of the project or of the group, with a few characters which make it unique: the answer has the real one, and comes once it's ready, which may take a few minutes. When key_set is false, the provider gave no key: send it with PUT. With existing, one which the provider already has is imported instead. With bucket, nothing is created and no infrastructure provider is needed: Gitness uses this bucket, once it has tried its key, for the packages, for the websites or as a registry",
 		"cloud string One of GET /v1/infrastructure/clouds, when the provider has several of them\nregion string One of GET /v1/infrastructure/regions. Required, but with existing\nin_bucket boolean For a registry: ask for a bucket at once, and not for a container registry first, which may cost more. Gitness is then the registry\nexisting string Import this one, which is in GET /v1/infrastructure/existing: nothing else is read. Only for the administrators of the instance\nbucket string Use this bucket: its name. The next ones go with it, and region is then the one of the bucket, us-east-1 by default\nendpoint string Address of its S3 API, the one of AWS by default\nfolder string Folder of the bucket\npath_style auto|true|false Whether the bucket is in the path of the address\naccess_key string Its access key\nsecret_key string Its secret key. It's encrypted and never shown", "ArtifactStore", core.Owner, func(c *C, o *owner, kind string) error {
 			make := s.createStore
 			if c.P.Has("bucket") {
@@ -656,12 +660,12 @@ func (s *API) ArtifactRoutes() {
 	}))
 	add("DELETE", "", "Forget the registry or the bucket, once it's empty. It stays at the provider", "", "ArtifactStore", core.Owner, own(func(c *C, o *owner, a *artifactStore) error {
 		tag, err := s.Pool.Exec(c.R.Context(), `DELETE FROM gitness_artifact_stores a WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM gitness_artifact_images WHERE store_id = a.id)
-			AND NOT EXISTS (SELECT 1 FROM gitness_artifact_files WHERE store_id = a.id)`, a.ID)
+			AND NOT EXISTS (SELECT 1 FROM gitness_artifact_files WHERE store_id = a.id) AND NOT EXISTS (SELECT 1 FROM gitness_pages WHERE store_id = a.id)`, a.ID)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
-			return httpx.Conflict("It isn't empty: delete its images or its packages first")
+			return httpx.Conflict("It isn't empty: delete its images, its packages or its websites first")
 		}
 		return show(c, o, a.Kind, http.StatusOK)
 	}))

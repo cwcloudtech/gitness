@@ -49,6 +49,7 @@ type API struct {
 	say func(m notify.Message)
 
 	artifacts artifactState
+	pages     pagesState
 
 	r    chi.Router
 	docs []Doc
@@ -144,7 +145,7 @@ func (s *API) Handler() http.Handler {
 		c := &C{W: w, R: r}
 		_ = c.JSON(405, M{"error": "405 Not Allowed"})
 	})
-	return s.Wrap(s.middleware(root))
+	return s.Wrap(s.middleware(s.pagesHandler(root)))
 }
 
 type statusWriter struct {

@@ -79,6 +79,10 @@ A CI/CD variable can be [a path in HashiCorp Vault or OpenBao](./vault.md): the 
 
 When a pipeline fails, [AI pipeline fix](./ai.md#ai-pipeline-fix) hands its logs to a coding agent, which opens a merge request or repairs the machine.
 
+## Publish a website {#pages}
+
+A job named `pages` publishes the directory `public` of its artifacts: see [Pages](./pages.md).
+
 ## Auto DevOps
 
 A project without any configuration file uses GitLab's Auto DevOps template, if Auto DevOps is on in the project, its group or the instance. Its jobs push images: they need a container registry. With [the one of Gitness](./registry.md), there is nothing to set. For another one, give its address in `GITNESS_REGISTRY`, and the variables `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD`.

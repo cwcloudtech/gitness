@@ -34,6 +34,7 @@ L'API, git en HTTP et SSH et les tâches de fond sont un seul programme Go, sans
 
 * [Epics et feuille de route](./epics.md) : les tickets de plusieurs projets dans un même objectif, dans le temps
 * [CI/CD](./ci-cd.md) : `.gitness-ci.yml` ou `.gitlab-ci.yml`, Auto DevOps
+* [Pages](./pages.md) : les sites que les jobs publient, dans un bucket
 * [Runners](./runners.md) : docker, shell, Kubernetes et les autres
 * [Ligne de commande](./cli.md)
 * [API et webhooks](./api.md)

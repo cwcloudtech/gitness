@@ -14,14 +14,15 @@ tags:
 Un fournisseur d'infrastructure crée dans votre cloud ce qu'il faut à Gitness pour garder des fichiers ailleurs que sur son disque :
 
 - le **bucket** des [dépôts scion](./scion.md#le-stockage-dans-un-bucket),
-- le **registre de conteneurs** des images et des charts Helm, et le **bucket** des paquets : voir [les registres](./registry.md).
+- le **registre de conteneurs** des images et des charts Helm, et le **bucket** des paquets : voir [les registres](./registry.md),
+- le **bucket** des [sites de Pages](./pages.md).
 
 Il donne leurs clés à Gitness, les renouvelle, et liste ce qui existe déjà pour l'importer. Personne n'a à ouvrir la console du cloud ni à copier une clé.
 
 Le seul aujourd'hui est [CWCloud](https://www.cwcloud.tech), qui parle à plusieurs clouds.
 
 :::info
-Il est facultatif. Sans lui, les dépôts scion vont sur le disque, ou dans un bucket dont vous donnez la clé. Les images et les paquets vont alors eux aussi dans [un bucket que vous donnez](./registry.md#give-a-bucket).
+Il est facultatif. Sans lui, les dépôts scion vont sur le disque, ou dans un bucket dont vous donnez la clé. Les images, les paquets et les sites vont alors eux aussi dans [un bucket que vous donnez](./registry.md#give-a-bucket).
 :::
 
 ## Le connecter
@@ -42,7 +43,7 @@ Un propriétaire choisit le fournisseur, puis la région : rien d'autre n'est de
 
 | Pour | Où |
 |---|---|
-| Les images et les paquets | *Paramètres > Paquets et registres* d'un projet ou d'un groupe |
+| Les images, les paquets et les sites | *Paramètres > Paquets et registres* d'un projet ou d'un groupe |
 | Les dépôts scion | *Créer le bucket*, avec *Stockage objet (S3)*, pour un nouveau projet scion et dans les paramètres d'un projet ou d'un groupe |
 
 - Il est privé. Il porte le nom du projet ou du groupe, et CWCloud y ajoute quelques caractères qui le rendent unique. Gitness garde le vrai nom, que les paramètres montrent.

@@ -113,7 +113,7 @@ export const projectMenu = (project: Project, user: Me): Menu => {
         label: t("Build"), icon: FiPlay, hidden: !project.jobs_enabled,
         items: [[t("Pipelines"), `${at}/-/pipelines`], [t("Jobs"), `${at}/-/jobs`], level >= DEVELOPER && [t("Pipeline editor"), `${at}/-/ci/editor`], [t("Pipeline schedules"), `${at}/-/pipeline_schedules`], [t("Artifacts"), `${at}/-/artifacts`]],
       },
-      { label: t("Deploy"), icon: FiTag, items: [[t("Releases"), `${at}/-/releases`], project.packages_enabled && [t("Package registry"), `${at}/-/packages`], project.container_registry_enabled && [t("Container registry"), `${at}/-/container_registry`]] },
+      { label: t("Deploy"), icon: FiTag, items: [[t("Releases"), `${at}/-/releases`], project.packages_enabled && [t("Package registry"), `${at}/-/packages`], project.container_registry_enabled && [t("Container registry"), `${at}/-/container_registry`], ["Pages", `${at}/-/pages`]] },
       { label: t("Operate"), icon: FiCloud, items: [[t("Environments"), `${at}/-/environments`]] },
       {
         label: t("Settings"), icon: FiSettings, hidden: level < MAINTAINER,

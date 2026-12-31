@@ -141,9 +141,9 @@ function RepositoryType({ project, scope, reloadProject }: Pick<ProjectPage, "pr
   );
 }
 
-type Feature = "issues" | "repository" | "merge_requests" | "builds" | "releases" | "environments" | "wiki" | "snippets";
+type Feature = "issues" | "repository" | "merge_requests" | "builds" | "releases" | "environments" | "wiki" | "snippets" | "pages";
 const features = (): [Feature, string][] => [
-  ["issues", t("Issues")], ["repository", t("Repository")], ["merge_requests", t("Merge requests")], ["builds", t("CI/CD")], ["releases", t("Releases")], ["environments", t("Environments")], ["wiki", t("Wiki")], ["snippets", t("Snippets")],
+  ["issues", t("Issues")], ["repository", t("Repository")], ["merge_requests", t("Merge requests")], ["builds", t("CI/CD")], ["releases", t("Releases")], ["environments", t("Environments")], ["wiki", t("Wiki")], ["snippets", t("Snippets")], ["pages", "Pages"],
 ];
 
 /** The topics are typed as a text. */
@@ -163,6 +163,7 @@ export function General({ project, scope, name, level, reloadProject }: ProjectP
     else reloadProject();
   };
   const access: [string, string][] = [["enabled", t("Everyone with access")], ["private", t("Only project members")], ["disabled", t("Disabled")]];
+  const anyone: typeof access = [["public", t("Everyone, even without an account")]];
   return (
     <>
       <PageHead title={t("General settings")} />
@@ -176,7 +177,7 @@ export function General({ project, scope, name, level, reloadProject }: ProjectP
           fields={[
             { name: "visibility", label: t("Project visibility"), type: "radio", options: visibilityOptions() },
             level >= OWNER && { name: "repository_type", render: () => <RepositoryType project={project} scope={scope} reloadProject={reloadProject} /> },
-            ...features().map(([k, label]) => ({ name: `${k}_access_level`, label, type: "select", options: access })),
+            ...features().map(([k, label]) => ({ name: `${k}_access_level`, label, type: "select", options: k === "pages" ? anyone.concat(access) : access })),
             { name: "lfs_enabled", label: t("Git Large File Storage (LFS)"), type: "checkbox" },
             { name: "request_access_enabled", label: t("Users can request access"), type: "checkbox" },
           ]} />

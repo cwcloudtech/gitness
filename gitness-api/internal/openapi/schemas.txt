@@ -178,6 +178,7 @@ Project
   public_jobs boolean
   readme_url string
   releases_access_level string
+  pages_access_level string Who reads the website of Pages: public is everyone = enabled
   remove_source_branch_after_merge boolean
   repository_access_level string
   request_access_enabled boolean
@@ -790,7 +791,7 @@ InfrastructureExisting
   key_set boolean The provider has its key. Else it's asked for = true
 
 ArtifactStore
-  kind registry|packages The images and the charts, or the packages
+  kind registry|packages|pages The images and the charts, the packages, or the websites
   enabled boolean There's one here, its own or the one of a group = true
   own boolean It's set here, and not in a group = true
   inherited_from string? The group which has it = acme
@@ -804,8 +805,56 @@ ArtifactStore
   on_bucket boolean The images are in a bucket, which Gitness makes a registry of = false
   key_set boolean Gitness has its key. Else it's asked for = true
   access_key string? Where it's set only
-  used boolean It has images or packages, where it's set only = true
+  used boolean It has images, packages or websites, where it's set only = true
   created_at datetime?
+
+PagesDeployment
+  id integer Identifier = 42
+  created_at datetime
+  url string? = https://acme.pages.example.com/shop
+  path_prefix string Blank for the website itself, else the one of a preview = mr-12
+  root_directory string The directory which the job published = public
+  online boolean It's served. Else it can be put back = true
+  file_count integer = 120
+  size integer Bytes, unpacked = 1048576
+  ref string The branch or the tag of the job = main
+  job_id integer? = 1234
+  expires_at datetime?
+  deleted_at datetime? When it was replaced, or taken offline
+
+Pages
+  url string? = https://acme.pages.example.com/shop
+  is_unique_domain_enabled boolean = false
+  force_https boolean = true
+  primary_domain string?
+  deployments PagesDeployment[]
+
+PagesProblem
+  job_id integer = 1234
+  message string = The job kept no artifacts
+  created_at datetime
+
+PagesSite
+  configured boolean The instance has a domain for the websites = true
+  ready boolean There's a bucket for them, here or in a group = true
+  url string? = https://acme.pages.example.com/shop/
+  access_level disabled|private|enabled|public = enabled
+  public boolean Anyone can read it = true
+  served boolean It's served, when it's published. A private website isn't when all of them have the same host = true
+  max_size integer The largest size in bytes, 0 without any limit = 104857600
+  deployments PagesDeployment[] The ones online. For the developers, also the ones which can be put back
+  problem PagesProblem? Why the last job wasn't published, for the developers
+
+PagesDomain
+  domain string = www.example.com
+  url string = https://www.example.com
+  project_id integer = 7
+  verified boolean = true
+  verification_code string = 6f1d2a
+  verification_record string The name of the TXT record which proves the domain = _gitlab-pages-verification-code.www.example.com
+  verification_value string Its content = gitlab-pages-verification-code=6f1d2a
+  enabled_until datetime? It's verified again before
+  auto_ssl_enabled boolean The certificates are the ones of the proxy = false
 
 ContainerRepository
   id integer Identifier = 12

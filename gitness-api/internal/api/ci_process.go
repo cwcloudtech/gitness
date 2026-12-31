@@ -617,6 +617,9 @@ func (s *API) finishJob(ctx context.Context, tx pgx.Tx, p *pipeline, b *build, s
 	if err := s.setJobFailed(ctx, tx, p, b, status, reasonID); err != nil {
 		return err
 	}
+	if status == "success" {
+		return s.publishLater(ctx, tx, b)
+	}
 	if status != "failed" {
 		return nil
 	}

@@ -3,6 +3,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
@@ -184,6 +185,15 @@ func Load() (Config, error) {
 	ext, err := url.Parse(c.ExternalURL)
 	if err != nil || ext.Host == "" {
 		return c, fmt.Errorf("GITNESS_EXTERNAL_URL must be an absolute address, got %q", c.ExternalURL)
+	}
+	if c.PagesURL != "" {
+		p, err := url.Parse(c.PagesURL)
+		if err != nil || p.Hostname() == "" || p.Path != "" || p.Scheme != "http" && p.Scheme != "https" {
+			return c, fmt.Errorf("GITNESS_PAGES_URL must be an absolute address without a path, got %q", c.PagesURL)
+		}
+		if strings.EqualFold(p.Hostname(), ext.Hostname()) { // the scripts of the websites would have the sessions of gitness
+			return c, errors.New("GITNESS_PAGES_URL must have another host than GITNESS_EXTERNAL_URL")
+		}
 	}
 	c.ScionURL = strings.TrimRight(Env("GITNESS_SCION_URL", ext.Scheme+"://"+ext.Host), "/")
 	for _, v := range EnvList("GITNESS_TRUSTED_PROXY") {

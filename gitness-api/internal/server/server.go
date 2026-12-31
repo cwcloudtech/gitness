@@ -121,6 +121,7 @@ func Start(ctx context.Context, cfg config.Config) (handler http.Handler, wait f
 	a.ScionStorageRoutes()
 	a.InfrastructureRoutes()
 	a.ArtifactRoutes()
+	a.PagesRoutes()
 	app.OnPush = append(app.OnPush, a.MergesAfterPush)
 	app.Hook = a.SendHooks
 	a.Jobs()

@@ -69,6 +69,11 @@ REST API (`/api/v4`), same runner protocol, same `.gitlab-ci.yml`.
   (`/jwt/auth`) and relays `/v2/`, with `internal/oci` as the client of the real registry: its key never reaches the caller.
   `packages.go` and `packages_*.go` have one file for each kind of package, over the tables of GitLab (`packages_*`), and
   `gitness_package_files` tells the bucket of each file.
+* `internal/pages` and `internal/api/pages*.go`: the websites. When a job which has `pages` succeeds, `publishLater` has its
+  artifacts packed again in the bucket: `site.zip`, with the directory to publish only, and `index.json`, which tells where
+  each file is, so that a page is one request to the bucket. `pagesHandler` is before all the routes: a host of
+  `GITNESS_PAGES_URL`, or a verified domain, never reaches the API. The rows are the ones of GitLab (`pages_deployments`,
+  `pages_domains`), and `gitness_pages` tells the bucket of each.
 * `internal/api/oidc.go` and `saml.go`: the sign-in to gitness with another server. `oauth.go` and `applications.go`: the
   OAuth2 and OpenID Connect server, in the tables of GitLab (`oauth_applications`, `oauth_access_tokens`...).
   `saml_server.go`: the SAML one, in `gitness_saml_applications`. `internal/saml` has the protocol, over crewjam/saml.

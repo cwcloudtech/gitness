@@ -16,7 +16,7 @@ Gitness connaît la base de données de GitLab Community Edition **19.x**. Ce qu
 | | |
 |---|---|
 | Paquets Conan, Debian, RubyGems et Go, politiques de nettoyage, proxy de dépendances | Les [autres paquets et les images](#registries) y sont |
-| GitLab Pages | |
+| Domaines uniques et certificats de Pages | Les [sites eux-mêmes](./pages.md) marchent : les certificats sont dans votre proxy |
 | Stockage objet pour le cache du runner | Il reste sur le runner |
 | LDAP, clés WebAuthn | [Google, GitHub, Keycloak, n'importe quel serveur OpenID Connect, ou SAML](./sign-in.md) |
 | Device flow, `client_credentials` et enregistrement automatique des applications OAuth | [Les applications elles-mêmes](./identity-provider.md) marchent |
@@ -53,7 +53,8 @@ Les [registres](./registry.md) ont les adresses, l'API et les pages de GitLab : 
 | Sans fournisseur d'infrastructure | | Un propriétaire [donne un bucket](./registry.md#give-a-bucket) |
 | Plusieurs projets, plusieurs régions | Un seul endroit pour tous | Chaque groupe ou projet peut avoir le sien |
 | Charts Helm | Un index classique, ou OCI | OCI seulement : `helm push` vers `oci://` |
-| Images et paquets d'avant la migration | | À pousser à nouveau : les paquets sont listés, sans leurs fichiers |
+| Les sites de [Pages](./pages.md) | Sur le disque, ou dans un bucket pour toute l'instance, avec leur propre serveur à faire tourner | Dans un bucket, comme les paquets. L'API les sert : rien d'autre à faire tourner |
+| Images, paquets et sites d'avant la migration | | À pousser à nouveau : les paquets sont listés, sans leurs fichiers. Pour les sites, relancez leur job |
 
 ## Plus que GitLab CE pour les agents IA
 

@@ -180,7 +180,7 @@ func (s *API) importable(ctx context.Context, by *infrastructure, k infra.Kind) 
 	type row struct{ Endpoint, Name string }
 	sql := `SELECT endpoint, name FROM gitness_artifact_stores WHERE kind = 'registry' AND NOT on_bucket`
 	if k == infra.Buckets { // a scion repository may still be in a bucket which its settings don't have anymore
-		sql = `SELECT endpoint, name FROM gitness_artifact_stores WHERE kind = 'packages' OR on_bucket UNION SELECT endpoint, bucket FROM gitness_scion_buckets b
+		sql = `SELECT endpoint, name FROM gitness_artifact_stores WHERE kind <> 'registry' OR on_bucket UNION SELECT endpoint, bucket FROM gitness_scion_buckets b
 			WHERE EXISTS (SELECT 1 FROM gitness_scion_storages WHERE bucket_id = b.id) OR EXISTS (SELECT 1 FROM gitness_scion_stores WHERE bucket_id = b.id)`
 	}
 	rows, err := core.Rows[row](ctx, s.Pool, sql)

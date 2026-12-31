@@ -77,3 +77,36 @@ spec:
       host: {{ . }}
       {{- end }}
 {{- end }}
+{{- if and .Values.pages.ingress.enabled .Values.pages.url }}
+{{- $host := (urlParse .Values.pages.url).host | splitList ":" | first }}
+{{- $hosts := concat (list $host) (ternary (list) (list (printf "*.%s" $host)) .Values.pages.namespace_in_path) .Values.pages.ingress.extra_hosts }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-pages
+  labels: {{- include "gitness.labels" . | nindent 4 }}
+  annotations: {{- toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  {{- with .Values.ingress.class }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.pages.ingress.tls_secret }}
+  tls:
+    - secretName: {{ . }}
+      hosts: {{- toYaml $hosts | nindent 8 }}
+  {{- end }}
+  rules:
+    {{- range $hosts }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}-api
+                port:
+                  number: 8080
+    {{- end }}
+{{- end }}

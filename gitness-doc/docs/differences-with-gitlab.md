@@ -16,7 +16,7 @@ Gitness knows the database of GitLab Community Edition **19.x**. What it doesn't
 | | |
 |---|---|
 | Conan, Debian, RubyGems and Go packages, cleanup policies, dependency proxy | The [other packages and the images](#registries) are there |
-| GitLab Pages | |
+| Unique domains and certificates of Pages | The [websites themselves](./pages.md) work: the certificates are in your proxy |
 | Object storage for the cache of the runner | It stays on the runner |
 | LDAP, WebAuthn keys | [Google, GitHub, Keycloak, any OpenID Connect server, or SAML](./sign-in.md) |
 | Device flow, `client_credentials` and automatic registration of the OAuth applications | [The applications themselves](./identity-provider.md) work |
@@ -53,7 +53,8 @@ The [registries](./registry.md) have the addresses, the API and the pages of Git
 | Without an infrastructure provider | | An owner [gives a bucket](./registry.md#give-a-bucket) |
 | Several projects, several regions | One place for all | Each group or project can have its own |
 | Helm charts | A classic index, or OCI | OCI only: `helm push` to `oci://` |
-| Images and packages from before the migration | | To push again: the packages are listed, without their files |
+| The websites of [Pages](./pages.md) | On the disk, or in one bucket for the whole instance, with a server of their own to run | In a bucket, as the packages. The API serves them: nothing else to run |
+| Images, packages and websites from before the migration | | To push again: the packages are listed, without their files. For the websites, run their job again |
 
 ## More than GitLab CE for the AI agents
 

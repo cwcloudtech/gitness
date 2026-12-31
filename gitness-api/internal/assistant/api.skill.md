@@ -148,7 +148,21 @@ The images and the packages need a place first: without it, publishing is refuse
 | The tags of an image, and one of them with its size and its date | `GET /api/v4/projects/:id/registry/repositories/:repository_id/tags`, then `/tags/:tag_name` |
 | Delete a tag | `DELETE /api/v4/projects/:id/registry/repositories/:repository_id/tags/:tag_name` |
 
-An owner sets the place of the images and the one of the packages in *Settings > Packages and registries* of the project or of its group: you can't do it. They give the settings of a bucket (address, region, name, folder, key), as for the scion repositories, or have the infrastructure provider create it when the instance has one. When the infrastructure provider has no registries, it creates a bucket. With the images in a bucket, gitness itself is the registry: docker and helm see no difference. When it has no buckets either, the creation is refused with a 405: another cloud must be chosen. The packages are published with their own tools (`docker`, `helm`, `npm`, `mvn`, `twine`…), never with these routes.
+An owner sets the place of the images, the one of the packages and the one of the websites in *Settings > Packages and registries* of the project or of its group: you can't do it. They give the settings of a bucket (address, region, name, folder, key), as for the scion repositories, or have the infrastructure provider create it when the instance has one. When the infrastructure provider has no registries, it creates a bucket. With the images in a bucket, gitness itself is the registry: docker and helm see no difference. When it has no buckets either, the creation is refused with a 405: another cloud must be chosen. The packages are published with their own tools (`docker`, `helm`, `npm`, `mvn`, `twine`…), never with these routes.
+
+## Websites (Pages)
+
+A job named `pages`, or with `pages: true`, publishes the directory `public` of its artifacts, or the one of `publish:`, once it succeeds. `pages: {path_prefix: "mr-$CI_MERGE_REQUEST_IID"}` publishes a preview beside the website, for 24 hours or for `expire_in:`. `$CI_PAGES_URL` is its address. `_redirects` and `404.html` work as in GitLab.
+
+| To do | Call |
+|---|---|
+| The address of a website, its deployments, and why the last one failed (`problem`) | `GET /v1/projects/:id/pages` |
+| Put a former deployment back, for 3 days after it was replaced | `POST /v1/projects/:id/pages/deployments/:deployment_id/restore` |
+| Take a deployment, or the whole website, offline | `DELETE /v1/projects/:id/pages/deployments/:deployment_id`, `DELETE /api/v4/projects/:id/pages` |
+| Who can read it | `PUT /api/v4/projects/:id` `{"pages_access_level": "disabled\|private\|enabled\|public"}`: the members, who sees the project, everyone |
+| Its own domains | `GET` and `POST /api/v4/projects/:id/pages/domains` `{"domain": "www.example.com"}`, then `PUT /api/v4/projects/:id/pages/domains/:domain/verify` once the TXT record is there |
+
+The websites need a bucket, which an owner sets in *Settings > Packages and registries* of the project or of its group: you can't do it. The instance needs `GITNESS_PAGES_URL`: when `configured` is false, an administrator has to set it.
 
 ## Skills of the AI agents
 

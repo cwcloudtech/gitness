@@ -17,19 +17,19 @@ import { FilterBox } from "../ui/pickers";
 import { bucketFields, existingOptions, names, refusal } from "../ui/scion-storage";
 
 type Either = ProjectPage | GroupPage;
-type Kind = "registry" | "packages";
+type Kind = "registry" | "packages" | "pages";
 
 const types: Record<string, string> = { npm: "npm", maven: "Maven", nuget: "NuGet", pypi: "PyPI", composer: "Composer", generic: "Generic", terraform_module: "Terraform" };
 const typeName = (type: string) => types[type] || type;
 const settingsAt = (at: string) => `${at}/settings/packages_and_registries`;
 
 /** What to do while there's no registry or no bucket: only who can see the setting knows it. */
-function NotReady({ page: { scope, at, level }, kind }: { page: Either; kind: Kind }) {
+export function NotReady({ page: { scope, at, level }, kind }: { page: Either; kind: Kind }) {
   const { data } = useApi<ArtifactStore>(level >= MAINTAINER && `/v1${scope}/artifacts/${kind}`);
   if (!data || (data.enabled && data.key_set)) return null;
   return (
     <Alert kind="warning">
-      {data.enabled ? t("{name} has no key yet: nothing can be read or written there.", { name: data.name }) : kind === "registry" ? t("There's no container registry here yet.") : t("There's no bucket for the packages here yet.")}{" "}
+      {data.enabled ? t("{name} has no key yet: nothing can be read or written there.", { name: data.name }) : kind === "registry" ? t("There's no container registry here yet.") : kind === "pages" ? t("There's no bucket for the websites here yet.") : t("There's no bucket for the packages here yet.")}{" "}
       {level < OWNER && t("An owner can create it.")}
       {level >= OWNER && (data.enabled ? <Button kind="confirm" small to={settingsAt(at)}>{t("Set it")}</Button> : <Button kind="confirm" small icon={FiPlus} to={settingsAt(at)}>{t("Add it")}</Button>)}
     </Alert>
@@ -312,7 +312,7 @@ function Store({ scope, level, kind }: { scope: string; level: number; kind: Kin
   const create = (form: NewStore) => change(() => api.post<ArtifactStore>(path, form), registry ? t("You don't have the right to create a container registry on the infrastructure") : t("You don't have the right to create a bucket on the infrastructure"),
     registry && !form.in_bucket ? t("This provider implements neither the container registries nor the buckets: choose another one") : t("This provider doesn't implement the creation of a bucket: choose another one"));
   return (
-    <Card title={registry ? t("Container registry") : t("Package registry")} sub={registry ? t("The Docker images, the Helm charts and the other OCI artifacts are in a registry of the infrastructure provider, or in a bucket.") : t("The files of the packages are in a bucket.")}>
+    <Card title={registry ? t("Container registry") : kind === "pages" ? "Pages" : t("Package registry")} sub={kind === "pages" ? t("The websites which the jobs publish are in a bucket, and Gitness serves them.") : registry ? t("The Docker images, the Helm charts and the other OCI artifacts are in a registry of the infrastructure provider, or in a bucket.") : t("The files of the packages are in a bucket.")}>
       <Loaded from={store} lines={3}>
         {(s) => (
           <>
@@ -366,6 +366,7 @@ export function ArtifactSettings(page: Either) {
       <PageHead title={title} sub={"group" in page ? t("The projects and the subgroups without their own follow these ones.") : t("Without its own, the project follows the ones of its group.")} />
       <Store scope={page.scope} level={page.level} kind="registry" />
       <Store scope={page.scope} level={page.level} kind="packages" />
+      <Store scope={page.scope} level={page.level} kind="pages" />
     </>
   );
 }

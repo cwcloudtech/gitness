@@ -14,14 +14,15 @@ tags:
 An infrastructure provider creates at your cloud what Gitness needs to keep files elsewhere than on its disk:
 
 - the **bucket** of the [scion repositories](./scion.md#storage-in-a-bucket),
-- the **container registry** of the images and of the Helm charts, and the **bucket** of the packages: see [the registries](./registry.md).
+- the **container registry** of the images and of the Helm charts, and the **bucket** of the packages: see [the registries](./registry.md),
+- the **bucket** of the [websites of Pages](./pages.md).
 
 It gives Gitness their keys, renews them, and lists what already exists to import it. Nobody has to open the console of the cloud, nor to copy a key.
 
 The only one today is [CWCloud](https://www.cwcloud.tech), which speaks to several clouds.
 
 :::info
-It's optional. Without it, the scion repositories go on the disk, or in a bucket whose key you give. The images and the packages then go in [a bucket which you give](./registry.md#give-a-bucket) too.
+It's optional. Without it, the scion repositories go on the disk, or in a bucket whose key you give. The images, the packages and the websites then go in [a bucket which you give](./registry.md#give-a-bucket) too.
 :::
 
 ## Connect it
@@ -42,7 +43,7 @@ An owner chooses the provider, then the region: nothing else is asked.
 
 | For | Where |
 |---|---|
-| The images and the packages | *Settings > Packages and registries* of a project or of a group |
+| The images, the packages and the websites | *Settings > Packages and registries* of a project or of a group |
 | The scion repositories | *Create the bucket*, with *Object storage (S3)*, for a new scion project and in the settings of a project or of a group |
 
 - It's private. It has the name of the project or of the group, and CWCloud adds a few characters which make it unique. Gitness keeps the real name, which the settings show.

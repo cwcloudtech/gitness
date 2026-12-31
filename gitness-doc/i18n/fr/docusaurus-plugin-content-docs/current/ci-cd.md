@@ -79,6 +79,10 @@ Une variable CI/CD peut être [un chemin dans HashiCorp Vault ou OpenBao](./vaul
 
 Quand un pipeline échoue, [AI pipeline fix](./ai.md#ai-pipeline-fix) confie ses logs à un agent de code, qui ouvre une merge request ou répare la machine.
 
+## Publier un site {#pages}
+
+Un job nommé `pages` publie le dossier `public` de ses artefacts : voir [Pages](./pages.md).
+
 ## Auto DevOps
 
 Un projet sans fichier de configuration utilise le modèle Auto DevOps de GitLab, si Auto DevOps est activé dans le projet, son groupe ou l'instance. Ses jobs poussent des images : il leur faut un registre de conteneurs. Avec [celui de Gitness](./registry.md), il n'y a rien à configurer. Pour un autre, donnez son adresse dans `GITNESS_REGISTRY`, et les variables `CI_REGISTRY_USER` et `CI_REGISTRY_PASSWORD`.

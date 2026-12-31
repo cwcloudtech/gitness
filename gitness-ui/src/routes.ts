@@ -77,6 +77,7 @@ const pipelines = from(() => import("./pages/pipelines"));
 const job = from(() => import("./pages/job"));
 const deploy = from(() => import("./pages/deploy"));
 const artifacts = from(() => import("./pages/artifacts"));
+const site = from(() => import("./pages/site"));
 const members = from(() => import("./pages/members"));
 const settings = from(() => import("./pages/settings"));
 const runner = from(() => import("./pages/runner"));
@@ -228,6 +229,7 @@ export const projectRoutes: Route<ProjectPage>[] = [
   ["/packages/:id", artifacts("Package")],
   ["/container_registry", artifacts("Images")],
   ["/container_registry/:id", artifacts("Image")],
+  ["/pages", site("Site")],
   ["/project_members", members("ProjectMembers")],
   ["/forks/new", create("Fork")],
   ["/hooks/*", settings("Webhooks")],

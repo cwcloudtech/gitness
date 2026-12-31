@@ -241,6 +241,8 @@ export interface Project {
   public_jobs: boolean;
   readme_url: string;
   releases_access_level: string;
+  /** Who reads the website of Pages: public is everyone */
+  pages_access_level: string;
   remove_source_branch_after_merge: boolean;
   repository_access_level: string;
   request_access_enabled: boolean;
@@ -1069,8 +1071,8 @@ export interface InfrastructureExisting {
 }
 
 export interface ArtifactStore {
-  /** The images and the charts, or the packages */
-  kind: "registry" | "packages";
+  /** The images and the charts, the packages, or the websites */
+  kind: "registry" | "packages" | "pages";
   /** There's one here, its own or the one of a group */
   enabled: boolean;
   /** It's set here, and not in a group */
@@ -1096,9 +1098,80 @@ export interface ArtifactStore {
   key_set: boolean;
   /** Where it's set only */
   access_key: string | null;
-  /** It has images or packages, where it's set only */
+  /** It has images, packages or websites, where it's set only */
   used: boolean;
   created_at: string | null;
+}
+
+export interface PagesDeployment {
+  /** Identifier */
+  id: number;
+  created_at: string;
+  url: string | null;
+  /** Blank for the website itself, else the one of a preview */
+  path_prefix: string;
+  /** The directory which the job published */
+  root_directory: string;
+  /** It's served. Else it can be put back */
+  online: boolean;
+  file_count: number;
+  /** Bytes, unpacked */
+  size: number;
+  /** The branch or the tag of the job */
+  ref: string;
+  job_id: number | null;
+  expires_at: string | null;
+  /** When it was replaced, or taken offline */
+  deleted_at: string | null;
+}
+
+export interface Pages {
+  url: string | null;
+  is_unique_domain_enabled: boolean;
+  force_https: boolean;
+  primary_domain: string | null;
+  deployments: PagesDeployment[];
+}
+
+export interface PagesProblem {
+  job_id: number;
+  message: string;
+  created_at: string;
+}
+
+export interface PagesSite {
+  /** The instance has a domain for the websites */
+  configured: boolean;
+  /** There's a bucket for them, here or in a group */
+  ready: boolean;
+  url: string | null;
+  access_level: "disabled" | "private" | "enabled" | "public";
+  /** Anyone can read it */
+  public: boolean;
+  /** It's served, when it's published. A private website isn't when all of them have the same host */
+  served: boolean;
+  /** The largest size in bytes, 0 without any limit */
+  max_size: number;
+  /** The ones online. For the developers, also the ones which can be put back */
+  deployments: PagesDeployment[];
+  /** Why the last job wasn't published, for the developers */
+  problem: PagesProblem | null;
+}
+
+export interface PagesDomain {
+  domain: string;
+  url: string;
+  project_id: number;
+  verified: boolean;
+  verification_code: string;
+  /** The name of the TXT record which proves the domain */
+  verification_record: string;
+  /** Its content */
+  verification_value: string;
+  /** It's verified again before */
+  enabled_until: string | null;
+  /** The certificates are the ones of the proxy */
+  auto_ssl_enabled: boolean;
 }
 
 export interface ContainerRepository {

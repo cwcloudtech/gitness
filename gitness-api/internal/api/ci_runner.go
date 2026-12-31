@@ -732,6 +732,11 @@ func (s *API) jobPayload(ctx context.Context, p *core.Project, b *build, r *runn
 		return nil, err
 	}
 	l = append(l, tokens...)
+	if conf, ok := pagesOf(b.Name, o); ok && s.Cfg.PagesURL != "" {
+		if prefix := pagesPrefix(conf, l.expanded().hash()); prefix != "" {
+			l.add("CI_PAGES_URL", s.pagesURL(p.FullPath, prefix))
+		}
+	}
 	// The last variable of a name is the one the runners keep: the others are of no use.
 	l = unique(l.expanded())
 	vars := l.hash()

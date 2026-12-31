@@ -92,7 +92,7 @@ func newBench(t *testing.T) *bench {
 		"projects", "project_features", "members", "personal_access_tokens", "deploy_tokens", "namespace_package_settings", "gitness_jobs", "packages_packages", "packages_package_files", "packages_tags", "packages_npm_metadata",
 		"packages_maven_metadata", "packages_pypi_metadata", "packages_nuget_metadata", "packages_composer_metadata", "packages_build_infos",
 		"namespace_settings", "namespace_details", "project_settings", "project_ci_cd_settings", "project_statistics", "gitness_scion_repositories",
-		"gitness_scion_storages", "gitness_scion_buckets", "gitness_scion_stores", "p_ci_builds", "p_ci_job_artifacts")
+		"gitness_scion_storages", "gitness_scion_buckets", "gitness_scion_stores", "p_ci_builds", "p_ci_job_artifacts", "pages_deployments", "pages_domains", "gitness_pages", "gitness_pages_problems")
 	b := &bench{T: t, registry: ocitest.New(t, "robot", "first"), s3: s3test.New(t), tokens: map[string]string{}}
 	b.registry.Bearer = true
 	before := infra.Providers
@@ -121,6 +121,7 @@ func newBench(t *testing.T) *bench {
 		exec(`ALTER TABLE ` + table + ` ADD FOREIGN KEY (` + col + `) REFERENCES packages_packages (id) ON DELETE CASCADE`)
 	}
 	exec(`ALTER TABLE gitness_artifact_files ADD FOREIGN KEY (file_id) REFERENCES packages_package_files (id) ON DELETE CASCADE`)
+	exec(`ALTER TABLE gitness_pages ADD FOREIGN KEY (deployment_id) REFERENCES pages_deployments (id) ON DELETE CASCADE`)
 	exec(`ALTER TABLE gitness_artifact_images ADD FOREIGN KEY (repository_id) REFERENCES container_repositories (id) ON DELETE CASCADE`)
 	exec(`INSERT INTO namespaces (id, name, path, type, visibility_level, traversal_ids, organization_id) VALUES (10, 'Acme', 'acme', 'Group', 20, '{10}', 1)`)
 	exec(`INSERT INTO routes (source_id, source_type, path, name, namespace_id) VALUES (10, 'Namespace', 'acme', 'Acme', 10), (21, 'Project', 'acme/Shop', 'Shop', 31), (22, 'Project', 'acme/open', 'Open', 32)`)
@@ -137,6 +138,7 @@ func newBench(t *testing.T) *bench {
 	}
 	exec(`INSERT INTO members (user_id, source_id, source_type, access_level, notification_level, type, member_namespace_id) VALUES (1, 10, 'Namespace', 50, 3, 'GroupMember', 10), (2, 21, 'Project', 20, 3, 'ProjectMember', 31)`)
 	b.api.ArtifactRoutes()
+	b.api.PagesRoutes()
 	b.api.ProjectRoutes()
 	b.api.ScionStorageRoutes()
 	b.api.InfrastructureRoutes()

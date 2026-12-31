@@ -45,10 +45,10 @@ func storeOps(base string) []op {
 	const one = "/{kind}"
 	cols := []string{"Kind:kind", "Enabled:enabled", "Inherited from:inherited_from", "Provider:provider", "Cloud:cloud", "Region:region", "Name:name", "Folder:folder", "Address:endpoint", "In a bucket:on_bucket", "Access key:access_key", "Key set:key_set"}
 	return []op{
-		{use: "get <kind>", short: "Show the registry (registry) or the bucket of the packages (packages)", path: base + one, cols: cols},
+		{use: "get <kind>", short: "Show the registry (registry), the bucket of the packages (packages) or the one of the websites (pages)", path: base + one, cols: cols},
 		{use: "create <kind>", short: "Have the infrastructure provider create it: it may take a few minutes. Without registries there, the images go in a bucket", method: "POST", path: base + one, cols: cols,
 			fields: []string{"cloud The cloud, when the provider has several of them: see store clouds", "region string* The region: see store regions", "in-bucket bool For the images: a bucket at once, and not a container registry, which may cost more"}},
-		{use: "give <kind>", short: "Use a bucket whose settings you give, for the images or for the packages: no infrastructure provider is needed", method: "POST", path: base + one, cols: cols,
+		{use: "give <kind>", short: "Use a bucket whose settings you give, for the images, the packages or the websites: no infrastructure provider is needed", method: "POST", path: base + one, cols: cols,
 			fields: []string{"bucket string* Its name", "endpoint The address of its S3 API, the one of AWS by default", "region Its region, us-east-1 by default", "folder A folder of the bucket", "path-style auto, true or false: whether the bucket is in the path of the address", "access-key string* Its access key", "secret-key string* Its secret key"}},
 		{use: "import <kind>", short: "Use one which the infrastructure provider already has (administrators)", method: "POST", path: base + one, cols: cols,
 			fields: []string{"existing string* Its ID: see store existing"}},
@@ -59,11 +59,11 @@ func storeOps(base string) []op {
 	}
 }
 
-// storeCmd is where the images and the packages are.
+// storeCmd is where the images, the packages and the websites are.
 func storeCmd() *cobra.Command {
 	kind := "kind registry or bucket (default: bucket)"
 	name := []string{"Name:name"}
-	cmd := ops("store", "Manage where the images and the packages are: a registry or a bucket which the infrastructure provider creates, or a bucket of yours", append(storeOps("/v1/projects/{project}/artifacts"),
+	cmd := ops("store", "Manage where the images, the packages and the websites are: a registry or a bucket which the infrastructure provider creates, or a bucket of yours", append(storeOps("/v1/projects/{project}/artifacts"),
 		op{use: "clouds", short: "List the clouds of the infrastructure provider", path: "/v1/infrastructure/clouds", cols: name, fields: []string{kind}},
 		op{use: "existing", short: "List the ones which the infrastructure provider already has, and which can be imported (administrators)", path: "/v1/infrastructure/existing",
 			cols: []string{"ID:id", "Name:name", "Cloud:cloud", "Region:region", "Address:endpoint", "Key set:key_set"}, fields: []string{kind}},

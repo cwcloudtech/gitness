@@ -7,6 +7,10 @@ metadata:
   labels: {{- include "gitness.labels" . | nindent 4 }}
 data:
   GITNESS_EXTERNAL_URL: {{ .Values.external_url | quote }}
+  {{- with .Values.pages.url }}
+  GITNESS_PAGES_URL: {{ . | quote }}
+  GITNESS_PAGES_NAMESPACE_IN_PATH: {{ $.Values.pages.namespace_in_path | quote }}
+  {{- end }}
   GITNESS_SSH_PUBLIC_PORT: {{ .Values.api.ssh.port | quote }}
   POSTGRES_HOST: {{ .Values.db.enabled | ternary (printf "%s-db" $name) .Values.db.host | quote }}
   POSTGRES_PORT: {{ .Values.db.port | quote }}

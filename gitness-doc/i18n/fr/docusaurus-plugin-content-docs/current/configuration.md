@@ -24,6 +24,8 @@ Gitness n'a aucun fichier de configuration : tout est dans des variables d'envir
 | `GITNESS_ALLOW_LOCAL_WEBHOOKS` | `false` | Permet aux webhooks et à la [synchronisation](./synchronize.md) d'atteindre le réseau local |
 | `GITNESS_REGISTRY` | aucun | Adresse d'un autre registre de conteneurs, donnée aux jobs dans `CI_REGISTRY` à la place de [celui de Gitness](./registry.md) |
 | `GITNESS_PACKAGE_MAX_MB` | `5120` | Taille maximale d'un fichier dans le [registre de paquets](./registry.md#packages) |
+| `GITNESS_PAGES_URL` | aucun | Adresse des [sites de Pages](./pages.md#install), comme `https://pages.example.com` : chaque groupe a son sous-domaine. Sans elle, ils sont publiés mais pas servis |
+| `GITNESS_PAGES_NAMESPACE_IN_PATH` | `false` | [Un seul hôte](./pages.md#one-host) pour tous ces sites, avec le groupe dans le chemin. Seuls ceux que tout le monde peut lire sont alors servis |
 | `GITNESS_CORS_ALLOWED_ORIGINS` | aucun | Autres sites dont les pages peuvent appeler l'API, séparés par des virgules |
 | `GITNESS_TRUSTED_PROXY` | aucun | Reverse proxys qui joignent directement l'API et dont l'en-tête `X-Real-Ip` est cru, séparés par des virgules. Les réseaux privés le sont toujours |
 | `GITNESS_AUDIT_ENABLED`, `GITNESS_IP_GUARD_ENABLED`... | | Voir [Audit trail et adresses IP](audit.md) |

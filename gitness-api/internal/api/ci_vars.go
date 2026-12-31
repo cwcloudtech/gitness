@@ -305,6 +305,10 @@ func (r *ciRun) predefine(ctx context.Context) error {
 	if reg, err := s.projectRegistry(ctx, p); err == nil && reg != "" {
 		l.add("CI_REGISTRY", reg, "CI_REGISTRY_IMAGE", reg+"/"+strings.ToLower(p.FullPath))
 	}
+	if host, _ := s.pagesPath(p.FullPath); host != "" {
+		root, _ := url.Parse(s.Cfg.PagesURL)
+		l.add("CI_PAGES_DOMAIN", root.Host, "CI_PAGES_HOSTNAME", host, "CI_PAGES_URL", s.pagesURL(p.FullPath, ""))
+	}
 	if p.AutoDevops != nil && *p.AutoDevops {
 		l.add("AUTO_DEVOPS_EXPLICITLY_ENABLED", "1")
 	}

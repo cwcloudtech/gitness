@@ -8,6 +8,20 @@ image:
 # Address of the interface, the API and git over HTTP
 external_url: http://localhost:3000
 
+# The websites which the jobs publish. Without an address, they aren't served.
+pages:
+  # https://pages.example.com: each group has its subdomain
+  url: ""
+  # true: all of them on this host, with the group in the path, and only the ones which everyone can read
+  namespace_in_path: false
+  # The host of the address and its subdomains, sent to the API. The class and the annotations are the ones of ingress.
+  ingress:
+    enabled: false
+    # Its certificate has both: pages.example.com and *.pages.example.com
+    tls_secret: ""
+    # The domains of the users
+    extra_hosts: []
+
 api:
   # Each image has its own version: only the ones that change are delivered.
   tag: latest
