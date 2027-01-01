@@ -49,7 +49,7 @@ curl -X POST -H "X-Api-Key: $TOKEN" \
 
 Or `gitness admin backup create --purge-old`.
 
-The older ones are deleted **once the new one succeeds**: if it fails, they all stay. The disk still needs the room of both for a while. Only the backups which Gitness made are deleted, on the disk or in its bucket: neither the other files of the directory, nor the copies which you made elsewhere. They stay in the list, with the date of the deletion in `deleted_at`.
+The older ones are deleted **before the new one begins**, so the disk never needs the room of both. If the new one fails, none is left: keep a copy elsewhere. Only the backups which Gitness made are deleted, on the disk or in its bucket: neither the other files of the directory, nor the copies which you made elsewhere. They stay in the list, with the date of the deletion in `deleted_at`.
 
 ## The file
 

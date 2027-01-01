@@ -207,7 +207,7 @@ For the administrators only: the others get a 403.
 | To do | Call |
 |---|---|
 | Back up the instance | `POST /v1/backup`, without a body |
-| Back it up, then delete the older backups | `POST /v1/backup` with `{"purge_old_backups": true}`, only when the user asks for this deletion |
+| Delete the older backups, then back it up | `POST /v1/backup` with `{"purge_old_backups": true}`, only when the user asks for this deletion: if the new one fails, none is left |
 | Follow a backup | `GET /v1/backup/:id` |
 | The backups, the last one first | `GET /v1/backup` |
 | Where the files are, and the last move | `GET /v1/storage` |

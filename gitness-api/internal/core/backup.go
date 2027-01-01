@@ -26,7 +26,7 @@ type Backup struct {
 	CreatedAt  time.Time
 	FinishedAt *time.Time
 	FileStore  int
-	// DeletedAt is when a later backup deleted its file.
+	// DeletedAt is when a later backup deleted its file, before it began.
 	DeletedAt *time.Time
 }
 
@@ -73,8 +73,8 @@ func (a *App) BackupByID(ctx context.Context, id int64) (*Backup, error) {
 	return Row[Backup](ctx, a.Pool, `SELECT `+backupColumns+` FROM gitness_backups WHERE id = $1`, id)
 }
 
-// StartBackup begins a backup and doesn't wait for it. With purge, the older ones are deleted once it succeeds. cid is the
-// one of the request, for the logs.
+// StartBackup begins a backup and doesn't wait for it. With purge, the older ones are deleted first:
+// the disk may not have the room of both. cid is the one of the request, for the logs.
 func (a *App) StartBackup(ctx context.Context, u *User, purge bool, cid string) (*Backup, error) {
 	if err := a.closeDeadBackups(ctx); err != nil {
 		return nil, err
@@ -133,12 +133,23 @@ func (a *App) runBackup(ctx context.Context, b *Backup, purge bool, cid string) 
 		tag, err := a.Pool.Exec(ctx, `UPDATE gitness_backups SET heartbeat_at = now() WHERE id = $1 AND status = 'running'`, b.ID)
 		return tag.RowsAffected() > 0, err
 	}, func() { cancel(errBackupLost) })
+	deleted := "" // what the chats are told of the purge
 	size, err := func() (size int64, err error) {
 		defer func() {
 			if v := recover(); v != nil {
 				err = fmt.Errorf("panic: %v\n%s", v, debug.Stack())
 			}
 		}()
+		if purge {
+			n, err := a.purgeBackups(held, b)
+			deleted = fmt.Sprintf(", old backups deleted = %d", n)
+			if err != nil { // the backup may still have the room it needs
+				slog.Error("old backups not deleted", "id", b.ID, "cid", cid, "count", n, "error", err)
+				deleted += ", not deleted = " + strings.Join(strings.Fields(err.Error()), " ")
+			} else {
+				slog.Info("old backups deleted", "id", b.ID, "cid", cid, "count", n)
+			}
+		}
 		return backup.Create(held, a.Cfg, a.Files, b.Filename, a.Scion.Refresh)
 	}()
 	stop()
@@ -148,28 +159,17 @@ func (a *App) runBackup(ctx context.Context, b *Backup, purge bool, cid string) 
 			err = fmt.Errorf("%w: %w", cause, err)
 		}
 		slog.Error("backup failed", "id", b.ID, "cid", cid, "file", b.Filename, "to", a.Files.Backups.Place(b.FileStore, b.Filename), "ms", time.Since(start).Milliseconds(), "error", err)
-		a.Notify(fmt.Sprintf("[ERROR] :fire: backup failed, id = %d, cid = %s, error = %s", b.ID, cid, strings.Join(strings.Fields(err.Error()), " ")))
+		a.Notify(fmt.Sprintf("[ERROR] :fire: backup failed, id = %d, cid = %s, error = %s", b.ID, cid, strings.Join(strings.Fields(err.Error()), " ")) + deleted)
 		status, message = "failed", Ptr("The backup failed: the logs of the API tell why, cid = "+cid)
 	} else {
 		slog.Info("backup done", "id", b.ID, "cid", cid, "file", b.Filename, "size", size, "ms", time.Since(start).Milliseconds())
 	}
 	took := time.Since(start).Round(time.Second)
-	tag, err := a.Pool.Exec(ctx, `UPDATE gitness_backups SET status = $2, error = $3, size = $4, finished_at = now() WHERE id = $1 AND status = 'running'`,
+	_, err = a.Pool.Exec(ctx, `UPDATE gitness_backups SET status = $2, error = $3, size = $4, finished_at = now() WHERE id = $1 AND status = 'running'`,
 		b.ID, status, message, map[bool]*int64{true: &size}[status == "success"])
 	a.warn("backup end", err)
 	if status != "success" {
 		return
 	}
-	text := fmt.Sprintf("[BACKUP] :white_check_mark: ended, result = success, id = %d, file = %s, size = %.1f MB, duration = %s", b.ID, b.Filename, float64(size)/1e6, took)
-	if purge && tag.RowsAffected() > 0 { // else it was closed meanwhile: nothing says that it can replace the others
-		n, err := a.purgeBackups(ctx, b)
-		text += fmt.Sprintf(", old backups deleted = %d", n)
-		if err != nil {
-			slog.Error("old backups not deleted", "id", b.ID, "cid", cid, "error", err)
-			text += ", error = " + strings.Join(strings.Fields(err.Error()), " ")
-		} else {
-			slog.Info("old backups deleted", "id", b.ID, "cid", cid, "count", n)
-		}
-	}
-	a.Notify(text)
+	a.Notify(fmt.Sprintf("[BACKUP] :white_check_mark: ended, result = success, id = %d, file = %s, size = %.1f MB, duration = %s", b.ID, b.Filename, float64(size)/1e6, took) + deleted)
 }

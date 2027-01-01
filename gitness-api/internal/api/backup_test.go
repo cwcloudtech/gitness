@@ -37,6 +37,9 @@ func TestBackupNotices(t *testing.T) {
 	t.Setenv("PATH", dir)
 	works := "for a; do case $a in --file=*) echo dump > ${a#--file=};; esac; done"
 	ended := `^\[BACKUP\] :white_check_mark: ended, result = success, id = \d+, file = \S+\.tar\.gz, size = \d+\.\d MB, duration = \d+s`
+	// a disk which only has the room of one backup
+	small := "n=0; for f in '" + cfg.BackupPath + "'/*.tar.gz; do n=$((n+1)); done; if [ $n -gt 1 ]; then echo no more space >&2; exit 1; fi; " + works
+	failed := `^\[ERROR\] :fire: backup failed, id = \d+, cid = c1d, error = dump of the database: .*no more space`
 	other := filepath.Join(cfg.BackupPath, "gitness-of-someone-20200101T000000Z.tar.gz")
 	for i, x := range []struct {
 		dump, end string
@@ -45,9 +48,10 @@ func TestBackupNotices(t *testing.T) {
 	}{
 		{works, ended + "$", false, 1},
 		{works, ended + "$", false, 2},
-		{"echo no more space >&2; exit 1", `^\[ERROR\] :fire: backup failed, id = \d+, cid = c1d, error = dump of the database: .*no more space$`, true, 2}, // what works isn't lost
-		{works, ended + ", old backups deleted = 2$", true, 1},
-		{works, ended + ", old backups deleted = 1$", true, 1},
+		{small, failed + "$", false, 2}, // nobody asked for the deletion
+		{small, ended + ", old backups deleted = 2$", true, 1},
+		{small, ended + ", old backups deleted = 1$", true, 1},
+		{"echo no more space >&2; exit 1", failed + ", old backups deleted = 1$", true, 0},
 	} {
 		if err := os.WriteFile(filepath.Join(dir, "pg_dump"), []byte("#!/bin/sh\n"+x.dump+"\n"), 0o700); err != nil {
 			t.Fatal(err)

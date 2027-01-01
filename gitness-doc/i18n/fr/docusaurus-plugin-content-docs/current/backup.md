@@ -49,7 +49,7 @@ curl -X POST -H "X-Api-Key: $TOKEN" \
 
 Ou `gitness admin backup create --purge-old`.
 
-Les anciennes sont supprimées **une fois que la nouvelle a réussi** : si elle échoue, elles restent toutes. Il faut donc encore, un moment, la place des deux sur le disque. Seules les sauvegardes faites par Gitness sont supprimées, sur le disque ou dans son bucket : ni les autres fichiers du dossier, ni les copies que vous avez faites ailleurs. Elles restent dans la liste, avec la date de la suppression dans `deleted_at`.
+Les anciennes sont supprimées **avant que la nouvelle commence** : le disque n'a jamais besoin de la place des deux. Si la nouvelle échoue, il n'en reste aucune : gardez une copie ailleurs. Seules les sauvegardes faites par Gitness sont supprimées, sur le disque ou dans son bucket : ni les autres fichiers du dossier, ni les copies que vous avez faites ailleurs. Elles restent dans la liste, avec la date de la suppression dans `deleted_at`.
 
 ## Le fichier
 

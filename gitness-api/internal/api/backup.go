@@ -11,7 +11,7 @@ import (
 // secret: it's only on the disk or in the bucket, never in an answer.
 func (s *API) BackupRoutes() {
 	const tag = "Backup"
-	s.Add("POST", "/v1/backup", tag, "Start a backup of the instance (repositories, uploads, LFS objects, database, secrets), without waiting for its end: 409 when one is already running", "purge_old_backups boolean Delete the files of the older backups once this one succeeds, false by default. When it fails, they stay", "Backup",
+	s.Add("POST", "/v1/backup", tag, "Start a backup of the instance (repositories, uploads, LFS objects, database, secrets), without waiting for its end: 409 when one is already running", "purge_old_backups boolean Delete the files of the older backups before this one begins, false by default. They are gone even when it fails", "Backup",
 		s.admin(func(c *C, u *core.User) error {
 			b, err := s.StartBackup(c.R.Context(), u, c.P.Bool("purge_old_backups", false), c.CID)
 			if errors.Is(err, core.ErrBackupRunning) {

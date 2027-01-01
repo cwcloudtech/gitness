@@ -172,7 +172,7 @@ func adminBackupCmd() *cobra.Command {
 	cols := []string{"ID:id", "Status:status", "Size:size", "File:path", "Started:created_at", "Finished:finished_at", "Deleted:deleted_at", "Error:error"}
 	return ops("backup", "Back up the instance: its repositories, its uploads, its LFS objects, its database and its secrets",
 		op{use: "create", short: "Start a backup, written on the server: it goes on after the command, follow it with backup get", method: "POST", path: "/v1/backup", cols: cols,
-			fields: []string{"purge-old=purge_old_backups bool Delete the older backups once this one succeeds"}},
+			fields: []string{"purge-old=purge_old_backups bool Delete the older backups before this one begins"}},
 		op{use: "ls", short: "List the backups, the last one first", path: "/v1/backup", list: true, cols: cols},
 		op{use: "get <id>", short: "Show a backup: running, success or failed", path: "/v1/backup/{id}", cols: cols},
 	)
