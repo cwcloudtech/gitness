@@ -182,7 +182,7 @@ gitlab.example.com {
 
 ## Go back to GitLab
 
-As long as nobody has pushed anything in Gitness, stop it and start GitLab again. Its database was not changed:
+Going back is safe: Gitness uses GitLab's schema and directories, and it adds only its own `gitness_` tables, which GitLab ignores. Nothing of GitLab's is converted or locked, so GitLab can start again at any time:
 
 ```shell
 docker compose down
@@ -190,7 +190,12 @@ sudo systemctl enable --now gitlab-runsvdir
 sudo gitlab-ctl start
 ```
 
-After that, GitLab would not know about what was done in Gitness (pushes, issues, artifacts): restore the snapshot of the machine instead.
+What GitLab finds depends on the database Gitness used:
+
+- **GitLab's own database** (you set `POSTGRES_HOST` to it, see [below](#an-external-or-older-postgresql)): GitLab sees everything that was done in Gitness, issues, merge requests, users and pipelines, because it reads the same tables. The repositories and the directories are the same too, so the pushes and the artifacts are there.
+- **The database restored from the dump** (the default of the Compose file): it is a copy, so GitLab's original database is untouched, and it doesn't contain what was done in Gitness since the dump. The repositories and the directories are still shared, so the pushes and the artifacts are there. To bring the rest back, dump the database of Gitness and restore it in GitLab's, or restore the snapshot of the machine to forget everything.
+
+Accounts created in Gitness with a role of its own are seen by GitLab as external users who can't create projects or groups: see [sign in](./sign-in.md).
 
 ## An external or older PostgreSQL
 

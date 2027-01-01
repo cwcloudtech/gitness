@@ -182,7 +182,7 @@ gitlab.example.com {
 
 ## Revenir à GitLab
 
-Tant que personne n'a rien poussé dans Gitness, arrêtez-le et redémarrez GitLab. Sa base n'a pas été modifiée :
+Le retour en arrière est sans risque : Gitness utilise le schéma et les répertoires de GitLab, et n'ajoute que ses propres tables `gitness_`, que GitLab ignore. Rien de ce qui appartient à GitLab n'est converti ni verrouillé, donc GitLab peut redémarrer à tout moment :
 
 ```shell
 docker compose down
@@ -190,7 +190,12 @@ sudo systemctl enable --now gitlab-runsvdir
 sudo gitlab-ctl start
 ```
 
-Après cela, GitLab ne saurait rien de ce qui a été fait dans Gitness (pushs, tickets, artefacts) : restaurez plutôt l'instantané de la machine.
+Ce que GitLab retrouve dépend de la base utilisée par Gitness :
+
+- **La base de GitLab elle-même** (vous avez réglé `POSTGRES_HOST` dessus, voir [plus bas](#un-postgresql-externe-ou-plus-ancien)) : GitLab voit tout ce qui a été fait dans Gitness (tickets, merge requests, utilisateurs, pipelines), puisqu'il lit les mêmes tables. Les dépôts et les répertoires sont aussi les mêmes : les pushs et les artefacts sont là.
+- **La base restaurée depuis le dump** (le défaut du fichier Compose) : c'est une copie, donc la base d'origine de GitLab est intacte, et elle ne contient pas ce qui a été fait dans Gitness depuis le dump. Les dépôts et les répertoires restent partagés : les pushs et les artefacts sont là. Pour récupérer le reste, exportez la base de Gitness et restaurez-la dans celle de GitLab, ou restaurez l'instantané de la machine pour tout oublier.
+
+Les comptes créés dans Gitness avec un rôle qui lui est propre sont vus par GitLab comme des utilisateurs externes qui ne peuvent créer ni projets ni groupes : voir [connexion](./sign-in.md).
 
 ## Un PostgreSQL externe ou plus ancien
 
