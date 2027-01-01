@@ -7,7 +7,7 @@ tags:
 
 # Migrate a GitLab Omnibus to Gitness
 
-Gitness uses GitLab's own database schema and directories. There is no export and no import: you restore a dump of the database, you mount the directory of the machine in the container, and you start.
+Gitness uses GitLab's own database schema and directories. There is no export and no import: you give it the database of GitLab or a dump of it, you mount the directory of the machine in the container, and you start.
 
 Without access to its machine, or for a part of its groups only, [copy it with its API](./synchronize.md). If your projects are on gitlab.com, follow [this tutorial](./move-from-gitlab-com.md).
 
@@ -21,13 +21,65 @@ At the end, the users, passwords, personal access tokens, SSH keys, projects, is
 | Files on the disk, not in an object storage | It's the way which was tried. See [object storage](#object-storage). |
 | PostgreSQL **13 or later** | The PostgreSQL of GitLab Omnibus 19 is a 17, so your dump comes from a 17. Gitness doesn't need it. The Compose file starts a 17. See [an older PostgreSQL](#an-external-or-older-postgresql) to use yours. |
 | Docker with the Compose plugin | On the GitLab machine, or on another one which mounts the same directory. |
-| A snapshot of the machine | Gitness writes in the same repositories: the snapshot is your way back. |
+| A snapshot of the machine | Gitness writes in the same repositories. With a copy of the database, the snapshot is the only way back to the exact state of before. |
 
 Some parts of GitLab are not in Gitness yet. Their data stay in place, untouched, but nobody serves them: Kubernetes agents, LDAP sign-in. The images and the packages have to be pushed again, to [the registries of Gitness](./registry.md), and the jobs of [Pages](./pages.md) to be run again. Read [the differences with GitLab](./differences-with-gitlab.md), and don't migrate yet if you need one of them.
 
 :::tip
 Do it once on a copy of the machine, with another address. You will know how long it takes, and what your users will see. Don't set an [e-mail provider](./emails.md) on this copy: your users would receive its notifications.
 :::
+
+## Recommended: first move GitLab to an external PostgreSQL
+
+Do it if your GitLab still uses the PostgreSQL of the Omnibus package. It's a change of GitLab alone, which you can make days before the migration. Then GitLab and Gitness use **the same database**, not a copy:
+
+- you can [run both for a while](#run-both-for-a-while), and compare them;
+- you can go back to GitLab at any time, with everything that was done in Gitness.
+
+If GitLab already has an external PostgreSQL, go to [the step 1](#1-get-the-encryption-key). To migrate in one go, with a copy of the database, you can skip this part too.
+
+1. Prepare a server with the PostgreSQL that your GitLab asks for: [17 or 18 for GitLab 19](https://docs.gitlab.com/install/requirements/). Gitness is less strict, but GitLab has to work with it too. As its superuser, with `psql`:
+
+```sql
+CREATE USER gitlab WITH PASSWORD '<password>';
+CREATE DATABASE gitlabhq_production OWNER gitlab;
+\c gitlabhq_production
+CREATE EXTENSION btree_gist;
+CREATE EXTENSION pg_trgm;
+CREATE EXTENSION amcheck;
+```
+
+2. Take a snapshot of the machine, then stop GitLab and copy its database:
+
+```shell
+sudo gitlab-ctl stop
+sudo gitlab-ctl start postgresql
+sudo -u gitlab-psql /opt/gitlab/embedded/bin/pg_dump -h /var/opt/gitlab/postgresql -Fc gitlabhq_production > gitlab.dump
+/opt/gitlab/embedded/bin/pg_restore -h db.example.com -U gitlab -d gitlabhq_production --no-owner --no-acl --no-comments --exit-on-error gitlab.dump
+/opt/gitlab/embedded/bin/psql -h db.example.com -U gitlab -d gitlabhq_production -c ANALYZE
+```
+
+3. Tell GitLab to use it, in `/etc/gitlab/gitlab.rb`:
+
+```ruby
+postgresql['enable'] = false
+gitlab_rails['db_adapter'] = 'postgresql'
+gitlab_rails['db_encoding'] = 'unicode'
+gitlab_rails['db_host'] = 'db.example.com'
+gitlab_rails['db_port'] = 5432
+gitlab_rails['db_username'] = 'gitlab'
+gitlab_rails['db_password'] = '<password>'
+gitlab_rails['db_database'] = 'gitlabhq_production'
+```
+
+```shell
+sudo gitlab-ctl reconfigure
+sudo gitlab-ctl restart
+```
+
+4. Sign in to GitLab, open a project and push a commit. The former database stays in `/var/opt/gitlab/postgresql`, but nobody writes in it anymore: it's only a backup of this moment.
+
+See also [GitLab's documentation](https://docs.gitlab.com/administration/postgresql/external/).
 
 ## 1. Get the encryption key
 
@@ -47,6 +99,10 @@ Keep them as you would keep a password. Without the first one, the CI variables 
 
 ## 2. Stop GitLab and dump the database
 
+:::info
+GitLab uses [an external PostgreSQL](#recommended-first-move-gitlab-to-an-external-postgresql)? There is nothing to dump: only stop GitLab, with the last commands of this step. To keep it running, see [Run both for a while](#run-both-for-a-while).
+:::
+
 Only PostgreSQL stays up, for the time of the dump:
 
 ```shell
@@ -58,7 +114,7 @@ sudo gitlab-ctl start postgresql
 sudo -u gitlab-psql /opt/gitlab/embedded/bin/pg_dump -h /var/opt/gitlab/postgresql -Fc gitlabhq_production > gitlab.dump
 ```
 
-Then stop everything, and prevent GitLab from starting again with the machine. **GitLab and Gitness must never run together on the same files.**
+Then stop everything, and prevent GitLab from starting again with the machine. **With a copy of the database, GitLab and Gitness must never run together on the same files**: each one would ignore what the other does.
 
 ```shell
 sudo gitlab-ctl stop
@@ -88,6 +144,24 @@ GITNESS_SSH_PUBLIC_PORT=2222
 
 POSTGRES_PASSWORD=<a new password>
 ```
+
+If GitLab uses an external PostgreSQL, give Gitness the same database in place of this last line, then add the tables of Gitness to it. The ones of GitLab don't change:
+
+```shell
+POSTGRES_HOST=db.example.com
+POSTGRES_PORT=5432
+POSTGRES_USER=gitlab
+POSTGRES_PASSWORD=<password>
+POSTGRES_DB=gitlabhq_production
+```
+
+```shell
+docker run --rm -v "$PWD/gitness-db/migrations:/flyway/sql:ro" flyway/flyway:10-alpine \
+  -url=jdbc:postgresql://db.example.com:5432/gitlabhq_production -user=gitlab -password='<password>' \
+  -baselineOnMigrate=true -baselineVersion=1 migrate
+```
+
+Run this command again at each update of Gitness, before you start it.
 
 With GitLab's Docker image, `GITNESS_DATA` is the directory which was mounted on `/var/opt/gitlab` (often `/srv/gitlab/data`), and `GITNESS_SSH_KEYS` the one which was mounted on `/etc/gitlab` (often `/srv/gitlab/config`).
 
@@ -125,6 +199,8 @@ With Omnibus, git over SSH goes through the SSH server of the machine, on the po
 - keep the port 22 for git, which changes nothing for them: move the SSH server of the machine to another port (`Port` in `/etc/ssh/sshd_config`), **check that you can still connect**, then set `GITNESS_SSH_PUBLIC_PORT=22`.
 
 ## 4. Restore the database
+
+Skip this step if Gitness uses the database of GitLab.
 
 ```shell
 docker compose up -d --wait db
@@ -180,9 +256,24 @@ gitlab.example.com {
 - Look at *Settings > CI/CD > Variables* of a project. If the page fails, the key of the step 1 is wrong.
 - Run a pipeline. The GitLab runners need nothing: they have the same address and the same token.
 
+## Run both for a while
+
+It only works when GitLab and Gitness use [the same external database](#recommended-first-move-gitlab-to-an-external-postgresql) and the same directories. What you do on one side is then on the other: pushes, issues, merge requests, users, pipelines.
+
+Leave GitLab running at the step 2, and give Gitness another address, with `GITNESS_EXTERNAL_URL=https://gitness.example.com`. When you're ready, stop GitLab and give its address to Gitness.
+
+Meanwhile:
+
+- keep the projects in git: GitLab can't read a [scion](./scion.md) one;
+- keep the runners on one address only. A scheduled pipeline starts on one side or the other;
+- set the [e-mail provider](./emails.md) on one side only, otherwise some reminders are sent twice;
+- don't upgrade GitLab: its migrations change the tables which Gitness is using;
+- if GitLab doesn't show a branch or a commit pushed in Gitness, empty its cache with `sudo gitlab-rake cache:clear`;
+- what only Gitness has, such as its [registries](./registry.md), its [Pages](./pages.md) or its rules, isn't in GitLab.
+
 ## Go back to GitLab
 
-Going back is safe: Gitness uses GitLab's schema and directories, and it adds only its own `gitness_` tables, which GitLab ignores. Nothing of GitLab's is converted or locked, so GitLab can start again at any time:
+If some projects are of the type scion, [convert them to git](./scion.md#convert-an-existing-project) first: GitLab can't read them. Apart from them, going back is safe: Gitness uses GitLab's schema and directories, and it adds only its own `gitness_` tables, which GitLab ignores. Nothing of GitLab's is converted or locked, so GitLab can start again at any time:
 
 ```shell
 docker compose down
@@ -192,12 +283,16 @@ sudo gitlab-ctl start
 
 What GitLab finds depends on the database Gitness used:
 
-- **GitLab's own database** (you set `POSTGRES_HOST` to it, see [below](#an-external-or-older-postgresql)): GitLab sees everything that was done in Gitness, issues, merge requests, users and pipelines, because it reads the same tables. The repositories and the directories are the same too, so the pushes and the artifacts are there.
-- **The database restored from the dump** (the default of the Compose file): it is a copy, so GitLab's original database is untouched, and it doesn't contain what was done in Gitness since the dump. The repositories and the directories are still shared, so the pushes and the artifacts are there. To bring the rest back, dump the database of Gitness and restore it in GitLab's, or restore the snapshot of the machine to forget everything.
+- **GitLab's own database** (you [moved it to an external PostgreSQL first](#recommended-first-move-gitlab-to-an-external-postgresql), and `POSTGRES_HOST` is this server): GitLab sees everything that was done in Gitness, issues, merge requests, users and pipelines, because it reads the same tables. The repositories and the directories are the same too, so the pushes and the artifacts are there.
+- **A database restored from the dump** (the default of the Compose file, or [your own server](#an-external-or-older-postgresql)): it is a copy, so GitLab's original database is untouched, and it doesn't contain what was done in Gitness since the dump. The repositories and the directories are still shared, so the pushes and the artifacts are there. To bring the rest back, dump the database of Gitness and restore it in GitLab's, or restore the snapshot of the machine to forget everything.
 
 Accounts created in Gitness with a role of its own are seen by GitLab as external users who can't create projects or groups: see [sign in](./sign-in.md).
 
 ## An external or older PostgreSQL
+
+:::warning
+This part makes **a copy** of GitLab's database, which GitLab doesn't read: it will see nothing of what is done in Gitness. To share the same one, [move GitLab to the external PostgreSQL first](#recommended-first-move-gitlab-to-an-external-postgresql).
+:::
 
 To use your own server instead of the container, create an empty database and restore the dump in it (step 4), run the migrations, then set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` in the `.env` file:
 
