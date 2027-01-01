@@ -2584,6 +2584,28 @@ export interface Conversion {
   waiting_changes: number;
 }
 
+export interface ProjectImport {
+  /** The project */
+  id: number;
+  name: string;
+  path: string;
+  path_with_namespace: string;
+  description: string | null;
+  created_at: string;
+  /** git, or nothing when the project wasn't imported */
+  import_type: string | null;
+  /** The repository can't be changed while it's started */
+  import_status: "none" | "started" | "finished" | "failed";
+  /** Why it failed, or what couldn't be done after it */
+  import_error: string | null;
+  /** Commits to convert, for a scion project */
+  total: number;
+  /** Commits already converted */
+  done: number;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
 export interface ScionToken {
   token: string;
   endpoint: string;

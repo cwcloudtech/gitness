@@ -91,6 +91,8 @@ func TestRequests(t *testing.T) {
 		{"issue close -p 1 3", `PUT /projects/1/issues/3 {"state_event":"close"}`},
 		{"issue note -p 1 3 --message hi", `POST /projects/1/issues/3/notes {"body":"hi"}`},
 		{"project create x --repository-type scion", `POST /projects {"name":"x","repository_type":"scion"}`},
+		{"project create x --import-url https://h/a.git", `POST /projects {"import_url":"https://h/a.git","name":"x"}`},
+		{"project import a/b", "GET /projects/a%2Fb/import"},
 		{`project update 1 --logo=`, `PUT /projects/1 {"avatar":""}`},
 		{"scion changes -p 1", "GET /projects/1/scion/changes?page=1&per_page=20"},
 		{"scion branch -p 1 1fcb6fba535a", "POST /projects/1/scion/changes/1fcb6fba535a/branch {}"},

@@ -115,7 +115,7 @@ func database(t *testing.T, f *files.Files) *App {
 		exec(`DROP SCHEMA ` + schema + ` CASCADE`)
 		_ = admin.Close(ctx)
 	})
-	for _, table := range []string{"projects", "uploads", "lfs_objects", "lfs_objects_projects"} {
+	for _, table := range []string{"projects", "uploads", "lfs_objects", "lfs_objects_projects", "gitness_conversions", "gitness_jobs", "gitness_locks", "protected_branches", "protected_branch_push_access_levels", "protected_branch_merge_access_levels"} {
 		exec(`CREATE TABLE ` + schema + `.` + table + ` (LIKE public.` + table + ` INCLUDING ALL)`)
 	}
 	sep := "?"

@@ -240,7 +240,7 @@ func (s *API) ScionStorageRoutes() {
 		if p.Archived {
 			return httpx.Invalid("The project is archived: it's read-only")
 		}
-		if s.Writable(c.R.Context(), p.ID) == core.ErrConverting {
+		if core.Locked(s.Writable(c.R.Context(), p.ID)) {
 			return httpx.Conflict("The repository is already being converted or moved")
 		}
 		return nil

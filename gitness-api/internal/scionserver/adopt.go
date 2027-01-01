@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"gitness-api/internal/core"
 	"gitness-api/internal/gitn"
+	"gitness-api/internal/gitx"
 	"gitness-api/internal/scion"
 )
 
@@ -40,30 +42,17 @@ func (r *Repo) Adopt(ctx context.Context, sha string) (*Set, error) {
 	r.bulk, r.shas = true, map[string]scion.ID{}
 	defer func() { r.bulk, r.shas = false, nil }()
 	trees := map[string]scion.ID{} // what was converted, by git id: not the ones with submodules
-	for part := range slices.Chunk(list, 200) {
-		if known, err = r.BySHA(ctx, part...); err != nil {
+	for part := range slices.Chunk(list, adoptPart) {
+		if err := r.adoptPart(ctx, c, part, trees); err != nil {
 			return nil, err
-		}
-		if r.ahead, err = c.Read(ctx, part); err != nil {
-			return nil, err
-		}
-		commits := r.ahead
-		for _, id := range part {
-			if known[id] != nil {
-				continue
-			}
-			r.ahead = map[string]gitn.Object{id: commits[id]}
-			if _, err := r.adoptOne(ctx, id, trees); err != nil {
-				return nil, fmt.Errorf("commit %s: %w", id, err)
-			}
 		}
 		if err := r.flush(ctx); err != nil {
 			return nil, err
 		}
 		clear(r.shas)
-		if len(r.objects) > 200_000 || len(trees) > 100_000 {
-			clear(r.objects)
-			clear(trees)
+		if r.weight > adoptRoom {
+			r.objects, r.weight = map[scion.ID]object{}, 0
+			trees = map[string]scion.ID{}
 		}
 		clear(r.sets)
 	}
@@ -73,26 +62,37 @@ func (r *Repo) Adopt(ctx context.Context, sha string) (*Set, error) {
 	return known[sha], err
 }
 
-func (r *Repo) adoptOne(ctx context.Context, sha string, trees map[string]scion.ID) (*Set, error) {
-	kind, data, err := r.read(ctx, sha)
-	if err != nil {
-		return nil, err
-	}
-	if kind != "commit" {
+const (
+	// adoptPart is how many commits are converted together: what they need is asked at once.
+	adoptPart = 500
+	// adoptRoom is about what the objects which were converted take in the memory before they are forgotten.
+	adoptRoom = 128 << 20
+	// blobPart and blobRoom are what is read of the files at once.
+	blobPart = 2000
+	blobRoom = 64 << 20
+)
+
+// imported is a commit of git which is being converted.
+type imported struct {
+	sha, tree string
+	parents   []string
+	meta      *scion.Meta
+}
+
+func (r *Repo) parseCommit(sha string, o gitn.Object) (*imported, error) {
+	if o.Kind != gitn.Commit {
 		return nil, core.InputError("not a commit")
 	}
-	head, message, _ := bytes.Cut(data, []byte("\n\n"))
-	var tree string
-	var parents []string
-	m := &scion.Meta{Creator: []byte(r.by.Name), Message: message}
+	head, message, _ := bytes.Cut(o.Data, []byte("\n\n"))
+	x, m := &imported{sha: sha}, &scion.Meta{Creator: []byte(r.by.Name), Message: message}
 	for line := range strings.SplitSeq(string(head), "\n") {
 		key, value, _ := strings.Cut(line, " ")
 		switch key {
 		case "tree":
-			tree = value
+			x.tree = value
 		case "parent":
-			if !slices.Contains(parents, value) {
-				parents = append(parents, value)
+			if !slices.Contains(x.parents, value) {
+				x.parents = append(x.parents, value)
 			}
 		case "author":
 			m.Author, m.AuthorTime = person(value)
@@ -103,13 +103,67 @@ func (r *Repo) adoptOne(ctx context.Context, sha string, trees map[string]scion.
 	}
 	id, _ := hex.DecodeString(sha)
 	m.Ext = []scion.Extension{{Tag: scion.ExtGitCommit, Value: id}}
-	c := scion.Changeset{Change: scion.ImportedChange(id)}
-	sets, err := r.BySHA(ctx, parents...)
+	x.meta = m
+	return x, nil
+}
+
+// adoptPart converts some commits, the parents first.
+func (r *Repo) adoptPart(ctx context.Context, c *contents, part []string, trees map[string]scion.ID) error {
+	sets, err := r.BySHA(ctx, part...)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	if part = slices.DeleteFunc(slices.Clone(part), func(sha string) bool { return sets[sha] != nil }); len(part) == 0 {
+		return nil
+	}
+	objects, err := c.Read(ctx, part)
+	if err != nil {
+		return err
+	}
+	here := make(map[string]bool, len(part))
+	for _, sha := range part {
+		here[sha] = true
+	}
+	var list []*imported
+	var roots, before []string
+	for _, sha := range part {
+		o, ok := objects[sha]
+		if !ok {
+			return fmt.Errorf("commit %s: %w", sha, gitx.ErrNotFound)
+		}
+		x, err := r.parseCommit(sha, o)
+		if err != nil {
+			return fmt.Errorf("commit %s: %w", sha, err)
+		}
+		list, roots = append(list, x), append(roots, x.tree)
+		for _, p := range x.parents {
+			if !here[p] && sets[p] == nil {
+				before = append(before, p)
+			}
+		}
+	}
+	slices.Sort(before)
+	old, err := r.BySHA(ctx, slices.Compact(before)...)
+	if err != nil {
+		return err
+	}
+	maps.Copy(sets, old)
+	dirs, err := r.gather(ctx, c, roots, trees)
+	if err != nil {
+		return err
+	}
+	for _, x := range list {
+		if sets[x.sha], err = r.adoptOne(ctx, x, sets, dirs, trees); err != nil {
+			return fmt.Errorf("commit %s: %w", x.sha, err)
+		}
+	}
+	return nil
+}
+
+func (r *Repo) adoptOne(ctx context.Context, x *imported, sets map[string]*Set, dirs map[string][]gitEntry, trees map[string]scion.ID) (*Set, error) {
+	c := scion.Changeset{Change: scion.ImportedChange(x.meta.Ext[0].Value)}
 	before := scion.EmptyTree
-	for i, p := range parents {
+	for i, p := range x.parents {
 		if sets[p] == nil {
 			return nil, core.InputError("its parent " + p + " is missing: a shallow history can't be converted")
 		}
@@ -119,11 +173,12 @@ func (r *Repo) adoptOne(ctx context.Context, sha string, trees map[string]scion.
 		c.Parents = append(c.Parents, sets[p].ID)
 	}
 	var links []link
-	if c.Root, err = r.adoptTree(ctx, tree, "", trees, &links); err != nil {
+	var err error
+	if c.Root, err = r.adoptTree(ctx, x.tree, "", dirs, trees, &links); err != nil {
 		return nil, err
 	}
 	if len(links) > 0 {
-		m.Ext = append(m.Ext, scion.Extension{Tag: scion.ExtGitlinks, Value: encodeLinks(links)})
+		x.meta.Ext = append(x.meta.Ext, scion.Extension{Tag: scion.ExtGitlinks, Value: encodeLinks(links)})
 	}
 	changes, err := r.Compare(ctx, before, c.Root)
 	if err != nil {
@@ -132,7 +187,127 @@ func (r *Repo) adoptOne(ctx context.Context, sha string, trees map[string]scion.
 	for _, d := range changes {
 		c.Delta = append(c.Delta, scion.Change{Path: d.Path, File: d.New})
 	}
-	return r.save(ctx, c, m, sha, nil)
+	return r.save(ctx, c, x.meta, x.sha, nil)
+}
+
+// gather reads the directories which are new in some commits, one level at a time for all of them, and converts
+// the files which are new there. The ids of what was already converted go to r.shas.
+func (r *Repo) gather(ctx context.Context, c *contents, roots []string, trees map[string]scion.ID) (map[string][]gitEntry, error) {
+	dirs, files := map[string][]gitEntry{}, map[string]string{}
+	level := map[string]string{} // the path of each one
+	for _, sha := range roots {
+		if _, ok := trees[sha]; !ok {
+			level[sha] = ""
+		}
+	}
+	for len(level) > 0 {
+		next := map[string]string{}
+		for part := range slices.Chunk(slices.Sorted(maps.Keys(level)), blobPart) {
+			known, err := r.knownObjects(ctx, part)
+			if err != nil {
+				return nil, err
+			}
+			maps.Copy(r.shas, known)
+			part = slices.DeleteFunc(part, func(sha string) bool { _, ok := known[sha]; return ok })
+			objects, err := c.Read(ctx, part)
+			if err != nil {
+				return nil, err
+			}
+			for _, sha := range part {
+				o, ok := objects[sha]
+				if !ok || o.Kind != gitn.Tree {
+					return nil, fmt.Errorf("the tree %s: %w", sha, gitx.ErrNotFound)
+				}
+				entries, err := readGitTree(o.Data)
+				if err != nil {
+					return nil, err
+				}
+				dirs[sha] = entries
+				for _, e := range entries {
+					path := level[sha] + e.name
+					if err := scion.CheckPath(path); err != nil {
+						return nil, core.InputError("scion can't have the file " + path + ": " + err.Error())
+					}
+					if _, ok := r.shas[e.sha]; ok || e.mode == "160000" {
+						continue
+					}
+					if e.mode != "40000" {
+						files[e.sha] = path
+					} else if _, ok := trees[e.sha]; !ok && dirs[e.sha] == nil {
+						next[e.sha] = path + "/"
+					}
+				}
+			}
+		}
+		for sha := range level { // one may be at several depths
+			delete(next, sha)
+		}
+		level = next
+	}
+	return dirs, r.adoptBlobs(ctx, c, files)
+}
+
+// adoptBlobs gives their ids to files, whose paths are only for the errors.
+func (r *Repo) adoptBlobs(ctx context.Context, c *contents, files map[string]string) error {
+	for part := range slices.Chunk(slices.Sorted(maps.Keys(files)), blobPart) {
+		known, err := r.knownObjects(ctx, part)
+		if err != nil {
+			return err
+		}
+		maps.Copy(r.shas, known)
+		part = slices.DeleteFunc(part, func(sha string) bool { _, ok := known[sha]; return ok })
+		sizes, err := c.Sizes(ctx, part)
+		if err != nil {
+			return err
+		}
+		for _, sha := range part {
+			if x, ok := sizes[sha]; !ok || x.Kind != gitn.Blob {
+				return fmt.Errorf("the file %s: %w", files[sha], gitx.ErrNotFound)
+			} else if x.Size > scion.MaxBlob {
+				return tooBig(files[sha])
+			}
+		}
+		for len(part) > 0 {
+			n, room := 0, int64(blobRoom)
+			for n < len(part) && (n == 0 || sizes[part[n]].Size <= room) {
+				room -= sizes[part[n]].Size
+				n++
+			}
+			objects, err := c.Read(ctx, part[:n])
+			if err != nil {
+				return err
+			}
+			found := make([]scion.ID, n)
+			if err := together(slices.Collect(upTo(n)), func(i int) error {
+				o, ok := objects[part[i]]
+				if !ok {
+					return fmt.Errorf("the file %s: %w", files[part[i]], gitx.ErrNotFound)
+				}
+				found[i] = scion.HashID(scion.Blob, o.Data)
+				return nil
+			}); err != nil {
+				return err
+			}
+			for i, id := range found {
+				if _, ok := r.objects[id]; !ok {
+					r.add(row{id: id, sha: part[i], size: uint64(len(objects[part[i]].Data))}, nil)
+				}
+				r.shas[part[i]] = id
+			}
+			part = part[n:]
+		}
+	}
+	return nil
+}
+
+func upTo(n int) func(func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
 }
 
 func encodeLinks(l []link) []byte {
@@ -180,60 +355,30 @@ func readGitTree(data []byte) (out []gitEntry, err error) {
 	return out, nil
 }
 
-// adoptTree converts a directory of git, and what is new below.
-func (r *Repo) adoptTree(ctx context.Context, sha, path string, trees map[string]scion.ID, links *[]link) (scion.ID, error) {
+// adoptTree converts a directory of git, and what is new below: dirs has them, and r.shas the files.
+func (r *Repo) adoptTree(ctx context.Context, sha, path string, dirs map[string][]gitEntry, trees map[string]scion.ID, links *[]link) (scion.ID, error) {
 	if id, ok := trees[sha]; ok {
 		return id, nil
 	}
-	_, data, err := r.read(ctx, sha)
-	if err != nil {
-		return scion.ID{}, err
+	if id, ok := r.shas[sha]; ok && id.Kind() == scion.TreeKind {
+		return id, nil
 	}
-	entries, err := readGitTree(data)
-	if err != nil {
-		return scion.ID{}, err
-	}
-	var shas []string
-	for _, e := range entries {
-		shas = append(shas, e.sha)
-	}
-	known, err := r.knownObjects(ctx, shas)
-	if err != nil {
-		return scion.ID{}, err
-	}
-	var fresh []string
-	for _, e := range entries {
-		if _, ok := known[e.sha]; !ok && e.mode != "160000" && trees[e.sha].IsZero() {
-			fresh = append(fresh, e.sha)
-		}
-	}
-	var ahead map[string]gitn.Object
-	if len(fresh) > 1 {
-		if err := r.ask(ctx, fresh); err != nil {
-			return scion.ID{}, err
-		}
-		ahead, r.ahead = r.ahead, nil
+	entries, ok := dirs[sha]
+	if !ok {
+		return scion.ID{}, fmt.Errorf("the directory %s: %w", path, gitx.ErrNotFound)
 	}
 	t, before := &scion.Tree{}, len(*links)
 	for _, e := range entries {
 		x := scion.Entry{Name: e.name}
-		if o, ok := ahead[e.sha]; ok {
-			r.ahead = map[string]gitn.Object{e.sha: o}
-		}
-		if err := scion.CheckPath(path + e.name); err != nil {
-			return scion.ID{}, core.InputError("scion can't have the file " + path + e.name + ": " + err.Error())
-		}
 		switch e.mode {
 		case "160000":
 			*links = append(*links, link{path + e.name, e.sha})
 			continue
 		case "40000":
 			x.Mode = scion.Dir
-			id, ok := known[e.sha]
-			if !ok || id.Kind() != scion.TreeKind {
-				if id, err = r.adoptTree(ctx, e.sha, path+e.name+"/", trees, links); err != nil {
-					return scion.ID{}, err
-				}
+			id, err := r.adoptTree(ctx, e.sha, path+e.name+"/", dirs, trees, links)
+			if err != nil {
+				return scion.ID{}, err
 			}
 			if id == scion.EmptyTree {
 				continue // only the root may be empty
@@ -248,40 +393,20 @@ func (r *Repo) adoptTree(ctx context.Context, sha, path string, trees map[string
 			default:
 				x.Mode = scion.File
 			}
-			id, ok := known[e.sha]
+			id, ok := r.shas[e.sha]
 			if !ok || id.Kind() != scion.Blob {
-				if id, err = r.adoptBlob(ctx, e.sha, path+e.name); err != nil {
-					return scion.ID{}, err
-				}
+				return scion.ID{}, fmt.Errorf("the file %s: %w", path+e.name, gitx.ErrNotFound)
 			}
 			x.ID, x.Size = id, r.objects[id].size
 		}
 		t.Entries = append(t.Entries, x)
 	}
 	slices.SortFunc(t.Entries, func(a, b scion.Entry) int { return strings.Compare(a.Name, b.Name) })
-	id, err := r.putTree(ctx, t)
+	id, err := r.putTree(ctx, t, sha)
 	if err == nil && len(*links) == before {
 		trees[sha] = id
 	}
 	return id, err
-}
-
-func (r *Repo) adoptBlob(ctx context.Context, sha, path string) (scion.ID, error) {
-	_, data, err := r.read(ctx, sha)
-	if err != nil {
-		return scion.ID{}, err
-	}
-	if len(data) > scion.MaxBlob {
-		return scion.ID{}, core.InputError(fmt.Sprintf("the file %s is over %d MiB, the limit of a scion repository", path, scion.MaxBlob>>20))
-	}
-	id := scion.HashID(scion.Blob, data)
-	if _, ok := r.objects[id]; !ok {
-		r.add(row{id: id, sha: sha, size: uint64(len(data))}, nil)
-		if r.shas != nil {
-			r.shas[sha] = id
-		}
-	}
-	return id, nil
 }
 
 // knownObjects are the ids of what was already converted.
@@ -310,7 +435,7 @@ func (r *Repo) knownObjects(ctx context.Context, shas []string) (map[string]scio
 		}
 		out[sha] = id
 		if _, ok := r.objects[id]; !ok && id.Kind() == scion.Blob {
-			r.objects[id] = object{sha: sha, size: uint64(max(size, 0))} // #nosec G115 -- not negative
+			r.hold(id, object{sha: sha, size: uint64(max(size, 0))}) // #nosec G115 -- not negative
 		}
 	}
 	return out, rows.Err()

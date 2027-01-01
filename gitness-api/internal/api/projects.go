@@ -81,7 +81,7 @@ func (s *API) projectView(ctx context.Context, p *Project) M {
 		"public_jobs": p.PublicBuilds, "build_timeout": p.BuildTimeout, "build_git_strategy": map[bool]string{true: "fetch", false: "clone"}[p.BuildAllowGitFetch], "auto_cancel_pending_pipelines": autoCancel(p.AutoCancelPending),
 		"ci_config_path": core.Deref(p.CiConfigPath), "ci_default_git_depth": depth, "keep_latest_artifact": p.KeepLatestArtifact, "only_allow_merge_if_pipeline_succeeds": p.OnlyIfPipelineSucceeds,
 		"only_allow_merge_if_all_discussions_are_resolved": p.OnlyIfDiscussionsResolved, "remove_source_branch_after_merge": p.RemoveSourceBranch, "request_access_enabled": p.RequestAccessEnabled, "merge_method": method, "squash_option": squash,
-		"auto_devops_enabled": p.AutoDevops != nil && *p.AutoDevops, "auto_devops_deploy_strategy": strategy, "merge_commit_template": p.MergeCommitTemplate, "squash_commit_template": p.SquashCommitTemplate, "import_status": "none",
+		"auto_devops_enabled": p.AutoDevops != nil && *p.AutoDevops, "auto_devops_deploy_strategy": strategy, "merge_commit_template": p.MergeCommitTemplate, "squash_commit_template": p.SquashCommitTemplate, "import_status": importStatus(p),
 		"repository_type": p.RepositoryType(), "repository_converting": p.Converting, "_links": M{"self": api, "issues": api + "/issues", "merge_requests": api + "/merge_requests", "repo_branches": api + "/repository/branches", "labels": api + "/labels", "events": api + "/events", "members": api + "/members"}})
 	if p.Scion {
 		m["scion_url"] = s.Cfg.ScionURL
@@ -232,8 +232,39 @@ const listParams = "search string Name, path or description\nvisibility public|i
 
 const projectParams = "description string Description\nvisibility public|internal|private Visibility\ndefault_branch string Default branch\nissues_access_level disabled|private|enabled Issues\nmerge_requests_access_level disabled|private|enabled Merge requests\nbuilds_access_level disabled|private|enabled CI/CD\nwiki_access_level disabled|private|enabled Wiki\nrepository_access_level disabled|private|enabled Repository\nreleases_access_level disabled|private|enabled Releases\npages_access_level disabled|private|enabled|public Website of Pages: private for the members only, enabled for who sees the project, public for everyone\nsnippets_access_level disabled|private|enabled Snippets\nshared_runners_enabled boolean Instance runners\ngroup_runners_enabled boolean Group runners\nci_config_path string CI/CD file\nci_default_git_depth integer Clone depth\nbuild_timeout integer Job timeout in seconds\nbuild_git_strategy fetch|clone How the jobs get the sources\npublic_jobs boolean Pipelines visible by those who see the project\nauto_cancel_pending_pipelines enabled|disabled Cancel the outdated pipelines\nauto_devops_enabled boolean Auto DevOps\nauto_devops_deploy_strategy continuous|manual|timed_incremental Auto DevOps strategy\nmerge_method merge|rebase_merge|ff How the merge requests are merged\nsquash_option never|always|default_on|default_off Squash\nonly_allow_merge_if_pipeline_succeeds boolean Merge only with a green pipeline\nonly_allow_merge_if_all_discussions_are_resolved boolean Merge only without open threads\nremove_source_branch_after_merge boolean Delete the merged branches\nrequest_access_enabled boolean Access requests\nlfs_enabled boolean Git LFS\navatar binary Picture, 200 KiB at most: an empty one removes it\nkeep_latest_artifact boolean Keep the last artifacts\nmerge_commit_template string Merge commit message\nsquash_commit_template string Squash commit message\ntopics string[] Topics"
 
+// importStatus is the one of GitLab. An import which has ended has its details in its own route.
+func importStatus(p *Project) string {
+	switch core.Deref(p.Import) {
+	case "running":
+		return "started"
+	case "success":
+		return "finished"
+	case "failed":
+		return "failed"
+	default:
+		return "none"
+	}
+}
+
 // ProjectRoutes adds the projects.
 func (s *API) ProjectRoutes() {
+	s.FirstSkills = s.importedSkills
+	s.Add("GET", "/projects/:id/import", "Projects", "How far the import of the repository of the project is", "", "ProjectImport", s.project(ReadProject, func(c *C, p *Project) error {
+		m := M{"id": p.ID, "name": p.Name, "path": p.Path, "path_with_namespace": p.FullPath, "description": p.Description, "created_at": httpx.Time(p.CreatedAt), "import_type": nil,
+			"import_status": "none", "import_error": nil, "total": 0, "done": 0, "started_at": nil, "finished_at": nil}
+		i, err := s.Conversion(c.R.Context(), p.ID)
+		if err != nil {
+			return err
+		}
+		if i == nil || i.Target != core.Importing {
+			return c.OK(m)
+		}
+		done, err := s.Changesets.Converted(c.R.Context(), p.ID)
+		if err != nil {
+			return err
+		}
+		return c.OK(merge(m, M{"import_type": "git", "import_status": importStatus(p), "import_error": i.Error, "total": i.Total, "done": min(done, i.Total), "started_at": httpx.Time(&i.StartedAt), "finished_at": httpx.Time(i.FinishedAt)}))
+	}))
 	s.Add("GET", "/projects", "Projects", "List the visible projects", listParams, "Project[]", func(c *C) error { return s.listProjects(c, &core.Where{}) })
 	s.Add("GET", "/users/:id/projects", "Projects", "The projects of a user", listParams, "Project[]", func(c *C) error {
 		ref := c.Param("id")
@@ -248,7 +279,7 @@ func (s *API) ProjectRoutes() {
 		w.Add("n.type <> 'Group' AND n.owner_id = ?", u.ID)
 		return s.listProjects(c, w)
 	})
-	s.Add("POST", "/projects", "Projects", "Create a project", "name string Name (or path)\npath string Path (or name)\nnamespace_id integer Group or user's namespace\ninitialize_with_readme boolean Create a README\nimport_url string Repository to copy\nrepository_type git|scion Type of the repository (default: git)\nscion_storage object Where a scion repository is kept, with the fields of PUT /projects/:id/scion_storage. Only an owner of the group can choose it (default: as its groups)\nskills boolean Write the skills of the groups in the repository (default: when it starts with a README)\n"+projectParams, "Project", s.signedIn(func(c *C, u *core.User) error {
+	s.Add("POST", "/projects", "Projects", "Create a project", "name string Name (or path)\npath string Path (or name)\nnamespace_id integer Group or user's namespace\ninitialize_with_readme boolean Create a README\nimport_url string Repository to copy, in the background: nobody can change the one of the project until import_status is finished or failed\nrepository_type git|scion Type of the repository (default: git)\nscion_storage object Where a scion repository is kept, with the fields of PUT /projects/:id/scion_storage. Only an owner of the group can choose it (default: as its groups)\nskills boolean Write the skills of the groups in the repository (default: when it starts with a README)\n"+projectParams, "Project", s.signedIn(func(c *C, u *core.User) error {
 		n, err := s.namespaceFor(c, u, c.P.Str("namespace_id"))
 		if err != nil {
 			return err
@@ -283,7 +314,7 @@ func (s *API) ProjectRoutes() {
 			return err
 		}
 		p, err := s.CreateProject(c.R.Context(), u, core.NewProject{Scion: kind == core.ScionRepository, ScionStorage: storage, Name: c.P.Str("name"), Path: c.P.Str("path"), Description: c.P.Str("description"), Namespace: n, Visibility: core.VisibilityLevel(c.P.Str("visibility"), core.Private),
-			DefaultBranch: c.P.Str("default_branch"), Readme: c.P.Bool("initialize_with_readme", false), ImportURL: url, CIConfigPath: c.P.Str("ci_config_path")})
+			DefaultBranch: c.P.Str("default_branch"), Readme: c.P.Bool("initialize_with_readme", false), ImportURL: url, Skills: url != "" && c.P.Bool("skills", false), CIConfigPath: c.P.Str("ci_config_path")})
 		if err != nil {
 			return asHTTP(err)
 		}
@@ -301,7 +332,10 @@ func (s *API) ProjectRoutes() {
 			return err
 		}
 		s.Notify(fmt.Sprintf(":package: project created, id = %d, user = %s", p.ID, u.Username))
-		refused := s.firstSkills(c, pr)
+		refused := ""
+		if url == "" {
+			refused = s.firstSkills(c, pr)
+		}
 		view := s.projectDetail(c.R.Context(), pr)
 		if refused != "" {
 			view["skills_error"] = refused

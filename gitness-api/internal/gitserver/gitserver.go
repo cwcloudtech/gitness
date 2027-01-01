@@ -251,6 +251,9 @@ func (s *Server) open(ctx context.Context, x *core.Auth, path string, write bool
 	if write && (t.level < core.Developer || !x.Can("api", "write_repository")) {
 		return nil, errForbidden
 	}
+	if !wiki && p.Filling() && (write || !t.repo.Exists() || t.repo.IsEmpty(ctx)) {
+		return nil, errImporting
+	}
 	if wiki && write && !t.repo.Exists() {
 		if t.repo, err = t.repo.Create(ctx, "main"); err != nil {
 			return nil, err
@@ -262,7 +265,10 @@ func (s *Server) open(ctx context.Context, x *core.Auth, path string, write bool
 	return t, nil
 }
 
-var errForbidden = errors.New("You are not allowed to push code to this project.") //revive:disable-line:error-strings GitLab's text
+var (
+	errImporting = errors.New("The repository is being imported: wait until the end.") //revive:disable-line:error-strings as GitLab's texts
+	errForbidden = errors.New("You are not allowed to push code to this project.")     //revive:disable-line:error-strings GitLab's text
+)
 
 // begin registers a push, for its hooks. The returned function ends it.
 func (s *Server) begin(ctx context.Context, t *target, u *core.User) (env []string, end func()) {
@@ -321,7 +327,10 @@ func (s *Server) HTTP(w http.ResponseWriter, r *http.Request, path, action strin
 	}
 	t, err := s.open(ctx, x, path, write)
 	switch {
-	case errors.Is(err, errForbidden):
+	case errors.Is(err, errImporting) && x.User != nil:
+		http.Error(w, err.Error(), 403)
+		return
+	case errors.Is(err, errForbidden), errors.Is(err, errImporting):
 		if x.User == nil && x.Job == nil && x.Deploy == nil {
 			challenge() // git first asks without credentials
 			return

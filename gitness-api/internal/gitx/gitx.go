@@ -134,7 +134,7 @@ func CloneInto(ctx context.Context, source, dir string) (Repo, error) {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o2770); err != nil {
 		return r, err
 	}
-	cmd := exec.CommandContext(ctx, "git", "-c", "protocol.ext.allow=never", "clone", "--bare", "--quiet", "--template=", "--", source, dir)
+	cmd := exec.CommandContext(ctx, "git", "-c", "protocol.ext.allow=never", "-c", "http.lowSpeedLimit=100", "-c", "http.lowSpeedTime=300", "clone", "--bare", "--quiet", "--template=", "--", source, dir)
 	cmd.Env = Env()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

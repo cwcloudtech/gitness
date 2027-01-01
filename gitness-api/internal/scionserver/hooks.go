@@ -85,12 +85,16 @@ func (s *Store) begin(ctx context.Context, project *core.Project, u *core.User, 
 		}
 	}
 	if head := r.git.DefaultBranch(ctx); !scion.ValidRef(head) {
-		return nil, core.InputError(fmt.Sprintf("the default branch %q can't be the one of a scion project: only lowercase letters, digits, '.', '_', '-' and '/'", head))
+		return nil, badDefault(head)
 	}
 	if err := s.follow(ctx, p, u, r.git); err != nil {
 		return nil, Refusal(err)
 	}
 	return p, nil
+}
+
+func badDefault(head string) error {
+	return core.InputError(fmt.Sprintf("the default branch %q can't be the one of a scion project: only lowercase letters, digits, '.', '_', '-' and '/'", head))
 }
 
 // first is the changeset every new repository starts from: the same everywhere.

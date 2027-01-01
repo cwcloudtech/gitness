@@ -220,7 +220,7 @@ func (s *Server) exec(ctx context.Context, sc *ssh.ServerConn, ch ssh.Channel, c
 		t, err = s.open(ctx, x, m[2], write)
 	}
 	if err != nil {
-		if errors.Is(err, errForbidden) {
+		if errors.Is(err, errForbidden) || errors.Is(err, errImporting) {
 			return say("ERROR: " + err.Error())
 		}
 		if !errors.Is(err, gitx.ErrNotFound) {

@@ -115,7 +115,7 @@ func (r *Repo) apply(ctx context.Context, root scion.ID, delta []scion.Change) (
 	if err != nil {
 		return root, err
 	}
-	return r.putTree(ctx, t)
+	return r.putTree(ctx, t, "")
 }
 
 func (r *Repo) rebuild(ctx context.Context, id scion.ID, changes []pathChange) (*scion.Tree, error) {
@@ -167,7 +167,7 @@ func (r *Repo) rebuild(ctx context.Context, id scion.ID, changes []pathChange) (
 			delete(entries, name)
 			continue
 		}
-		sub, err := r.putTree(ctx, t)
+		sub, err := r.putTree(ctx, t, "")
 		if err != nil {
 			return nil, err
 		}

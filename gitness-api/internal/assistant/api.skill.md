@@ -16,6 +16,7 @@
 | Me | `GET /api/v4/user` |
 | My projects | `GET /api/v4/projects?membership=true&search=…&order_by=last_activity_at` |
 | A project | `GET /api/v4/projects/:id` |
+| Import a repository | `POST /api/v4/projects` with `name`, `namespace_id`, `import_url` and, for a scion one, `repository_type: scion`. It goes on in the background: `GET /api/v4/projects/:id/import` has `import_status` (`started`, `finished`, `failed`), `import_error`, and `done` of `total` commits for scion. Nobody can change the repository until the end |
 | Groups, and their projects | `GET /api/v4/groups?search=…`, `GET /api/v4/groups/:id/projects?include_subgroups=true` |
 | The logo of a project or of a group | `avatar_url` in its answer, `GET /api/v4/projects/:id/avatar`. `PUT /api/v4/projects/:id` or `/groups/:id` replaces it with a form whose `avatar` field is a file (200 KiB at most, WebP saved as PNG), and removes it with `{"avatar": ""}`. You can't send a file: point to *Settings > General*, or to `gitness project update <project> --logo logo.png` |
 | A user | `GET /api/v4/users?username=…` or `?search=…` |

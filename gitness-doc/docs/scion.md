@@ -184,7 +184,7 @@ gitness configure      # once: the address of the server and an access token
 gitness project create shop --repository-type scion
 ```
 
-With the API it's the optional `repository_type` of `POST /api/v4/projects`: `git` (by default) or `scion`. A project imported by URL can be a scion one: it keeps its commits.
+With the API it's the optional `repository_type` of `POST /api/v4/projects`: `git` (by default) or `scion`. A project [imported by URL](./git.md#import-a-repository) can be a scion one: it keeps its commits.
 
 With *Scion*, an owner of the group also chooses the *Storage* of the new project: *Inherit from the parent group* (the closest one which has chosen), the disk, or [a bucket](#storage-in-a-bucket) of its own. With the API, it's `scion_storage`, with the same fields as below.
 
@@ -203,7 +203,9 @@ gitness scion goto main
 
 If it has modifications, clone the project again in another directory, and copy your files there. Another scion client needs a new token, with `gitness scion token`.
 
-The server converts the repository in the background, which may take several minutes for a long history. Until the end, the repository is locked: everyone can read it, and nobody can change its branches nor its tags. When the conversion fails, the settings tell why, and the project stays as it was.
+The server converts the repository in the background, which may take several minutes for a long history, and hours for hundreds of thousands of commits. Until the end, the repository is locked: everyone can read it, and nobody can change its branches nor its tags. When the conversion fails, the settings tell why, and the project stays as it was.
+
+If the server restarts meanwhile, or if the object storage doesn't answer for a moment, the conversion goes on from where it was. A file over 100 MiB, anywhere in the history of the branches, is refused before the conversion begins: scion can't have it.
 
 The old git repository stays seven days on the disk of the server, then it's deleted.
 

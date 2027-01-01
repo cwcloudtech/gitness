@@ -405,6 +405,9 @@ func (s *API) project(need Ability, h func(c *C, p *Project) error) httpx.Handle
 		if c.R.Method != "GET" && p.Archived && need != Own && need != Maintain {
 			return httpx.Forbidden("the project is archived")
 		}
+		if c.R.Method != "GET" && p.Filling() && strings.Contains(c.R.URL.Path, "/repository/") { // there may be no repository yet
+			return asHTTP(core.ErrImporting)
+		}
 		return h(c, p)
 	}
 }

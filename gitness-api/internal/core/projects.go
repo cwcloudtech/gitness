@@ -174,6 +174,8 @@ type Project struct {
 	ScionStore, ScionWiki *int64
 	// Converting: its type is changing, its branches and its tags can't.
 	Converting bool
+	// Import is the state of the copy from another server, when it was the last thing done to the repository.
+	Import *string
 }
 
 const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '') path, p.description, r.path full_path, coalesce(r.name, p.name) full_name, p.namespace_id, p.project_namespace_id,
@@ -189,7 +191,8 @@ const projectColumns = `p.id, coalesce(p.name, '') AS name, coalesce(p.path, '')
 	(SELECT forked_from_project_id FROM fork_network_members WHERE project_id = p.id LIMIT 1) forked_from_id,
 	ps.squash_option, ps.merge_commit_template, ps.squash_commit_template, ad.enabled auto_devops, ad.deploy_strategy auto_devops_strategy,
 	ARRAY(SELECT t.name FROM project_topics pt JOIN topics t ON t.id = pt.topic_id WHERE pt.project_id = p.id ORDER BY pt.id) topics, p.organization_id,
-	ss.id IS NOT NULL AND coalesce(cv.target, '') <> 'scion' scion, cv.target IS NOT NULL converting,
+	ss.id IS NOT NULL AND coalesce(cv.target, '') NOT IN ('scion', 'import') scion, cv.target IS NOT NULL converting,
+	(SELECT status FROM gitness_conversions i WHERE i.project_id = p.id AND i.target = 'import') AS import,
 	(SELECT sr.created_at FROM gitness_scion_repositories sr WHERE sr.project_id = p.id) scion_since,
 	ss.bucket_id scion_bucket, ss.id scion_store, sw.id scion_wiki`
 
@@ -390,6 +393,8 @@ type NewProject struct {
 	Scion bool
 	// ScionStorage writes the storage which was chosen for this project. nil: the one of its groups.
 	ScionStorage func(ctx context.Context, project int64) error
+	// Skills writes the ones of the groups at the end of an import.
+	Skills bool
 }
 
 // LinkFork writes that a project is a fork of another, and gives it the LFS objects which its commits need.
@@ -421,6 +426,11 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		return nil, InputError("visibility_level: " + VisibilityName(n.Visibility) + " is not allowed in a " + VisibilityName(n.Namespace.VisibilityLevel) + " group")
 	}
 	if n.ForkedFrom != nil {
+		if c, err := a.Conversion(ctx, n.ForkedFrom.ID); err != nil {
+			return nil, err
+		} else if c != nil && c.Status == "running" && c.Target == Importing {
+			return nil, ErrImporting
+		}
 		n.Scion = n.ForkedFrom.Scion
 	}
 	if n.Scion && !scion.ValidRef(n.DefaultBranch) {
@@ -454,7 +464,11 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err
 		}
-		if n.Scion {
+		if n.ImportURL != "" { // nobody changes the repository until it's filled
+			if _, err := tx.Exec(ctx, `INSERT INTO gitness_conversions (project_id, target, user_id) VALUES ($1, $2, $3)`, id, Importing, u.ID); err != nil {
+				return err
+			}
+		} else if n.Scion {
 			if err := SetScion(ctx, tx, id); err != nil {
 				return err
 			}
@@ -485,15 +499,17 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		// A project without its repository is useless: nothing is kept.
 		return nil, errors.Join(err, a.DestroyProject(context.WithoutCancel(ctx), p))
 	}
+	if n.Scion && n.ScionStorage != nil {
+		if err := n.ScionStorage(ctx, p.ID); err != nil {
+			return fail(err)
+		}
+	}
 	switch {
+	case n.ImportURL != "":
+		err, n.Readme = a.startImport(ctx, p, u, n), false
 	case n.Scion:
 		var made *Project
-		if n.ScionStorage != nil {
-			err = n.ScionStorage(ctx, p.ID)
-		}
-		if err == nil {
-			made, err = a.createScion(ctx, p, u, n)
-		}
+		made, err = a.createScion(ctx, p, u, n)
 		if err == nil {
 			p, repo = made, a.Repo(made)
 		}
@@ -507,8 +523,6 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		default:
 			_, err = gitx.CloneInto(ctx, src.Dir, repo.Dir)
 		}
-	case n.ImportURL != "":
-		_, err = importRepo(ctx, n.ImportURL, repo.Dir)
 	default:
 		_, err = gitx.Init(ctx, repo.Dir, n.DefaultBranch)
 	}
@@ -533,41 +547,21 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		if err := a.WriteRef(ctx, p, u, "refs/heads/"+n.DefaultBranch, old, sha); err != nil {
 			return fail(err)
 		}
-	} else if n.ForkedFrom != nil || n.ImportURL != "" || n.Scion {
+	} else if n.ImportURL == "" && (n.ForkedFrom != nil || n.Scion) {
 		a.protectDefault(ctx, p)
 	}
 	_ = a.Event(ctx, a.Pool, Event{Project: &p.ID, Author: u.ID, Action: ActionCreated})
 	return p, nil
 }
 
-func importRepo(ctx context.Context, url, dir string) (gitx.Repo, error) {
-	repo, err := gitx.CloneInto(ctx, url, dir)
-	if err != nil {
-		err = InputError("The repository can't be imported: check its address and its credentials")
-	}
-	return repo, err
-}
-
-// createScion makes the repository of a new scion project. An address is read by git, in a temporary directory.
+// createScion makes the repository of a new scion project.
 func (a *App) createScion(ctx context.Context, p *Project, u *User, n NewProject) (*Project, error) {
 	if n.ForkedFrom != nil {
 		if src := a.Repo(n.ForkedFrom); src.Exists() {
 			return a.Scion.Create(ctx, p, u, n.DefaultBranch, &src)
 		}
 	}
-	if n.ForkedFrom != nil || n.ImportURL == "" {
-		return a.Scion.Create(ctx, p, u, n.DefaultBranch, nil)
-	}
-	dir, err := os.MkdirTemp("", "gitness-import-*")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { a.warn("temporary directory", os.RemoveAll(dir)) }()
-	repo, err := importRepo(ctx, n.ImportURL, filepath.Join(dir, "import.git"))
-	if err != nil {
-		return nil, err
-	}
-	return a.Scion.Create(ctx, p, u, n.DefaultBranch, &repo)
+	return a.Scion.Create(ctx, p, u, n.DefaultBranch, nil)
 }
 
 // DestroyProject deletes a project for good, with its files.
@@ -612,7 +606,7 @@ func (a *App) DestroyProject(ctx context.Context, p *Project) error {
 		return err
 	}
 	jobs := filepath.ToSlash(HashedDir("", p.ID))
-	return errors.Join(os.RemoveAll(a.GitDir(p, ".git")), os.RemoveAll(a.GitDir(p, ".wiki.git")),
+	return errors.Join(os.RemoveAll(a.GitDir(p, ".git")), os.RemoveAll(a.GitDir(p, ".import")), os.RemoveAll(a.GitDir(p, ".wiki.git")),
 		a.Files.Artifacts.In(files.Disk).RemoveAll(ctx, jobs), a.Files.Artifacts.In(files.Bucket).RemoveAll(ctx, jobs))
 }
 

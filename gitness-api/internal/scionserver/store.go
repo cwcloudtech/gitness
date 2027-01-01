@@ -116,9 +116,11 @@ type Repo struct {
 	waiting []string
 	old     []string
 	// bulk: many commits of git are being converted. They are written together.
-	bulk  bool
-	shas  map[string]scion.ID
-	ahead map[string]gitn.Object
+	bulk bool
+	shas map[string]scion.ID
+	// weight is about what objects takes.
+	weight int
+	ahead  map[string]gitn.Object
 	// checked has the files whose content was already compared with their id.
 	checked map[scion.ID]bool
 	// frames has the files of a call which are sent as they are kept.
@@ -226,7 +228,7 @@ func (r *Repo) load(ctx context.Context, ids ...scion.ID) error {
 		if id.Kind() != scion.Blob {
 			o.data = data
 		}
-		r.objects[id] = o
+		r.hold(id, o)
 		r.share(id)
 	}
 	return rows.Err()
@@ -313,8 +315,13 @@ func (r *Repo) putBlob(data []byte) (scion.ID, error) {
 	return id, nil
 }
 
+func (r *Repo) hold(id scion.ID, o object) {
+	r.objects[id] = o
+	r.weight += 200 + 4*len(o.data) // a tree is there twice, and takes more once it's read
+}
+
 func (r *Repo) add(x row, tree *scion.Tree) {
-	r.objects[x.id] = object{sha: x.sha, size: x.size, tree: tree, data: x.data}
+	r.hold(x.id, object{sha: x.sha, size: x.size, tree: tree, data: x.data})
 	r.pending = append(r.pending, x)
 }
 
@@ -350,8 +357,8 @@ func (r *Repo) gitTree(ctx context.Context, t *scion.Tree) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// putTree keeps a directory, whose files are already there.
-func (r *Repo) putTree(ctx context.Context, t *scion.Tree) (scion.ID, error) {
+// putTree keeps a directory, whose files are already there. there is the one of git it was made from, if any.
+func (r *Repo) putTree(ctx context.Context, t *scion.Tree, there string) (scion.ID, error) {
 	data := t.Encode()
 	id := scion.HashID(scion.TreeKind, data)
 	if o, ok := r.objects[id]; ok && o.sha != "" {
@@ -361,7 +368,10 @@ func (r *Repo) putTree(ctx context.Context, t *scion.Tree) (scion.ID, error) {
 	if err != nil {
 		return id, err
 	}
-	sha := r.write("tree", content)
+	sha := there
+	if there == "" || gitn.ID(gitn.Tree, content) != there {
+		sha = r.write("tree", content)
+	}
 	r.add(row{id: id, sha: sha, size: uint64(len(data)), data: data}, t)
 	return id, nil
 }
@@ -623,7 +633,7 @@ func signature(who []byte, t scion.Time) string {
 // commit writes the changeset as a commit. The one it was imported from comes back as it was.
 func (r *Repo) commit(ctx context.Context, s *Set, m *scion.Meta) (string, error) {
 	if s.Root == scion.EmptyTree {
-		if _, err := r.putTree(ctx, &scion.Tree{}); err != nil {
+		if _, err := r.putTree(ctx, &scion.Tree{}, ""); err != nil {
 			return "", err
 		}
 	}
@@ -667,10 +677,12 @@ func (r *Repo) save(ctx context.Context, c scion.Changeset, m *scion.Meta, sha s
 	c.Meta = scion.HashID(scion.MetaKind, data)
 	s := &Set{Changeset: c, Encoded: c.Encode(), SHA: sha, Generation: 1}
 	s.ID = scion.HashID(scion.ChangesetKind, s.Encoded)
-	if old, err := r.Sets(ctx, s.ID); err != nil {
-		return nil, err
-	} else if old[s.ID] != nil {
-		return old[s.ID], nil
+	if !r.bulk || sha == "" { // the one of a commit of git is known by its commit
+		if old, err := r.Sets(ctx, s.ID); err != nil {
+			return nil, err
+		} else if old[s.ID] != nil {
+			return old[s.ID], nil
+		}
 	}
 	parents, err := r.Sets(ctx, c.Parents...)
 	if err != nil {

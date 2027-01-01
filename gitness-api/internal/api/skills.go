@@ -3,12 +3,15 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	"gitness-api/internal/core"
+	"gitness-api/internal/crypt"
 	"gitness-api/internal/db"
 	"gitness-api/internal/gitx"
 	"gitness-api/internal/httpx"
@@ -168,10 +171,30 @@ func (s *API) installSkills(c *C, p *Project, branch, message string, config *st
 // firstSkills gives a new project the skills of its groups. A source which doesn't answer never
 // prevents a project from being created: the reason is given, and the configuration is there to try again.
 func (s *API) firstSkills(c *C, p *Project) string {
-	ctx, repo := c.R.Context(), s.Repo(p.Project)
-	if !c.P.Bool("skills", !repo.IsEmpty(ctx) && c.P.Bool("initialize_with_readme", false)) {
+	if !c.P.Bool("skills", !s.Repo(p.Project).IsEmpty(c.R.Context()) && c.P.Bool("initialize_with_readme", false)) {
 		return ""
 	}
+	return s.addSkills(c, p)
+}
+
+// importedSkills is firstSkills at the end of an import: nobody waits for the answer.
+func (s *API) importedSkills(ctx context.Context, project int64, u *core.User) string {
+	c := &C{P: httpx.Params{}, CID: strings.ToLower(crypt.RandomToken("", 16)), Auth: &core.Auth{User: u}}
+	r, err := http.NewRequestWithContext(core.WithTrail(ctx, &core.Trail{}), http.MethodPost, "/import", nil)
+	var p *Project
+	if err == nil {
+		c.R = r
+		p, err = s.load(c, fmt.Sprint(project))
+	}
+	if err != nil {
+		slog.Error("the skills of an imported project aren't written", "cid", c.CID, "project", project, "error", err)
+		return "The skills can't be installed, cid = " + c.CID
+	}
+	return s.addSkills(c, p)
+}
+
+func (s *API) addSkills(c *C, p *Project) string {
+	ctx := c.R.Context()
 	failed := func(err error) string {
 		var refusal *httpx.Error
 		if errors.As(err, &refusal) {

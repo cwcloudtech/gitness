@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FiBell, FiEye, FiCode, FiDownload, FiGitBranch, FiGitCommit, FiPlus, FiStar, FiTag } from "react-icons/fi";
 import { LuScale } from "react-icons/lu";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -17,9 +17,10 @@ import { NotificationPicker } from "../ui/notifications";
 import { RefPicker } from "../ui/pickers";
 import { FileTable, LastCommit, Readme } from "../ui/repository";
 import { doneText } from "../ui/done";
+import { toast } from "../ui/toast";
 import type { Problem } from "../lib/api";
 import type { ProjectPage, OpenPage } from "../routes";
-import type { Project, TreeEntry } from "../types";
+import type { Project, ProjectImport, TreeEntry } from "../types";
 
 export function ById({ id }: OpenPage) {
   const { data, error } = useApi<Project>(`/projects/${id}`);
@@ -52,6 +53,35 @@ const Languages = ({ scope }: { scope: string }) => {
   );
 };
 
+const DAY = 24 * 3600 * 1000;
+
+/** The copy from another server: a task of the server, which locks the repository until its end. */
+function Import({ project, scope, reloadProject }: Pick<ProjectPage, "project" | "scope" | "reloadProject">) {
+  const running = project.import_status === "started";
+  const { data } = useApi<ProjectImport>(`${scope}/import`, undefined, { poll: running && 2000 });
+  const now = data?.import_status;
+  useEffect(() => {
+    if (!running || !now || now === "started") return;
+    if (now === "finished") toast.ok(t("Repository successfully imported"));
+    reloadProject();
+  }, [running, now, reloadProject]);
+  if (running) return (
+    <Card title={t("The repository is being imported")}>
+      <p>{t("Its branches, its tags and its commits are being copied. You can leave this page: nobody can change the repository until the end.")}</p>
+      {!!data && data.total > 0 && (
+        <>
+          <div className="progress"><div role="progressbar" aria-valuenow={data.done} aria-valuemin={0} aria-valuemax={data.total} aria-label={t("The repository is being imported")}><span style={{ width: `${(100 * data.done) / data.total}%` }} /></div></div>
+          <p className="muted">{t("{done} of {total} commits converted to Scion", { done: data.done.toLocaleString(), total: data.total.toLocaleString() })}</p>
+        </>
+      )}
+    </Card>
+  );
+  // Once the repository is used, it's only told for a day.
+  if (!data?.import_error || (!project.empty_repo && Date.now() - Date.parse(data.finished_at || "") > DAY)) return null;
+  if (now === "failed" && project.empty_repo) return <Alert kind="danger">{t("The import failed: {error}", { error: data.import_error })}. {t("Push a repository here, or delete the project to try again.")}</Alert>;
+  return <Alert kind="warning">{data.import_error}</Alert>;
+}
+
 type Start = Pick<ProjectPage, "project" | "at" | "level">;
 
 const EmptyRepository = ({ project, at, level }: Start) => (
@@ -82,7 +112,7 @@ const FirstChangeset = ({ project, at, level }: Start) => (
   </Card>
 );
 
-export function Overview({ project, scope, at, name, level, user, setProject }: ProjectPage) {
+export function Overview({ project, scope, at, name, level, user, setProject, reloadProject }: ProjectPage) {
   usePage([project.name, name], { index: project.visibility === "public", description: project.description });
   const navigate = useNavigate();
   const ref = project.default_branch;
@@ -93,6 +123,7 @@ export function Overview({ project, scope, at, name, level, user, setProject }: 
   const branches = useApi(!project.empty_repo && `${scope}/repository/branches`, { per_page: 1 }).page?.total;
   const tags = useApi(!project.empty_repo && `${scope}/repository/tags`, { per_page: 1 }).page?.total;
   const scion = project.repository_type === "scion";
+  const importing = project.import_status === "started";
   const waiting = useApi<unknown[]>(scion && level >= DEVELOPER && `${scope}/scion/changes`).data?.length;
   const files = useApi<TreeEntry[]>(scion && `${scope}/repository/tree`, { ref, per_page: 1 });
   const toggleStar = async () => {
@@ -115,11 +146,12 @@ export function Overview({ project, scope, at, name, level, user, setProject }: 
         </div>
       </div>
       {project.archived && <Alert kind="warning">{t("This project is archived: it's read-only.")}</Alert>}
-      {project.repository_converting && <Alert kind="info">{t("The repository is being converted: it's read-only until the end.")}</Alert>}
+      {project.repository_converting && !importing && <Alert kind="info">{t("The repository is being converted: it's read-only until the end.")}</Alert>}
       {project.forked_from_project && <p className="muted">{t("Forked from")} <Link to={`/${project.forked_from_project.path_with_namespace}`}>{project.forked_from_project.name_with_namespace}</Link></p>}
       {project.description && <Markdown text={project.description} context={{ project: name, projectId: project.id, ref }} />}
       {project.topics?.length > 0 && <p className="badges">{project.topics.map((x) => <Badge key={x}>{x}</Badge>)}</p>}
-      {project.empty_repo ? <EmptyRepository project={project} at={at} level={level} /> : (
+      {level > 0 && project.import_status !== "none" && <Import project={project} scope={scope} reloadProject={reloadProject} />}
+      {importing ? null : project.empty_repo ? <EmptyRepository project={project} at={at} level={level} /> : (
         <>
           <ul className="stats">
             <li><Link to={`${at}/commits/${encPath(ref)}`}><FiGitCommit aria-hidden /> {commits == null ? t("Commits") : tn(commits, "{n} commit", "{n} commits")}</Link></li>

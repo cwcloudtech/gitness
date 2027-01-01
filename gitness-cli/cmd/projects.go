@@ -17,6 +17,7 @@ func projectCmd() *cobra.Command {
 		op{use: "ls", short: "List the projects", path: "/projects", list: true, cols: projectCols[:5],
 			fields: []string{"search The text to find", "owned bool Only yours", "membership bool Only those you're a member of", "starred bool Only your stars",
 				"archived bool Only the archived ones", "visibility public, internal or private", "order-by id, name, path, created_at or last_activity_at", "sort asc or desc"}},
+		op{use: "import <project>", short: "Show how far the import of a project is", path: "/projects/{id}/import", cols: []string{"Status:import_status", "Converted:done", "Commits:total", "Started:started_at", "Finished:finished_at", "Error:import_error"}},
 		op{use: "delete <project>", short: "Delete a project", method: "DELETE", path: "/projects/{id}", done: "Project deleted"},
 		op{use: "archive <project>", short: "Archive a project", method: "POST", path: "/projects/{id}/archive", cols: projectCols},
 		op{use: "unarchive <project>", short: "Take a project out of the archives", method: "POST", path: "/projects/{id}/unarchive", cols: projectCols},
@@ -51,7 +52,7 @@ func projectCmd() *cobra.Command {
 			return call(cmd, "POST", "/projects", in, projectCols, "")
 		}}
 	for _, f := range []string{"path The path (default: made from the name)", "description The description", "visibility public, internal or private",
-		"default-branch The default branch", "topics list The topics", "readme=initialize_with_readme bool Start with a README", "repository-type git or scion (default: git)", "skills bool Write the skills of the group (default: with a README)"} {
+		"default-branch The default branch", "topics list The topics", "readme=initialize_with_readme bool Start with a README", "repository-type git or scion (default: git)", "import-url The repository to copy, in the background (see project import)", "skills bool Write the skills of the group (default: with a README)"} {
 		addField(create, f)
 	}
 	create.Flags().StringP("group", "g", "", "The id or the path of the group (default: your own space)")

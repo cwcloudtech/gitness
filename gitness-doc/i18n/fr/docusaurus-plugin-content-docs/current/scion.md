@@ -184,7 +184,7 @@ gitness configure      # une fois : l'adresse du serveur et un token d'accès
 gitness project create shop --repository-type scion
 ```
 
-Avec l'API, c'est le `repository_type` optionnel de `POST /api/v4/projects` : `git` (par défaut) ou `scion`. Un projet importé par URL peut être de type scion : il garde ses commits.
+Avec l'API, c'est le `repository_type` optionnel de `POST /api/v4/projects` : `git` (par défaut) ou `scion`. Un projet [importé par URL](./git.md#importer-un-dépôt) peut être de type scion : il garde ses commits.
 
 Avec *Scion*, un propriétaire du groupe choisit aussi le *Stockage* du nouveau projet : *Hériter du groupe parent* (le plus proche qui a choisi), le disque, ou [un bucket](#le-stockage-dans-un-bucket) à lui. Avec l'API, c'est `scion_storage`, avec les mêmes champs que plus bas.
 
@@ -203,7 +203,9 @@ gitness scion goto main
 
 Si elle a des modifications, clonez à nouveau le projet dans un autre dossier, et copiez-y vos fichiers. Un autre client scion a besoin d'un nouveau jeton, avec `gitness scion token`.
 
-Le serveur convertit le dépôt en arrière-plan, ce qui peut prendre plusieurs minutes pour un long historique. Jusqu'à la fin, le dépôt est verrouillé : tout le monde peut le lire, et personne ne peut modifier ses branches ni ses tags. Si la conversion échoue, les paramètres disent pourquoi, et le projet reste comme il était.
+Le serveur convertit le dépôt en arrière-plan, ce qui peut prendre plusieurs minutes pour un long historique, et des heures pour des centaines de milliers de commits. Jusqu'à la fin, le dépôt est verrouillé : tout le monde peut le lire, et personne ne peut modifier ses branches ni ses tags. Si la conversion échoue, les paramètres disent pourquoi, et le projet reste comme il était.
+
+Si le serveur redémarre entre-temps, ou si le stockage objet ne répond plus un moment, la conversion reprend où elle en était. Un fichier de plus de 100 Mio, n'importe où dans l'historique des branches, est refusé avant le début de la conversion : scion ne peut pas l'avoir.
 
 L'ancien dépôt git reste sept jours sur le disque du serveur, puis il est supprimé.
 

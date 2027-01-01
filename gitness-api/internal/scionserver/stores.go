@@ -1,6 +1,7 @@
 package scionserver
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -22,6 +23,7 @@ import (
 	"gitness-api/internal/files"
 	"gitness-api/internal/gitn"
 	"gitness-api/internal/gitx"
+	"gitness-api/internal/scion"
 )
 
 const (
@@ -38,7 +40,26 @@ const (
 	deltaWindow = 10
 	deltaDepth  = 50
 	deltaMax    = 8 << 20
+	// copySize is what a pack takes at most of a git repository which is copied.
+	copySize = 256 << 20
 )
+
+// copyObjects is the most objects such a pack has. The tests have less.
+var copyObjects = 200_000
+
+// stores are the repository of a project and the one of its wiki, for a conversion. The ones of a try which died
+// have a part of the objects already.
+func (s *Store) stores(ctx context.Context, p *core.Project, bucket *int64) (main, wiki *contents, err error) {
+	l, err := core.Col[int64](ctx, s.Pool, `SELECT id FROM gitness_scion_stores WHERE project_id = $1 AND bucket_id IS NOT DISTINCT FROM $2 ORDER BY wiki`, p.ID, bucket)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(l) != 2 {
+		return s.newStores(ctx, p, bucket)
+	}
+	_, err = s.Pool.Exec(ctx, `DELETE FROM gitness_scion_names WHERE store_id = ANY($1)`, l)
+	return s.contents(l[0]), s.contents(l[1]), err
+}
 
 // newStores adds the empty repository of a project and the one of its wiki.
 func (s *Store) newStores(ctx context.Context, p *core.Project, bucket *int64) (main, wiki *contents, err error) {
@@ -96,12 +117,7 @@ func (s *Store) loadGit(ctx context.Context, git gitx.Repo, to *contents, prefix
 			}
 		}
 	}
-	file, err := git.Pack(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(file) }()
-	if _, err := to.Ingest(ctx, file); err != nil {
+	if err := to.copyObjects(ctx, git, moves[1:]); err != nil {
 		return err
 	}
 	// Each reference must have its object.
@@ -119,6 +135,96 @@ func (s *Store) loadGit(ctx context.Context, git gitx.Repo, to *contents, prefix
 		}
 	}
 	return to.setNames(ctx, moves)
+}
+
+// copyObjects takes all the objects of a git repository, in packs of a limited size: neither the memory nor the
+// temporary files grow with the repository. What is already there, from a try which died, isn't sent again.
+func (c *contents) copyObjects(ctx context.Context, git gitx.Repo, refs []gitn.Update) error {
+	list, err := os.CreateTemp("", "gitness-objects-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = list.Close(); _ = os.Remove(list.Name()) }()
+	// An id on each line, and an empty one between two packs.
+	w := bufio.NewWriter(list)
+	var big []string
+	n, size := 0, int64(0)
+	if err := git.Objects(ctx, func(o gitx.Object) error {
+		if o.Kind == gitn.Blob && o.Size > scion.MaxBlob {
+			big = append(big, o.SHA)
+		}
+		if n++; n > copyObjects || n > 1 && size+o.Disk > copySize {
+			_ = w.WriteByte('\n')
+			n, size = 1, 0
+		}
+		size += o.Disk
+		_, err := w.WriteString(o.SHA + "\n")
+		return err
+	}); err != nil {
+		return err
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if err := refuseBig(ctx, git, big, refs); err != nil { // now rather than after hours
+		return err
+	}
+	if _, err := list.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	var part []string
+	send := func() error {
+		there, err := c.Sizes(ctx, part)
+		if err != nil {
+			return err
+		}
+		part = slices.DeleteFunc(part, func(sha string) bool { _, ok := there[sha]; return ok })
+		if len(part) == 0 {
+			return nil
+		}
+		file, err := git.PackOnly(ctx, part)
+		part = part[:0]
+		if err != nil {
+			return err
+		}
+		defer func() { _ = os.Remove(file) }()
+		_, err = c.Ingest(ctx, file)
+		return err
+	}
+	lines := bufio.NewScanner(list)
+	for lines.Scan() {
+		if sha := lines.Text(); sha != "" {
+			part = append(part, sha)
+		} else if err := send(); err != nil {
+			return err
+		}
+	}
+	return errors.Join(lines.Err(), send())
+}
+
+// refuseBig names a file which scion can't have, when a branch which will be converted has one.
+func refuseBig(ctx context.Context, git gitx.Repo, big []string, refs []gitn.Update) error {
+	var branches []string
+	for _, u := range refs {
+		if name, ok := strings.CutPrefix(u.Ref, "refs/heads/"); ok && scion.ValidRef(name) {
+			branches = append(branches, u.New)
+		}
+	}
+	if len(branches) == 0 {
+		return nil
+	}
+	for _, sha := range big {
+		if path, err := git.PathOf(ctx, sha, branches...); err != nil {
+			return err
+		} else if path != "" {
+			return tooBig(path)
+		}
+	}
+	return nil
+}
+
+func tooBig(path string) error {
+	return core.InputError(fmt.Sprintf("the file %s is over %d MiB, the limit of a scion repository", path, scion.MaxBlob>>20))
 }
 
 // setNames gives their first references to a repository.

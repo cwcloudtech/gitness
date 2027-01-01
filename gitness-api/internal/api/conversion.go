@@ -26,6 +26,12 @@ func (s *API) conversion(ctx context.Context, p *core.Project) (M, error) {
 		}
 		c = nil
 	}
+	if c != nil && c.Target == core.Importing {
+		if c.Status == "running" {
+			m["blocked"] = string(core.ErrImporting)
+		}
+		c = nil
+	}
 	if c != nil {
 		done, err := s.Changesets.Converted(ctx, p.ID)
 		if err != nil {

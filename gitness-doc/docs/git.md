@@ -21,6 +21,19 @@ git clone https://gitness.example.com/team/shop.git
 
 The address is under the *Code* button of the project. With HTTPS, the password is an [access token](./api.md) which has the scope `write_repository`. With SSH, add your public key in *User settings > SSH keys*.
 
+## Import a repository
+
+To bring a repository from another server, choose *New project*, then *Import a repository by URL*. Its branches, its tags and its commits are copied. For a private one, put the credentials in the address: `https://user:token@example.com/group/project.git`.
+
+The project is there at once, and the copy goes on in the background: you can leave the page. Until its end, the repository is locked: nobody can push, change a file, a branch or a tag. The page of the project tells when it's ready, or why the import has failed. The repository is then empty: push something there, or delete the project to try again.
+
+```shell
+gitness project create my-project --group my-group --import-url https://example.com/group/project.git
+gitness project import my-group/my-project
+```
+
+With the API: `import_url` in `POST /api/v4/projects`, then `GET /api/v4/projects/:id/import`. Its `import_status` goes from `started` to `finished` or `failed`. A script which pushes after the creation must wait for the end.
+
 ## Keep the credentials
 
 ```shell

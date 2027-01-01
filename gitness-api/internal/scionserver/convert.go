@@ -41,10 +41,12 @@ func (s *Store) Converted(ctx context.Context, project int64) (int64, error) {
 // the project stays as it was. A second try begins again.
 func (s *Store) Convert(ctx context.Context, c *core.Conversion, p *core.Project, u *core.User) error {
 	var err error
+	scion := c.Target == core.ScionRepository || c.Target == core.Importing
+	before := s.progress(ctx, p.ID)
 	time.Sleep(grace)
 	switch c.Target {
-	case core.ScionRepository:
-		err = s.toScion(ctx, p, u)
+	case core.ScionRepository, core.Importing:
+		err = s.toScion(ctx, p, u, c.Target == core.Importing)
 	case core.ScionStorage:
 		err = s.relocate(ctx, p)
 	default:
@@ -57,7 +59,11 @@ func (s *Store) Convert(ctx context.Context, c *core.Conversion, p *core.Project
 	if ctx.Err() != nil {
 		return err // the lock was lost: another instance goes on
 	}
-	if c.Target == core.ScionRepository { // what it had written
+	// The network or the storage may come back. What is written stays, and the next try goes on from there.
+	if n, most := core.Try(ctx); scion && !errors.As(Refusal(err), new(core.InputError)) && n < most && (n < 5 || s.progress(ctx, p.ID) > before) {
+		return err
+	}
+	if scion { // what it had written
 		if _, e := s.Pool.Exec(ctx, `DELETE FROM gitness_scion_stores WHERE project_id = $1`, p.ID); e != nil {
 			return errors.Join(err, e)
 		}
@@ -70,15 +76,24 @@ func (s *Store) Convert(ctx context.Context, c *core.Conversion, p *core.Project
 	if errors.As(Refusal(err), &known) {
 		why = string(known)
 	}
+	if c.Target == core.Importing {
+		why = "The repository is imported, but it stays a git one: " + why
+	}
 	slog.Error("conversion failed", "project", p.ID, "target", c.Target, "error", err)
 	return s.Undo(ctx, c, why)
+}
+
+// progress grows with what a conversion to scion has written.
+func (s *Store) progress(ctx context.Context, project int64) int64 {
+	n, _ := core.One[int64](ctx, s.Pool, `SELECT (SELECT count(*) FROM gitness_scion_changesets WHERE project_id = $1) + (SELECT count(*) FROM gitness_scion_packs p JOIN gitness_scion_stores s ON s.id = p.store_id WHERE s.project_id = $1 AND p.used)`, project)
+	return n
 }
 
 // Undo ends a conversion which failed: the git repository was never changed.
 func (s *Store) Undo(ctx context.Context, c *core.Conversion, why string) error {
 	return s.Tx(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE gitness_conversions SET status = 'failed', error = $2, finished_at = now() WHERE project_id = $1 AND status = 'running'`, c.ProjectID, why)
-		if err != nil || tag.RowsAffected() == 0 || c.Target != core.ScionRepository {
+		if err != nil || tag.RowsAffected() == 0 || c.Target != core.ScionRepository && c.Target != core.Importing {
 			return err
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM gitness_scion_repositories WHERE project_id = $1`, c.ProjectID)
@@ -91,7 +106,7 @@ const converted = `UPDATE gitness_conversions SET status = 'success', finished_a
 // keepGit is how long the git repository of a project stays on the disk once it's a scion one.
 const keepGit = 7 * 24 * time.Hour
 
-func (s *Store) toScion(ctx context.Context, p *core.Project, u *core.User) error {
+func (s *Store) toScion(ctx context.Context, p *core.Project, u *core.User, imported bool) error {
 	repo, side := s.Repo(p), s.WikiRepo(p) // the ones of git: the project is a git one until the end
 	bucket, err := s.wanted(ctx, p)
 	if err != nil {
@@ -100,12 +115,17 @@ func (s *Store) toScion(ctx context.Context, p *core.Project, u *core.User) erro
 	total, branch := 0, "main"
 	if repo.Exists() {
 		branch = repo.DefaultBranch(ctx)
+		if !scion.ValidRef(branch) { // now rather than after the copy
+			return badDefault(branch)
+		}
 		if !repo.IsEmpty(ctx) {
-			total = repo.Count(ctx, "--branches")
+			if total, err = repo.CountCommits(ctx); err != nil {
+				return err
+			}
 		}
 	}
-	// The changesets which are there stay: of a try which died, or of a version where git had the files. They
-	// have the same commits.
+	// What is there stays: the objects and the changesets of a try which died, or the changesets of a version
+	// where git had the files. They have the same commits.
 	if err := s.Tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE gitness_conversions SET total = $2 WHERE project_id = $1`, p.ID, total); err != nil {
 			return err
@@ -115,7 +135,7 @@ func (s *Store) toScion(ctx context.Context, p *core.Project, u *core.User) erro
 	}); err != nil {
 		return err
 	}
-	main, wiki, err := s.newStores(ctx, p, bucket)
+	main, wiki, err := s.stores(ctx, p, bucket)
 	if err != nil {
 		return err
 	}
@@ -136,7 +156,11 @@ func (s *Store) toScion(ctx context.Context, p *core.Project, u *core.User) erro
 		if _, err := tx.Exec(ctx, converted, p.ID); err != nil {
 			return err
 		}
-		return s.Enqueue(ctx, tx, dropJob, core.Task{Project: p.ID}, core.Options{Delay: keepGit})
+		after := keepGit
+		if imported { // nobody has used it
+			after = 0
+		}
+		return s.Enqueue(ctx, tx, dropJob, core.Task{Project: p.ID}, core.Options{Delay: after})
 	})
 }
 

@@ -1,10 +1,12 @@
 package gitx
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"gitness-api/internal/gitn"
@@ -162,23 +164,105 @@ func (r Repo) fetchBeside(ctx context.Context, m Remote, refs [][2]string) error
 	})
 }
 
-// Pack writes the objects of a history in a temporary file, everything there is without any commit. It needs
-// no other object.
-func (r Repo) Pack(ctx context.Context, shas ...string) (file string, err error) {
-	args, in := []string{"pack-objects", "--stdout", "-q", "--delta-base-offset", "--threads=2"}, ""
-	if len(shas) > 0 {
-		args, in = append(args, "--revs"), strings.Join(shas, "\n")+"\n"
-	} else if in, err = r.Git(ctx, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objectname)"); err != nil {
+// Object is what git knows of an object without opening it. Disk is what it takes in its pack.
+type Object struct {
+	SHA, Kind  string
+	Size, Disk int64
+}
+
+// Objects calls each for everything a repository of the disk has, in the order of its packs: an object is near
+// the one it's a delta of.
+func (r Repo) Objects(ctx context.Context, each func(Object) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	args := []string{"cat-file", "--batch-all-objects", "--unordered", "--buffer", "--batch-check=%(objectname) %(objecttype) %(objectsize) %(objectsize:disk)"}
+	cmd := r.Command(ctx, nil, args...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	lines := bufio.NewScanner(out)
+	for err == nil && lines.Scan() {
+		f := strings.Fields(lines.Text())
+		if len(f) != 4 {
+			err = errors.New("git lists an object it can't read: " + lines.Text())
+			break
+		}
+		o := Object{SHA: strings.Clone(f[0]), Kind: f[1]}
+		o.Size, _ = strconv.ParseInt(f[2], 10, 64)
+		o.Disk, _ = strconv.ParseInt(f[3], 10, 64)
+		err = each(o)
+	}
+	if err = errors.Join(err, lines.Err()); err != nil {
+		cancel()
+		_ = cmd.Wait()
+		return err
+	}
+	if err := cmd.Wait(); err != nil {
+		return &Error{Args: args, Stderr: stderr.String(), Err: err}
+	}
+	return nil
+}
+
+// CountCommits is the number of commits of all the branches of a repository of the disk.
+func (r Repo) CountCommits(ctx context.Context) (int, error) {
+	out, err := r.Git(ctx, "rev-list", "--count", "--branches")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(out)
+}
+
+// PathOf finds where the history of some branches has a file. It reads it all: only to explain a refusal.
+func (r Repo) PathOf(ctx context.Context, sha string, branches ...string) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := r.Command(ctx, nil, "rev-list", "--objects", "--stdin")
+	cmd.Stdin = strings.NewReader(strings.Join(branches, "\n") + "\n")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
 		return "", err
 	}
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	lines := bufio.NewReader(out)
+	for {
+		line, err := lines.ReadString('\n')
+		if name, ok := strings.CutPrefix(line, sha+" "); ok {
+			cancel()
+			_ = cmd.Wait()
+			return strings.TrimSuffix(name, "\n"), nil
+		}
+		if err != nil {
+			return "", cmd.Wait()
+		}
+	}
+}
+
+// Pack writes the objects of a history in a temporary file. It needs no other object.
+func (r Repo) Pack(ctx context.Context, shas ...string) (string, error) {
+	return r.pack(ctx, shas, "--revs")
+}
+
+// PackOnly writes only the objects which are given.
+func (r Repo) PackOnly(ctx context.Context, shas []string) (string, error) { return r.pack(ctx, shas) }
+
+func (r Repo) pack(ctx context.Context, shas []string, more ...string) (file string, err error) {
+	args, in := append([]string{"pack-objects", "--stdout", "-q", "--delta-base-offset", "--threads=2"}, more...), strings.Join(shas, "\n")+"\n"
 	f, err := os.CreateTemp("", "gitness-pack-*")
 	if err != nil {
 		return "", err
 	}
 	var stderr strings.Builder
 	cmd := r.Command(ctx, nil, args...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(in+"\n"), f, &stderr
-	if in == "" { // an empty pack
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(in), f, &stderr
+	if len(shas) == 0 { // an empty pack
 		cmd.Stdin = strings.NewReader("")
 	}
 	if err = cmd.Run(); err != nil {
