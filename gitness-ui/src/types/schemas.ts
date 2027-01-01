@@ -2592,7 +2592,7 @@ export interface ProjectImport {
   path_with_namespace: string;
   description: string | null;
   created_at: string;
-  /** git, or nothing when the project wasn't imported */
+  /** git, or nothing for a fork and a project which wasn't imported */
   import_type: string | null;
   /** The repository can't be changed while it's started */
   import_status: "none" | "started" | "finished" | "failed";

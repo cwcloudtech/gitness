@@ -397,6 +397,9 @@ type NewProject struct {
 	Skills bool
 }
 
+// copied reports a project whose repository comes from another one: a job fills it.
+func (n NewProject) copied() bool { return n.ImportURL != "" || n.ForkedFrom != nil }
+
 // LinkFork writes that a project is a fork of another, and gives it the LFS objects which its commits need.
 func LinkFork(ctx context.Context, tx pgx.Tx, id, origin int64) error {
 	batch := &pgx.Batch{}
@@ -464,7 +467,7 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err
 		}
-		if n.ImportURL != "" { // nobody changes the repository until it's filled
+		if n.copied() { // nobody changes the repository until it's filled
 			if _, err := tx.Exec(ctx, `INSERT INTO gitness_conversions (project_id, target, user_id) VALUES ($1, $2, $3)`, id, Importing, u.ID); err != nil {
 				return err
 			}
@@ -505,23 +508,13 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		}
 	}
 	switch {
-	case n.ImportURL != "":
+	case n.copied():
 		err, n.Readme = a.startImport(ctx, p, u, n), false
 	case n.Scion:
 		var made *Project
-		made, err = a.createScion(ctx, p, u, n)
+		made, err = a.Scion.Create(ctx, p, u, n.DefaultBranch, nil)
 		if err == nil {
 			p, repo = made, a.Repo(made)
-		}
-	case n.ForkedFrom != nil:
-		src := a.Repo(n.ForkedFrom)
-		switch {
-		case !src.Exists():
-			_, err = gitx.Init(ctx, repo.Dir, n.DefaultBranch)
-		case src.Native != nil:
-			_, err = src.Export(ctx, repo.Dir, "refs/heads/", "refs/tags/")
-		default:
-			_, err = gitx.CloneInto(ctx, src.Dir, repo.Dir)
 		}
 	default:
 		_, err = gitx.Init(ctx, repo.Dir, n.DefaultBranch)
@@ -547,21 +540,11 @@ func (a *App) CreateProject(ctx context.Context, u *User, n NewProject) (*Projec
 		if err := a.WriteRef(ctx, p, u, "refs/heads/"+n.DefaultBranch, old, sha); err != nil {
 			return fail(err)
 		}
-	} else if n.ImportURL == "" && (n.ForkedFrom != nil || n.Scion) {
+	} else if n.Scion && !n.copied() {
 		a.protectDefault(ctx, p)
 	}
 	_ = a.Event(ctx, a.Pool, Event{Project: &p.ID, Author: u.ID, Action: ActionCreated})
 	return p, nil
-}
-
-// createScion makes the repository of a new scion project.
-func (a *App) createScion(ctx context.Context, p *Project, u *User, n NewProject) (*Project, error) {
-	if n.ForkedFrom != nil {
-		if src := a.Repo(n.ForkedFrom); src.Exists() {
-			return a.Scion.Create(ctx, p, u, n.DefaultBranch, &src)
-		}
-	}
-	return a.Scion.Create(ctx, p, u, n.DefaultBranch, nil)
 }
 
 // DestroyProject deletes a project for good, with its files.

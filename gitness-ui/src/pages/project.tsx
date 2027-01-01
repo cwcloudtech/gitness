@@ -55,22 +55,22 @@ const Languages = ({ scope }: { scope: string }) => {
 
 const DAY = 24 * 3600 * 1000;
 
-/** The copy from another server: a task of the server, which locks the repository until its end. */
+/** The copy from another server, or from the original of a fork: a task of the server, which locks the repository until its end. */
 function Import({ project, scope, reloadProject }: Pick<ProjectPage, "project" | "scope" | "reloadProject">) {
   const running = project.import_status === "started";
   const { data } = useApi<ProjectImport>(`${scope}/import`, undefined, { poll: running && 2000 });
   const now = data?.import_status;
   useEffect(() => {
     if (!running || !now || now === "started") return;
-    if (now === "finished") toast.ok(t("Repository successfully imported"));
+    if (now === "finished") toast.ok(t("Repository successfully copied"));
     reloadProject();
   }, [running, now, reloadProject]);
   if (running) return (
-    <Card title={t("The repository is being imported")}>
+    <Card title={t("The repository is being copied")}>
       <p>{t("Its branches, its tags and its commits are being copied. You can leave this page: nobody can change the repository until the end.")}</p>
       {!!data && data.total > 0 && (
         <>
-          <div className="progress"><div role="progressbar" aria-valuenow={data.done} aria-valuemin={0} aria-valuemax={data.total} aria-label={t("The repository is being imported")}><span style={{ width: `${(100 * data.done) / data.total}%` }} /></div></div>
+          <div className="progress"><div role="progressbar" aria-valuenow={data.done} aria-valuemin={0} aria-valuemax={data.total} aria-label={t("The repository is being copied")}><span style={{ width: `${(100 * data.done) / data.total}%` }} /></div></div>
           <p className="muted">{t("{done} of {total} commits converted to Scion", { done: data.done.toLocaleString(), total: data.total.toLocaleString() })}</p>
         </>
       )}
@@ -78,7 +78,7 @@ function Import({ project, scope, reloadProject }: Pick<ProjectPage, "project" |
   );
   // Once the repository is used, it's only told for a day.
   if (!data?.import_error || (!project.empty_repo && Date.now() - Date.parse(data.finished_at || "") > DAY)) return null;
-  if (now === "failed" && project.empty_repo) return <Alert kind="danger">{t("The import failed: {error}", { error: data.import_error })}. {t("Push a repository here, or delete the project to try again.")}</Alert>;
+  if (now === "failed" && project.empty_repo) return <Alert kind="danger">{t("The copy failed: {error}", { error: data.import_error })}. {t("Push a repository here, or delete the project to try again.")}</Alert>;
   return <Alert kind="warning">{data.import_error}</Alert>;
 }
 

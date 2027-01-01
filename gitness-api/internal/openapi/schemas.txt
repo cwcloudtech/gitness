@@ -1820,7 +1820,7 @@ ProjectImport
   path_with_namespace string
   description string?
   created_at datetime
-  import_type string? git, or nothing when the project wasn't imported
+  import_type string? git, or nothing for a fork and a project which wasn't imported
   import_status none|started|finished|failed The repository can't be changed while it's started = finished
   import_error string? Why it failed, or what couldn't be done after it
   total integer Commits to convert, for a scion project

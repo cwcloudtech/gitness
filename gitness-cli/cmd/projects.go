@@ -17,11 +17,11 @@ func projectCmd() *cobra.Command {
 		op{use: "ls", short: "List the projects", path: "/projects", list: true, cols: projectCols[:5],
 			fields: []string{"search The text to find", "owned bool Only yours", "membership bool Only those you're a member of", "starred bool Only your stars",
 				"archived bool Only the archived ones", "visibility public, internal or private", "order-by id, name, path, created_at or last_activity_at", "sort asc or desc"}},
-		op{use: "import <project>", short: "Show how far the import of a project is", path: "/projects/{id}/import", cols: []string{"Status:import_status", "Converted:done", "Commits:total", "Started:started_at", "Finished:finished_at", "Error:import_error"}},
+		op{use: "import <project>", short: "Show how far the copy of an import or of a fork is", path: "/projects/{id}/import", cols: []string{"Status:import_status", "Converted:done", "Commits:total", "Started:started_at", "Finished:finished_at", "Error:import_error"}},
 		op{use: "delete <project>", short: "Delete a project", method: "DELETE", path: "/projects/{id}", done: "Project deleted"},
 		op{use: "archive <project>", short: "Archive a project", method: "POST", path: "/projects/{id}/archive", cols: projectCols},
 		op{use: "unarchive <project>", short: "Take a project out of the archives", method: "POST", path: "/projects/{id}/unarchive", cols: projectCols},
-		op{use: "fork <project>", short: "Fork a project", method: "POST", path: "/projects/{id}/fork", cols: projectCols,
+		op{use: "fork <project>", short: "Fork a project, in the background (see project import)", method: "POST", path: "/projects/{id}/fork", cols: projectCols,
 			fields: []string{"group=namespace_path The group or the user that gets it (default: you)", "name The name of the fork", "path The path of the fork", "visibility public, internal or private"}},
 	)
 	get := &cobra.Command{Use: "get [project]", Short: "Show a project (default: the one of the current git repository)", Args: cobra.MaximumNArgs(1),

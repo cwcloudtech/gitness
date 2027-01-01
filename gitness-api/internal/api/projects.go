@@ -249,7 +249,7 @@ func importStatus(p *Project) string {
 // ProjectRoutes adds the projects.
 func (s *API) ProjectRoutes() {
 	s.FirstSkills = s.importedSkills
-	s.Add("GET", "/projects/:id/import", "Projects", "How far the import of the repository of the project is", "", "ProjectImport", s.project(ReadProject, func(c *C, p *Project) error {
+	s.Add("GET", "/projects/:id/import", "Projects", "How far the copy of the repository of the project is, for an import or a fork", "", "ProjectImport", s.project(ReadProject, func(c *C, p *Project) error {
 		m := M{"id": p.ID, "name": p.Name, "path": p.Path, "path_with_namespace": p.FullPath, "description": p.Description, "created_at": httpx.Time(p.CreatedAt), "import_type": nil,
 			"import_status": "none", "import_error": nil, "total": 0, "done": 0, "started_at": nil, "finished_at": nil}
 		i, err := s.Conversion(c.R.Context(), p.ID)
@@ -263,7 +263,11 @@ func (s *API) ProjectRoutes() {
 		if err != nil {
 			return err
 		}
-		return c.OK(merge(m, M{"import_type": "git", "import_status": importStatus(p), "import_error": i.Error, "total": i.Total, "done": min(done, i.Total), "started_at": httpx.Time(&i.StartedAt), "finished_at": httpx.Time(i.FinishedAt)}))
+		var kind any = "git"
+		if p.ForkedFromID != nil { // as GitLab
+			kind = nil
+		}
+		return c.OK(merge(m, M{"import_type": kind, "import_status": importStatus(p), "import_error": i.Error, "total": i.Total, "done": min(done, i.Total), "started_at": httpx.Time(&i.StartedAt), "finished_at": httpx.Time(i.FinishedAt)}))
 	}))
 	s.Add("GET", "/projects", "Projects", "List the visible projects", listParams, "Project[]", func(c *C) error { return s.listProjects(c, &core.Where{}) })
 	s.Add("GET", "/users/:id/projects", "Projects", "The projects of a user", listParams, "Project[]", func(c *C) error {
@@ -394,7 +398,7 @@ func (s *API) ProjectRoutes() {
 			return c.Created(s.projectDetail(c.R.Context(), p))
 		}))
 	}
-	s.Add("POST", "/projects/:id/fork", "Projects", "Fork a project", "name string Name\npath string Path\nnamespace_id integer Destination, by id\nnamespace_path string Destination, by path\nvisibility public|internal|private Visibility", "Project", s.project(ReadCode, func(c *C, p *Project) error {
+	s.Add("POST", "/projects/:id/fork", "Projects", "Fork a project. Its repository is copied in the background: nobody can change it until import_status is finished or failed", "name string Name\npath string Path\nnamespace_id integer Destination, by id\nnamespace_path string Destination, by path\nvisibility public|internal|private Visibility", "Project", s.project(ReadCode, func(c *C, p *Project) error {
 		ref := c.P.Str("namespace_id")
 		for _, k := range []string{"namespace_path", "namespace"} {
 			if ref == "" {

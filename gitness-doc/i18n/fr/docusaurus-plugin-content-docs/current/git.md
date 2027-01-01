@@ -34,6 +34,24 @@ gitness project import mon-groupe/mon-projet
 
 Avec l'API : `import_url` dans `POST /api/v4/projects`, puis `GET /api/v4/projects/:id/import`. Son `import_status` passe de `started` à `finished` ou `failed`. Un script qui pousse après la création doit attendre la fin.
 
+## Forker un projet
+
+Pour modifier un projet où vous ne pouvez pas pousser, choisissez *Forker* sur sa page, ou `gitness project fork groupe/projet`. Vous obtenez une copie complète, du même type (git ou [scion](./scion.md)), avec ses branches et ses tags. Poussez-y vos changements, puis ouvrez une merge request vers l'original.
+
+Comme pour un import, la copie continue en arrière-plan : le fork est là tout de suite, et il est verrouillé jusqu'à la fin. `gitness project import moi/projet` dit où elle en est.
+
+Le fork d'un projet privé reste privé. Son stockage est celui du groupe ou de l'utilisateur qui le reçoit, pas celui de l'original. Les tickets, les merge requests et le wiki ne sont pas copiés.
+
+Pour récupérer dans votre fork les nouveaux commits de l'original :
+
+```shell
+git remote add upstream https://gitness.example.com/groupe/projet.git
+git fetch upstream
+git switch main
+git merge upstream/main
+git push
+```
+
 ## Conserver les identifiants
 
 ```shell

@@ -266,8 +266,8 @@ func (s *Server) open(ctx context.Context, x *core.Auth, path string, write bool
 }
 
 var (
-	errImporting = errors.New("The repository is being imported: wait until the end.") //revive:disable-line:error-strings as GitLab's texts
-	errForbidden = errors.New("You are not allowed to push code to this project.")     //revive:disable-line:error-strings GitLab's text
+	errImporting = errors.New("The repository is being copied: wait until the end.") //revive:disable-line:error-strings as GitLab's texts
+	errForbidden = errors.New("You are not allowed to push code to this project.")   //revive:disable-line:error-strings GitLab's text
 )
 
 // begin registers a push, for its hooks. The returned function ends it.

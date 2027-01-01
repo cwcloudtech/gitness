@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -79,6 +80,7 @@ func (s *Store) begin(ctx context.Context, project *core.Project, u *core.User, 
 		_, _, err = r.CreateRef(ctx, defaultBranch, root.ID)
 		return p, Refusal(err)
 	}
+	s.analyze(ctx, main.store, "contents") // the changesets read them
 	if p.ForkedFromID != nil {
 		if err := r.copyHistory(ctx, *p.ForkedFromID); err != nil {
 			return nil, err
@@ -90,7 +92,22 @@ func (s *Store) begin(ctx context.Context, project *core.Project, u *core.User, 
 	if err := s.follow(ctx, p, u, r.git); err != nil {
 		return nil, Refusal(err)
 	}
+	s.analyze(ctx, main.store, "changesets", "objects")
 	return p, nil
+}
+
+// analyze tells PostgreSQL about a large repository which was just written. It would do it by itself, but minutes
+// later: until then, a list of commits may take more than one.
+func (s *Store) analyze(ctx context.Context, store int64, tables ...string) {
+	large, err := core.One[bool](ctx, s.Pool, `SELECT count(*) = 10000 FROM (SELECT 1 FROM gitness_scion_contents WHERE store_id = $1 LIMIT 10000) x`, store)
+	for _, table := range tables {
+		if err == nil && large {
+			_, err = s.Pool.Exec(ctx, `ANALYZE gitness_scion_`+table)
+		}
+	}
+	if err != nil {
+		slog.Warn("the tables of scion aren't analyzed", "error", err)
+	}
 }
 
 func badDefault(head string) error {
