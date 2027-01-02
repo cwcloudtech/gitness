@@ -20,7 +20,7 @@ Anthropic a décrit dans [Redesigning source control](https://www.anthropic.com/
 
 [CarterT27/scion](https://github.com/CarterT27/scion) en est une implémentation indépendante en Rust, sous licence Apache 2.0, avec une spécification écrite. **Gitness parle son protocole, `scion.v1`**, et son client fonctionne avec Gitness. Merci à son auteur : le protocole, ses règles et les vecteurs de référence de nos tests viennent de là. Aucun des deux projets n'est affilié à Anthropic.
 
-Ce protocole n'est donc pas celui d'Anthropic, qui n'a pas publié le sien. Nous aimerions que les forges s'accordent sur un protocole commun, et nous les invitons à un groupe de discussion pour figer sa spécification dans notre [lettre ouverte aux forges open source](/open-letter).
+Ce protocole n'est donc pas celui d'Anthropic, qui n'a pas publié le sien et nous souhaiterions que les forges s'accordent sur un protocole commun. C'est la raison pour laquelle nous les invitons à un groupe de discussion pour figer sa spécification dans notre [lettre ouverte aux forges open source](/open-letter).
 
 ## Les mots
 
@@ -144,9 +144,9 @@ Aucune instance n'a de copie à elle, et aucun verrou ne couvre tout un projet :
 
 ### Git, sans git
 
-Le serveur ne lance pas `git` pour un projet scion, et n'a pas de dépôt git pour lui. Pourtant, `git clone` marche. Comment ?
+Le serveur ne lance pas `git` pour un projet scion, et n'a pas de dépôt git pour lui. Pourtant, `git clone` marche. Comment est-ce possible ?
 
-**Un dépôt git n'est qu'un ensemble d'objets, et git ne regarde jamais comment le serveur les garde.** Il les demande avec un protocole, et vérifie la réponse avec leur sha. Il suffit donc de donner les bons octets :
+**Un dépôt git n'est qu'un ensemble d'objets, et git ne regarde jamais comment le serveur les garde.** Il les demande avec un protocole et vérifie la réponse avec leur sha. Il suffit donc de donner les bons octets :
 
 1. **Les objets.** Un commit, un dossier et un fichier ont un format exact, et leur sha en est le SHA-1. Quand un changeset arrive, Gitness écrit le commit que git aurait écrit, à l'octet près, et garde son sha à côté de l'id de scion. Un projet a deux noms pour le même contenu : BLAKE3 pour scion, SHA-1 pour git.
 2. **Les branches et les tags** sont des lignes dans PostgreSQL. Les lister, c'est une requête.
